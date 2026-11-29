@@ -11128,6 +11128,10 @@ function updateSheetTabBar() {
       const b = $(sel);
       if (b) { b.disabled = vis.length < 2 || off; b.setAttribute('aria-disabled', String(vis.length < 2 || off)); }
     });
+  const activeTab = bar.querySelector('.sheet-tab.active');
+  if (activeTab && typeof activeTab.scrollIntoView === 'function') {
+    try { activeTab.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (_) {}
+  }
 }
 function beginTabRename(sh, tab) {
   const input = el('<input type="text" value="' + escapeHtml(sh.name) + '" aria-label="Sheet name">');

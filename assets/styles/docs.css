@@ -465,8 +465,8 @@ body {
 }
 
 @keyframes ribbonSlideDown {
-  0% { opacity: 0; transform: translateY(-20px); }
-  100% { opacity: 1; transform: translateY(0); }
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 .ribbon-content {
@@ -5543,7 +5543,8 @@ body.no-active-doc .welcome-screen {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 20px;
-  overflow: hidden auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 8px;
   align-content: start;
   flex: 1 1 0%;
@@ -5566,6 +5567,8 @@ body.no-active-doc .welcome-screen {
   backdrop-filter: blur(3px);
   box-shadow: rgba(0, 0, 0, 0.06) 0 2px 8px;
   animation: docCardFadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  min-height: 300px;
+  min-width: 0;
 }
 
 @keyframes docCardFadeIn {
@@ -5581,7 +5584,10 @@ body.no-active-doc .welcome-screen {
 
 .document-card-thumb {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  height: 200px;
+  /* Let the preview grow to fill the card so no blank strip is left
+     underneath the document title/meta. */
+  flex: 1 1 auto;
   background:
     linear-gradient(180deg, #fdfefe 0%, #f4f7f8 100%);
   border-bottom: 1px solid rgba(0, 0, 0, 0.05);
@@ -5609,8 +5615,8 @@ body.no-active-doc .welcome-screen {
 .document-card-snippet {
   position: relative;
   z-index: 1;
-  width: 60%;
-  margin-top: 17%;
+  width: 100%;
+  margin-top: 16px;
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 11px;
   line-height: 1.55;
@@ -5666,7 +5672,7 @@ body.no-active-doc .welcome-screen {
 }
 
 .no-docs-container p {
-  font-size: 14px;
+  font-size: 16px;
   margin: 0;
 }
 
@@ -5682,6 +5688,10 @@ body.no-active-doc .welcome-screen {
   color: rgba(150, 111, 80, 0.15);
   line-height: 1;
   font-weight: 1000;
+}
+
+@media (max-width: 1023px) {
+  .no-docs-container p { font-size: 14px; }
 }
 
 .file-overlay {
@@ -6421,4 +6431,166 @@ sup.comment-ref.resolved .comment-bubble {
   .comment-popup {
     display: none !important;
   }
+}
+
+/* =====================================================================
+   Mobile / touch-friendly ribbon (matches the Notes app behaviour)
+   On small screens the ribbon becomes a compact, horizontally scrollable
+   icon row with larger tap targets, hidden scrollbars and touch scrolling.
+   ===================================================================== */
+@media (max-width: 1023px) {
+  /* Ribbon shell */
+  .ribbon {
+    margin: 0 8px 8px;
+    border-radius: 10px;
+    min-height: unset;
+  }
+
+  /* Tab strip: keep it, but compact + horizontally scrollable */
+  .ribbon-tabs {
+    padding: 0 8px;
+    margin: 0 8px 6px;
+    min-height: 34px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .ribbon-tabs::-webkit-scrollbar { display: none; }
+  .ribbon-tabs-left { flex-shrink: 0; }
+  .ribbon-tab {
+    margin: 0 4px;
+    padding: 4px 8px 6px;
+    font-size: 12px;
+    min-height: 36px;
+  }
+  .ribbon-tab-action { padding: 7px 10px; }
+
+  /* Panel body: one scrollable row, no wrapping, hidden scrollbar */
+  .ribbon-content {
+    padding: 6px 4px;
+    /* Keep the row height stable while switching tabs (no active panel for a
+       moment), so it never collapses into a blank strip. */
+    min-height: 52px;
+    max-height: none;
+    max-width: none;
+    width: 100%;
+    border-radius: 10px;
+    justify-content: flex-start;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    position: relative;
+    margin: 0 !important;
+  }
+  .ribbon-content::-webkit-scrollbar { display: none; }
+
+  .ribbon-panel {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    padding-left: 4px;
+    padding-right: 8px;
+    /* Every non-active panel is taken out of flow so it can never inflate
+       scrollWidth / max-swipe of the scrolling row. */
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    /* Clip the zero-width box so its children can't add to scrollWidth */
+    overflow: hidden !important;
+    visibility: hidden !important;
+  }
+  /* Only the active panel lays out in flow, exactly as wide as its buttons,
+     pinned to the left -> no blank space in front or at the end. */
+  .ribbon-panel.active {
+    position: relative !important;
+    width: max-content !important;
+    min-width: max-content !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+  }
+  /* Keep the outgoing panel in flow while it fades, so the ribbon keeps its
+     height and never goes empty/shrinks mid-switch. It is removed as soon as
+     the incoming panel becomes active. */
+  .ribbon-panel.blur-out {
+    position: relative !important;
+    width: max-content !important;
+    min-width: max-content !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+  }
+
+  /* Groups: tighter, keep the divider, drop the noise */
+  .ribbon-group {
+    gap: 4px;
+    padding-right: 8px;
+    margin-right: 4px;
+  }
+  .ribbon-group .group-label { display: none; }
+  .ribbon-controls { gap: 4px; }
+
+  /* Buttons: big touch targets, icon-only (keep text-only buttons readable) */
+  .ribbon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px;
+    gap: 0;
+    border-radius: 8px;
+    flex-direction: row;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ribbon-btn svg { width: 18px; height: 18px; }
+  .ribbon-btn:not(.style-btn) span { display: none; }
+  .ribbon-btn-icon { min-width: 40px; padding: 8px; }
+  .ribbon-btn-icon span { display: none; }
+
+  /* Text-style buttons stay usable, just smaller */
+  .ribbon-btn.style-btn { min-width: 56px; padding: 8px 10px; }
+  .ribbon-btn.style-btn .style-preview { display: block; }
+
+  /* Mobile status bar: hide the word / character / A4 readouts and their
+     separators, but keep Page, Line/Col and the zoom level (and the Page | Line
+     separator) visible. On desktop everything shows. */
+  .statbar-sep-hide-mobile { display: none; }
+  #wordCount,
+  #charCount,
+  .page-size-label { display: none !important; }
+
+  /* Font dropdowns inside the ribbon */
+  .ribbon .ms-dropdown { flex-shrink: 0; }
+  .ribbon .ms-dropdown-btn {
+    min-height: 40px;
+    min-width: 96px;
+    max-width: 130px;
+    font-size: 13px;
+  }
+}
+
+/* Don't trigger hover styling on touch devices */
+@media (max-width: 1023px) and (hover: none) {
+  .ribbon-btn:hover {
+    background: rgba(255, 255, 255, 0.6);
+    border-color: rgba(0, 0, 0, 0.08);
+    color: rgba(44, 62, 80, 0.8);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+  .ribbon-btn.active:hover {
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+    color: var(--ui-accent);
+  }
+  .ribbon-tab:not(.active):not([data-tab="file"]):hover::after { opacity: 0; transform: scaleX(0); }
 }

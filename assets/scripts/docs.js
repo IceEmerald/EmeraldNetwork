@@ -969,6 +969,11 @@
       buildOutline();
       panel.classList.add("open");
       panel.setAttribute("aria-hidden", "false");
+      /* On mobile, only one side panel may be open at a time. */
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        var tp = $("thumbnailsPanel");
+        if (tp && tp.classList.contains("open")) toggleThumbnails(false);
+      }
     } else {
       panel.classList.remove("open");
       panel.setAttribute("aria-hidden", "true");
@@ -6041,6 +6046,79 @@ function startAutosaveSnapshots() {
     }
   }
 
+  // --- Per-tab ribbon scrolling -----------------------------------------
+  // The ribbon row scrolls horizontally; each tab/panel gets its own
+  // automatically computed max-swipe (scrollWidth - clientWidth), reclamped
+  // whenever the active panel changes, on resize, or on scroll. Switching
+  // tabs resets scroll to the start. The current max is exposed on the
+  // container as data-max-scroll.
+  function setupRibbonScroll() {
+    var content = document.querySelector(".ribbon-content");
+    if (!content) return;
+    var panels = content.querySelectorAll(".ribbon-panel");
+
+    function recalc() {
+      // Max swipe is driven by how much the ACTIVE tab's content actually is.
+      var active = content.querySelector(".ribbon-panel.active");
+      var max = 0;
+      if (active) {
+        var cs = window.getComputedStyle(content);
+        var padL = parseFloat(cs.paddingLeft) || 0;
+        var padR = parseFloat(cs.paddingRight) || 0;
+        var needed = active.offsetWidth + padL + padR;
+        max = Math.max(0, needed - content.clientWidth);
+      }
+      // Never allow scrolling past the browser's real scrollable range.
+      max = Math.min(max, Math.max(0, content.scrollWidth - content.clientWidth));
+      if (content.scrollLeft > max) content.scrollLeft = max;
+      if (content.scrollLeft < 0) content.scrollLeft = 0;
+      content.setAttribute("data-max-scroll", String(max));
+    }
+
+    function scheduleRecalc() {
+      if (window.requestAnimationFrame) {
+        requestAnimationFrame(function () { requestAnimationFrame(recalc); });
+      } else {
+        setTimeout(recalc, 50);
+      }
+    }
+
+    function resetForTab() {
+      content.scrollLeft = 0;
+      scheduleRecalc();
+    }
+
+    if (window.MutationObserver) {
+      var observer = new MutationObserver(function (mutations) {
+        for (var i = 0; i < mutations.length; i++) {
+          if (mutations[i].attributeName === "class") { resetForTab(); return; }
+        }
+      });
+      for (var p = 0; p < panels.length; p++) {
+        observer.observe(panels[p], { attributes: true, attributeFilter: ["class"] });
+      }
+    }
+
+    content.addEventListener("scroll", scheduleRecalc, { passive: true });
+    window.addEventListener("resize", scheduleRecalc);
+    window.addEventListener("orientationchange", scheduleRecalc);
+
+    scheduleRecalc();
+  }
+
+  // Reset per-tab horizontal scroll so switching tabs doesn't leave phantom
+  // blank space, and let each tab's max swipe match its own content width.
+  function resetRibbonScroll() {
+    var content = document.querySelector('.ribbon-content');
+    if (!content) return;
+    content.scrollLeft = 0;
+    // Re-clamp after layout settles (active panel width changed)
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () { content.scrollLeft = 0; });
+    }
+    setTimeout(function () { content.scrollLeft = 0; }, 260);
+  }
+
   function initRibbonTabs() {
     var tabs = document.querySelectorAll(".ribbon-tab");
     var panels = document.querySelectorAll(".ribbon-panel");
@@ -6104,8 +6182,10 @@ function startAutosaveSnapshots() {
 
         var targetPanel = document.querySelector('.ribbon-panel[data-panel="' + target + '"]');
 
+        resetRibbonScroll();
         blurOutActivePanel(function () {
           if (targetPanel) targetPanel.classList.add("active");
+          resetRibbonScroll();
         });
       });
     }
@@ -6114,6 +6194,8 @@ function startAutosaveSnapshots() {
       var active = document.querySelector(".ribbon-tab.active");
       if (active) moveRibbonIndicatorTo(active);
     });
+
+    setupRibbonScroll();
   }
 
   var ribbonSwitchPending = null;
@@ -6146,6 +6228,7 @@ function startAutosaveSnapshots() {
         panels[j].classList.remove("blur-out");
       }
       if (targetPanel) targetPanel.classList.add("active");
+      resetRibbonScroll();
     }
 
     if (currentPanel && currentPanel !== targetPanel) {
@@ -6157,6 +6240,7 @@ function startAutosaveSnapshots() {
         finishSwitch();
       };
       var timer = setTimeout(finishSwitch, 220);
+      resetRibbonScroll();
       function finishSwitch() {
         if (done) return;
         done = true;
@@ -7217,6 +7301,11 @@ function startAutosaveSnapshots() {
       buildThumbnails();
       panel.classList.add("open");
       panel.setAttribute("aria-hidden", "false");
+      /* On mobile, only one side panel may be open at a time. */
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        var op = $("outlinePanel");
+        if (op && op.classList.contains("open")) toggleOutline(false);
+      }
     } else {
       panel.classList.remove("open");
       panel.setAttribute("aria-hidden", "true");
@@ -9287,6 +9376,14 @@ function startAutosaveSnapshots() {
     $("btnPages").addEventListener("mousedown", function (e) { e.preventDefault(); });
     $("btnPages").addEventListener("click", function () { toggleThumbnails(); });
     $("thumbnailsClose").addEventListener("click", function () { toggleThumbnails(false); });
+
+    /* On mobile, keep only one side panel open at a time (also when resizing). */
+    window.addEventListener("resize", function () {
+      if (!window.matchMedia("(max-width: 1023px)").matches) return;
+      if ($("outlinePanel").classList.contains("open") && $("thumbnailsPanel").classList.contains("open")) {
+        toggleThumbnails(false);
+      }
+    });
 
     $("btnMargins").addEventListener("click", openMarginsDialog);
     var presetBtns = document.querySelectorAll(".preset-btn");

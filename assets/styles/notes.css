@@ -1727,7 +1727,7 @@
         }
         .sidebar-backdrop {
             background: rgba(0,0,0,0.5) !important;
-            z-index: 900;
+            z-index: 9990;
         }
         .notes-list,
         .text-editor {

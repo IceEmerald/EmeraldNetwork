@@ -545,7 +545,8 @@ button { cursor: default; }
 }
 @media (max-width: 640px) {
   #formula-input { font-size: 12px; }
-  #app { min-width: 420px; }
+  /* Fit the app to phone widths instead of clipping the right edge. */
+  #app { min-width: 0; }
 }
 
 .note-pop {
@@ -1977,7 +1978,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
   background: rgba(255, 255, 255, .97);
   border: 1px solid rgba(0, 0, 0, .08);
   border-radius: 12px;
-  margin: 0 12px 12px;
+  margin: 0 8px 12px;
   padding: 6px 12px;
   box-shadow: rgba(0, 0, 0, .04) 0 4px 10px, rgba(0, 0, 0, .06) 0 2px 8px;
   flex: none;
@@ -2417,6 +2418,8 @@ body.no-active-wb .welcome-screen {
 
 body.no-active-wb #app {
   animation: none;
+  /* The editor needs a minimum width, but the welcome screen should fit phones. */
+  min-width: 0;
 }
 
 .screen-fade { animation: screenFade .24s ease-out; }
@@ -2678,10 +2681,9 @@ body.no-active-wb #app {
   display: none;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 60px 20px;
+  gap: 12px;
+  padding: 50px 20px;
   text-align: center;
-  overflow: hidden auto;
   grid-column: 1 / -1;
 }
 
@@ -2693,6 +2695,11 @@ body.no-active-wb #app {
   filter: blur(0px);
   transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out;
   will-change: opacity, transform, filter;
+}
+
+.no-sheets-container p {
+  font-size: 16px;
+  margin: 0;
 }
 
 .no-sheets-hint {
@@ -2708,14 +2715,26 @@ body.no-active-wb #app {
   font-weight: 1000;
 }
 
-@media (max-width: 960px) {
-  .welcome-content { padding: 32px 24px; }
+@media (max-width: 1023px) {
+  .no-sheets-container p { font-size: 14px; }
+}
+
+@media (max-width: 1400px) {
   .sheet-list-display { grid-template-columns: repeat(2, 1fr); }
 }
 
-@media (max-width: 640px) {
-  .welcome-content { padding: 24px 16px; }
+@media (max-width: 900px) {
   .sheet-list-display { grid-template-columns: 1fr; }
+  .welcome-content { padding: 30px; }
+  .welcome-header-top { flex-direction: column; text-align: center; gap: 14px; }
+}
+
+@media (max-width: 640px) {
+  .welcome-content { padding: 24px 16px; gap: 16px; }
+  .welcome-header { gap: 16px; }
+  .welcome-section-title { flex-direction: column; align-items: stretch; gap: 12px; }
+  .welcome-actions { flex-direction: column; align-items: stretch; }
+  .create-sheet-btn { width: 100%; justify-content: center; }
 }
 
 #findBar {
@@ -2863,4 +2882,152 @@ body.no-active-wb #app {
 
 @media print {
   #findBar { display: none !important; }
+}
+
+/* =====================================================================
+   Mobile / touch-friendly ribbon (matches the Docs app behaviour)
+   On small screens the ribbon becomes a compact, horizontally scrollable
+   icon row with larger tap targets, hidden scrollbars and touch scrolling.
+   ===================================================================== */
+@media (max-width: 1023px) {
+  /* Tab strip: compact + horizontally scrollable (same height as Docs) */
+  #ribbon-tabs {
+    min-height: 34px;
+    margin: 0 8px 6px;
+    padding: 0 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    position: relative;
+    transition: none;
+  }
+  #ribbon-tabs::-webkit-scrollbar { display: none; }
+
+  #ribbon-tabs .ribbon-tab {
+    padding: 4px 8px 6px;
+    margin: 0 4px;
+    font-size: 12px;
+    min-height: 36px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  /* Keep the active-tab underline tucked under the label (as on desktop)
+     instead of dropping it to the bottom edge of the taller touch target. */
+  #ribbon-tabs .ribbon-tab-indicator { bottom: 4px; }
+  .ribbon-tabs-right { flex-shrink: 0; }
+
+  /* Right-side actions collapse to icons on touch screens (Docs behaviour) */
+  .ribbon-tab-action { padding: 7px 10px; font-size: 11.5px; }
+  .ribbon-tab-action span { display: none; }
+
+  /* Panel body: one scrollable row, no wrapping, hidden scrollbar */
+  #ribbon-body {
+    padding: 6px 4px;
+    height: auto;
+    min-height: 52px;
+    max-height: none;
+    border-radius: 10px;
+    margin: 0 8px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    transition: none;
+  }
+  #ribbon-body::-webkit-scrollbar { display: none; }
+
+  .ribbon-panel {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    padding-left: 4px;
+    padding-right: 8px;
+    /* Non-active panels are taken out of flow so they can never inflate
+       scrollWidth of the scrolling row. */
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    overflow: hidden !important;
+    visibility: hidden !important;
+  }
+  .ribbon-panel.active,
+  .ribbon-panel.blur-out {
+    position: relative !important;
+    width: max-content !important;
+    min-width: max-content !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+  }
+
+  /* Groups: tighter, keep the divider, drop the label */
+  .ribbon-group {
+    gap: 4px;
+    padding: 0 8px 0 0;
+    margin-right: 4px;
+  }
+  .ribbon-group + .ribbon-group { padding-left: 0; }
+  .ribbon-group .group-label { display: none; }
+  .ribbon-controls, .rb-arrange { gap: 4px; }
+
+  /* Buttons: big touch targets, icon-only */
+  .ribbon-btn,
+  .rb-stack .ribbon-btn,
+  .font-controls .ribbon-btn,
+  .rb-arrange .ribbon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px;
+    gap: 0;
+    border-radius: 8px;
+    flex-direction: row;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ribbon-btn svg { width: 18px; height: 18px; }
+  .ribbon-btn:not(.ms-dropdown-btn) span { display: none; }
+  .ribbon-btn-icon { min-width: 40px; padding: 8px; }
+  .ribbon-btn-icon:not(.ms-dropdown-btn) span { display: none; }
+
+  /* Split buttons: keep the caret beside the icon instead of overlapping it */
+  .ribbon-btn.split::after {
+    position: static;
+    transform: none;
+    margin-left: 1px;
+    font-size: 9px;
+  }
+  .ribbon-btn.split[aria-expanded="true"]::after { transform: none; }
+
+  /* Font / value dropdowns inside the ribbon */
+  .ribbon .ms-dropdown { flex-shrink: 0; }
+  .ribbon .ms-dropdown-btn {
+    min-height: 40px;
+    min-width: 96px;
+    max-width: 130px;
+    font-size: 13px;
+  }
+}
+/* Mobile: sheet tab bar shows only the sheet selector (tabs) and the
+   "add sheet" button — hide the first/prev/next/last navigation arrows. */
+@media (max-width: 1023px) {
+  #tab-home, #tab-prev, #tab-next, #tab-end { display: none !important; }
+  .tab-nav { padding: 0; gap: 0; margin: 0; }
+  #add-sheet { margin-left: 0; padding-left: 0; }
+  .sb-sheets { gap: 0; }
+  #sheet-tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  #sheet-tabs::-webkit-scrollbar { display: none; }
 }
