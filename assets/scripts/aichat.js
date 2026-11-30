@@ -2456,15 +2456,17 @@ function renderRecents() {
   const groups = _categorizeByTime(convs);
   const itemHTML = (c) => `
     <div class="history-item${state.convId === c.id ? " active" : ""}"
-         data-conv-id="${escapeHtmlAttr(c.id)}"
-         onclick="loadConversation('${escapeHtmlAttr(c.id)}')">
+         data-conv-id="${escapeHtmlAttr(c.id)}">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
       <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>
     </div>`;
   const sidebarHtml = groups.map((g) =>
     `<div class="sidebar-time-group">${g.label}</div>` + g.items.map(itemHTML).join("")
   ).join("");
-  container.innerHTML = sidebarHtml;
+  container.innerHTML = DOMPurify.sanitize(sidebarHtml, { USE_PROFILES: { html: true, svg: true }, ALLOW_DATA_ATTR: true });
+  container.querySelectorAll(".history-item").forEach((item) => {
+    item.addEventListener("click", () => loadConversation(item.dataset.convId));
+  });
 }
 function loadConversation(id, opts) {
   const _opts = opts || {};

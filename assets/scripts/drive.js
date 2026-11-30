@@ -841,7 +841,7 @@
             var titles = { home: 'Home', shared: 'Shared with me', recent: 'Recent', starred: 'Starred', trash: 'Trash' };
             html += '<span class="dcrumb dcrumb-view current">' + (titles[state.view] || 'Drive') + '</span>';
         }
-        el.innerHTML = html;
+        el.innerHTML = DOMPurify.sanitize(html, { ALLOW_DATA_ATTR: true });
         el.querySelectorAll('[data-crumb]').forEach(function (b) {
             b.addEventListener('click', function () {
                 state.view = 'mydrive';
