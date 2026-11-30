@@ -36,25 +36,6 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
 
 ---
 
-## 🚀 Getting started
-
-No build step, no framework, no bundler. Clone the repository and serve the root folder with any static web server:
-
-```sh
-git clone https://github.com/IceEmerald/EmeraldNetwork.git
-cd EmeraldNetwork
-python3 -m http.server 8000   # or any static server
-# then open http://localhost:8000/index.html
-```
-
-Notes:
-
-- The service worker needs a secure context; `localhost` qualifies.
-- Plain `.html` URLs always work. Extensionless app routes (e.g. `/notes`, `/docs`, `/slides`) require a host that maps them to the matching `.html` file; production hosting does this.
-- **Static rendering works without any backend.** Account sign-in/sync, live collaboration, and AI Chat connect to Cloudflare Workers kept in [`cloudflare/`](cloudflare) (`auth.mjs`, `aichat.mjs`, `aichatimagegen.mjs`, `aichatsearch.mjs`) with secrets such as `JWT_SECRET` and `PASSWORD_PEPPER`. A local backend preview lives in [`localcloudflareworker/`](localcloudflareworker) and runs with Deno (`deno task worker`, `deno task preview`). These features degrade gracefully when the backend is absent; contributing to the static site does not require it.
-
----
-
 ## 🛠️ Development conventions
 
 Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.
@@ -91,40 +72,6 @@ There is no test suite or linter; verify manually before opening a PR:
 - Keep [`SECURITY.md`](SECURITY.md) accurate when security-relevant behaviour changes (CSP, storage scoping, sync, auth, what leaves the device).
 - Update `docs.html` / `wiki.html` content when user-facing behaviour of the site or apps changes.
 - New pages should follow existing `<head>`, meta CSP, and shared-script patterns, and be added to `sitemap.xml` where appropriate.
-
----
-
-## 🔀 Pull request process
-
-1. **Branch** from `main` with a short descriptive name.
-2. **Keep PRs focused** — one logical change per PR; small is easier to review.
-3. **Commit** with clear, imperative messages (no strict convention; match the repo's tone).
-4. **Open the PR** with:
-   - A concise title and description of *what* and *why*.
-   - Steps to test, and screenshots/recordings for UI changes.
-   - Notes on any storage, sync, CSP, offline, or backend implications.
-5. **Respond to review**; address feedback and re-test after changes.
-6. Keep the diff free of unrelated reformatting or generated noise.
-
-By submitting a pull request, you confirm you have the right to contribute the work and that it will be distributed under the project's [license](LICENSE).
-
----
-
-## 📜 License & attribution
-
-EmeraldNetwork is licensed under the **GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`); see [LICENSE](LICENSE). Contributions are licensed under the same terms. Don't add code, assets, fonts, or images you don't have the right to license, and keep third-party attributions and license notices intact.
-
----
-
-## 🛡️ Security
-
-Found a vulnerability? **Do not open a public issue.** Report it privately per [SECURITY.md](SECURITY.md).
-
----
-
-## 🤝 Code of Conduct
-
-This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). Report unacceptable behaviour to [hello@emeraldnetwork.groups.id](mailto:hello@emeraldnetwork.groups.id).
 
 ---
 
