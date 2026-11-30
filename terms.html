@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+    <meta name="referrer" content="origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EmeraldNetwork | Terms of Use</title>
-    <meta name="description" content="Read the Terms of Use for EmeraldNetwork. Understand the rules and guidelines for using our services.">
+    <meta name="description" content="Read the Terms of Use for EmeraldNetwork. Understand account rules, acceptable use, third-party services, disclaimers, liability, and user rights.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/assets/styles/style.css" />
@@ -21,6 +23,7 @@
             </a>
             <nav class="nav-links">
                 <a href="/">Home</a>
+                <a href="privacy">Privacy Policy</a>
             </nav>
         </div>
     </header>
@@ -36,123 +39,384 @@
     <main>
         <div class="legal-page">
             <h1>Terms of Use</h1>
-            <p class="legal-meta">Last updated: May 22, 2026</p>
+            <p class="legal-meta">Last updated: November 30, 2026</p>
 
             <div class="legal-toc">
                 <p>Contents</p>
                 <ol>
-                    <li><a href="#acceptance">Acceptance of Terms</a></li>
-                    <li><a href="#your-privacy">Your Privacy</a></li>
-                    <li><a href="#your-content">Your Content</a></li>
-                    <li><a href="#code-of-conduct">Code of Conduct</a></li>
-                    <li><a href="#using-services">Using Our Services</a></li>
-                    <li><a href="#third-party">Third-Party Services</a></li>
-                    <li><a href="#availability">Service Availability</a></li>
-                    <li><a href="#updates">Updates to Services & These Terms</a></li>
-                    <li><a href="#intellectual-property">Intellectual Property</a></li>
+                    <li><a href="#acceptance">Acceptance</a></li>
+                    <li><a href="#definitions">Definitions</a></li>
+                    <li><a href="#eligibility">Eligibility</a></li>
+                    <li><a href="#accounts">Accounts &amp; security</a></li>
+                    <li><a href="#services">Services</a></li>
+                    <li><a href="#local-data">Local data, sync &amp; backups</a></li>
+                    <li><a href="#no-professional-advice">No professional advice</a></li>
+                    <li><a href="#your-content">Your content</a></li>
+                    <li><a href="#license">License to us</a></li>
+                    <li><a href="#ai">AI Chat, Live Voice &amp; generated content</a></li>
+                    <li><a href="#acceptable-use">Acceptable use</a></li>
+                    <li><a href="#third-party">Third-party services</a></li>
+                    <li><a href="#intellectual-property">Intellectual property</a></li>
+                    <li><a href="#privacy">Privacy &amp; data</a></li>
+                    <li><a href="#feedback">Feedback</a></li>
+                    <li><a href="#copyright">Copyright &amp; DMCA</a></li>
+                    <li><a href="#availability">Availability &amp; changes</a></li>
                     <li><a href="#disclaimers">Disclaimers</a></li>
-                    <li><a href="#liability">Limitation of Liability</a></li>
+                    <li><a href="#liability">Limitation of liability</a></li>
+                    <li><a href="#indemnity">Indemnity</a></li>
                     <li><a href="#termination">Termination</a></li>
-                    <li><a href="#governing-law">Governing Law</a></li>
-                    <li><a href="#contact">Contact Us</a></li>
+                    <li><a href="#survival">Survival</a></li>
+                    <li><a href="#governing-law">Governing law &amp; disputes</a></li>
+                    <li><a href="#general">General</a></li>
+                    <li><a href="#contact">Contact</a></li>
                 </ol>
             </div>
 
             <div class="legal-section" id="acceptance">
-                <h2>1. Acceptance of Terms</h2>
-                <p>By accessing or using any EmeraldNetwork service, you agree to be bound by these Terms of Use ("Terms"). If you do not agree to all of these Terms, do not access or use our services.</p>
-                <p>These Terms form a legally binding agreement between you and EmeraldNetwork ("we," "us," or "our"). You accept these Terms by using any of our services or by continuing to use them after being notified of any changes.</p>
+                <h2>1. Acceptance</h2>
+                <p>
+                    These Terms of Use ("Terms") are a legal agreement between you and <strong>EmeraldNetwork / IceEmerald</strong>
+                    ("we," "us," or "our"). By accessing, browsing, using, registering for, or continuing to use EmeraldNetwork
+                    (the "Services"), you agree to these Terms and the <a href="privacy">Privacy Policy</a>. If you do not agree, do not use the Services.
+                </p>
+                <p>
+                    These Terms supplement, and do not replace, separate agreements for third-party services. If you use
+                    Google, GitHub, Cloudflare, Firebase, Discord, Minecraft, AI providers, CDNs, or other third parties,
+                    their terms also apply.
+                </p>
+                <p>
+                    If you use the Services on behalf of an organization, you represent that you have authority to bind that
+                    organization to these Terms. These Terms are not legal advice. Rights that cannot be waived by contract
+                    under applicable law remain.
+                </p>
             </div>
 
-            <div class="legal-section" id="your-privacy">
-                <h2>2. Your Privacy</h2>
-                <p>Your privacy matters to us. Please read our <a href="privacy">Privacy Policy</a>, which describes the types of data we collect from you, how we use it, and your rights regarding that data. Where processing is based on consent, by agreeing to these Terms you consent to our collection and use of your data as described in the Privacy Policy.</p>
+            <div class="legal-section" id="definitions">
+                <h2>2. Definitions</h2>
+                <ul>
+                    <li><strong>Services:</strong> EmeraldNetwork website, pages, account, apps, APIs, backend features, offline shell, Discord page/integration, documentation, source files served, and related functionality.</li>
+                    <li><strong>EmeraldSuite apps:</strong> EmeraldNotes, EmeraldDocs, EmeraldSlides, EmeraldSheets, EmeraldStudio Flowchart, EmeraldSuite hub, EmeraldNetwork Drive.</li>
+                    <li><strong>Your Content:</strong> content you create, upload, submit, store, share, generate, or transmit, including notes, documents, slides, spreadsheets, flowcharts, files, images, audio, video, chats, memories, comments, and metadata.</li>
+                    <li><strong>Account:</strong> your EmeraldNetwork account, including credentials, profile, device list, synced data, and settings.</li>
+                    <li><strong>Credentials:</strong> email, password, session token, sign-in provider tokens, device id, API keys, or other secrets used to access Services.</li>
+                    <li><strong>Third-Party Services:</strong> services, platforms, providers, websites, CDNs, hosting, network, identity, realtime, AI, search, social, or plugin services not operated by EmeraldNetwork.</li>
+                    <li><strong>User:</strong> any person or entity using the Services.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="eligibility">
+                <h2>3. Eligibility</h2>
+                <ul>
+                    <li>You must be legally capable of entering a binding agreement in your jurisdiction.</li>
+                    <li>EmeraldNetwork is not directed to children under 13. You must not create an account or provide personal data if you are under 13.</li>
+                    <li>If local law requires parental or guardian consent, you represent that you have it. Minimum-age requirements for Google Sign-In or other third-party services apply.</li>
+                    <li>You must comply with applicable laws, including export controls, sanctions, privacy, intellectual property, and content laws.</li>
+                    <li>You must provide accurate registration information and keep it up to date.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="accounts">
+                <h2>4. Accounts &amp; security</h2>
+                <ul>
+                    <li><strong>Email account:</strong> valid email; password at least 8 characters for registration. Password is sent to account service; plain-text password is not intentionally stored in browser storage.</li>
+                    <li><strong>Google Sign-In:</strong> optional. Google handles authentication. You must comply with Google's terms. EmeraldNetwork receives sign-in data Google returns.</li>
+                    <li><strong>One person per account:</strong> do not share credentials. Account is yours; you are responsible for activity under your account.</li>
+                    <li><strong>Keep secure:</strong> protect device, browser profile, password, session, Google account, API keys, share links, and credentials. Do not publish tokens. Do not paste secrets into apps, AI Chat, shared notes, or public repositories.</li>
+                    <li><strong>Notify us:</strong> contact <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a> promptly for suspected unauthorized access. Report security vulnerabilities privately.</li>
+                    <li><strong>Device management:</strong> sign out a device, sign out other devices, or revoke device where provided. Signing out locally clears session; account synced data may remain server-side.</li>
+                    <li><strong>Sign-in guard:</strong> protected app routes may redirect signed-out users to <code>/account.html?redirect=…</code> and return to same-origin URL. Some mobile exceptions exist. You must still comply with these Terms.</li>
+                    <li><strong>Account data reset:</strong> where provided, resets synced account data; not necessarily account deletion; separate local/Sheets data may remain. See Privacy Policy.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="services">
+                <h2>5. Services</h2>
+                <p>
+                    EmeraldNetwork provides a static multi-page website, browser apps, local-first storage, optional account
+                    sync, offline fallback, status, documentation, AI Chat, Live Voice, connected features, and public pages.
+                    Features may require a modern browser, network connection, signed-in account, permissions, third-party
+                    service, and correct configuration.
+                </p>
+                <ul>
+                    <li>No guarantee every feature works offline, on every browser, on mobile, or without sign-in.</li>
+                    <li>Some features are experimental, free, beta, optional, or depend on third-party availability.</li>
+                    <li>Connected features may call backend services, AI providers, search providers, CDNs, and Google/Firebase services.</li>
+                    <li>Microphone, camera, clipboard, storage, and other browser permissions are controlled by you and your browser. Only grant permissions you intend.</li>
+                    <li>No payment feature is provided in this repository. If paid or third-party fees appear, separate terms apply.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="local-data">
+                <h2>6. Local data, sync &amp; backups</h2>
+                <ul>
+                    <li><strong>Your responsibility:</strong> keep backups. Export important work. Clearing browser data can remove local IndexedDB, caches, session, and app data.</li>
+                    <li><strong>Local first:</strong> apps save in browser first. Supported data syncs when signed in and online. Sync is a convenience, not a guarantee.</li>
+                    <li><strong>Sheets:</strong> EmeraldSheets workbooks are separate local browser storage and are not account-synced. Use XLSX/CSV export/import to move them.</li>
+                    <li><strong>Sync limits:</strong> sync snapshots can fail if too large; offline edits may not have reached account; no guarantee against data loss. Restore supported synced data by signing in while online.</li>
+                    <li><strong>No professional backup service:</strong> we do not guarantee backup, restoration, exportability, or continuity for local-only or third-party data.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="no-professional-advice">
+                <h2>7. No professional advice</h2>
+                <p>
+                    Services are for general use. Nothing in the Services, including AI output, documentation, status,
+                    product pages, or connected services, is medical, legal, financial, tax, security, insurance, engineering,
+                    architecture, safety, or other professional advice. Consult a qualified professional. Do not rely on
+                    Services for regulated, safety-critical, emergency, high-risk, or irreversible decisions.
+                </p>
             </div>
 
             <div class="legal-section" id="your-content">
-                <h2>3. Your Content</h2>
-                <p>Many of our services allow you to create, store, or share content. You retain ownership of any content you submit ("Your Content"). You are solely responsible for it.</p>
+                <h2>8. Your content</h2>
                 <ul>
-                    <li><strong>License to us:</strong> By submitting Your Content, you grant EmeraldNetwork a limited license solely to host, process, transmit, and display the content as necessary to provide the services.</li>
-                    <li><strong>Sharing with others:</strong> If you share Your Content publicly through our services, others may view or interact with it. Do not share content you do not want seen by others.</li>
-                    <li><strong>Responsibility:</strong> You represent that you have all necessary rights to submit Your Content and that it does not violate any law or these Terms.</li>
+                    <li>You retain ownership of Your Content. We do not claim ownership.</li>
+                    <li>You are responsible for Your Content, its accuracy, legality, and your rights to use, submit, share, sync, export, or process it.</li>
+                    <li>You represent you have necessary rights, permissions, releases, and consents, including for personal data, copyrighted material, trademarks, confidential information, and third-party content.</li>
+                    <li>You must not submit illegal, infringing, defamatory, private, obscene, harmful, malicious, misleading, or rights-violating content.</li>
+                    <li>Sharing Your Content through share links, live sessions, sync, public pages, AI features, or third-party services can make it accessible to others. You control sharing where possible, but cannot revoke copies others already made.</li>
+                    <li>You are responsible for exports, backups, retention, and deletion of Your Content where not controlled by us.</li>
                 </ul>
             </div>
 
-            <div class="legal-section" id="code-of-conduct">
-                <h2>4. Code of Conduct</h2>
-                <p>When using EmeraldNetwork services, you agree to the following rules:</p>
+            <div class="legal-section" id="license">
+                <h2>9. License to us</h2>
+                <p>
+                    You grant EmeraldNetwork a limited, non-exclusive, royalty-free, worldwide license to host, store,
+                    process, transmit, reproduce, format, display, share as you instruct, back up, sync, export, and create
+                    technical copies of Your Content solely as necessary to provide, secure, and improve the Services.
+                </p>
                 <ul>
-                    <li>Do not use our services for any unlawful purpose or in violation of any regulations.</li>
-                    <li>Do not harass, bully, threaten, or harm other users through any of our platforms.</li>
-                    <li>Do not attempt to exploit, reverse-engineer, decompile, or otherwise tamper with our software except as permitted by law.</li>
-                    <li>Do not submit or distribute malware, spam, phishing content, or any material designed to harm systems or deceive users.</li>
-                    <li>Do not impersonate EmeraldNetwork, IceEmerald, or any other person or entity.</li>
-                    <li>Do not engage in activity that is fraudulent, false, or misleading.</li>
-                    <li>Do not attempt to circumvent any technical restrictions or access controls in our services.</li>
-                    <li>Do not violate or infringe the intellectual property, privacy, or other rights of others.</li>
+                    <li>This license ends when Your Content is removed or account data is deleted, except copies in backups, already-shared copies, other users' copies, legal retention, or third-party services.</li>
+                    <li>This license does not grant us ownership or permission to sell Your Content, use it for advertising, or train unrelated models, except where you explicitly choose a feature that requires it or applicable third-party terms say so.</li>
+                    <li>Sharing with third-party services you choose is subject to those services' terms. AI/search providers may process content under their own policies.</li>
                 </ul>
-                <p>We reserve the right to remove content or restrict access for any violation of this Code of Conduct, at our sole discretion.</p>
             </div>
 
-            <div class="legal-section" id="using-services">
-                <h2>5. Using Our Services</h2>
-                <p>EmeraldNetwork provides various online services, software, applications, tools, platforms, content, and related features (collectively, the "Services").</p>
-                <p>Your use of the Services must comply with these Terms, any applicable policies, and all relevant laws and regulations.</p>
-                <p>Some Services may have additional rules, requirements, or guidelines that apply to specific features or functionality.</p>
-                <p>You are responsible for obtaining and maintaining any devices, internet access, accounts, or third-party services required to access or use the Services.</p>
+            <div class="legal-section" id="ai">
+                <h2>10. AI Chat, Live Voice &amp; generated content</h2>
+                <ul>
+                    <li><strong>Connected AI:</strong> AI Chat and Live Voice send prompts, conversation history, memories, attachments, optional profile fields, voice audio, model choices, and related context to backend/AI providers to generate output.</li>
+                    <li><strong>Output may be wrong:</strong> AI output can be inaccurate, incomplete, biased, offensive, insecure, or not suitable. Verify facts, code, citations, calculations, and recommendations before use.</li>
+                    <li><strong>You are responsible:</strong> for prompts, inputs, outputs, generated code/images/audio, and anything you create or publish. Do not rely on AI output as legal, medical, financial, security, or professional advice.</li>
+                    <li><strong>Rights in output:</strong> ownership of output depends on your inputs, provider terms, law, and any third-party rights in generated material. No guarantee output is unique, non-infringing, or free of license obligations.</li>
+                    <li><strong>Memories:</strong> saved memories may be sent with future prompts. Clear memories. Do not ask AI to remember secrets or sensitive personal data.</li>
+                    <li><strong>Suite integration:</strong> app-generated or app-read content can be sent to AI Chat where you use suite integration. Connection settings can limit file creation/editing/deletion and profile sharing where available.</li>
+                    <li><strong>Third-party AI terms:</strong> use of underlying AI providers may be subject to Google, Cloudflare, or other provider terms. We are not responsible for provider changes, outages, filters, or policies.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="acceptable-use">
+                <h2>11. Acceptable use</h2>
+                <p>You must not:</p>
+                <ul>
+                    <li>violate laws, regulations, court orders, sanctions, export controls, privacy, intellectual property, or third-party rights;</li>
+                    <li>harass, threaten, bully, stalk, intimidate, abuse, defame, impersonate, or harm any person or organization;</li>
+                    <li>submit malware, viruses, ransomware, phishing, spam, deceptive content, fraud, fake accounts, fake reviews, or misleading generated content;</li>
+                    <li>attempt unauthorized access, circumvent security, bypass access controls, probe without permission, exploit vulnerabilities, or access another user's data;</li>
+                    <li>scrape, harvest, mine, or download data in violation of law, robots.txt, provider terms, rate limits, or access controls;</li>
+                    <li>overload, disrupt, degrade, stress-test, or interfere with Services, networks, Firebase, Cloudflare, Google, GitHub, AI, search, or third-party systems without permission;</li>
+                    <li>circumvent rate limits, quotas, size limits, sync limits, output limits, or technical restrictions;</li>
+                    <li>use Services for illegal gambling, unlawful surveillance, discriminatory profiling, regulated high-risk uses, weapons, harm, or exploitation;</li>
+                    <li>reverse engineer, decompile, disassemble, or attempt to extract source code, models, keys, or secrets except to extent applicable law prohibits the restriction or you have permission;</li>
+                    <li>remove or obscure copyright, trademark, attribution, source, security, legal notices, or required third-party notices;</li>
+                    <li>misrepresent identity, affiliation, authority, source, ownership, or generated status; claim sponsorship, partnership, or endorsement by EmeraldNetwork, GitHub, Cloudflare, Google, Firebase, Discord, Minecraft, or AI providers without permission;</li>
+                    <li>use our name, logo, or branding without permission;</li>
+                    <li>use Services to create or distribute sexual exploitation of children, human trafficking, terrorism, self-harm instructions, or other prohibited content.</li>
+                </ul>
+                <p>
+                    Security research for vulnerability reporting is allowed only for good-faith vulnerability reporting:
+                    do not access, modify, exfiltrate, or disrupt others' data; use test accounts; give reasonable time to fix; report privately.
+                </p>
             </div>
 
             <div class="legal-section" id="third-party">
-                <h2>6. Third-Party Services</h2>
-                <p>Our services may integrate with or link to third-party platforms such as Discord and Minecraft. We are not responsible for the content, policies, or practices of any third-party services. Your use of those platforms is governed by their respective terms and policies.</p>
-                <p>Any third-party services connected to EmeraldNetwork services are provided "as-is" and we make no warranties regarding their availability or reliability.</p>
-            </div>
-
-            <div class="legal-section" id="availability">
-                <h2>7. Service Availability</h2>
-                <p>We strive to keep EmeraldNetwork services available and reliable. However, we do not guarantee uninterrupted or error-free operation. We may temporarily suspend access to our services for maintenance, updates, or other operational reasons, with or without prior notice.</p>
-                <p>You can check the current status of our services on the <a href="status">System Status</a> page.</p>
-            </div>
-
-            <div class="legal-section" id="updates">
-                <h2>8. Updates to Services & These Terms</h2>
-                <p>We may update, modify, or discontinue features of our services at any time. We will try to provide reasonable advance notice for significant changes.</p>
-                <p>We may revise these Terms from time to time. When we make material changes, we will update the "Last updated" date at the top of this page. Continued use of our services after any changes constitutes your acceptance of the new Terms.</p>
+                <h2>12. Third-party services</h2>
+                <p>
+                    Third-Party Services are provided by third parties, not EmeraldNetwork. We do not control, guarantee, or
+                    endorse them. Their terms, privacy policies, cookies, data practices, acceptable use, output policies,
+                    availability, security, and liability rules apply.
+                </p>
+                <ul>
+                    <li>Links to external sites do not imply endorsement. You use third-party services at your own risk.</li>
+                    <li>We are not responsible for third-party content, ads, policies, omissions, data practices, payments, output, or damage.</li>
+                    <li>Some apps load libraries/scripts from CDNs or call external services on demand. No guarantee those remain available.</li>
+                    <li>Discord bot use is subject to Discord terms and server rules. Minecraft plugin use is subject to Minecraft and server rules. Separate products may not be part of this repository.</li>
+                </ul>
+                <p>
+                    Examples of third-party services and their separate agreements include:
+                </p>
+                <ul>
+                    <li><strong>GitHub:</strong> Terms of Service; Privacy Statement; Acceptable Use Policies; GitHub Pages documentation; security advisories. GitHub may log IP addresses for security. Public repositories can be viewed or forked subject to GitHub rules and any included license. No separate open-source license is granted by these Terms.</li>
+                    <li><strong>Cloudflare:</strong> Self-Serve Subscription Agreement; Website Terms; Service-Specific Terms; Privacy Policy; Cookie Policy; Data Processing Addendum; acceptable use. Where used, Cloudflare provides networking, static hosting/proxy, security, backend, authentication, sync, AI/search/image, and CDN services; it may process request, account, synced, AI/search, and log data. EmeraldNetwork is not responsible for Cloudflare outages or policy changes.</li>
+                    <li><strong>Google / Firebase:</strong> Google Terms of Service; Google Privacy Policy; Google APIs Terms of Service; Google API Services User Data Policy; Firebase Terms; provider-specific terms. Where used, Google provides Sign-In/OAuth, Google Fonts, Firebase Realtime Database, Google APIs, AI, or search. Minimum age, consent, data retention, transfer, output, and acceptable-use rules apply. EmeraldNetwork is not responsible for Google services.</li>
+                    <li><strong>CDNs / libraries:</strong> cdnjs, jsDelivr, unpkg, SheetJS CDN, PDF.js, XLSX, KaTeX, and other libraries/scripts have separate licenses and policies.</li>
+                    <li><strong>AI / search / social / platform providers:</strong> Discord, Minecraft, YouTube, Instagram, GitHub, Bing, DuckDuckGo, Wikipedia, Reddit, AI model providers, image/audio providers, and IP geolocation providers have separate policies.</li>
+                </ul>
+                <p>
+                    Third-party service terms may include their own arbitration, class-action waivers, indemnities, liability
+                    limits, content-license, output, suspension, or termination rules. Those rules apply between you and the
+                    third party; they do not change EmeraldNetwork's own terms unless applicable law requires otherwise.
+                </p>
             </div>
 
             <div class="legal-section" id="intellectual-property">
-                <h2>9. Intellectual Property</h2>
-                <p>All content, code, designs, logos, and branding related to EmeraldNetwork are owned by EmeraldNetwork / IceEmerald or our licensors and are protected by copyright, trademark, and other intellectual property laws.</p>
-                <p>You are granted a limited, non-exclusive, non-transferable license to use our services for their intended purposes. You may not copy, reproduce, distribute, modify, or create derivative works of our content or software without express written permission.</p>
+                <h2>13. Intellectual property</h2>
+                <ul>
+                    <li>EmeraldNetwork, its name, logo, design, software, content, and branding remain owned by EmeraldNetwork / IceEmerald or licensors.</li>
+                    <li>You receive a limited, revocable, non-exclusive, non-transferable license to access and use Services for personal or authorized purposes, subject to these Terms.</li>
+                    <li>No trademark, publicity, endorsement, or brand license is granted.</li>
+                    <li>Source code, documentation, assets, and repository content may have separate licenses. Unless a separate license is clearly provided, no open-source license is granted by these Terms.</li>
+                    <li>You may not copy, reproduce, distribute, modify, create derivative works, sell, sublicense, or exploit our content/software except as permitted by law or explicit permission.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="privacy">
+                <h2>14. Privacy &amp; data</h2>
+                <p>
+                    Our <a href="privacy">Privacy Policy</a> explains personal data, purposes, storage, retention, sharing,
+                    rights, and security. You agree we may process data as described. You must not use Services to violate
+                    privacy or data protection laws. You are responsible for data you provide, including data about others;
+                    you must have a lawful basis and required notices for personal data you include.
+                </p>
+            </div>
+
+            <div class="legal-section" id="feedback">
+                <h2>15. Feedback</h2>
+                <p>
+                    If you provide feedback, suggestions, ideas, bug reports, or recommendations, you grant us a perpetual,
+                    irrevocable, worldwide, royalty-free, sublicensable license to use, implement, modify, publish, and
+                    commercialize it without obligation. Do not include confidential information or rights you cannot grant.
+                    Security reports remain subject to responsible disclosure.
+                </p>
+            </div>
+
+            <div class="legal-section" id="copyright">
+                <h2>16. Copyright &amp; DMCA</h2>
+                <p>
+                    Respect copyright. If you believe content infringes your rights, contact
+                    <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a> with a complete
+                    notice. Repeat infringers may have content removed or accounts terminated. Counter-notices may be
+                    handled where applicable. Do not submit knowingly false infringement claims.
+                </p>
+            </div>
+
+            <div class="legal-section" id="availability">
+                <h2>17. Availability &amp; changes</h2>
+                <ul>
+                    <li>Services are provided "as is" and "as available." No guarantee uptime, availability, offline operation, sync, backups, AI output, search, security, or error-free performance.</li>
+                    <li>We may modify, suspend, discontinue, rate-limit, block, or remove features, accounts, content, share links, synced data, or integrations at any time. Check <a href="status">System Status</a> where available.</li>
+                    <li>We may change these Terms. Updated date will change. Material changes will be notified where required. Continued use after notice means acceptance to extent permitted by law.</li>
+                    <li>Service-worker updates may reload the page after an updated worker activates.</li>
+                </ul>
             </div>
 
             <div class="legal-section" id="disclaimers">
-                <h2>10. Disclaimers</h2>
-                <p>Our services are provided on an "as is" and "as available" basis, without warranties of any kind — whether express, implied, statutory, or otherwise. To the fullest extent permitted by applicable law, we disclaim all warranties, including merchantability, fitness for a particular purpose, and non-infringement.</p>
-                <p>We do not warrant that our services will be uninterrupted, timely, secure, or error-free, or that any defects will be corrected.</p>
+                <h2>18. Disclaimers</h2>
+                <p>
+                    TO THE FULLEST EXTENT PERMITTED BY LAW, SERVICES ARE PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT
+                    WARRANTIES OF ANY KIND, EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE. WE DISCLAIM MERCHANTABILITY, FITNESS
+                    FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, QUIET ENJOYMENT, ACCURACY, RELIABILITY, SECURITY,
+                    UNINTERRUPTED OPERATION, ERROR-FREE OPERATION, DATA INTEGRITY, AND FITNESS FOR ANY PURPOSE.
+                </p>
+                <p>
+                    NO ADVICE OR INFORMATION CREATES WARRANTY. NO GUARANTEE THAT DEFECTS WILL BE CORRECTED, DATA WILL BE
+                    RECOVERED, EXPORTS WILL WORK, SHARE LINKS WILL REMAIN AVAILABLE, THIRD-PARTY SERVICES WILL WORK, OR AI
+                    OUTPUT WILL BE SAFE OR CORRECT. NO CLIENT-SIDE OR OFFLINE FEATURE ELIMINATES RISK.
+                </p>
             </div>
 
             <div class="legal-section" id="liability">
-                <h2>11. Limitation of Liability</h2>
-                <p>To the fullest extent permitted by law, EmeraldNetwork and its contributors shall not be liable for any indirect, incidental, special, consequential, or punitive damages — including but not limited to loss of data, loss of profits, or service interruption — arising out of or in connection with your use of, or inability to use, our services.</p>
-                <p>Our total liability to you for any claim arising from your use of our services shall not exceed the amount you paid (if any) to use the applicable service in the 12 months prior to the claim.</p>
+                <h2>19. Limitation of liability</h2>
+                <p>
+                    TO THE FULLEST EXTENT PERMITTED BY LAW, EMERALDNETWORK AND ITS CONTRIBUTORS, AFFILIATES, LICENSORS,
+                    AND SERVICE PROVIDERS WILL NOT BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY,
+                    OR PUNITIVE DAMAGES; LOSS OF DATA; LOSS OF PROFITS; LOSS OF REVENUE; LOSS OF GOODWILL; BUSINESS
+                    INTERRUPTION; COST OF SUBSTITUTE SERVICES; OR DAMAGE ARISING FROM YOUR CONTENT, AI OUTPUT, THIRD-PARTY
+                    SERVICES, SHARE LINKS, SYNC, OFFLINE MODE, SECURITY, OR USE/INABILITY TO USE SERVICES.
+                </p>
+                <p>
+                    OUR TOTAL AGGREGATE LIABILITY FOR ANY CLAIM ARISING FROM OR RELATING TO SERVICES OR THESE TERMS WILL
+                    NOT EXCEED THE GREATER OF (A) AMOUNT YOU PAID US FOR THE RELEVANT SERVICE IN THE 12 MONTHS BEFORE THE
+                    CLAIM OR (B) US$50, EXCEPT WHERE LIABILITY CANNOT BE LIMITED BY LAW. IF NO AMOUNT WAS PAID, NO LIABILITY
+                    BEYOND STATUTORY MINIMUMS IS IMPOSED.
+                </p>
+                <p>
+                    Some jurisdictions do not allow these limits. These disclaimers do not exclude liability that cannot be
+                    excluded under applicable law, including fraud, death/personal injury caused by negligence where
+                    applicable, gross negligence, willful misconduct, or mandatory consumer rights.
+                </p>
+            </div>
+
+            <div class="legal-section" id="indemnity">
+                <h2>20. Indemnity</h2>
+                <p>
+                    You agree to defend, indemnify, and hold harmless EmeraldNetwork, IceEmerald, contributors, and service
+                    providers from claims, damages, losses, costs, and expenses (including reasonable legal fees) arising
+                    from Your Content; your use/misuse; violation of these Terms; violation of law; infringement or privacy
+                    violation; unauthorized sharing; AI output you use; or disputes with other users/third parties. This
+                    does not apply where prohibited by law and does not cover our own violations or gross negligence.
+                </p>
             </div>
 
             <div class="legal-section" id="termination">
-                <h2>12. Termination</h2>
-                <p>We reserve the right to suspend or terminate your access to any or all EmeraldNetwork services at any time, with or without notice, for conduct that we determine in our sole discretion to violate these Terms or is harmful to other users, us, or third parties.</p>
-                <p>You may stop using our services at any time. Termination does not affect rights or obligations that arose before termination.</p>
+                <h2>21. Termination</h2>
+                <ul>
+                    <li><strong>By you:</strong> stop using Services anytime. Sign out, clear local data, reset synced data, export data, request account deletion, or close third-party accounts where applicable.</li>
+                    <li><strong>By us:</strong> suspend/terminate access for violation, risk, abuse, fraud, security, legal requirement, or operational reasons, with or without notice where permitted.</li>
+                    <li><strong>Content:</strong> we may remove content or share links that violate these Terms, law, or third-party rights.</li>
+                    <li><strong>No liability:</strong> termination does not create liability. You remain responsible for pre-termination conduct.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="survival">
+                <h2>22. Survival</h2>
+                <p>
+                    Sections concerning ownership, licenses, acceptable use, third-party services, intellectual property,
+                    feedback, privacy, disclaimers, limitation of liability, indemnity, termination, governing law, disputes,
+                    and general provisions survive termination. Local copies on your device remain your responsibility.
+                </p>
             </div>
 
             <div class="legal-section" id="governing-law">
-                <h2>13. Governing Law</h2>
-                <p>These Terms are governed by and construed in accordance with applicable law, without regard to conflict of law principles. Any disputes arising from these Terms or your use of our services shall be resolved in a manner consistent with applicable law.</p>
+                <h2>23. Governing law &amp; disputes</h2>
+                <p>
+                    These Terms are governed by applicable law. No specific arbitration, class-action waiver, or exclusive
+                    venue is imposed by this document unless separately stated in writing. Disputes shall be brought in a
+                    court of competent jurisdiction. Mandatory consumer protection, privacy, and non-waivable rights under
+                    applicable law remain.
+                </p>
+                <p>
+                    Third-party services are separate agreements. Their dispute rules apply between you and them. Before
+                    claiming, contact us to resolve in good faith. Nothing limits rights to seek injunctive relief for
+                    intellectual property, security, or unauthorized access.
+                </p>
+            </div>
+
+            <div class="legal-section" id="general">
+                <h2>24. General</h2>
+                <ul>
+                    <li><strong>Entire agreement:</strong> these Terms, Privacy Policy, feature-specific notices, and separate third-party agreements form the agreement for their subjects.</li>
+                    <li><strong>Order of precedence:</strong> separate signed agreement, then feature-specific notice, then these Terms, while respecting mandatory law and third-party terms for third-party services.</li>
+                    <li><strong>Severability:</strong> invalid provision is limited/removed; rest remains.</li>
+                    <li><strong>No waiver:</strong> failure to enforce is not waiver.</li>
+                    <li><strong>Assignment:</strong> you may not assign without consent; we may assign to affiliate/successor.</li>
+                    <li><strong>Independent relationship:</strong> no partnership, agency, employment, franchise, or third-party beneficiary created. Third parties have no rights under these Terms except as stated.</li>
+                    <li><strong>Force majeure:</strong> not liable for events beyond reasonable control.</li>
+                    <li><strong>Notices:</strong> legal notices to contact email; service notices may be posted or emailed.</li>
+                    <li><strong>Language:</strong> English version controls if translations conflict.</li>
+                </ul>
             </div>
 
             <div class="legal-section" id="contact">
-                <h2>14. Contact Us</h2>
-                <p>If you have questions about these Terms, please reach out: <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>. We will respond within a reasonable timeframe.</p>
+                <h2>25. Contact</h2>
+                <p>
+                    Questions about these Terms: <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>.
+                </p>
+                <p>
+                    Privacy: <a href="privacy">Privacy Policy</a> ·
+                    Status: <a href="status">System Status</a> · Website: <a href="/">EmeraldNetwork</a>.
+                </p>
             </div>
         </div>
     </main>
@@ -167,7 +431,7 @@
             </div>
             <div class="footer-social-links">
                 <a href="https://youtube.com/iceemerald" target="_blank" rel="noopener noreferrer" class="social-icon-button-footer" aria-label="YouTube">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-2C18.88 4 12 4 12 4s-6.88 0-8.59.42a2.78 2.78 0 0 0-1.95 2A29.94 29.94 0 0 0 1 12a29.94 29.94 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 2C5.12 20 12 20 12 20s6.88 0 8.59-.42a2.78 2.78 0 0 0 1.95-2A29.94 29.94 0 0 0 23 12a29.94 29.94 0 0 0-.46-5.58z"></path><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"></polygon></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-2C18.88 4 12 4 12 4s-6.88 0-8.59.42a2.78 2.78 0 0 0-1.95 2A29.94 29.94 0 0 0 1 12a29.94 29.94 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 2C5.12 20 12 20 12 20s6.88 0 8.59-.42a2.78 2.78 0 0 0 1.95 2A29.94 29.94 0 0 0 23 12a29.94 29.94 0 0 0-.46-5.58z"></path><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"></polygon></svg>
                 </a>
                 <a href="https://instagram.com/iceemerald23" target="_blank" rel="noopener noreferrer" class="social-icon-button-footer" aria-label="Instagram">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.5" y2="6.5"/></svg>

@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+    <meta name="referrer" content="origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EmeraldNetwork | Privacy Policy</title>
-    <meta name="description" content="Read our Privacy Policy to understand how we collect, use, and protect your personal information.">
+    <meta name="description" content="Read our Privacy Policy to understand what EmeraldNetwork collects, where data is held, why it is used, and your choices.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/assets/styles/style.css" />
@@ -21,6 +23,7 @@
             </a>
             <nav class="nav-links">
                 <a href="/">Home</a>
+                <a href="terms">Terms of Use</a>
             </nav>
         </div>
     </header>
@@ -36,145 +39,471 @@
     <main>
         <div class="legal-page">
             <h1>Privacy Policy</h1>
-            <p class="legal-meta">Last updated: May 22, 2026</p>
+            <p class="legal-meta">Last updated: November 30, 2026</p>
 
             <div class="legal-toc">
                 <p>Contents</p>
                 <ol>
-                    <li><a href="#introduction">Introduction</a></li>
-                    <li><a href="#data-collect">Personal Data We Collect</a></li>
-                    <li><a href="#how-we-use">How We Use Your Data</a></li>
-                    <li><a href="#legal-basis">Legal Basis for Processing</a></li>
-                    <li><a href="#sharing">How We Share Your Data</a></li>
-                    <li><a href="#cookies">Cookies & Tracking Technologies</a></li>
-                    <li><a href="#retention">Data Retention</a></li>
-                    <li><a href="#security">Data Security</a></li>
-                    <li><a href="#your-rights">Your Rights & Choices</a></li>
-                    <li><a href="#children">Children's Privacy</a></li>
-                    <li><a href="#third-party">Third-Party Services</a></li>
-                    <li><a href="#changes">Changes to This Policy</a></li>
-                    <li><a href="#contact">Contact Us</a></li>
+                    <li><a href="#introduction">Introduction &amp; scope</a></li>
+                    <li><a href="#controller">Who is responsible</a></li>
+                    <li><a href="#summary">Short version</a></li>
+                    <li><a href="#data-collect">Personal data we collect</a></li>
+                    <li><a href="#what-is-held">What is actually held &amp; where</a></li>
+                    <li><a href="#not-collected">What we do not collect</a></li>
+                    <li><a href="#how-we-use">Purposes for processing</a></li>
+                    <li><a href="#legal-basis">Legal bases</a></li>
+                    <li><a href="#sharing">Sharing, service providers &amp; recipients</a></li>
+                    <li><a href="#third-party">Third-party services</a></li>
+                    <li><a href="#cookies">Cookies &amp; browser storage</a></li>
+                    <li><a href="#account-sync">Account, sync &amp; local-first storage</a></li>
+                    <li><a href="#ai-chat">AI Chat &amp; Live Voice</a></li>
+                    <li><a href="#collaboration">Notes live collaboration &amp; share links</a></li>
+                    <li><a href="#children">Children</a></li>
+                    <li><a href="#retention">Retention &amp; deletion</a></li>
+                    <li><a href="#your-rights">Your rights &amp; choices</a></li>
+                    <li><a href="#security">Security</a></li>
+                    <li><a href="#transfers">International transfers</a></li>
+                    <li><a href="#changes">Changes to this policy</a></li>
+                    <li><a href="#contact">Contact</a></li>
                 </ol>
             </div>
 
             <div class="legal-section" id="introduction">
-                <h2>1. Introduction</h2>
-                <p>At EmeraldNetwork ("we," "us," or "our"), your privacy is important to us. This Privacy Policy explains what personal data we collect, how we use it, and what rights you have regarding your data when you use our services.</p>
-                <p>Please read this policy carefully. By using our services, you acknowledge that you have read and understood this Privacy Policy.</p>
+                <h2>1. Introduction &amp; scope</h2>
+                <p>
+                    EmeraldNetwork ("we," "us," or "our") operates the EmeraldNetwork website, account features, browser apps,
+                    and related services (together, the "Services"). This Privacy Policy explains what information is collected,
+                    why it is used, where it is stored, who can receive it, how long it is kept, and what choices you have.
+                </p>
+                <p>
+                    This policy applies when you visit <code>emeraldnetwork.groups.id</code>, use EmeraldNetwork pages or apps,
+                    create an account, sign in with Google, sync data, use live sharing, use AI Chat or Live Voice, use the
+                    Discord bot page or connected Discord feature, or contact us. It does not apply to separate third-party
+                    services that have their own privacy policies.
+                </p>
+                <p>
+                    EmeraldNetwork is primarily a static, local-first website. Many apps can be used with data stored in your
+                    browser. Some features require an account, a network connection, or a connected service. The details below
+                    describe both browser-held data and any data sent to EmeraldNetwork-controlled or third-party services.
+                </p>
+                <p>
+                    This policy is written to be clear and complete, but it is not legal advice. You may have additional rights
+                    under laws that apply to you. Nothing here reduces rights you cannot waive by contract.
+                </p>
+            </div>
+
+            <div class="legal-section" id="controller">
+                <h2>2. Who is responsible</h2>
+                <p>
+                    The data controller for EmeraldNetwork-operated services is <strong>EmeraldNetwork / IceEmerald</strong>.
+                    You can contact us about privacy at <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>.
+                </p>
+                <p>
+                    We are not responsible for separate services operated by other companies. Those providers may act as
+                    independent controllers or as processors for EmeraldNetwork depending on the service. Their own terms and
+                    privacy notices apply to their services. See Section 10 and Section 11.
+                </p>
+            </div>
+
+            <div class="legal-section" id="summary">
+                <h2>3. Short version</h2>
+                <ul>
+                    <li><strong>What we collect:</strong> only what is needed to provide, secure, and improve the Services. See Section 4.</li>
+                    <li><strong>Account data:</strong> email, account type, session/device data, optional profile details, synced app data, and activity history. See Section 5.</li>
+                    <li><strong>Local data:</strong> notes, docs, slides, sheets, flowcharts, Drive files, AI chats, memories, preferences, and caches stay in your browser unless a feature sends them out. See Section 5 and Section 13.</li>
+                    <li><strong>No ads or sale:</strong> no advertising, no analytics or tracking scripts, and no sale of personal data. See Section 8.</li>
+                    <li><strong>Third parties:</strong> hosting, network, Google, GitHub, Firebase, CDN, AI, search, Discord, and other providers may process data under their own policies. See Section 10 and Section 11.</li>
+                    <li><strong>Your content:</strong> you keep ownership. You choose what to share, sync, export, or send to connected services. See Section 13 and Section 14.</li>
+                    <li><strong>Share links:</strong> some links contain your content. Treat them as public to anyone who has the link. See Section 14.</li>
+                    <li><strong>Rights:</strong> access, correction, deletion, restriction, objection, portability, withdrawal of consent where applicable, and complaints. See Section 17.</li>
+                </ul>
             </div>
 
             <div class="legal-section" id="data-collect">
-                <h2>2. Personal Data We Collect</h2>
-                <p>We collect data from you in several ways — directly when you interact with us, and automatically when you use our services. The data we collect depends on which services you use.</p>
-                <p><strong>Data you provide directly:</strong></p>
+                <h2>4. Personal data we collect</h2>
+                <p>
+                    "Personal data" means any information relating to an identified or identifiable person. We only process
+                    categories below when you use the relevant feature, when you provide information, when it is necessary
+                    for security, or when a connected service sends it. We do not require every category from every user.
+                </p>
+
+                <h3>4.1 Data you provide directly</h3>
                 <ul>
-                    <li><strong>Contact information:</strong> Your email address when you contact us or subscribe to updates.</li>
-                    <li><strong>User-generated content:</strong> Any messages, configurations, or content you create through our services.</li>
-                    <li><strong>Communications:</strong> Any messages or correspondence you send to us directly (e.g., support requests).</li>
+                    <li><strong>Account registration:</strong> email address; password for email/password accounts; selected sign-in provider ("email" or Google); optional return URL after sign-in; device identifier and basic device info at registration.</li>
+                    <li><strong>Password:</strong> for email/password accounts, your password is sent to the account service to create or verify the account. The site does not intentionally store plain-text passwords in browser storage. The account service stores a password hash, not your plain-text password.</li>
+                    <li><strong>Google Sign-In:</strong> if you choose Google, Google authenticates you. EmeraldNetwork receives account identifiers Google returns, such as email address and sign-in provider, and a session token. We do not receive your Google password.</li>
+                    <li><strong>Profile information:</strong> optional display name; profile photo (JPG or PNG up to 2 MB before client-side compression; stored profile photo may be compressed); birthday; gender; phone number; city; region; country. Gender is optional and can be "Prefer not to say."</li>
+                    <li><strong>Connections / permissions:</strong> settings such as whether AI Chat may create, edit, or delete files, and whether profile details may be shared with AI Chat (<code>emerald.account.connections</code>).</li>
+                    <li><strong>Content you create or upload:</strong> notes, documents, slides, spreadsheets, flowcharts, Drive files and folders, drawings, images, audio, video, attachments, comments, generated images, chat messages, memories, share links, and app settings.</li>
+                    <li><strong>Contact:</strong> messages, support requests, security reports, feedback, and correspondence sent to us.</li>
+                    <li><strong>Network-collaboration identity:</strong> for Notes live sharing, a collaborator name and color. The app can generate a pseudonymous name such as "Nova 42"; you may edit it. A random collaborator id is used for presence.</li>
                 </ul>
-                <p><strong>Data collected automatically:</strong></p>
+
+                <h3>4.2 Data collected automatically</h3>
                 <ul>
-                    <li><strong>Usage data:</strong> Information about how you interact with our website and services, such as pages visited, features used, and time spent.</li>
-                    <li><strong>Device & technical data:</strong> IP address, browser type and version, operating system, referring URLs, and other standard log data.</li>
-                    <li><strong>Cookies & similar technologies:</strong> Small files stored on your device that help us remember your preferences and improve your experience. See Section 6 for more detail.</li>
+                    <li><strong>Session and authentication:</strong> signed session token; session creation/update time; sign-in provider; signed-in email; sign-out state; return URL; reset tokens passed in URL after Google sign-in (removed from the URL after processing).</li>
+                    <li><strong>Device information:</strong> random device id; device name/platform; browser user agent (truncated for sync); browser language; device type inferred from user agent; added/updated timestamps; current-device flag; signed-out state; list of signed-in devices.</li>
+                    <li><strong>Activity history:</strong> kind of action; label/title; page path; timestamp; repeat count; id. Up to 400 recent entries are kept. Activity history is synced when signed in and online.</li>
+                    <li><strong>App state:</strong> theme; layout; collapsed panels; recent files; drafts; local settings; onboarding state; selected models; collaboration state; cached pages and assets.</li>
+                    <li><strong>Technical requests:</strong> IP address; request time; URL requested; HTTP headers; referrer; browser and operating system; network information; error/log data; service-worker cache entries. These may be processed by our host, network, Cloudflare, GitHub, Google, Firebase, CDNs, and connected services.</li>
+                    <li><strong>Storage usage:</strong> browser storage estimates shown on the account page; local app data sizes; account snapshot size. Sheets "Save failed" can occur if IndexedDB is unavailable.</li>
+                    <li><strong>Live voice:</strong> microphone audio; speech transcripts where generated; voice session data; participant name; saved memories; basic account context where enabled. Microphone permission is requested by your browser. Optional camera video or screen sharing sends JPEG video frames to Live Voice services when you enable video/screen mode; video is off by default. Screen sharing can capture screen content you choose to share.</li>
+                </ul>
+
+                <h3>4.3 Data from third parties</h3>
+                <ul>
+                    <li>Google may provide sign-in identifiers and account status. Google's terms and privacy policy apply.</li>
+                    <li>Connected services may send data needed to provide their integration.</li>
+                    <li>Web pages, attachments, shared notes, shared chats, or files you choose to open may contain personal data from others. You are responsible for having a right to use that data.</li>
+                    <li>Discord, Minecraft servers, or other platforms may provide event/message data to features you enable there. Those platforms' policies apply.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="what-is-held">
+                <h2>5. What is actually held &amp; where</h2>
+                <p>
+                    This section is intentionally specific. Exact keys and storage details can change as the apps evolve;
+                    the privacy principles do not change.
+                </p>
+
+                <h3>5.1 In your browser</h3>
+                <p>
+                    EmeraldNetwork uses IndexedDB, <code>localStorage</code>, <code>sessionStorage</code>, Cache Storage,
+                    BroadcastChannel, and in-memory state. No analytics cookie is set by EmeraldNetwork.
+                </p>
+                <table>
+                    <thead><tr><th>Storage</th><th>What is held</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td>IndexedDB <code>emeraldcore.storage.suite</code></td>
+                            <td>Account-scoped app data under <code>acct:&lt;account&gt;:&lt;key&gt;</code> or <code>guest</code> scope. Shared Notes, Docs, Slides, Flowchart, AI Chat, Drive metadata, profile, settings, activity history, and app keys.</td>
+                        </tr>
+                        <tr>
+                            <td>IndexedDB <code>emeraldcore.storage.suite.sheets</code></td>
+                            <td>Sheets workbooks in a <code>workbooks</code> store; recent workbook key <code>emeraldcore.suite.sheets.recent</code>. Sheets is separate and not part of account sync.</td>
+                        </tr>
+                        <tr>
+                            <td><code>localStorage</code> / <code>sessionStorage</code></td>
+                            <td>Auth session <code>emerald.auth.session</code>; return URL <code>emerald.auth.return_url</code>; device id <code>emerald.device.id</code>; sync ETag <code>emerald.auth.sync_etag</code>; profile <code>emerald.account.profile.*</code>; devices <code>emerald.account.devices</code>; theme/preferences; migrated app keys.</td>
+                        </tr>
+                        <tr>
+                            <td>Service worker Cache Storage</td>
+                            <td>Offline page and a small shell asset list: <code>offline.html</code>, <code>style.css</code>, favicon, <code>nointernet.webp</code>, and shared scripts. App HTML, app scripts, and app data are not pre-cached.</td>
+                        </tr>
+                        <tr>
+                            <td>BroadcastChannel</td>
+                            <td>Cross-tab notifications only; not a long-term server store.</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>5.2 Representative key names</h3>
+                <p>Key names are implementation details, but current names include:</p>
+                <ul>
+                    <li><strong>Auth/account:</strong> <code>emerald.auth.session</code>, <code>emerald.auth.return_url</code>, <code>emerald.auth.sync_etag</code>, <code>emerald.device.id</code>, <code>emerald.account.profile</code>, <code>emerald.account.profile.&lt;email&gt;</code>, <code>emerald.account.devices</code>, <code>emerald.account.connections</code>, <code>emerald.account.signout_requests</code>.</li>
+                    <li><strong>Activity:</strong> <code>emerald.activity.history.v1</code>, synced copy <code>emerald.activity.history</code> in exports.</li>
+                    <li><strong>Suite apps:</strong> <code>emeraldcore.storage.suite.notes</code>, <code>emeraldcore.storage.suite.docs</code>, <code>emeraldcore.storage.suite.docs.*</code>, <code>emeraldcore.storage.suite.docs.versions.*</code>, <code>emeraldcore.storage.suite.slides</code>, <code>emeraldcore.storage.suite.slides.*</code>, <code>emeraldcore.storage.suite.notes.collaborator</code>, <code>emeraldcore.storage.suite.notes.collab_*</code>.</li>
+                    <li><strong>Drive:</strong> <code>emerald.drive.folders</code>, <code>emerald.drive.files</code>, <code>emerald.drive.flags</code>, <code>emerald.drive.trash</code>, <code>emerald.drive.columns.*</code>.</li>
+                    <li><strong>AI Chat:</strong> <code>en_chat_convs</code>, <code>en_chat_lib</code>, <code>en_chat_settings</code>, <code>en_chat_memory</code>, <code>en_onboarded</code>, share key <code>#import=</code>.</li>
+                    <li><strong>Wiki/preferences:</strong> <code>emeraldcore.wiki.theme</code>, <code>emeraldcore.wiki.collapsed</code>.</li>
+                    <li><strong>Sheets:</strong> separate <code>emeraldcore.storage.suite.sheets</code> database; workbooks are not included in account sync.</li>
+                </ul>
+
+                <h3>5.3 On EmeraldNetwork-controlled account and sync service</h3>
+                <p>
+                    When configured, the account/sync service stores account records server-side. Based on the current
+                    implementation, a user record contains:
+                </p>
+                <ul>
+                    <li><strong>email</strong> (account key);</li>
+                    <li><strong>passwordHash</strong> for email/password accounts, or null;</li>
+                    <li><strong>provider</strong>, such as <code>email</code> or <code>google</code>;</li>
+                    <li><strong>data</strong> JSON snapshot, including synced app data, profile data, device list, activity history, connection settings, sign-out requests, and sync metadata;</li>
+                    <li><strong>createdAt</strong>, <strong>updatedAt</strong>, <strong>lastLoginAt</strong>, <strong>dataResetAt</strong>.</li>
+                </ul>
+                <p>
+                    Signed session tokens are short-lived (currently 7 days) and sent as <code>Authorization: Bearer</code>.
+                    Device sign-out removes presence from the device list and records a sign-out request. Resetting account
+                    data clears the synced <code>data</code> object and local matching shared-database keys; it does not
+                    delete your account record. Sheets workbooks in the separate Sheets database are not restored from
+                    account sync.
+                </p>
+                <p>
+                    Sync snapshots are size-limited. If a snapshot exceeds the configured limit, sync can fail. Data not
+                    successfully synced remains local. Offline edits sync after reconnection.
+                </p>
+
+                <h3>5.4 On third-party services</h3>
+                <ul>
+                    <li><strong>Firebase Realtime Database (Google):</strong> Notes live sharing stores shared note data, session status, permission, owner id, note id, presence, collaborator id/name/color, cursor, timestamps. Firebase may process IP address, user agent, and service logs under Firebase terms.</li>
+                    <li><strong>Google Sign-In / OAuth:</strong> Google receives authentication requests and returns sign-in data. Google terms and privacy policy apply.</li>
+                    <li><strong>AI Chat backend / AI providers:</strong> prompts, conversation history, memories, attachments, optional profile fields, model choice, connection settings, and live audio may be processed to generate responses. Search queries and URLs may be forwarded to search providers. Image prompts/images may be processed for image generation. Provider-specific terms apply.</li>
+                    <li><strong>Hosting/network/CDN providers:</strong> hosting provider, Cloudflare, GitHub Pages, cdnjs, jsDelivr, unpkg, SheetJS CDN, Google Fonts, and similar services may receive request data, IP address, user agent, and referrer.</li>
+                    <li><strong>IP geolocation:</strong> profile setup may call <code>ipwho.is</code> or <code>ipapi.co</code> to suggest city, region, and country. You must save suggestions yourself. Their policies apply.</li>
+                    <li><strong>Discord / Minecraft:</strong> if you use connected Discord or Minecraft features, those platforms and servers receive data under their own policies.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="not-collected">
+                <h2>6. What we do not collect</h2>
+                <ul>
+                    <li>No advertising profile. No interest-based ads. No sale or rental of personal data.</li>
+                    <li>No analytics or tracking script. No first-party cookie for analytics. No pixel tracking on EmeraldNetwork pages.</li>
+                    <li>No payment card or payment account information is collected by EmeraldNetwork. No payment feature is present in this repository.</li>
+                    <li>No plain-text password storage in browser storage. No API key is intentionally placed in public page JavaScript for AI features.</li>
+                    <li>No requirement to share optional profile fields. Profile sharing with AI Chat is off unless enabled.</li>
+                    <li>No requirement to keep app data in the cloud. Local-only use is possible for some apps; sign-in is required for protected routes and connected features.</li>
+                    <li>No scanning of files you do not choose to open, attach, share, or sync.</li>
+                    <li>No listening to microphone audio unless you use Live Voice and grant browser microphone permission. No camera or screen capture occurs unless you explicitly start camera/screen sharing or screenshot insertion; video is off by default.</li>
+                    <li>We do not intentionally collect personal data from children under 13. See Section 15.</li>
                 </ul>
             </div>
 
             <div class="legal-section" id="how-we-use">
-                <h2>3. How We Use Your Data</h2>
-                <p>We use the data we collect for the following purposes:</p>
+                <h2>7. Purposes for processing</h2>
                 <ul>
-                    <li><strong>To provide and operate our services</strong> — processing commands, loading configurations, and delivering features you request.</li>
-                    <li><strong>To improve our services</strong> — analyzing usage patterns to understand how features are being used and where improvements can be made.</li>
-                    <li><strong>To communicate with you</strong> — responding to your support requests, sending service updates or important notices, and providing information you've requested.</li>
-                    <li><strong>To ensure security</strong> — detecting and preventing abuse, fraud, or violations of our Terms of Use.</li>
-                    <li><strong>To comply with legal obligations</strong> — where processing is required by applicable law or regulation.</li>
+                    <li><strong>Provide the Services:</strong> serve pages; run apps; save and restore your work; operate accounts; sync; export; share; run AI; run collaboration; show status; respond to contact.</li>
+                    <li><strong>Secure the Services:</strong> verify sessions; prevent abuse; protect accounts; rate-limit where connected services do so; maintain device lists; sign out devices; apply content security; investigate security reports.</li>
+                    <li><strong>Operate and improve:</strong> diagnose errors; fix bugs; ensure reliability; maintain service worker and caches; understand feature use without analytics where possible.</li>
+                    <li><strong>Communicate:</strong> service notices; security notices; support replies; legal notices; changes to terms or policy.</li>
+                    <li><strong>Comply with law:</strong> respond to lawful requests; enforce terms; protect rights, safety, and property.</li>
+                    <li><strong>Optional features:</strong> share your content; sync to your account; personalize profile; share selected profile fields with AI Chat only when enabled; connect Google Sign-In; use Notes live sharing; use AI Chat/Live Voice; use third-party search.</li>
                 </ul>
-                <p>We do not use your data for advertising purposes, and we do not sell your personal data to third parties.</p>
+                <p>We do not use EmeraldNetwork data for advertising, and we do not sell personal data.</p>
             </div>
 
             <div class="legal-section" id="legal-basis">
-                <h2>4. Legal Basis for Processing</h2>
-                <p>We process your personal data based on one or more of the following legal grounds:</p>
+                <h2>8. Legal bases</h2>
+                <p>
+                    Where a privacy law requires a legal basis, we rely on one or more of the following. Exact bases depend
+                    on your jurisdiction and the feature.
+                </p>
                 <ul>
-                    <li><strong>Performance of a contract:</strong> Processing necessary to provide you with our services.</li>
-                    <li><strong>Legitimate interests:</strong> Processing necessary to operate, secure, and improve our services, where your rights do not override those interests.</li>
-                    <li><strong>Consent:</strong> Where you have given explicit consent to processing (e.g., subscribing to communications). You may withdraw consent at any time.</li>
-                    <li><strong>Legal obligation:</strong> Processing required to comply with applicable law.</li>
+                    <li><strong>Contract:</strong> to provide account, sync, app, and requested feature performance.</li>
+                    <li><strong>Legitimate interests:</strong> to secure, maintain, troubleshoot, and improve the Services, protect users, and enforce rights, balanced against your privacy.</li>
+                    <li><strong>Consent:</strong> where required, for optional features such as Google Sign-In, profile sharing with AI Chat, microphone access, camera, screen sharing, live sharing, or connected services. You can withdraw consent where applicable.</li>
+                    <li><strong>Legal obligation:</strong> to comply with law, regulation, legal process, security duties, or lawful requests.</li>
+                    <li><strong>Vital interests / public task / other bases:</strong> where applicable under local law.</li>
                 </ul>
+                <p>
+                    Browser-local data is generally processed on your device. Connected services process data under their own
+                    terms. We do not claim a specific certification unless separately stated.
+                </p>
             </div>
 
             <div class="legal-section" id="sharing">
-                <h2>5. How We Share Your Data</h2>
-                <p>We do not sell or rent your personal data. We may share your data in the following limited circumstances:</p>
+                <h2>9. Sharing, service providers &amp; recipients</h2>
+                <p>We do not sell personal data. We share data only as follows:</p>
                 <ul>
-                    <li><strong>Service providers:</strong> Trusted third-party providers that help us operate our services (e.g., hosting providers). These parties process data on our behalf and are contractually required to protect it.</li>
-                    <li><strong>Platform integrations:</strong> Our services operate within third-party platforms. Data shared through those platforms is also subject to their respective privacy policies.</li>
-                    <li><strong>Legal requirements:</strong> If required by law, court order, or government authority, we may disclose your data as necessary.</li>
-                    <li><strong>Business transfers:</strong> In the event EmeraldNetwork is transferred, merged, or acquired, your data may be part of that transition. We will provide notice before your data is subject to a different privacy policy.</li>
+                    <li><strong>You choose:</strong> share links, live collaboration, exports, account sync, connected apps, public pages, AI prompts, attachments, and other sharing you initiate.</li>
+                    <li><strong>Service providers / processors:</strong> hosting, network, security, CDN, authentication, realtime database, AI, search, and infrastructure providers that process data to provide the Services. They must protect data and use it only for permitted purposes.</li>
+                    <li><strong>Third-party services:</strong> Google, GitHub, Cloudflare, Firebase, CDN providers, Discord, Minecraft, AI providers, search providers, IP geolocation services, and external links. Their own policies apply.</li>
+                    <li><strong>Legal requirements:</strong> disclosure required by law, legal process, regulator, court order, subpoena, or enforceable governmental request.</li>
+                    <li><strong>Safety and enforcement:</strong> disclosure necessary to investigate abuse, fraud, security incidents, violations, protect rights, protect safety, or enforce terms.</li>
+                    <li><strong>Business changes:</strong> merger, acquisition, asset transfer, reorganization, or similar event, with notice where required by law.</li>
+                    <li><strong>With your consent:</strong> any other sharing you explicitly approve.</li>
                 </ul>
-            </div>
-
-            <div class="legal-section" id="cookies">
-                <h2>6. Cookies & Tracking Technologies</h2>
-                <p>Our website uses cookies and similar technologies to improve your browsing experience. These include:</p>
-                <ul>
-                    <li><strong>Essential cookies:</strong> Required for the website to function correctly (e.g., remembering your session preferences).</li>
-                    <li><strong>Analytics cookies:</strong> Help us understand how visitors use our site, so we can improve it. Data collected is aggregated and anonymized where possible.</li>
-                    <li><strong>Preference cookies:</strong> Remember your settings and choices to personalize your experience.</li>
-                </ul>
-                <p>You can control or disable cookies through your browser settings. Note that disabling certain cookies may affect the functionality of our website.</p>
-            </div>
-
-            <div class="legal-section" id="retention">
-                <h2>7. Data Retention</h2>
-                <p>We retain your personal data only for as long as necessary to fulfill the purposes described in this Privacy Policy, unless a longer retention period is required by law.</p>
-                <ul>
-                    <li>Usage and log data is generally retained for up to 90 days.</li>
-                    <li>Contact information and support correspondence is retained for as long as necessary to resolve your inquiry, and then for a reasonable period thereafter.</li>
-                    <li>If you request deletion of your data, we will delete or anonymize it within a reasonable timeframe, except where retention is required by law.</li>
-                </ul>
-            </div>
-
-            <div class="legal-section" id="security">
-                <h2>8. Data Security</h2>
-                <p>We take reasonable technical and organizational measures to protect your personal data against unauthorized access, alteration, disclosure, or destruction. These measures include encryption where appropriate, access controls, and regular security reviews.</p>
-                <p>However, no method of transmission over the internet or electronic storage is completely secure. While we strive to protect your data, we cannot guarantee absolute security. You use our services at your own risk.</p>
-            </div>
-
-            <div class="legal-section" id="your-rights">
-                <h2>9. Your Rights & Choices</h2>
-                <p>Depending on your location, you may have the following rights regarding your personal data:</p>
-                <ul>
-                    <li><strong>Access:</strong> Request a copy of the personal data we hold about you.</li>
-                    <li><strong>Correction:</strong> Request that we correct inaccurate or incomplete data.</li>
-                    <li><strong>Deletion:</strong> Request that we delete your personal data, subject to certain exceptions.</li>
-                    <li><strong>Restriction:</strong> Request that we restrict the processing of your data in certain circumstances.</li>
-                    <li><strong>Objection:</strong> Object to certain types of processing, including processing based on legitimate interests.</li>
-                    <li><strong>Portability:</strong> Request a copy of your data in a structured, machine-readable format.</li>
-                    <li><strong>Withdraw consent:</strong> Where processing is based on consent, withdraw it at any time without affecting prior processing.</li>
-                </ul>
-                <p>To exercise any of these rights, contact us at <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>. We will respond within a reasonable timeframe.</p>
-            </div>
-
-            <div class="legal-section" id="children">
-                <h2>10. Children's Privacy</h2>
-                <p>Our services are not directed at children under the age of 13. We do not knowingly collect personal data from children under 13. If you believe we have inadvertently collected data from a child, please contact us immediately and we will take steps to delete it promptly.</p>
             </div>
 
             <div class="legal-section" id="third-party">
-                <h2>11. Third-Party Services</h2>
-                <p>Our services may contain links to or integrate with third-party platforms. This Privacy Policy does not apply to those third-party services. We encourage you to review their privacy policies before sharing your personal data with them.</p>
+                <h2>10. Third-party services</h2>
+                <p>
+                    This policy does not override third-party terms. Review each provider's policies. Key dependencies used
+                    by EmeraldNetwork include:
+                </p>
+                <ul>
+                    <li><strong>GitHub:</strong> source repository, GitHub Pages hosting, GitHub security advisories, and GitHub APIs where used. GitHub Pages logs visitor IP addresses for security. See GitHub Terms of Service, GitHub Privacy Statement, GitHub Pages documentation, and GitHub Acceptable Use Policies.</li>
+                    <li><strong>Cloudflare:</strong> static hosting and/or network proxying where configured; EmeraldNetwork authentication/account-sync backend; AI Chat, AI search, and image-generation backend; Cloudflare network security/logging. See Cloudflare Self-Serve Subscription Agreement, Website Terms, Privacy Policy, Cookie Policy, Data Processing Addendum, and Service-Specific Terms.</li>
+                    <li><strong>Google:</strong> Google Sign-In / OAuth; Firebase Realtime Database for Notes live sharing; Google Fonts; Google APIs; Google AI/search where connected. See Google Terms of Service, Google Privacy Policy, Google APIs Terms of Service, Google API Services User Data Policy, Firebase Terms, and Firebase Privacy information.</li>
+                    <li><strong>CDNs / libraries:</strong> cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com, cdn.sheetjs.com, SheetJS, PDF.js, XLSX, KaTeX, and other libraries loaded on demand. Provider policies apply.</li>
+                    <li><strong>AI &amp; search providers:</strong> AI model providers, image generation, speech, web search, DuckDuckGo, Bing, Wikipedia, YouTube, GitHub, Reddit, or similar providers used by connected AI/search features. Provider policies apply.</li>
+                    <li><strong>Discord &amp; Minecraft:</strong> Discord bot and Minecraft plugin integrations. Discord and Minecraft/server policies apply.</li>
+                    <li><strong>Social links:</strong> YouTube, Instagram, Discord, GitHub, email, and external links. We are not responsible for third-party content or practices.</li>
+                </ul>
+                <p>
+                    Third-party services are not operated by EmeraldNetwork. No endorsement, sponsorship, or partnership is
+                    implied. Those providers may act as independent controllers or processors and may process data under
+                    their own terms; their terms and privacy notices apply independently. Public source availability does
+                    not grant an open-source license.
+                </p>
+                <p>
+                    We do not control third-party providers' independent processing. Relevant provider links include GitHub Terms of Service and Privacy Statement, Cloudflare Terms and Privacy Policy, Google Terms of Service and Privacy Policy, Google API Services User Data Policy, Firebase Terms and Privacy, Discord Terms and Privacy, and Minecraft/EULA terms.
+                </p>
+            </div>
+
+            <div class="legal-section" id="cookies">
+                <h2>11. Cookies &amp; browser storage</h2>
+                <p>
+                    EmeraldNetwork itself does not use first-party cookies for analytics or advertising. No analytics or
+                    tracking script is included. The apps use browser storage to function.
+                </p>
+                <ul>
+                    <li><strong>Auth session:</strong> stores your signed-in session token and return URL to keep you signed in and return you after login. Clearing it signs you out locally.</li>
+                    <li><strong>Device id:</strong> random <code>emerald.device.id</code> used to identify your browser for account security and device management.</li>
+                    <li><strong>Preferences:</strong> theme, layout, collapsed sections, recent files, app settings, onboarding, offline shell cache.</li>
+                    <li><strong>App data:</strong> your notes, docs, slides, sheets, flowcharts, files, chats, memories, and sync metadata.</li>
+                    <li><strong>Offline cache:</strong> service worker caches offline page and shell assets; not app data pre-caching.</li>
+                </ul>
+                <p>
+                    Third parties such as Google, Firebase, GitHub, Cloudflare, CDNs, or connected providers may set cookies
+                    or use similar technologies under their own policies. You can control browser storage/cookies in browser
+                    settings, but clearing storage can sign you out or remove local app data.
+                </p>
+            </div>
+
+            <div class="legal-section" id="account-sync">
+                <h2>12. Account, sync &amp; local-first storage</h2>
+                <ul>
+                    <li><strong>Local first:</strong> apps save work in your browser first. Supported data syncs to your account when signed in and online.</li>
+                    <li><strong>Account scope:</strong> keys are scoped to <code>acct:&lt;account&gt;:&lt;key&gt;</code>; guest data uses <code>guest</code>. Signing in can restore supported synced data.</li>
+                    <li><strong>Synced data:</strong> supported data in <code>emeraldcore.storage.suite</code>, including Notes, Docs, Slides, Flowchart, AI Chat, Drive-related keys where present, profile, connections, devices, activity history, and sync metadata. Keys explicitly excluded from sync include <code>emerald.auth.session</code>, <code>emerald.auth.return_url</code>, <code>emerald.auth.sync_etag</code>, <code>emerald.device.id</code>.</li>
+                    <li><strong>Not synced:</strong> EmeraldSheets workbooks in <code>emeraldcore.storage.suite.sheets</code>. Export/import XLSX/CSV to move them. Account reset does not restore Sheets from account sync.</li>
+                    <li><strong>Offline:</strong> offline edits remain local and sync after reconnection. Connected features need a connection.</li>
+                    <li><strong>Clearing browser data:</strong> removes local copy, IndexedDB, cache, session. It does not erase a synced account snapshot. Sign in while online to restore supported data. Local offline edits may not have reached the account.</li>
+                    <li><strong>Delete data / reset synced data:</strong> account page can reset synced account data and clear matching local shared-database keys; account record itself is not necessarily deleted. Separate local Sheets data may remain. See Section 17.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="ai-chat">
+                <h2>13. AI Chat &amp; Live Voice</h2>
+                <p>
+                    AI Chat is a connected feature. Using it sends data to EmeraldNetwork-controlled AI backend services and,
+                    where configured, third-party AI and search providers.
+                </p>
+                <ul>
+                    <li><strong>Sent for responses:</strong> your prompt; conversation history; display name; saved memories; attachments; selected model; connection settings; optional account profile fields if <code>profileInfo</code> is enabled; relevant app/file context where you use suite integration.</li>
+                    <li><strong>Optional profile sharing:</strong> when enabled, limited profile fields can be shared for personalization. The AI backend can read profile name, birthday, city, region, country where saved. Other fields are not required for AI. You can disable this in Account → Connections.</li>
+                    <li><strong>Search:</strong> queries and URLs may be sent to search providers to retrieve current information. Pages you ask to read may be fetched.</li>
+                    <li><strong>Images:</strong> image prompts and images for editing may be sent to image generation providers. Generated images may be stored locally or synced as chat content.</li>
+                    <li><strong>Live Voice:</strong> microphone audio, speech, participant name, memories, and session context are sent to Live Voice services. Microphone permission is required. Optional camera video or screen sharing sends JPEG frames; video is off by default. Live voice saves as a normal chat where applicable.</li>
+                    <li><strong>Memories:</strong> you can ask AI Chat to remember facts. Saved memories are stored and may be sent with future prompts. You can clear memories.</li>
+                    <li><strong>Share links:</strong> AI Chat share links contain compressed conversation data after <code>#</code>; browsers do not send the fragment with the page request. The share data is still part of the URL for anyone you share it with. Not uploaded separately by the share feature.</li>
+                    <li><strong>Output:</strong> AI output may be inaccurate, incomplete, or unsafe. You are responsible for reviewing output and any code, data, or content you use. Not medical, legal, financial, or other professional advice.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="collaboration">
+                <h2>14. Notes live collaboration &amp; share links</h2>
+                <ul>
+                    <li><strong>Notes live sharing:</strong> shared note content, title, color, session status, permission (<code>edit</code>/view), owner id, note id, session id, participant presence, collaborator id/name/color, cursor, timestamps are sent to Firebase Realtime Database. Both participants need an account and must be signed in. One active session at a time.</li>
+                    <li><strong>Presence:</strong> leaving or closing removes active presence where implemented; shared note data may remain until removed. Session close marks status closed. Do not share sessions with people who should not see the note.</li>
+                    <li><strong>Notes export share links:</strong> note title, content, color are compressed into a <code>?share=</code> token. Not uploaded to account storage by the share feature, but anyone with the URL can open/import. Very long notes may exceed URL limits.</li>
+                    <li><strong>Owned/deep links:</strong> <code>?owned=</code>, <code>?file=</code>, <code>?collab=</code>, and app routes can identify files/sessions. Links only work where data exists or has synced.</li>
+                    <li><strong>No anonymous public directory:</strong> EmeraldNetwork does not make your notes public by default. Sharing is something you initiate.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="children">
+                <h2>15. Children</h2>
+                <p>
+                    EmeraldNetwork is not directed to children under 13. We do not knowingly collect personal data from
+                    children under 13. If you believe a child has provided data, contact us and we will take appropriate
+                    steps to delete it.
+                </p>
+                <p>
+                    Google Sign-In and Google services have their own minimum-age and parental-consent requirements. If you
+                    use Google Sign-In, you must comply with Google's terms. Where local law requires parental consent, you
+                    represent that you have it.
+                </p>
+            </div>
+
+            <div class="legal-section" id="retention">
+                <h2>16. Retention &amp; deletion</h2>
+                <ul>
+                    <li><strong>Browser-local data:</strong> retained until you delete content, reset app data, clear browser storage, remove local app data, reset account data, or uninstall/securely erase the browser profile. Some browsers retain caches until cleared.</li>
+                    <li><strong>Service worker cache:</strong> shell assets retained until cache version changes, worker updates, or browser cache is cleared. Cache name includes a version. Offline page and assets only.</li>
+                    <li><strong>Account data:</strong> retained while your account is active and as needed to provide, secure, and restore the Services; for legal obligations; to resolve disputes; and to enforce terms. No fixed retention period is hard-coded for every account field in this repository.</li>
+                    <li><strong>Session:</strong> signed token currently expires after 7 days. Signing out clears local session. Device sign-out removes device and records sign-out request.</li>
+                    <li><strong>Activity history:</strong> up to 400 entries locally. Clear history removes it from signed-in devices when synced; it does not delete your files. Clearing browser data removes local copy.</li>
+                    <li><strong>Notes live sharing:</strong> session data on Firebase persists until removed/closed as implemented; Firebase retention applies. Active presence is removed on leave/unload where possible.</li>
+                    <li><strong>AI Chat:</strong> conversations, memories, settings, generated images, and attachments are retained locally and, where synced, on your account until deleted/cleared. Third-party AI provider retention applies.</li>
+                    <li><strong>Sheets:</strong> workbooks retained in your browser's Sheets database until deleted, cleared, or storage is removed. Sheets is not restored from account sync. Export for backup.</li>
+                    <li><strong>Reset synced account data:</strong> clears synced <code>data</code> and matching local shared keys. It does not delete account identity or separate Sheets storage.</li>
+                    <li><strong>Contact/security data:</strong> retained as needed to respond, investigate, comply with law, and maintain security. Security reports are handled according to <a href="SECURITY.md">SECURITY.md</a>.</li>
+                    <li><strong>Backups:</strong> deletion may not be immediate in backups or third-party systems; deleted data is not used for Services.</li>
+                </ul>
+            </div>
+
+            <div class="legal-section" id="your-rights">
+                <h2>17. Your rights &amp; choices</h2>
+                <p>Depending on where you live, you may have rights including:</p>
+                <ul>
+                    <li><strong>Access:</strong> request a copy of personal data we hold about you.</li>
+                    <li><strong>Correction:</strong> request correction of inaccurate or incomplete data. You can edit profile and app data in-app.</li>
+                    <li><strong>Deletion:</strong> request deletion of personal data, subject to legal exceptions. You can clear local data, reset synced account data, delete app items, clear history, and request account deletion by contacting us.</li>
+                    <li><strong>Portability:</strong> receive data in a structured, commonly used, machine-readable format where technically feasible. Account export produces <code>.emeraldcore</code>; apps offer XLSX/CSV/PPTX/PDF/JSON/HTML/TXT and other exports where available.</li>
+                    <li><strong>Restriction / objection:</strong> restrict or object to certain processing, including legitimate-interest processing, where applicable.</li>
+                    <li><strong>Withdraw consent:</strong> withdraw consent for optional processing without affecting prior lawful processing.</li>
+                    <li><strong>Non-discrimination:</strong> not be discriminated against for exercising rights.</li>
+                    <li><strong>Complaint:</strong> lodge a complaint with a supervisory authority or data protection authority in your jurisdiction.</li>
+                    <li><strong>Appeal:</strong> where local law provides an appeal right, appeal a refusal.</li>
+                </ul>
+                <p>
+                    In-app controls include editing/deleting content, clearing history, clearing memories, disabling profile
+                    sharing, exporting account data as <code>account.emeraldcore</code>, resetting synced account data,
+                    signing out devices, and clearing browser storage. Sheets must be exported separately.
+                </p>
+                <p>
+                    To exercise rights, email <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>
+                    with enough detail to verify your identity and locate data. We may ask for verification. We aim to respond
+                    within a reasonable timeframe and comply with applicable law. Requests about data held by Google,
+                    Firebase, Cloudflare, GitHub, Discord, Minecraft, AI providers, or CDNs may need to be made to those
+                    providers directly.
+                </p>
+            </div>
+
+            <div class="legal-section" id="security">
+                <h2>18. Security</h2>
+                <ul>
+                    <li>HTTPS is expected; HSTS and security headers are used where the host supports them.</li>
+                    <li>Content Security Policy, <code>X-Frame-Options</code>, <code>X-Content-Type-Options</code>, referrer policy, and permissions policy are used in <code>_headers</code> and/or page meta tags.</li>
+                    <li>Sessions use signed tokens; passwords are not stored in plain text; provider credentials are not intentionally exposed in public page JavaScript.</li>
+                    <li>Account-scoped storage reduces cross-account mixing. Local-first design reduces server exposure but does not eliminate device risk.</li>
+                    <li>Clearing browser data, securing your browser profile, protecting credentials, using strong passwords, and signing out shared devices are user responsibilities.</li>
+                </ul>
+                <p>
+                    No method of transmission or storage is 100% secure. See <a href="SECURITY.md">SECURITY.md</a> and
+                    <a href="terms">Terms of Use</a>. Report security issues privately, not via public GitHub issues.
+                </p>
+            </div>
+
+            <div class="legal-section" id="transfers">
+                <h2>19. International transfers</h2>
+                <p>
+                    EmeraldNetwork and its providers may process data in countries other than yours. Hosting, Cloudflare,
+                    GitHub, Google, Firebase, CDNs, AI providers, and other third parties may store or process data in the
+                    United States or other jurisdictions. Data protection laws vary.
+                </p>
+                <p>
+                    Where required, transfers rely on applicable safeguards, such as standard contractual clauses, data
+                    processing addenda, adequacy decisions, or provider certifications. Provider-specific frameworks apply.
+                    Your account data and shared content may be accessible wherever you sync or share it.
+                </p>
             </div>
 
             <div class="legal-section" id="changes">
-                <h2>12. Changes to This Policy</h2>
-                <p>We may update this Privacy Policy from time to time. When we make material changes, we will update the "Last updated" date at the top of this page. We encourage you to review this page periodically. Your continued use of our services after any changes constitutes your acceptance of the updated policy.</p>
+                <h2>20. Changes to this policy</h2>
+                <p>
+                    We may update this policy to reflect changes in law, technology, services, or practices. We will update
+                    the "Last updated" date. Material changes will be communicated by appropriate means where required,
+                    such as a notice on this page, account notice, or email. Continued use after changes means you accept
+                    the updated policy to the extent permitted by law; mandatory rights are not reduced.
+                </p>
             </div>
 
             <div class="legal-section" id="contact">
-                <h2>13. Contact Us</h2>
-                <p>If you have any questions, concerns, or requests about this Privacy Policy or your personal data, please reach out: <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>. We will respond within a reasonable timeframe.</p>
+                <h2>21. Contact</h2>
+                <p>
+                    Privacy questions, requests, and complaints: <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>.
+                </p>
+                <p>
+                    Security reports: see <a href="SECURITY.md">SECURITY.md</a>. Please do not open public issues for
+                    sensitive security vulnerabilities or personal data. Security contact is also
+                    <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>.
+                </p>
+                <p>
+                    Terms of Use: <a href="terms">Terms of Use</a>. Website: <a href="/">EmeraldNetwork</a>.
+                </p>
             </div>
         </div>
     </main>
@@ -189,7 +518,7 @@
             </div>
             <div class="footer-social-links">
                 <a href="https://youtube.com/iceemerald" target="_blank" rel="noopener noreferrer" class="social-icon-button-footer" aria-label="YouTube">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-2C18.88 4 12 4 12 4s-6.88 0-8.59.42a2.78 2.78 0 0 0-1.95 2A29.94 29.94 0 0 0 1 12a29.94 29.94 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 2C5.12 20 12 20 12 20s6.88 0 8.59-.42a2.78 2.78 0 0 0 1.95-2A29.94 29.94 0 0 0 23 12a29.94 29.94 0 0 0-.46-5.58z"></path><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"></polygon></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-2C18.88 4 12 4 12 4s-6.88 0-8.59.42a2.78 2.78 0 0 0-1.95 2A29.94 29.94 0 0 0 1 12a29.94 29.94 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 2C5.12 20 12 20 12 20s6.88 0 8.59-.42a2.78 2.78 0 0 0 1.95 2A29.94 29.94 0 0 0 23 12a29.94 29.94 0 0 0-.46-5.58z"></path><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"></polygon></svg>
                 </a>
                 <a href="https://instagram.com/iceemerald23" target="_blank" rel="noopener noreferrer" class="social-icon-button-footer" aria-label="Instagram">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.5" y2="6.5"/></svg>

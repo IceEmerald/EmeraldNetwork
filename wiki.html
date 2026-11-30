@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+    <meta name="referrer" content="origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EmeraldNetwork | Wiki</title>
     <meta name="description" content="Guides to EmeraldNetwork's website, browser apps, and account features.">
@@ -95,10 +97,10 @@
 
                     <p class="wiki-lead">
                         EmeraldNetwork is a multi-page website. Its apps run in the browser and save
-                        work locally. The Suite hub, Notes, Docs, Slides, Sheets, Flowchart and AI Chat routes
-                        are guarded by a sign-in check; supported EmeraldCore data syncs to the account service
-                        while signed in and online. Sheets workbooks use separate browser storage and are not
-                        part of account sync.
+                        work locally. The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart and AI Chat
+                        routes are guarded by a sign-in check; supported EmeraldCore data syncs to the account
+                        service while signed in and online. Sheets workbooks use separate browser storage and
+                        are not part of account sync; Drive uploads are stored with the shared EmeraldCore data.
                     </p>
                     <p>
                         The service worker caches the offline page and a small set of shared shell assets. It
@@ -133,6 +135,7 @@
                                 <li><a href="#docs">EmeraldDocs</a> — long documents with pages and a contents list</li>
                                 <li><a href="#slides">EmeraldSlides</a> — decks and presenting</li>
                                 <li><a href="#sheets">EmeraldSheets</a> — formulas and charts</li>
+                                <li><a href="#drive">Drive</a> — files, folders and uploads</li>
                                 <li><a href="#flowchart">Flowchart</a> — visual programming and debugging</li>
                             </ul>
                         </div>
@@ -208,6 +211,11 @@
                                     <td><b>Insert → Create Chart</b>, then export the sheet as XLSX.</td>
                                 </tr>
                                 <tr>
+                                    <td><a href="#drive">Drive</a></td>
+                                    <td>Use <b>Create or upload</b> to add a file, then open it to preview.</td>
+                                    <td>Right-click it for <b>Rename</b>, <b>Star</b> or <b>Copy link</b>.</td>
+                                </tr>
+                                <tr>
                                     <td><a href="#flowchart">Flowchart</a></td>
                                     <td>Drop <b>Terminal</b> and <b>Output</b>, connect them, press <b>Run</b>.</td>
                                     <td>Add a <b>Breakpoint</b> and <b>Step</b> through it watching the Variables panel.</td>
@@ -235,8 +243,9 @@
                             Sign in to the same account while online to restore Notes, Docs, Slides, Flowchart and AI
                             Chat data. Sheets workbooks are browser-only, and edits that had not synced yet cannot be
                             restored, so keep an export of important work: Notes as a share link, Docs as PDF/HTML/TXT,
-                            Slides as PPTX/PDF/SVG, Sheets as XLSX/CSV, chats as a link, and flowcharts as
-                            <code class="wiki-code">.emeraldcore</code>.
+                            Slides as PPTX/PDF/SVG, Sheets as XLSX/CSV, chats as a link, flowcharts as
+                            <code class="wiki-code">.emeraldcore</code>, and Drive files as a download (a ZIP when
+                            you select several).
                         </div>
                     </div>
                     <div class="wiki-note">
@@ -274,7 +283,7 @@
                             <img src="/assets/images/favicon.webp" alt="" loading="lazy" width="36" height="36">
                             <span class="wiki-app-body">
                                 <b>EmeraldSuite</b>
-                                <span>The hub. One library holding everything the four apps below produce.</span>
+                                <span>The hub. One library holding everything the apps below produce.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#notes">
@@ -303,6 +312,13 @@
                             <span class="wiki-app-body">
                                 <b>EmeraldSheets</b>
                                 <span>Spreadsheet editing with formulas, charts, comments, named ranges, and XLSX/CSV import and export.</span>
+                            </span>
+                        </a>
+                        <a class="wiki-app" href="#drive">
+                            <span class="wiki-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+                            <span class="wiki-app-body">
+                                <b>EmeraldNetwork Drive</b>
+                                <span>Files and folders, uploads, previews, sharing links and account-synced storage.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#flowchart">
@@ -351,10 +367,12 @@
                     </p>
                     <p>
                         Most app data uses the shared <code class="wiki-code">emeraldcore.storage.suite</code>
-                        IndexedDB database through the storage adapter. Sheets uses a separate
+                        IndexedDB database through the storage adapter. Drive keeps its folder and file records in
+                        the same database under <code class="wiki-code">emerald.drive.*</code> keys, so uploaded
+                        files are included in account sync. Sheets uses a separate
                         <code class="wiki-code">emeraldcore.storage.suite.sheets</code> database and is not
                         included in account sync. The Worker merges supported account snapshots and rejects
-                        snapshots larger than 8 MiB. Static hosting and the Worker are separate deployment
+                        snapshots larger than 8 MiB, which matters when Drive holds very large uploads. Static hosting and the Worker are separate deployment
                         pieces; this repository does not contain a build pipeline or Worker deployment configuration.
                     </p>
 
@@ -369,7 +387,7 @@
                             <tbody>
                                 <tr>
                                     <td><a href="#hub">Suite hub</a></td>
-                                    <td>Finding, renaming and sharing files across the four apps</td>
+                                    <td>Finding, renaming and sharing files across the apps</td>
                                     <td><span class="wiki-tag wiki-tag--warn">Sign-in and sync</span></td>
                                     <td>Nothing of its own — reads the others</td>
                                     <td>Deep links to any file</td>
@@ -401,6 +419,13 @@
                                     <td><span class="wiki-tag wiki-tag--warn">Sign-in and XLSX import/export</span></td>
                                     <td><code class="wiki-code">emeraldcore.storage.suite.sheets</code></td>
                                     <td>XLSX, CSV, print</td>
+                                </tr>
+                                <tr>
+                                    <td><a href="#drive">Drive</a></td>
+                                    <td>Uploads, folders and files that do not belong to a Suite app</td>
+                                    <td><span class="wiki-tag wiki-tag--warn">Sign-in and sync</span></td>
+                                    <td><code class="wiki-code">emeraldcore.storage.suite</code></td>
+                                    <td>Original file, ZIP for several items</td>
                                 </tr>
                                 <tr>
                                     <td><a href="#flowchart">Flowchart</a></td>
@@ -444,7 +469,7 @@
                         </div>
                     </div>
 
-                    <h3>Choosing between the four apps</h3>
+                    <h3>Choosing between the document apps</h3>
                     <p>
                         These overlap more than they look. If you are deciding where to put something, these are the questions that separate them.
                     </p>
@@ -458,6 +483,7 @@
                                 <tr><td>Anything involving totals</td><td><a href="#sheets">Sheets</a></td><td>The other three have no arithmetic at all.</td></tr>
                                 <tr><td>Work on the same note with someone now</td><td><a href="#notes">Notes</a></td><td>Live collaboration only exists in Notes.</td></tr>
                                 <tr><td>Work on the same document with someone now</td><td>—</td><td>Docs comments are stored with the document but are not live collaboration.</td></tr>
+                                <tr><td>Keep a file that no app owns</td><td><a href="#drive">Drive</a></td><td>Uploads, folders, previews and links live there, and Suite files appear in their own folders.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -477,7 +503,7 @@
                 <div class="wiki-block-body">
 
                     <p class="wiki-lead">
-                        The hub is the answer to "where did I put that?". It reads the index of all four
+                        The hub is the answer to "where did I put that?". It reads the index of all the
                         apps out of shared storage and renders one combined library, so a note written this
                         morning and a spreadsheet from last week sit in the same list.
                     </p>
@@ -1373,6 +1399,122 @@
                 </div>
             </section>
 
+            <section class="wiki-block" id="drive" data-group="Drive" data-tags="drive files folders upload download storage quota trash star recent shared preview zip image pdf video audio copy move rename account sync" style="--w-app:#0f766e" data-product="drive" data-product-label="Drive" data-category="Create">
+                <header class="wiki-block-head">
+                    <span class="wiki-block-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    </span>
+                    <div class="wiki-block-titles">
+                        <h2>EmeraldNetwork Drive</h2>
+                        <p>Files, folders, uploads and share links, kept with your account.</p>
+                    </div>
+                </header>
+                <div class="wiki-block-body">
+                    <p class="wiki-lead">
+                        Drive is the file layer for the whole network. It stores uploaded files and folders
+                        next to the Notes, Docs, Slides and Sheets you create, so one place lists everything.
+                        Work is saved in this browser first and syncs with your EmeraldNetwork account while
+                        you are signed in and online.
+                    </p>
+
+                    <h3>Layout</h3>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>Area</th><th>What you get</th></tr></thead>
+                            <tbody>
+                                <tr><td>Top bar</td><td>Menu button, logo, <b>Search your drive</b>, theme button and your account button.</td></tr>
+                                <tr><td>Sidebar</td><td><b>Create or upload</b>, then <b>Home</b>, <b>My Drive</b>, <b>Shared with me</b>, <b>Recent</b>, <b>Starred</b> and <b>Trash</b>, with the storage meter at the bottom.</td></tr>
+                                <tr><td>Home</td><td>A time-aware greeting, up to three <b>Suggested</b> files and four <b>Recent files</b>.</td></tr>
+                                <tr><td>My Drive</td><td>Folders and files with breadcrumbs, grid or list view, and sorting.</td></tr>
+                                <tr><td>Shared with me</td><td>Files that have an access list saved with them.</td></tr>
+                                <tr><td>Recent</td><td>Every file, most recently opened or modified first.</td></tr>
+                                <tr><td>Starred</td><td>Files you starred, so they are easy to find again.</td></tr>
+                                <tr><td>Trash</td><td>Deleted items you can restore or delete forever.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Adding files and folders</h3>
+                    <ul class="wiki-features">
+                        <li><b>Create or upload</b> offers <b>New Folder</b>, <b>Upload File</b> and <b>Upload Folder</b>. Uploading a folder recreates its subfolders.</li>
+                        <li>Drag files or folders from your computer into the current folder to upload them.</li>
+                        <li>Drag items already in Drive onto a folder to move them. <span class="wiki-key">Ctrl</span>+<span class="wiki-key">C</span> and <span class="wiki-key">Ctrl</span>+<span class="wiki-key">V</span> copy, and <span class="wiki-key">Ctrl</span>+<span class="wiki-key">X</span> then <span class="wiki-key">Ctrl</span>+<span class="wiki-key">V</span> moves.</li>
+                        <li>Uploaded files are stored with the shared EmeraldCore data, so they count toward the storage meter and account sync.</li>
+                    </ul>
+
+                    <h3>Finding things</h3>
+                    <ul class="wiki-features">
+                        <li><b>Search your drive</b> filters names in the current view; on Home it searches all files.</li>
+                        <li>Switch between <b>grid</b> and <b>list</b> with the two layout buttons.</li>
+                        <li>Sort by <b>Modified</b>, <b>Name</b> or <b>Size</b>.</li>
+                        <li>Breadcrumbs walk back up a folder path. Long paths collapse the middle so the current folder stays visible.</li>
+                    </ul>
+
+                    <h3>Opening and previewing</h3>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>File</th><th>What opens</th></tr></thead>
+                            <tbody>
+                                <tr><td>Notes, Docs, Slides, Sheets</td><td>The file opens in its own app. Drive lists these in an <b>EmeraldSuite</b> folder with <b>Docs</b>, <b>Slides</b>, <b>Sheets</b> and <b>Notes</b> subfolders.</td></tr>
+                                <tr><td>Images</td><td>An inline image preview.</td></tr>
+                                <tr><td>PDF</td><td>A document preview that renders the pages.</td></tr>
+                                <tr><td>Audio and video</td><td>A player with play/pause, time, volume and fullscreen where the browser supports it.</td></tr>
+                                <tr><td>Text, code and JSON</td><td>A text preview; JSON is formatted when it parses.</td></tr>
+                                <tr><td>ZIP archives</td><td>A folder browser inside the archive, with download for individual entries.</td></tr>
+                                <tr><td>Anything else</td><td>A file card with its type and size; download it to open it in another app.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>File actions</h3>
+                    <p>Right-click a file or folder for its menu. The same actions are available from the selection menu when several items are selected.</p>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>Action</th><th>What it does</th></tr></thead>
+                            <tbody>
+                                <tr><td>Open</td><td>Opens the folder, the matching Suite app, or the preview.</td></tr>
+                                <tr><td>Download</td><td>Downloads the original file. Suite files are exported first; selecting several items downloads a ZIP.</td></tr>
+                                <tr><td>Copy link</td><td>Copies a Drive link using <code class="wiki-code">?file=</code> or <code class="wiki-code">?folder=</code> so the item opens directly.</td></tr>
+                                <tr><td>Rename</td><td>Changes the name in Drive; Suite files keep the new name in their app too.</td></tr>
+                                <tr><td>Manage access</td><td>Saves a comma-separated list of email addresses with the file and marks it as shared.</td></tr>
+                                <tr><td>Duplicate</td><td>Creates a copy in the same folder.</td></tr>
+                                <tr><td>Copy / Move</td><td>Copies or moves the item into a folder you choose, or paste it with <span class="wiki-key">Ctrl</span>+<span class="wiki-key">V</span>.</td></tr>
+                                <tr><td>Star / Unstar</td><td>Pins the file in <b>Starred</b>.</td></tr>
+                                <tr><td>Folder color</td><td>Recolours a folder you created from six swatches.</td></tr>
+                                <tr><td>Move to trash</td><td>Sends the item to <b>Trash</b>, where it can be restored.</td></tr>
+                                <tr><td>Restore / Delete forever</td><td>Brings a trashed item back, or removes it permanently.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Sharing</h3>
+                    <p>
+                        <b>Manage access</b> stores the people you list with the file and marks it shared; those
+                        files appear under <b>Shared with me</b>. <b>Copy link</b> gives you a link that opens
+                        the exact file or folder in Drive. Sharing state and access lists travel with the file
+                        when it syncs to your account.
+                    </p>
+
+                    <h3>Storage and sync</h3>
+                    <ul class="wiki-features">
+                        <li>The sidebar meter shows the size of the files in Drive against the browser's storage quota, or a 15 GB baseline when the browser does not report one.</li>
+                        <li>Drive records use the shared <code class="wiki-code">emeraldcore.storage.suite</code> database under <code class="wiki-code">emerald.drive.*</code> keys.</li>
+                        <li>Folder and file records sync with your account while you are signed in and online. Local changes are saved first and wait for a connection if you are offline.</li>
+                        <li>Account snapshots are limited to 8 MiB by the sync Worker, so very large uploads may not fit in one snapshot. Keep a download of important files.</li>
+                        <li>Trashed items are left out of the storage total. The Trash page notes that items are deleted forever after 30 days.</li>
+                    </ul>
+
+                    <div class="wiki-note wiki-note--warn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+                        <div>
+                            <b>Keep a copy of important uploads.</b> Drive is convenient, but the file lives in
+                            browser storage and the account snapshot. Download anything you cannot afford to
+                            recreate, especially files close to the sync size limit.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <section class="wiki-block" id="flowchart" data-group="EmeraldStudio" data-tags="flowchart flowcode visual programming algorithm shapes statements run step breakpoint variables console expressions syntax builtins emeraldc" style="--w-app:#7c3aed" data-product="emeraldstudio" data-product-label="Flowchart" data-category="Create">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
@@ -2206,7 +2348,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="account" data-group="Platform" data-tags="account sign in register login google profile devices security sync export delete password" style="--w-app:#0f766e" data-product="account" data-product-label="Account" data-category="Platform">
+            <section class="wiki-block" id="account" data-group="Platform" data-tags="account sign in register login google profile devices security sync export delete password drive files" style="--w-app:#0f766e" data-product="account" data-product-label="Account" data-category="Platform">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
                     <div class="wiki-block-titles">
@@ -2215,7 +2357,7 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Flowchart and AI Chat are guarded by the browser sign-in check. Signed-out visitors are sent to <a href="/account">/account</a> and returned to the requested page after signing in. App data is saved in this browser; supported data also syncs to your account when online. Sheets workbooks are stored locally and are not included in account sync.</p>
+                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart and AI Chat are guarded by the browser sign-in check. Signed-out visitors are sent to <a href="/account">/account</a> and returned to the requested page after signing in. App data is saved in this browser; supported data also syncs to your account when online. Sheets workbooks are stored locally and are not included in account sync; Drive records use the shared EmeraldCore database and do sync.</p>
                     <h3>Create an account or sign in</h3>
                     <ol class="wiki-steps">
                         <li>Open the app you want to use. If you are signed out, it redirects you to <a href="/account">/account</a> and remembers where to send you afterward. You can also open the account page directly.</li>
@@ -2234,12 +2376,12 @@
                     <h3>Activity history and storage</h3>
                     <p>Activity history records actions across EmeraldNetwork apps and can sync with your account. Clearing it removes the history from your signed-in devices; it does not delete your files. Clearing browser data is different: it removes the local browser copy and session, while supported data already synced to the account can be downloaded again after you sign in. The Storage page reports browser storage usage and the quota the browser makes available, so its numbers can vary by browser and device.</p>
                     <h3>What syncs</h3>
-                    <p>Account sync includes supported Notes, Docs, Slides, Flowchart and AI Chat data, plus account profile data. Changes are saved locally first and sync while you are signed in and online; offline edits wait for a connection. Sheets workbooks use a separate database and stay in that browser, so export and import them to move them to another device.</p>
+                    <p>Account sync includes supported Notes, Docs, Slides, Flowchart, Drive and AI Chat data, plus account profile data. Changes are saved locally first and sync while you are signed in and online; offline edits wait for a connection. Sheets workbooks use a separate database and stay in that browser, so export and import them to move them to another device. Drive records sync with the shared database, but very large uploads can exceed the 8 MiB sync snapshot limit.</p>
                     <div class="wiki-note wiki-note--warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 1 1.7-3h17a2 2 0 0 1 1.7 3L13.7 3.9a2 2 0 0 1-3.4 0z"/></svg><div><b>Keep independent exports for important work.</b> Account sync is a convenience and backup path, but it does not replace an export you control. EmeraldSheets must be exported separately.</div></div>
                 </div>
             </section>
 
-            <section class="wiki-block" id="reference" data-group="Platform" data-tags="reference shortcuts index storage keys offline limits privacy data where is my data browser support help faq" style="--w-app:#475569" data-product="reference" data-product-label="Reference" data-category="Reference">
+            <section class="wiki-block" id="reference" data-group="Platform" data-tags="reference shortcuts index storage keys offline limits privacy data where is my data browser support help faq drive files" style="--w-app:#475569" data-product="reference" data-product-label="Reference" data-category="Reference">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg>
@@ -2275,9 +2417,10 @@
 
                     <h3>Where your files are stored</h3>
                     <p>
-                        Apps store work locally in browser storage. Notes, Docs, Slides, Flowchart and AI Chat
-                        use EmeraldCore's shared database, <code class="wiki-code">emeraldcore.storage.suite</code>,
+                        Apps store work locally in browser storage. Notes, Docs, Slides, Flowchart, Drive and
+                        AI Chat use EmeraldCore's shared database, <code class="wiki-code">emeraldcore.storage.suite</code>,
                         which lets the hub list supported files and sync supported data to the signed-in account.
+                        Drive keeps its folders and files there under <code class="wiki-code">emerald.drive.*</code>.
                         Sheets keeps its own,
                         <code class="wiki-code">emeraldcore.storage.suite.sheets</code>, because workbooks are
                         structured differently.
@@ -2300,6 +2443,7 @@
                                 <tr><td>Sheets</td><td>XLSX, CSV, print</td><td>File menu</td><td>XLSX keeps formulas, colours and full cell formatting, comments, merges and sizes. Hidden sheets are skipped.</td></tr>
                                 <tr><td>Flowchart</td><td><code class="wiki-code">.emeraldcore</code>, PNG</td><td>File bar</td><td>The editable file keeps everything. PNG is only a picture.</td></tr>
                                 <tr><td>AI Chat</td><td>Share link, <code class="wiki-code">.json</code></td><td>Right-click a chat</td><td>Full transcript including attachments.</td></tr>
+                                <tr><td>Drive</td><td>Original file, ZIP for several items</td><td>Right-click → Download</td><td>Download keeps the uploaded bytes; Suite files are exported from their app first.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -2317,6 +2461,7 @@
                         <li><b>Already loaded page:</b> browser-side editing and local reads/writes may remain available while that page stays open.</li>
                         <li><b>Account features:</b> registration, login, account sync, device actions and restoring account data call the auth Worker and need a connection.</li>
                         <li><b>Connected app features:</b> AI requests, Notes live sharing and any library or service fetched on demand need a connection.</li>
+                        <li><b>Drive:</b> the loaded page can still browse, preview and upload locally; account sync waits for a connection.</li>
                         <li><b>Cold offline navigation:</b> the service worker displays the offline page. It does not cache app HTML or app JavaScript, so it cannot launch an app from a fresh offline navigation.</li>
                     </ul>
 
@@ -2349,6 +2494,8 @@
                                 <tr><td>AI Chat</td><td>Images 25 MB, other files 100 MB</td><td>Larger files are refused client-side.</td></tr>
                                 <tr><td>AI Chat</td><td>10 variants per message</td><td>Regenerating or editing a message more than ten times is blocked.</td></tr>
                                 <tr><td>AI Chat</td><td>Images to edit must be 512 × 512 or smaller</td><td>Resize before asking for an edit.</td></tr>
+                                <tr><td>Drive</td><td>Storage is limited by the browser quota</td><td>The meter falls back to a 15 GB baseline when the browser does not report one.</td></tr>
+                                <tr><td>Drive</td><td>Account snapshots are limited to 8 MiB</td><td>Very large uploads may not fit in a single sync snapshot. Keep a download.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -2376,15 +2523,17 @@
                                 <tr><td>Flowchart behaves oddly after moving shapes</td><td>Make sure the connection landed on the shape you meant — click a line to see whether it is the connection you think it is.</td></tr>
                                 <tr><td>A formula shows <code class="wiki-code">#REF!</code></td><td>Rows or columns were deleted after it was written. Rewriting the formula usually fixes it.</td></tr>
                                 <tr><td>Nothing loads while offline</td><td>Sign in and open the app while connected, then leave its tab open before disconnecting.</td></tr>
+                                <tr><td>A Drive file is missing on another device</td><td>Check that sync finished while online. Uploads that push the account snapshot past 8 MiB may not sync; download and re-upload them instead.</td></tr>
                             </tbody>
                         </table>
                     </div>
 
                     <h3>Deep links</h3>
                     <p>
-                        Every file can be linked to directly. The pattern is the app path plus
+                        Every file can be linked to directly. Suite apps use the app path plus
                         <code class="wiki-code">?owned=</code> and the file id, which the hub's
-                        <b>Copy link</b> action builds for you.
+                        <b>Copy link</b> action builds for you. Drive uses <code class="wiki-code">?file=</code>
+                        or <code class="wiki-code">?folder=</code> instead.
                     </p>
                     <div class="wiki-copy">
                         <code>/notes?owned=note_1735689600000_a1b2c3d4e</code>
@@ -2398,6 +2547,12 @@
                     <div class="wiki-copy">
                         <code>/sheets?owned=book_1735689600000_a1b2c3d4e</code>
                     </div>
+                    <div class="wiki-copy">
+                        <code>/drive?file=file_1735689600000_a1b2c3d4e</code>
+                    </div>
+                    <div class="wiki-copy">
+                        <code>/drive?folder=folder_1735689600000_a1b2c3d4e</code>
+                    </div>
                     <p>These open when the file is available in the current browser or has synced to your account. Sheets workbooks do not sync, so a Sheets link only works on a browser that has that workbook.</p>
 
                     <h3>What leaves your device</h3>
@@ -2405,7 +2560,7 @@
                         These are the main data flows between your browser and other services.
                     </p>
                     <ul class="wiki-features">
-                        <li><b>App data</b> is saved in browser storage. Supported EmeraldCore data and profile changes sync to EmeraldNetwork account services while signed in and online. Sheets workbooks do not sync.</li>
+                        <li><b>App data</b> is saved in browser storage. Supported EmeraldCore data and profile changes sync to EmeraldNetwork account services while signed in and online, including Drive file and folder records and their uploaded contents. Sheets workbooks do not sync.</li>
                         <li><b>Notes live collaboration</b> sends the shared note and participant names and presence to Firebase Realtime Database so collaborators can follow the session and, when allowed, edit the note.</li>
                         <li><b>Account profile setup</b> may contact IP geolocation services to suggest your city, region and country. Review those suggestions before saving your profile.</li>
                         <li><b>AI chat</b> sends what you type, plus your display name, your saved memories and any file you attach.</li>
