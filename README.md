@@ -122,11 +122,28 @@ The storage adapter broadcasts changes, so the same note can be open in two tabs
 ├── robots.txt
 ├── sitemap.xml
 ├── CNAME
+├── CODE_OF_CONDUCT.md
+├── CONTRIBUTING.md
+├── LICENSE
 ├── SECURITY.md
 └── README.md
 ```
 
 Each app follows the same pattern: a page (`notes.html`), a stylesheet (`assets/styles/notes.css`), and a script (`assets/scripts/notes.js`). Shared behaviour lives in the smaller scripts under `assets/scripts/` — for example `animationvisible.js`, `rightclick.js`, `activity-history.js`, `sw-register.js`, `idb-storage.js`, `auth-client.js` and `auth-guard.js`.
+
+---
+
+## 📜 License
+
+EmeraldNetwork is free software: you can redistribute it and/or modify it under the terms of the **GNU Affero General Public License** as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. SPDX: [`AGPL-3.0-or-later`](https://spdx.org/licenses/AGPL-3.0-or-later.html).
+
+Copyright (C) 2026 [IceEmerald](https://github.com/IceEmerald).
+
+The program is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file for the full terms.
+
+Under section 13 of the license, if you run a **modified** version that users interact with over a network, you must prominently offer those users the corresponding source code of your modified version. This repository's own source is available at [github.com/IceEmerald/EmeraldNetwork](https://github.com/IceEmerald/EmeraldNetwork).
+
+Contributing is covered by [CONTRIBUTING.md](CONTRIBUTING.md); community standards are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md); security reporting is in [SECURITY.md](SECURITY.md).
 
 ---
 
