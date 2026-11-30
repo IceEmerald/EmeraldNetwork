@@ -4,7 +4,7 @@ body.wiki-page {
 
     --w-bg-soft: #f6f7f8;
     --w-bg-sunken: #eef0f2;
-    --w-surface: #ffffff;
+    --w-surface: #f6f7f8;
     --w-surface-2: #fafbfb;
 
     --w-text: #2b2b2b;
@@ -65,7 +65,7 @@ html[data-wiki-theme="dark"] body.wiki-page {
 
     --w-bg-soft: #1a1a1a;
     --w-bg-sunken: #151515;
-    --w-surface: #252525;
+    --w-surface: #1a1a1a;
     --w-surface-2: #2b2b2b;
 
     --w-text: #f0f0f0;

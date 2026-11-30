@@ -1521,15 +1521,64 @@
         label.classList.remove('b-empty');
     }
 
+    function updateMobileTabIndicator(instant) {
+        var tabBar = document.querySelector('.dash-mobile-tabs');
+        if (!tabBar || tabBar.hidden || tabBar.offsetParent === null) return;
+        var inner = tabBar.querySelector('.dash-tab-inner');
+        var indicator = tabBar.querySelector('.dash-tab-indicator');
+        var active = tabBar.querySelector('.dash-tab-item.active');
+        if (!inner || !indicator || !active) return;
+
+        var innerRect = inner.getBoundingClientRect();
+        var btnRect = active.getBoundingClientRect();
+
+        // Short pill centered under the active tab (narrower than the tab itself)
+        var pillWidth = Math.max(20, Math.min(btnRect.width - 24, 34));
+        var pillX = btnRect.left - innerRect.left + (btnRect.width - pillWidth) / 2;
+
+        if (instant) {
+            indicator.style.transition = 'none';
+        }
+        indicator.style.transform = 'translate3d(' + pillX + 'px, 0, 0)';
+        indicator.style.width = pillWidth + 'px';
+        indicator.classList.add('is-on');
+        if (instant) {
+            void indicator.offsetWidth;
+            indicator.style.transition = '';
+        }
+
+        // Keep the active tab visible inside the horizontal scroller.
+        var scroll = tabBar.querySelector('.dash-tab-scroll');
+        if (scroll && scroll.scrollWidth > scroll.clientWidth + 1) {
+            var left = active.offsetLeft;
+            var right = left + active.offsetWidth;
+            var pad = 16;
+            if (left < scroll.scrollLeft + pad) {
+                scroll.scrollTo({ left: Math.max(0, left - pad), behavior: 'smooth' });
+            } else if (right > scroll.scrollLeft + scroll.clientWidth - pad) {
+                scroll.scrollTo({
+                    left: right - scroll.clientWidth + pad,
+                    behavior: 'smooth'
+                });
+            }
+        }
+    }
+
     function applySection(name) {
         document.querySelectorAll('.dash-nav-item').forEach(function (btn) {
             btn.classList.toggle('active', btn.dataset.section === name);
+        });
+        document.querySelectorAll('.dash-tab-item').forEach(function (btn) {
+            var isActive = btn.dataset.section === name;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
         });
         document.querySelectorAll('.dash-section').forEach(function (sec) {
             sec.classList.toggle('active', sec.id === 'section-' + name);
         });
         if (name === 'data') renderHistory();
         moveNavPill(false);
+        updateMobileTabIndicator(false);
     }
 
     (function initConnectionSettings() {
@@ -2108,7 +2157,10 @@
 
         await renderStorage();
         renderHistory();
-        requestAnimationFrame(function () { moveNavPill(true); });
+        requestAnimationFrame(function () {
+            moveNavPill(true);
+            updateMobileTabIndicator(true);
+        });
     }
 
     var signOutAllBtn = document.getElementById('signOutAllDevicesBtn');
@@ -2160,6 +2212,22 @@
             showSection(btn.dataset.section);
         });
     });
+
+    // Mobile ribbon tab bar (EmeraldSuite style)
+    (function initMobileTabs() {
+        var tabBar = document.querySelector('.dash-mobile-tabs');
+        var tabs = tabBar ? tabBar.querySelectorAll('.dash-tab-item') : [];
+        if (!tabBar || !tabs.length) return;
+
+        tabs.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                showSection(btn.dataset.section);
+            });
+        });
+
+        window.addEventListener('resize', function () { updateMobileTabIndicator(true); });
+        requestAnimationFrame(function () { updateMobileTabIndicator(true); });
+    })();
     document.querySelectorAll('[data-jump]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             showSection(btn.dataset.jump);

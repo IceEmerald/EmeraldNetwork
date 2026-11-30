@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/account.css?v=71" />
+    <link rel="stylesheet" href="/assets/styles/account.css?v=73" />
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
 </head>
 
@@ -159,6 +159,22 @@
                 </button>
             </div>
         </header>
+
+        <!-- Mobile ribbon tab bar (shown on narrow screens) -->
+        <div class="dash-mobile-tabs">
+            <div class="dash-tab-scroll">
+                <div class="dash-tab-inner" role="tablist" aria-label="Account sections">
+                    <button class="dash-tab-item active" data-section="overview" role="tab" aria-selected="true">Overview</button>
+                    <button class="dash-tab-item" data-section="personal" role="tab" aria-selected="false">Personal info</button>
+                    <button class="dash-tab-item" data-section="devices" role="tab" aria-selected="false">Devices</button>
+                    <button class="dash-tab-item" data-section="security" role="tab" aria-selected="false">Security</button>
+                    <button class="dash-tab-item" data-section="data" role="tab" aria-selected="false">Data &amp; privacy</button>
+                    <button class="dash-tab-item" data-section="storage" role="tab" aria-selected="false">Storage</button>
+                    <button class="dash-tab-item" data-section="connections" role="tab" aria-selected="false">Connections</button>
+                    <span class="dash-tab-indicator" aria-hidden="true"></span>
+                </div>
+            </div>
+        </div>
 
         <div class="dash-layout">
             <aside class="dash-sidebar">
@@ -515,7 +531,7 @@
     <script src="/assets/scripts/activity-history.js?v=5"></script>
     <script src="/assets/scripts/idb-storage.js"></script>
     <script src="/assets/scripts/auth-client.js?v=6"></script>
-    <script src="/assets/scripts/account.js?v=63"></script>
+    <script src="/assets/scripts/account.js?v=65"></script>
     <script src="/assets/scripts/aboutgl.js?v=2"></script>
     <script src="/assets/scripts/scrollice.js"></script>
     <script src="/assets/scripts/rightclick.js"></script>

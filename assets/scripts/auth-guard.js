@@ -25,7 +25,19 @@
         });
     }
 
+    function isMobileFlowchartDevice() {
+      try {
+        if (window.__FC_MOBILE__) return true;
+        var ua = navigator.userAgent || navigator.vendor || '';
+        if (/android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua)) return true;
+        if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+        if (window.innerWidth <= 768) return true;
+      } catch (e) {}
+      return false;
+    }
+
     async function runGuard() {
+        if (isMobileFlowchartDevice()) return;
         if (!window.EmeraldAuth || !window.EmeraldAuth.getSession) return;
         if (typeof window.EmeraldAuth.ready === 'function') {
             await window.EmeraldAuth.ready();

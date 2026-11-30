@@ -2709,7 +2709,19 @@ function showAbout() {
   o.addEventListener('click', (e) => { if (e.target === o) o.remove(); });
 }
 
+function isMobileFlowchartDevice() {
+  try {
+    if (window.__FC_MOBILE__) return true;
+    var ua = navigator.userAgent || navigator.vendor || '';
+    if (/android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua)) return true;
+    if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+    if (window.innerWidth <= 768) return true;
+  } catch (e) {}
+  return false;
+}
+
 async function init() {
+  if (isMobileFlowchartDevice()) return;
   if (window.EmeraldAuth?.ready) await window.EmeraldAuth.ready();
   ensureArrowhead($('#connections'));
   let loaded = false;
@@ -2741,4 +2753,11 @@ async function init() {
   });
   window.addEventListener('resize', () => { ensureArrowhead($('#connections')); renderConnections(); });
 }
-init();
+if (isMobileFlowchartDevice()) {
+  var mb = document.getElementById('mobile-block');
+  if (mb) mb.style.display = 'flex';
+  var fa = document.querySelector('.flowchart-app');
+  if (fa) fa.style.display = 'none';
+} else {
+  init();
+}
