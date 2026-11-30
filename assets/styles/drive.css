@@ -58,6 +58,13 @@
 }
 
 /* ---- Drive shell / sidebar (aichat-inspired) ---- */
+.drive-hamburger,
+.drive-hamburger:hover {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: transparent; border: 0; box-shadow: none;
+}
+.drive-hamburger svg { width: 20px; height: 20px; }
+.drive-hamburger:hover { color: var(--w-brand); }
 .drive-hamburger { display: none; }
 @media (max-width: 768px) { .drive-hamburger { display: inline-grid; place-items: center; } }
 
@@ -70,7 +77,7 @@
 .sidebar-backdrop.visible { opacity: 1; pointer-events: auto; }
 
 .sidebar {
-    width: 280px; min-width: 281px; background: transparent;
+    width: 280px; min-width: 281px; background: var(--w-surface);
     border-right: none; box-shadow: none; outline: none;
     display: flex; flex-direction: column; height: 100%;
     transition: width .3s, min-width .3s; overflow: hidden; flex-shrink: 0;
@@ -221,7 +228,7 @@
 .drive-storage-label { font: 400 11.5px 'DM Sans', sans-serif; color: rgb(85,85,85); white-space: nowrap; }
 
 /* dark mode overrides */
-html[data-wiki-theme="dark"] .sidebar { background: transparent; border: none; box-shadow: none; outline: none; }
+html[data-wiki-theme="dark"] .sidebar { background: var(--w-surface); border: none; box-shadow: none; outline: none; }
 html[data-wiki-theme="dark"] .sidebar-logo-text { color: #e8e8e8; }
 html[data-wiki-theme="dark"] .sidebar-btn { color: rgb(210,210,210); }
 html[data-wiki-theme="dark"] .sidebar-btn:hover { background: rgb(30,30,30); color: rgb(210,210,210); }
@@ -327,7 +334,7 @@ html[data-wiki-theme="dark"] .dhome-hero p { color: #e4e7ec; }
 .drive-crumbs { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow: hidden; white-space: nowrap; }
 .dcrumb {
     border: 0; background: none; cursor: pointer;
-    min-width: 0; max-width: clamp(120px, 24vw, 320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    min-width: 0; max-width: clamp(140px, 28vw, 460px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     flex: 0 1 auto; font: 650 1.7rem/1.2 'DM Sans', sans-serif; color: #535e57; padding: 0 4px; border-radius: 6px;
 }
 .dcrumb:hover { background: #f3f2f1; color: #202923; }
@@ -339,6 +346,7 @@ html[data-wiki-theme="dark"] .dhome-hero p { color: #e4e7ec; }
 .dcrumb-sep { color: #8a8886; }
 .dcrumb-ellipsis { color: #8a8886; font: 600 1.3rem/1 'DM Sans', sans-serif; padding: 0 2px; }
 .dcrumb-back { color: #217346; font-size: 1.4rem; max-width: clamp(80px, 16vw, 180px); }
+.dcrumb-mobile-back { display: none; color: #8a8886; font-weight: 400; font-size: 1.7rem; }
 
 .drive-toolbar-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .drive-viewtoggle {
@@ -689,6 +697,7 @@ html[data-wiki-theme="dark"] .dcrumb { color: #d2d2d2; }
 html[data-wiki-theme="dark"] .dcrumb:hover { background: #2a2a2a; color: #f0f0f0; }
 html[data-wiki-theme="dark"] .dcrumb.current { color: #f0f0f0; }
 html[data-wiki-theme="dark"] .dcrumb-back { color: #56c98a; }
+html[data-wiki-theme="dark"] .dcrumb-mobile-back { color: #888; }
 html[data-wiki-theme="dark"] .dcrumb-sep { color: #888; }
 html[data-wiki-theme="dark"] .drive-viewtoggle { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.08); box-shadow: rgba(0,0,0,.3) 0px 1px 2px inset; }
 html[data-wiki-theme="dark"] .drive-viewtoggle button { color: rgba(255,255,255,.6); }
@@ -722,13 +731,17 @@ html[data-wiki-theme="dark"] .dtrash-banner-icon { background: #3a3019; color: #
 
 /* mobile */
 @media (max-width: 768px) {
+    .dcrumb-mobile-back { display: inline-flex; }
+    .drive-crumbs .dcrumb:not(.current):not(.dcrumb-back):not(.dcrumb-mobile-back) { display: none; }
+    .drive-crumbs .dcrumb-sep { display: none; }
+    .drive-crumbs .dcrumb-ellipsis { display: none; }
     .drive-hamburger { display: inline-grid; place-items: center; }
     .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; transform: translateX(-100%); transition: transform .28s cubic-bezier(.4,0,.2,1); width: 260px !important; min-width: 260px !important; margin-top: 0; height: 100%; }
     .sidebar.mobile-open { transform: translateX(0); }
     .sidebar-backdrop { display: block; }
     .drive-main { margin-left: 0 !important; width: 100% !important; }
     .drow { min-width: 900px; }
-    .drive-toolbar-actions { width: 100%; justify-content: flex-end; }
+    .drive-toolbar-actions { width: auto; justify-content: flex-end; flex: none; }
     .dcrumb, .dcrumb.current { font-size: 1.25rem; }
 }
 

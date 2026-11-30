@@ -819,6 +819,11 @@
             });
         } else if (state.view === 'mydrive') {
             var path = folderPath(state.folderId);
+            if (state.folderId) {
+                var parentFolder = path.length > 1 ? path[path.length - 2] : null;
+                var parentId = parentFolder ? parentFolder.id : 'root';
+                html += '<button class="dcrumb dcrumb-back dcrumb-mobile-back" data-crumb="' + parentId + '" title="Back">‹</button>';
+            }
             var crumbs = [{ id: 'root', name: 'My Drive', root: true }];
             path.forEach(function (folder) { crumbs.push({ id: folder.id, name: folder.name }); });
             var collapsed = crumbs.length > 6;
