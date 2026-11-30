@@ -3354,17 +3354,13 @@ function _setSearchingLabel(block, verb) {
   if (!block) return;
   const label = block.querySelector(".searching-label");
   if (!label) return;
-  const isDecision = block.dataset.decision === "1";
-  const base = isDecision
-    ? (verb === "Worked" ? "Decided" : "Deciding")
-    : (verb === "Worked" ? "Worked" : "Working");
   const start = Number(block.dataset.startedAt || 0);
   if (!start) {
-    label.textContent = base;
+    label.textContent = verb === "Worked" ? "Worked" : "Working";
     return;
   }
   const sec = Math.max(1, Math.round((Date.now() - start) / 1000));
-  label.textContent = `${base} for ${_fmtThinkingElapsed(sec)}`;
+  label.textContent = `${verb} for ${_fmtThinkingElapsed(sec)}`;
 }
 
 function searchingBlockHTML(isDone) {
@@ -3995,10 +3991,6 @@ async function handleSend(opts) {
   _streamOpts.onSearchStatusChunk = (chunk) => {
     if (!_ensureStreamDom()) return;
     if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
-    if (/^Decision:/i.test(String(chunk || ""))) {
-      _searchingBlock.dataset.decision = "1";
-      _setSearchingLabel(_searchingBlock, "Working");
-    }
     appendSearchingToBlock(_searchingBlock, chunk);
     scrollToBottom();
   };
@@ -4591,10 +4583,6 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
       onSearchStatusChunk: (chunk) => {
         if (!_ensureStreamDom()) return;
         if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
-        if (/^Decision:/i.test(String(chunk || ""))) {
-          _searchingBlock.dataset.decision = "1";
-          _setSearchingLabel(_searchingBlock, "Working");
-        }
         appendSearchingToBlock(_searchingBlock, chunk);
         scrollToBottom();
       },
@@ -10475,10 +10463,6 @@ async function submitUserMsgEdit(msgId) {
       onSearchStatusChunk: (chunk) => {
         if (!_ensureStreamDom()) return;
         if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
-        if (/^Decision:/i.test(String(chunk || ""))) {
-          _searchingBlock.dataset.decision = "1";
-          _setSearchingLabel(_searchingBlock, "Working");
-        }
         appendSearchingToBlock(_searchingBlock, chunk);
         scrollToBottom();
       },
