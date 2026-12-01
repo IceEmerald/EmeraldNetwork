@@ -546,99 +546,6 @@ body.light-mode .sidebar-time-group {
     gap: 10px;
 }
 
-.model-dropdown-tier {
-    flex-shrink: 0;
-    margin-left: auto;
-    padding: 2px 6px;
-    border-radius: 5px;
-    font-size: 0.62rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: rgb(136, 136, 136);
-    background: rgb(42, 42, 42);
-    border: 1px solid rgb(51, 51, 51);
-    text-transform: uppercase;
-    line-height: 1.4;
-}
-
-.model-dropdown-item.active .model-dropdown-tier {
-    color: rgb(80, 200, 120);
-    background: rgba(80, 200, 120, 0.1);
-    border-color: rgba(80, 200, 120, 0.2);
-}
-
-.model-dropdown-divider {
-    height: 1px;
-    margin: 5px 4px;
-    background: rgb(44, 44, 44);
-}
-
-.model-dropdown-other {
-    position: relative;
-    border-radius: 8px;
-    outline: none;
-}
-
-.model-dropdown-other-btn {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 10px;
-    border-radius: 8px;
-    cursor: pointer;
-    color: rgb(168, 168, 168);
-    font-size: 0.8rem;
-    font-weight: 500;
-    transition: background 0.14s, color 0.14s;
-}
-
-.model-dropdown-other:hover > .model-dropdown-other-btn, .model-dropdown-other:focus-within > .model-dropdown-other-btn, .model-dropdown-other.is-expanded > .model-dropdown-other-btn {
-    background: rgb(37, 37, 37);
-    color: rgb(240, 240, 240);
-}
-
-.model-dropdown-other-label {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.model-dropdown-other-chevron {
-    color: rgb(136, 136, 136);
-    flex-shrink: 0;
-    transition: transform 0.18s, color 0.18s;
-}
-
-.model-dropdown-other:hover > .model-dropdown-other-btn .model-dropdown-other-chevron, .model-dropdown-other:focus-within > .model-dropdown-other-btn .model-dropdown-other-chevron, .model-dropdown-other.is-expanded > .model-dropdown-other-btn .model-dropdown-other-chevron {
-    transform: translateX(2px);
-    color: rgb(80, 200, 120);
-}
-
-.model-dropdown-other-list {
-    position: absolute;
-    top: 0px;
-    left: calc(100% + 6px);
-    min-width: 248px;
-    max-width: 320px;
-    background: rgb(30, 30, 30);
-    border: 1px solid rgb(44, 44, 44);
-    border-radius: 10px;
-    box-shadow: rgba(0, 0, 0, 0.45) 0px 10px 28px, rgba(0, 0, 0, 0.25) 0px 2px 6px;
-    padding: 5px;
-    z-index: 1001;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateX(-4px);
-    transform-origin: left top;
-    transition: opacity 0.14s, transform 0.14s, visibility 0.14s;
-}
-
-.model-dropdown-other:hover > .model-dropdown-other-list, .model-dropdown-other:focus-within > .model-dropdown-other-list, .model-dropdown-other.is-expanded > .model-dropdown-other-list {
-    opacity: 1;
-    visibility: visible;
-    transform: translateX(0px);
-}
-
 body.light-mode .model-selector-btn {
     background: transparent;
     color: rgb(26, 26, 26);
@@ -686,37 +593,6 @@ body.light-mode .model-dropdown-desc {
 
 body.light-mode .model-dropdown-item.active .model-dropdown-desc {
     color: rgb(102, 102, 102);
-}
-
-body.light-mode .model-dropdown-tier {
-    color: rgb(136, 136, 136);
-    background: rgb(244, 244, 244);
-    border-color: rgb(224, 224, 224);
-}
-
-body.light-mode .model-dropdown-item.active .model-dropdown-tier {
-    color: rgb(42, 157, 84);
-    background: rgba(80, 200, 120, 0.1);
-    border-color: rgba(80, 200, 120, 0.25);
-}
-
-body.light-mode .model-dropdown-divider {
-    background: rgb(232, 232, 232);
-}
-
-body.light-mode .model-dropdown-other-btn {
-    color: rgb(85, 85, 85);
-}
-
-body.light-mode .model-dropdown-other:hover > .model-dropdown-other-btn, body.light-mode .model-dropdown-other:focus-within > .model-dropdown-other-btn, body.light-mode .model-dropdown-other.is-expanded > .model-dropdown-other-btn {
-    background: rgb(240, 240, 240);
-    color: rgb(0, 0, 0);
-}
-
-body.light-mode .model-dropdown-other-list {
-    background: rgb(255, 255, 255);
-    border-color: rgb(232, 232, 232);
-    box-shadow: rgba(0, 0, 0, 0.14) 0px 10px 28px, rgba(0, 0, 0, 0.06) 0px 2px 6px;
 }
 
 @media (max-width: 640px) {
