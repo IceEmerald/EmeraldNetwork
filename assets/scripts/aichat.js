@@ -294,7 +294,7 @@ function buildFileParts(files) {
         const txt = `${meta}
 ${f.extractedText}`;
         const b642 = btoa(unescape(encodeURIComponent(txt)));
-        parts.push({ inlineData: { mimeType: "text/plain", data: b642 } });
+        parts.push({ type: "file", name: f.name || "attachment", mimeType: "text/plain", data: b642, extractedText: f.extractedText || "" });
       } catch (e) {
         unreadable.push(f.name);
       }
@@ -305,19 +305,19 @@ ${f.extractedText}`;
     const isInline = INLINE_PREFIXES.some((p) => type.startsWith(p)) || INLINE_EXACT.has(type);
     const isTextExt = TEXT_EXTS.has(ext);
     if (isInline) {
-      parts.push({ text: meta });
-      parts.push({ inlineData: { mimeType: type, data: b64 } });
+      parts.push({ type: "text", text: meta });
+      parts.push({ type: "file", name: f.name || "attachment", mimeType: type, data: b64 });
     } else if (isTextExt) {
       const txt = `${meta}
 ${atob(b64)}`;
       const b64txt = btoa(unescape(encodeURIComponent(txt)));
-      parts.push({ inlineData: { mimeType: "text/plain", data: b64txt } });
+      parts.push({ type: "file", name: f.name || "attachment", mimeType: "text/plain", data: b64txt });
     } else {
       unreadable.push(f.name);
     }
   }
   if (unreadable.length) {
-    parts.push({ text: `[The following file(s) were attached but cannot be read directly in this format: ${unreadable.join(", ")}. Ask the user to copy and paste the content, or describe what they need help with.]` });
+    parts.push({ type: "text", text: `[The following file(s) were attached but cannot be read directly in this format: ${unreadable.join(", ")}. Ask the user to copy and paste the content, or describe what they need help with.]` });
   }
   return parts;
 }
@@ -3968,7 +3968,9 @@ async function handleSend(opts) {
     useUrlContext: urlsInMsg.length > 0,
     useWebSearch: _wsNeeded,
     userText: text,
-    files
+    files,
+    contextArchive: buildContextArchive(conv),
+    conversationId: conv?.id || state.convId || null
   };
   const MAX_CONTINUATIONS = 4;
   let continueCount = 0;
@@ -4322,7 +4324,7 @@ function buildHistory(conv) {
       }
       const isRecent = idx >= arr.length - HISTORY_FULL_TAIL;
       if (!isRecent && text.length > HISTORY_MAX_CHARS) {
-        text = text.slice(0, HISTORY_MAX_CHARS) + "\n[...content truncated...]";
+        text = text.slice(0, HISTORY_MAX_CHARS) + " […]";
       }
       if (m.role === "user" && !text) text = "[No text content]";
       return {
@@ -4398,6 +4400,36 @@ function buildHistory(conv) {
   return state.tempHistory.map((m) => (m.role === "model" && m.parts && m.parts[0]
     ? { ...m, parts: [{ ...m.parts[0], text: _stripSuggestionsTag(m.parts[0].text) }] }
     : m));
+}
+const CONTEXT_ARCHIVE_MAX_MSGS = 500;
+const CONTEXT_ARCHIVE_TEXT_MAX_CHARS = 12000;
+function _contextArchiveText(m) {
+  let text = m.text || "";
+  text = text.replace(/<quiz(?:\s[^>]*)?>[\s\S]*?<\/quiz\s*>/gi, "[A quiz was provided here]");
+  text = text.replace(/<es-app(?:\s[^>]*)?>[\s\S]*?<\/es-app\s*>/gi, "[Content was offered for import to EmeraldSuite]");
+  text = text.replace(/<es-edit(?:\s[^>]*)?>[\s\S]*?<\/es-edit\s*>/gi, "[Update was applied to your file in EmeraldSuite]");
+  text = _stripSuggestionsTag(text);
+  text = _stripMemoryTags(text).replace(/\[GENERATE_IMAGE:\s*[^\]]+\]/g, "").replace(/\[EDIT_IMAGE:\s*[^\]]+\]/g, "").replace(/\[IMAGE:\s*[^\]]+\]/g, "").replace(/\[IMAGE_SEARCH:\s*[^\]]+\]/g, "").trim();
+  if (m.imagePrompt) {
+    const _ip = String(m.imagePrompt).replace(/\s+/g, " ").trim();
+    text += `\n[${m.imageMode === "edit" ? "Image edited" : "Image generated"}: "${_ip.slice(0, 200)}${_ip.length > 200 ? "…" : ""}"]`;
+  }
+  if (m.role === "user" && !text) text = "[No text content]";
+  return text.slice(0, CONTEXT_ARCHIVE_TEXT_MAX_CHARS);
+}
+function buildContextArchive(conv, recentCount = HISTORY_MAX_MSGS) {
+  if (!conv || !Array.isArray(conv.messages)) return [];
+  const allMsgs = conv.messages;
+  const split = Math.max(0, allMsgs.length - recentCount);
+  return allMsgs.slice(0, split).slice(-CONTEXT_ARCHIVE_MAX_MSGS).map(m => {
+    const fileParts = Array.isArray(m.files) ? buildFileParts(m.files) : [];
+    return {
+      id: m.id || null,
+      role: m.role === "user" ? "user" : "model",
+      text: _contextArchiveText(m),
+      fileParts
+    };
+  }).filter(m => m.text || m.fileParts.length);
 }
 function setSendState(sending) {
   const btn = $("sendBtn");
@@ -4588,6 +4620,8 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
     }, {
       useUrlContext: _urlsInMsg.length > 0,
       userText: _lastUserText,
+      contextArchive: buildContextArchive(conv),
+      conversationId: conv?.id || state.convId || null,
       onSearchStatusChunk: (chunk) => {
         if (!_ensureStreamDom()) return;
         if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
@@ -4824,17 +4858,37 @@ function _switchToAutoDueToUnavailableModel(failedModelId, reason) {
   }
   showToast(`${_aiSvgCheck} Switched to Auto \u2014 selected model isn't available.`);
 }
+function _toCustomPart(part) {
+  if (typeof part === "string") return { type: "text", text: part };
+  if (!part || typeof part !== "object") return { type: "text", text: "" };
+  if (part.type === "file") return { ...part, type: "file" };
+  if (part.inlineData || part.inline_data) {
+    const inline = part.inlineData || part.inline_data;
+    return { type: "file", name: part.name || "attachment", mimeType: inline.mimeType || inline.mime_type || "application/octet-stream", data: inline.data || "" };
+  }
+  return { type: "text", text: part.text || "" };
+}
+function _toCustomMessage(message) {
+  const parts = Array.isArray(message?.parts) ? message.parts : Array.isArray(message?.content) ? message.content : [];
+  return {
+    role: message?.role === "user" ? "user" : "assistant",
+    content: parts.map(_toCustomPart)
+  };
+}
 async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
   const requestedId = options.model || getSelectedModelId();
   const reqBody = {
-    contents: history,
+    format: "emeraldnetwork.emeraldbot.aichat",
+    messages: (history || []).map(_toCustomMessage),
     memories: loadMemories(),
     useUrlContext: !!options.useUrlContext,
     useWebSearch: !!options.useWebSearch,
-    tools: options.tools || [],
     thinking: isThinkingEnabled(),
     connectionSettings: _emeraldConnectionPrefs(),
-    accountProfileContext: await _accountProfileDetails()
+    accountProfileContext: await _accountProfileDetails(),
+    contextArchive: options.contextArchive || [],
+    conversationId: options.conversationId || null,
+    userText: options.userText || ""
   };
   const url = `${CHAT_WORKER_URL}/chat?model=${encodeURIComponent(requestedId)}`;
   let res;
@@ -4955,38 +5009,25 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
           break;
         }
         try {
-          const json = JSON.parse(data);
-          const candidate = json.candidates?.[0];
-          if (candidate?.content?.parts) {
-            for (const part of candidate.content.parts) {
-
-              if (part.searchStatus === true) {
-                if (part.text && typeof options.onSearchStatusChunk === "function") {
-                  options.onSearchStatusChunk(part.text);
-                }
-              } else if (part.thought === true) {
-                if (part.text && typeof options.onThinkingChunk === "function") {
-                  options.onThinkingChunk(part.text);
-                }
-              } else if (part.executableCode) {
-                if (typeof options.onCodeExecChunk === "function") {
-                  options.onCodeExecChunk({ type: "code", language: part.executableCode.language || "Python", code: part.executableCode.code || "" });
-                }
-              } else if (part.codeExecutionResult) {
-                if (typeof options.onCodeExecChunk === "function") {
-                  options.onCodeExecChunk({ type: "result", outcome: part.codeExecutionResult.outcome || "", output: part.codeExecutionResult.output || "" });
-                }
-              } else if (part.text) {
-                streamedChars += part.text.length;
-                onChunk(part.text);
-              }
-            }
-          }
-          if (candidate?.finishReason) {
-            finishReason = candidate.finishReason;
+          const event = JSON.parse(data);
+          if (event.format !== "emeraldnetwork.emeraldbot.aichat") continue;
+          if (event.event === "text" && event.text) {
+            streamedChars += event.text.length;
+            onChunk(event.text);
+          } else if (event.event === "thinking" && event.text && typeof options.onThinkingChunk === "function") {
+            options.onThinkingChunk(event.text);
+          } else if (event.event === "search-status" && event.text && typeof options.onSearchStatusChunk === "function") {
+            options.onSearchStatusChunk(event.text);
+          } else if (event.event === "code" && typeof options.onCodeExecChunk === "function") {
+            options.onCodeExecChunk({ type: "code", language: event.language || "Python", code: event.code || "" });
+          } else if (event.event === "code-result" && typeof options.onCodeExecChunk === "function") {
+            options.onCodeExecChunk({ type: "result", outcome: event.outcome || "", output: event.output || "" });
+          } else if (event.event === "grounding") {
+            groundingMetadata = event.metadata || null;
+          } else if (event.event === "done") {
+            finishReason = event.finishReason || "STOP";
             streamDone = true;
           }
-          if (candidate?.groundingMetadata) groundingMetadata = candidate.groundingMetadata;
         } catch {
         }
       }
@@ -10444,6 +10485,8 @@ async function submitUserMsgEdit(msgId) {
     }, {
       useUrlContext: _urlsInMsg.length > 0,
       userText: newText,
+      contextArchive: buildContextArchive(conv),
+      conversationId: conv?.id || state.convId || null,
       onSearchStatusChunk: (chunk) => {
         if (!_ensureStreamDom()) return;
         if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
