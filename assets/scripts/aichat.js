@@ -3854,10 +3854,7 @@ async function handleSend(opts) {
       if (fileCtx && history.length && history[history.length - 1]?.parts?.length) {
         history[history.length - 1].parts.unshift({ text: fileCtx });
       }
-      const profileCtx = await _accountPersonalizationContext();
-      if (profileCtx && history.length && history[history.length - 1]?.parts?.length) {
-        history[history.length - 1].parts.unshift({ text: profileCtx });
-      }
+      // Profile data is kept out of every prompt; backend injects it only for profile-specific questions.
     } catch (e) { console.warn("File context failed:", e); }
   }
   const urlsInMsg = extractUrls(text);
@@ -7629,11 +7626,7 @@ async function _accountProfileDetails() {
     return details.length ? details.join("\n") : "";
   } catch (_) { return ""; }
 }
-async function _accountPersonalizationContext() {
-  const details = await _accountProfileDetails();
-  if (!details) return "";
-  return "[ACCOUNT PROFILE FOR PERSONALIZATION]\nThe user chose to share these profile details with AI Chat. Use them as the source of truth when the user asks about their name, birthday, birth month, birth date, or location. Answer directly with the saved value; do not claim you lack access. Do not repeat or expose them unnecessarily.\n" + details;
-}
+// Do not inject profile details into ordinary prompts; backend uses them only when explicitly requested.
 function _extractEmeraldApp(text) {
   const src = String(text || "");
   const m = src.match(/<es-app(?:\s[^>]*)?>([\s\S]+?)<\/es-app\s*>/) || src.match(/<es-app(?:\s[^>]*)?>([\s\S]+)$/);
