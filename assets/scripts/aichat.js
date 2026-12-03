@@ -4152,8 +4152,7 @@ async function handleSend(opts) {
     useWebSearch: _wsNeeded,
     userText: text,
     files,
-    contextArchive: buildContextArchive(conv),
-    conversationId: conv?.id || state.convId || null
+    contextArchive: buildContextArchive(conv)
   };
   const MAX_CONTINUATIONS = 4;
   let continueCount = 0;
@@ -4505,6 +4504,11 @@ function buildHistory(conv) {
         const _ip = String(m.imagePrompt).replace(/\s+/g, " ").trim();
         text += `\n[${m.imageMode === "edit" ? "Image edited" : "Image generated"}: "${_ip.slice(0, 200)}${_ip.length > 200 ? "…" : ""}"]`;
       }
+      // The current turn's files are sent separately; include older turns' file text here.
+      if (idx < arr.length - 1 && Array.isArray(m.files) && m.files.length) {
+        const fileText = _contextFileText(m.files);
+        if (fileText) text += (text ? "\n" : "") + fileText;
+      }
       const isRecent = idx >= arr.length - HISTORY_FULL_TAIL;
       if (!isRecent && text.length > HISTORY_MAX_CHARS) {
         text = text.slice(0, HISTORY_MAX_CHARS) + " […]";
@@ -4586,6 +4590,29 @@ function buildHistory(conv) {
 }
 const CONTEXT_ARCHIVE_MAX_MSGS = 500;
 const CONTEXT_ARCHIVE_TEXT_MAX_CHARS = 12000;
+function _contextFileText(files) {
+  if (!Array.isArray(files) || !files.length) return "";
+  const out = [];
+  for (const f of files) {
+    if (!f) continue;
+    const name = f.name || "attachment";
+    const type = f.type || "application/octet-stream";
+    out.push(`[File: ${name} (${type})]`);
+    if (typeof f.extractedText === "string" && f.extractedText.trim()) {
+      out.push(f.extractedText.trim());
+      continue;
+    }
+    const lowerType = String(type).toLowerCase();
+    const isText = lowerType.startsWith("text/") || /json|xml|yaml|csv|javascript|x-sh|shellscript/.test(lowerType);
+    if (isText && typeof f.data === "string" && f.data && f.data.length <= 200000) {
+      try {
+        const b64 = f.data.includes(",") ? f.data.split(",")[1] : f.data;
+        out.push(atob(b64));
+      } catch {}
+    }
+  }
+  return out.join("\n");
+}
 function _contextArchiveText(m) {
   let text = m.text || "";
   text = text.replace(/<quiz(?:\s[^>]*)?>[\s\S]*?<\/quiz\s*>/gi, "[A quiz was provided here]");
@@ -4597,6 +4624,8 @@ function _contextArchiveText(m) {
     const _ip = String(m.imagePrompt).replace(/\s+/g, " ").trim();
     text += `\n[${m.imageMode === "edit" ? "Image edited" : "Image generated"}: "${_ip.slice(0, 200)}${_ip.length > 200 ? "…" : ""}"]`;
   }
+  const fileText = _contextFileText(m.files);
+  if (fileText) text += (text ? "\n" : "") + fileText;
   if (m.role === "user" && !text) text = "[No text content]";
   return text.slice(0, CONTEXT_ARCHIVE_TEXT_MAX_CHARS);
 }
@@ -4604,15 +4633,11 @@ function buildContextArchive(conv, recentCount = HISTORY_MAX_MSGS) {
   if (!conv || !Array.isArray(conv.messages)) return [];
   const allMsgs = conv.messages;
   const split = Math.max(0, allMsgs.length - recentCount);
-  return allMsgs.slice(0, split).slice(-CONTEXT_ARCHIVE_MAX_MSGS).map(m => {
-    const fileParts = Array.isArray(m.files) ? buildFileParts(m.files) : [];
-    return {
-      id: m.id || null,
-      role: m.role === "user" ? "user" : "model",
-      text: _contextArchiveText(m),
-      fileParts
-    };
-  }).filter(m => m.text || m.fileParts.length);
+  return allMsgs.slice(0, split).slice(-CONTEXT_ARCHIVE_MAX_MSGS).map(m => ({
+    id: m.id || null,
+    role: m.role === "user" ? "user" : "model",
+    text: _contextArchiveText(m)
+  })).filter(m => m.text);
 }
 function setSendState(sending) {
   const btn = $("sendBtn");
@@ -4804,7 +4829,6 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
       useUrlContext: _urlsInMsg.length > 0,
       userText: _lastUserText,
       contextArchive: buildContextArchive(conv),
-      conversationId: conv?.id || state.convId || null,
       onSearchStatusChunk: (chunk) => {
         if (!_ensureStreamDom()) return;
         if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
@@ -5070,7 +5094,6 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     connectionSettings: _emeraldConnectionPrefs(),
     accountProfileContext: await _accountProfileDetails(),
     contextArchive: options.contextArchive || [],
-    conversationId: options.conversationId || null,
     userText: options.userText || ""
   };
   const url = `${CHAT_WORKER_URL}/chat?model=${encodeURIComponent(requestedId)}`;
@@ -10667,7 +10690,6 @@ async function submitUserMsgEdit(msgId) {
       useUrlContext: _urlsInMsg.length > 0,
       userText: newText,
       contextArchive: buildContextArchive(conv),
-      conversationId: conv?.id || state.convId || null,
       onSearchStatusChunk: (chunk) => {
         if (!_ensureStreamDom()) return;
         if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
