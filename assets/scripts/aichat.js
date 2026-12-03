@@ -671,6 +671,10 @@ function deleteConvConfirm(id) {
       if (state.isTemp) {
         state.isTemp = false;
         state.tempHistory = [];
+        const btn = $("tempChatBtn");
+        if (btn) btn.classList.remove("active");
+        const badge = $("tempBadge");
+        if (badge) badge.style.display = "none";
       }
       showWelcome();
     }
@@ -2386,7 +2390,9 @@ function showWelcome() {
   $("messagesArea").style.display = "none";
   $("messagesArea").innerHTML = typingIndicatorHTML();
   updateTopbarTitle("");
-  updateTempChatUI();
+  if ($("tempChatBtn")) $("tempChatBtn").style.display = "";
+
+  if ($("tempBadge")) $("tempBadge").style.display = "none";
 
   _hardClosePanels();
     _syncInputBusyUi();
@@ -2400,7 +2406,9 @@ function showWelcome() {
 function showMessages() {
   $("welcomeScreen").style.display = "none";
   $("messagesArea").style.display = "flex";
-  updateTempChatUI();
+  if ($("tempChatBtn")) $("tempChatBtn").style.display = "none";
+
+  if ($("tempBadge")) $("tempBadge").style.display = state.isTemp ? "inline" : "none";
 }
 function typingIndicatorHTML() {
   return `<div class="message" id="typingIndicator" style="display:none;">
@@ -3048,11 +3056,23 @@ function _xlsxColIndex(ref) {
   for (let i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
   return n - 1;
 }
+function _xlsxSiText(el) {
+  let out = "";
+  Array.from(el.children).forEach((child) => {
+    const tag = (child.tagName || "").split(":").pop().toLowerCase();
+    if (tag === "t") {
+      out += child.textContent || "";
+    } else if (tag === "r") {
+      Array.from(child.querySelectorAll("t")).forEach((t) => { out += t.textContent || ""; });
+    }
+  });
+  return out;
+}
 function _xlsxCellText(c, shared) {
   const t = c.getAttribute("t") || "n";
   if (t === "inlineStr") {
     const is = c.querySelector("is");
-    return is ? Array.from(is.querySelectorAll("t")).map((x) => x.textContent || "").join("") : "";
+    return is ? _xlsxSiText(is) : "";
   }
   const vEl = c.querySelector("v");
   const v = vEl ? (vEl.textContent || "") : "";
@@ -3104,7 +3124,7 @@ async function _xlsxLoadSheets(buf) {
     const ssXml = await zip.file("xl/sharedStrings.xml")?.async("text");
     if (ssXml) {
       const doc = new DOMParser().parseFromString(_xlsxXmlClean(ssXml), "text/xml");
-      shared = Array.from(doc.querySelectorAll("si")).map((si) => Array.from(si.querySelectorAll("t")).map((t) => t.textContent || "").join(""));
+      shared = Array.from(doc.querySelectorAll("si")).map((si) => _xlsxSiText(si));
     }
   } catch (e) {}
   const relMap = {};
@@ -3149,7 +3169,9 @@ async function _xlsxLoadSheets(buf) {
 function _xlsxRowsToText(rows) {
   let end = rows.length;
   while (end > 0 && rows[end - 1].every((c) => (c || "").trim() === "")) end--;
-  return rows.slice(0, end).map((r) => r.join("\t").replace(/\t+$/g, "")).join("\n").trim();
+  return rows.slice(0, end)
+    .map((r) => r.map((c) => String(c != null ? c : "").replace(/[\t\r\n]+/g, " ")).join("\t").replace(/\t+$/g, ""))
+    .join("\n").trim();
 }
 async function _extractXlsxText(buf) {
   try {
@@ -5771,41 +5793,22 @@ function applyTheme(theme) {
   document.body.classList.toggle("light-mode", !isDark);
 }
 function toggleTempChat() {
-  if (isTempChatStarted()) return;
   state.isTemp = !state.isTemp;
   state.convId = null;
   _dropPendingImageEdit();
   state.tempHistory = [];
+  const btn = $("tempChatBtn");
+  const badge = $("tempBadge");
   if (state.isTemp) {
+    btn?.classList.add("active");
+
+    if (badge) badge.style.display = "none";
     showToast(`${_aiSvgInfo} Temporary chat \u2014 this conversation won't be saved`);
+  } else {
+    btn?.classList.remove("active");
+    if (badge) badge.style.display = "none";
   }
   showWelcome();
-  updateTempChatUI();
-}
-function isTempChatStarted() {
-  if (!state.isTemp) return false;
-  const welcomeShowing = $("welcomeScreen")?.style.display !== "none";
-  return !welcomeShowing;
-}
-function updateTempChatUI() {
-  const btn = $("tempChatBtn");
-  const pill = $("tempChatPill");
-  if (!btn) return;
-  const started = isTempChatStarted();
-  if (pill) pill.style.display = "none";
-  if (started) {
-    btn.style.display = "none";
-    btn.disabled = true;
-    btn.setAttribute("aria-disabled", "true");
-    btn.classList.remove("active");
-    if (pill) pill.style.display = "inline-flex";
-    return;
-  }
-  btn.disabled = false;
-  btn.setAttribute("aria-disabled", "false");
-  btn.classList.toggle("active", !!state.isTemp);
-  const welcomeShowing = $("welcomeScreen")?.style.display !== "none";
-  btn.style.display = (welcomeShowing || state.isTemp) ? "" : "none";
 }
 function openSearch() {
   openModal("searchModal");
@@ -6939,6 +6942,10 @@ function clearAllChats() {
   state.tempHistory = [];
   state.attachments = [];
   _dropPendingImageEdit();
+  const btn = $("tempChatBtn");
+  if (btn) btn.classList.remove("active");
+  const badge = $("tempBadge");
+  if (badge) badge.style.display = "none";
   renderSidebar();
   showWelcome();
   closeModal("clearChatsModal");
