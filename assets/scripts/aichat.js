@@ -671,10 +671,6 @@ function deleteConvConfirm(id) {
       if (state.isTemp) {
         state.isTemp = false;
         state.tempHistory = [];
-        const btn = $("tempChatBtn");
-        if (btn) btn.classList.remove("active");
-        const badge = $("tempBadge");
-        if (badge) badge.style.display = "none";
       }
       showWelcome();
     }
@@ -2390,9 +2386,7 @@ function showWelcome() {
   $("messagesArea").style.display = "none";
   $("messagesArea").innerHTML = typingIndicatorHTML();
   updateTopbarTitle("");
-  if ($("tempChatBtn")) $("tempChatBtn").style.display = "";
-
-  if ($("tempBadge")) $("tempBadge").style.display = "none";
+  updateTempChatUI();
 
   _hardClosePanels();
     _syncInputBusyUi();
@@ -2406,9 +2400,7 @@ function showWelcome() {
 function showMessages() {
   $("welcomeScreen").style.display = "none";
   $("messagesArea").style.display = "flex";
-  if ($("tempChatBtn")) $("tempChatBtn").style.display = "none";
-
-  if ($("tempBadge")) $("tempBadge").style.display = state.isTemp ? "inline" : "none";
+  updateTempChatUI();
 }
 function typingIndicatorHTML() {
   return `<div class="message" id="typingIndicator" style="display:none;">
@@ -5779,22 +5771,41 @@ function applyTheme(theme) {
   document.body.classList.toggle("light-mode", !isDark);
 }
 function toggleTempChat() {
+  if (isTempChatStarted()) return;
   state.isTemp = !state.isTemp;
   state.convId = null;
   _dropPendingImageEdit();
   state.tempHistory = [];
-  const btn = $("tempChatBtn");
-  const badge = $("tempBadge");
   if (state.isTemp) {
-    btn?.classList.add("active");
-
-    if (badge) badge.style.display = "none";
     showToast(`${_aiSvgInfo} Temporary chat \u2014 this conversation won't be saved`);
-  } else {
-    btn?.classList.remove("active");
-    if (badge) badge.style.display = "none";
   }
   showWelcome();
+  updateTempChatUI();
+}
+function isTempChatStarted() {
+  if (!state.isTemp) return false;
+  const welcomeShowing = $("welcomeScreen")?.style.display !== "none";
+  return !welcomeShowing;
+}
+function updateTempChatUI() {
+  const btn = $("tempChatBtn");
+  const pill = $("tempChatPill");
+  if (!btn) return;
+  const started = isTempChatStarted();
+  if (pill) pill.style.display = "none";
+  if (started) {
+    btn.style.display = "none";
+    btn.disabled = true;
+    btn.setAttribute("aria-disabled", "true");
+    btn.classList.remove("active");
+    if (pill) pill.style.display = "inline-flex";
+    return;
+  }
+  btn.disabled = false;
+  btn.setAttribute("aria-disabled", "false");
+  btn.classList.toggle("active", !!state.isTemp);
+  const welcomeShowing = $("welcomeScreen")?.style.display !== "none";
+  btn.style.display = (welcomeShowing || state.isTemp) ? "" : "none";
 }
 function openSearch() {
   openModal("searchModal");
@@ -6928,10 +6939,6 @@ function clearAllChats() {
   state.tempHistory = [];
   state.attachments = [];
   _dropPendingImageEdit();
-  const btn = $("tempChatBtn");
-  if (btn) btn.classList.remove("active");
-  const badge = $("tempBadge");
-  if (badge) badge.style.display = "none";
   renderSidebar();
   showWelcome();
   closeModal("clearChatsModal");

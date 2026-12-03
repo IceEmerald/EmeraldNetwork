@@ -99,15 +99,22 @@
             <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
 
                 <span class="live-timer" id="liveTimer">00:00</span>
-                <span class="temp-badge" id="tempBadge" style="display: none;">Temporary</span>
-                <button class="icon-btn" id="tempChatBtn" title="Temporary chat" onclick="toggleTempChat()" style="display: none;">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button class="temp-chat-btn" id="tempChatBtn" type="button" title="Temporary Chat" aria-label="Temporary Chat" aria-disabled="false" onclick="toggleTempChat()" style="display: none;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M12 2a10 10 0 1 0 10 10"></path>
                         <path d="M12 6v6l3 3"></path>
                         <path d="M18 2v4M20 4h-4"></path>
                     </svg>
-                    <span class="btn-tooltip">Temporary Chat</span>
+                    <span class="temp-chat-label">Temporary Chat</span>
                 </button>
+                <span class="temp-chat-pill" id="tempChatPill" style="display: none;" aria-label="Temporary Chat">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 2a10 10 0 1 0 10 10"></path>
+                        <path d="M12 6v6l3 3"></path>
+                        <path d="M18 2v4M20 4h-4"></path>
+                    </svg>
+                    <span class="temp-chat-label">Temporary Chat</span>
+                </span>
             </div>
         </div>
 

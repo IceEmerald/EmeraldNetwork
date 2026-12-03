@@ -1623,6 +1623,48 @@ body.light-mode .chat-input-box.input-busy .input-container {
     padding: 2px 10px;
 }
 
+.temp-chat-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: rgb(80, 200, 120);
+    background: rgba(80, 200, 120, 0.1);
+    border: 1px solid rgba(80, 200, 120, 0.25);
+    border-radius: 20px;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.temp-chat-btn:hover {
+    background: rgba(80, 200, 120, 0.16);
+    border-color: rgba(80, 200, 120, 0.4);
+}
+.temp-chat-btn.active {
+    color: rgb(80, 200, 120);
+    background: rgba(80, 200, 120, 0.08);
+}
+.temp-chat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: rgb(80, 200, 120);
+    background: rgba(80, 200, 120, 0.1);
+    border: 1px solid rgba(80, 200, 120, 0.2);
+    border-radius: 20px;
+    padding: 4px 10px;
+    cursor: default;
+    user-select: none;
+}
+.temp-chat-label {
+    white-space: nowrap;
+}
+
 .icon-btn.active {
     color: rgb(80, 200, 120);
     background: rgba(80, 200, 120, 0.08);
