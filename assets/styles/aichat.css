@@ -4614,6 +4614,30 @@ h4.docx-h, h5.docx-h, h6.docx-h {
     vertical-align: top;
 }
 
+.xlsx-viewer {
+    padding: 12px;
+}
+.xlsx-sheet {
+    margin-bottom: 24px;
+}
+.xlsx-sheet-name {
+    margin: 12px 0 6px;
+    font-size: 12pt;
+    font-weight: 600;
+}
+.xlsx-table-wrap {
+    overflow-x: auto;
+}
+.xlsx-tbl {
+    width: auto;
+    min-width: 100%;
+    table-layout: auto;
+}
+.xlsx-tbl td {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 body.light-mode .pptx-wrap, body.light-mode .doc-viewer {
     background: transparent;
 }

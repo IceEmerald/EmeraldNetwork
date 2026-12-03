@@ -2679,6 +2679,7 @@ function openFilePreview(fid) {
   const ext_fp = (f.name || "").split(".").pop().toLowerCase();
   const isDocx = f.type?.includes("word") || ext_fp === "docx" || ext_fp === "doc";
   const isPptx = f.type?.includes("presentation") || ext_fp === "pptx" || ext_fp === "ppt";
+  const isXlsx = f.type?.includes("spreadsheet") || f.type?.includes("sheet") || f.type?.includes("xlsx") || ext_fp === "xlsx" || ext_fp === "xlsm";
   const isText = _TEXT_PREVIEW_EXTS.has(ext_fp);
   if (isImg && f.data) {
     body.innerHTML = `<div class="fp-img-wrap"><img src="${f.data}" alt="${escapeHtml(f.name || "")}" id="fpImgEl" style="transform-origin:top center;"></div>`;
@@ -2698,6 +2699,11 @@ function openFilePreview(fid) {
   }
   if (isDocx && f.data) {
     renderDocxCustom(f.data, body);
+    panel.classList.add("open");
+    return;
+  }
+  if (isXlsx && f.data) {
+    renderXlsxSheets(f.data, body);
     panel.classList.add("open");
     return;
   }
@@ -3034,6 +3040,172 @@ window._pdfGo = async function(vid, dir) {
     showToast(`${_aiSvgError} Could not render page ${d.cur}: ${escapeHtml(String(err.message || err))}`);
   }
 };
+/* ---- XLSX / sheets workbook support ---- */
+function _xlsxXmlClean(s) {
+  return (s || "")
+    .replace(/<\?xml[\s\S]*?\?>/, "")
+    .replace(/xmlns\s*=\s*"[^"]*"/g, "")
+    .replace(/xmlns\s*=\s*'[^']*'/g, "")
+    .replace(/<(\/?)[a-zA-Z][\w.-]*:/g, "<$1");
+}
+function _xlsxColIndex(ref) {
+  const m = /^([A-Za-z]+)/.exec(ref || "");
+  if (!m) return -1;
+  let n = 0;
+  const s = m[1].toUpperCase();
+  for (let i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n - 1;
+}
+function _xlsxCellText(c, shared) {
+  const t = c.getAttribute("t") || "n";
+  if (t === "inlineStr") {
+    const is = c.querySelector("is");
+    return is ? Array.from(is.querySelectorAll("t")).map((x) => x.textContent || "").join("") : "";
+  }
+  const vEl = c.querySelector("v");
+  const v = vEl ? (vEl.textContent || "") : "";
+  if (t === "s") {
+    const i = parseInt(v, 10);
+    return (!isNaN(i) && shared[i] != null) ? shared[i] : "";
+  }
+  if (t === "b") return v === "1" ? "TRUE" : v === "0" ? "FALSE" : v;
+  return v;
+}
+function _xlsxParseSheet(xml, shared) {
+  const doc = new DOMParser().parseFromString(_xlsxXmlClean(xml), "text/xml");
+  const rows = [];
+  const rowEls = doc.querySelectorAll("sheetData > row").length ? doc.querySelectorAll("sheetData > row") : doc.querySelectorAll("row");
+  let lastRowNum = 0;
+  rowEls.forEach((row) => {
+    const rAttr = parseInt(row.getAttribute("r") || "", 10);
+    const rowNum = !isNaN(rAttr) ? rAttr : lastRowNum + 1;
+    while (rows.length < rowNum - 1) rows.push([]);
+    const cells = [];
+    let maxCol = -1;
+    let autoCol = 0;
+    row.querySelectorAll("c").forEach((c) => {
+      let ci = _xlsxColIndex(c.getAttribute("r") || "");
+      if (ci < 0) ci = autoCol;
+      autoCol = ci + 1;
+      cells[ci] = _xlsxCellText(c, shared);
+      if (ci > maxCol) maxCol = ci;
+    });
+    const len = maxCol + 1;
+    const out = [];
+    for (let i = 0; i < len; i++) out.push(cells[i] != null ? cells[i] : "");
+    rows.push(out);
+    lastRowNum = rowNum;
+  });
+  return rows;
+}
+function _xlsxResolvePath(target) {
+  if (!target) return null;
+  let t = String(target).replace(/\\/g, "/");
+  if (t.startsWith("/")) return t.slice(1);
+  if (/^xl\//i.test(t)) return t;
+  return "xl/" + t.replace(/^\.\//, "");
+}
+async function _xlsxLoadSheets(buf) {
+  const zip = openZipBuffer(buf);
+  let shared = [];
+  try {
+    const ssXml = await zip.file("xl/sharedStrings.xml")?.async("text");
+    if (ssXml) {
+      const doc = new DOMParser().parseFromString(_xlsxXmlClean(ssXml), "text/xml");
+      shared = Array.from(doc.querySelectorAll("si")).map((si) => Array.from(si.querySelectorAll("t")).map((t) => t.textContent || "").join(""));
+    }
+  } catch (e) {}
+  const relMap = {};
+  try {
+    const relsXml = await zip.file("xl/_rels/workbook.xml.rels")?.async("text");
+    if (relsXml) {
+      const relsDoc = new DOMParser().parseFromString(_xlsxXmlClean(relsXml), "text/xml");
+      relsDoc.querySelectorAll("Relationship").forEach((r) => {
+        const id = r.getAttribute("Id") || r.getAttribute("id");
+        const tgt = r.getAttribute("Target") || r.getAttribute("target");
+        if (id && tgt) relMap[id] = tgt;
+      });
+    }
+  } catch (e) {}
+  let wbXml = "";
+  try { wbXml = await zip.file("xl/workbook.xml")?.async("text") || ""; } catch (e) {}
+  const wbDoc = new DOMParser().parseFromString(_xlsxXmlClean(wbXml), "text/xml");
+  const sheetSel = wbDoc.querySelectorAll("sheets sheet").length ? wbDoc.querySelectorAll("sheets sheet") : wbDoc.querySelectorAll("sheet");
+  let sheetInfos = Array.from(sheetSel).map((s) => {
+    const name = s.getAttribute("name") || "Sheet";
+    let rid = s.getAttribute("r:id") || s.getAttribute("id") || s.getAttribute("rid");
+    if (!rid) { try { rid = s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"); } catch (e) {} }
+    return { name, target: relMap[rid] || null };
+  });
+  if (!sheetInfos.length) {
+    const paths = Object.keys(zip.files)
+      .filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(n))
+      .sort((a, b) => (+(a.match(/\d+/)?.[0] || 0)) - (+(b.match(/\d+/)?.[0] || 0)));
+    sheetInfos = paths.map((p, i) => ({ name: "Sheet" + (i + 1), target: p }));
+  }
+  const sheets = [];
+  for (const info of sheetInfos) {
+    const path = _xlsxResolvePath(info.target);
+    if (!path) continue;
+    let xml = null;
+    try { xml = await zip.file(path)?.async("text"); } catch (e) {}
+    if (xml == null) continue;
+    sheets.push({ name: info.name, rows: _xlsxParseSheet(xml, shared) });
+  }
+  return sheets;
+}
+function _xlsxRowsToText(rows) {
+  let end = rows.length;
+  while (end > 0 && rows[end - 1].every((c) => (c || "").trim() === "")) end--;
+  return rows.slice(0, end).map((r) => r.join("\t").replace(/\t+$/g, "")).join("\n").trim();
+}
+async function _extractXlsxText(buf) {
+  try {
+    const sheets = await _xlsxLoadSheets(buf);
+    return sheets.map((s) => `### Sheet: ${s.name}\n${_xlsxRowsToText(s.rows)}`.trim()).join("\n\n").trim();
+  } catch (e) {
+    return "";
+  }
+}
+async function renderXlsxSheets(fileData, body) {
+  body.innerHTML = '<div class="fp-loading"><svg class="fp-spin" viewBox="0 0 50 50" width="36" height="36"><circle cx="25" cy="25" r="20" fill="none" stroke="#4caf7d" stroke-width="4" stroke-dasharray="80 20"/></svg><p>Loading workbook\u2026</p></div>';
+  try {
+    const b64 = fileData.includes(",") ? fileData.split(",")[1] : fileData;
+    const raw = atob(b64);
+    const u8 = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+    const sheets = await _xlsxLoadSheets(u8.buffer);
+    if (!sheets.length) {
+      body.innerHTML = '<div class="fp-nopreview"><p>No sheets found</p></div>';
+      return;
+    }
+    let html = '<div class="xlsx-viewer">';
+    sheets.forEach((s) => {
+      const rows = s.rows;
+      let maxC = 0;
+      rows.forEach((r) => { if (r.length > maxC) maxC = r.length; });
+      html += '<section class="xlsx-sheet">';
+      html += `<h4 class="xlsx-sheet-name">${escapeHtml(s.name)}</h4>`;
+      html += '<div class="xlsx-table-wrap"><table class="docx-tbl xlsx-tbl"><tbody>';
+      if (!rows.length || maxC === 0) {
+        html += '<tr><td class="docx-td"></td></tr>';
+      } else {
+        rows.forEach((r) => {
+          html += "<tr>";
+          for (let i = 0; i < maxC; i++) html += `<td class="docx-td">${escapeHtml(r[i] != null ? r[i] : "")}</td>`;
+          html += "</tr>";
+        });
+      }
+      html += "</tbody></table></div></section>";
+    });
+    html += "</div>";
+    body.innerHTML = html;
+    _fpApplyZoom();
+  } catch (e) {
+    console.error("XLSX render:", e);
+    body.innerHTML = '<div class="fp-nopreview"><p>Could not render workbook</p></div>';
+  }
+}
 async function renderDocxCustom(fileData, body) {
   body.innerHTML = '<div class="fp-loading"><svg class="fp-spin" viewBox="0 0 50 50" width="36" height="36"><circle cx="25" cy="25" r="20" fill="none" stroke="#4caf7d" stroke-width="4" stroke-dasharray="80 20"/></svg><p>Loading document\u2026</p></div>';
   try {
@@ -5195,12 +5367,14 @@ async function processFileForAttachment(f) {
     showToast(`${_aiSvgFile} ${f.name} is too large. Please use files under ${maxMb} MB.`, "error");
     return;
   }
-  if (["docx", "pptx", "doc", "ppt"].includes(ext)) {
+  if (["docx", "pptx", "doc", "ppt", "xlsx", "xlsm"].includes(ext)) {
     try {
       const buf = await f.arrayBuffer();
       const zip = openZipBuffer(buf);
       let text = "";
-      if (ext === "docx" || ext === "doc") {
+      if (ext === "xlsx" || ext === "xlsm") {
+        text = await _extractXlsxText(buf);
+      } else if (ext === "docx" || ext === "doc") {
         const xml = await zip.file("word/document.xml")?.async("text");
         if (xml) text = xml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       } else {
@@ -5214,7 +5388,7 @@ async function processFileForAttachment(f) {
           if (xml) text += xml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() + "\n\n";
         }
       }
-      if ((ext === "pptx" || ext === "docx") && f.size <= 25 * 1024 * 1024) {
+      if ((ext === "pptx" || ext === "docx" || ext === "xlsx" || ext === "xlsm") && f.size <= 25 * 1024 * 1024) {
         const dataUrl = await new Promise((resolve, reject) => {
           const fr = new FileReader();
           fr.onload = (e) => resolve(e.target.result);
