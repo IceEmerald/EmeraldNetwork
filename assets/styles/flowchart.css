@@ -782,21 +782,45 @@ select {
     fill: none;
     stroke: transparent;
     stroke-width: 16;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: stroke;
     cursor: pointer;
+}
+
+#connections .conn-temp {
+    fill: none;
+    stroke: rgba(35, 154, 77, 0.72);
+    stroke-width: 2;
+    stroke-dasharray: 6 6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
 }
 
 #connections .conn-line {
     fill: none;
     stroke: rgba(44, 62, 80, 0.55);
     stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: none;
-    transition: stroke 0.18s var(--fc-ease), stroke-width 0.18s var(--fc-ease);
+    transition: stroke 0.25s var(--fc-ease), stroke-width 0.25s var(--fc-ease);
 }
 
 #connections .conn-line.active {
     stroke: var(--fc-accent);
     stroke-width: 3;
+}
+
+#connections .conn-dot {
+    fill: rgba(44, 62, 80, 0.32);
+    pointer-events: none;
+    transition: fill 0.18s var(--fc-ease);
+}
+
+#connections .conn-dot.active {
+    fill: var(--fc-accent);
 }
 
 #connections .conn-label {
@@ -830,19 +854,18 @@ select {
     z-index: 3;
 }
 
-.shape.selected .shape-body,
-.shape.selected .shape-svg {
-    filter: drop-shadow(0 0 0 var(--fc-accent));
-}
-
 .shape.selected .shape-body {
     outline: 2px solid var(--fc-accent);
-    outline-offset: 3px;
+    outline-offset: 2px;
+    box-shadow:
+        0 0 0 4px var(--fc-accent-soft),
+        0 10px 24px rgba(20, 28, 38, 0.07);
 }
 
 .shape.selected .shape-svg {
-     
-    filter: drop-shadow(0 0 2px var(--fc-accent));
+    filter:
+        drop-shadow(0 0 1px var(--fc-accent))
+        drop-shadow(0 0 4px rgba(35, 154, 77, 0.35));
 }
 
 .shape.executing .shape-body {
@@ -916,7 +939,7 @@ select {
     transition: box-shadow 0.18s var(--fc-ease);
 }
 
-.shape:hover .shape-body {
+.shape:not(.selected):hover .shape-body {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
@@ -1020,115 +1043,97 @@ select {
 .shape-handle {
     position: absolute;
     z-index: 5;
-    background: var(--fc-accent);
-    border: 2px solid #fff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-    opacity: 0;
-    transition: opacity 0.18s var(--fc-ease), transform 0.12s var(--fc-ease), background 0.18s var(--fc-ease);
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    border: 2px solid rgba(35, 154, 77, 0.55);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
     cursor: crosshair;
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.shape-handle::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 999px;
 }
 
 .shape-handle:hover {
-    background: var(--fc-accent-hover);
-    transform: translateX(-50%) scale(1.15);
-}
-
-.shape:hover .shape-handle,
-.shape.selected .shape-handle,
-.connecting-mode .shape-handle {
-    opacity: 1;
+    background: var(--fc-accent-soft);
+    border-color: var(--fc-accent);
+    box-shadow: 0 0 0 4px rgba(35, 154, 77, 0.12), 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
 .handle-bottom {
-    bottom: -10px;
+    bottom: -7px;
     left: 50%;
     transform: translateX(-50%);
-    width: 30px;
-    height: 16px;
-    border-radius: 8px;
 }
 
 .handle-bottom:hover {
-    transform: translateX(-50%) scale(1.15);
-}
-
-.handle-bottom::after {
-    content: '';
-    width: 0;
-    height: 0;
-    border: 4px solid transparent;
-    border-top-color: #fff;
-    margin-top: 2px;
+    transform: translateX(-50%) scale(1.25);
 }
 
 .handle-right {
-    right: -10px;
+    right: -7px;
     top: 50%;
     transform: translateY(-50%);
-    width: 16px;
-    height: 30px;
-    border-radius: 8px;
 }
 
 .handle-right:hover {
-    transform: translateY(-50%) scale(1.15);
+    transform: translateY(-50%) scale(1.25);
 }
-
-.handle-right::after {
-    content: '';
-    width: 0;
-    height: 0;
-    border: 4px solid transparent;
-    border-left-color: #fff;
-    margin-left: 2px;
-}
-
-
-
 
 .handle-left {
-    left: -10px;
+    left: -7px;
     top: 50%;
     transform: translateY(-50%);
-    width: 16px;
-    height: 30px;
-    border-radius: 8px;
 }
 
 .handle-left:hover {
-    transform: translateY(-50%) scale(1.15);
+    transform: translateY(-50%) scale(1.25);
 }
 
-.handle-left::after {
-    content: '';
-    width: 0;
-    height: 0;
-    border: 4px solid transparent;
-    border-right-color: #fff;
-    margin-right: 2px;
-}
-
- 
-.handle-left .label {
-    right: 22px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--fc-accent);
-    background: rgba(255, 255, 255, 0.95);
-    padding: 0 4px;
-    border-radius: 3px;
-}
-
+.handle-left .label,
 .handle-bottom .label,
 .handle-right .label {
     position: absolute;
     font-size: 9px;
     font-weight: 800;
+    line-height: 1.35;
     pointer-events: none;
     font-family: var(--fc-sans);
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    opacity: 0;
+    transition: opacity 0.15s var(--fc-ease);
+}
+
+.shape:hover .shape-handle .label,
+.shape.selected .shape-handle .label,
+.connecting-mode .shape-handle .label {
+    opacity: 1;
+}
+
+.handle-left .label {
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--fc-accent);
+}
+
+.handle-right .label {
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #c92a2a;
 }
 
 .handle-bottom .label {
@@ -1136,19 +1141,6 @@ select {
     left: 50%;
     transform: translateX(-50%);
     color: var(--fc-accent);
-    background: rgba(255, 255, 255, 0.95);
-    padding: 0 4px;
-    border-radius: 3px;
-}
-
-.handle-right .label {
-    left: 22px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #c92a2a;
-    background: rgba(255, 255, 255, 0.95);
-    padding: 0 4px;
-    border-radius: 3px;
 }
 
 

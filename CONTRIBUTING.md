@@ -6,7 +6,7 @@
 
 </div>
 
-Thanks for your interest in contributing! EmeraldNetwork is a **static, no-build-step website** with browser-based apps, maintained by [IceEmerald](https://github.com/IceEmerald). This guide explains how to report problems, suggest changes, and get a pull request merged.
+Thanks for your interest in contributing! EmeraldNetwork is browser-based apps, maintained by [IceEmerald](https://github.com/IceEmerald). This guide explains how to report problems, suggest changes, and get a pull request merged.
 
 By participating in this project, you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md). Contributions are accepted under the project's [license](LICENSE).
 
@@ -52,25 +52,11 @@ Keep changes consistent with the structure, naming, style, and patterns of the s
 
 ---
 
-## 🔍 Code quality checks
-
-There is no test suite or linter; verify manually before opening a PR:
-
-- The page renders with **no console errors** in a current browser.
-- Changes work at mobile widths and in both light and dark themes where applicable.
-- Offline behaviour still works (`offline.html`, service worker) if you touch `sw.js` or shared shell assets.
-- No new CSP violations; no external requests added silently.
-- Stored data created before your change still loads (no destructive migrations).
-- `localcloudflareworker` changes: `cd localcloudflareworker && deno task worker` / `deno task preview` still start cleanly.
-- Broken links checked; `sitemap.xml` / `robots.txt` updated if routes change.
-
----
-
 ## 📚 Documentation
 
 - Update [`README.md`](README.md) when structure, behaviour, or setup changes (project overview, pages table, storage notes, main files).
 - Keep [`SECURITY.md`](SECURITY.md) accurate when security-relevant behaviour changes (CSP, storage scoping, sync, auth, what leaves the device).
-- Update `docs.html` / `wiki.html` content when user-facing behaviour of the site or apps changes.
+- Update `wiki.html` content when user-facing behaviour of the site or apps changes.
 - New pages should follow existing `<head>`, meta CSP, and shared-script patterns, and be added to `sitemap.xml` where appropriate.
 
 ---

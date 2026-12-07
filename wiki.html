@@ -97,10 +97,11 @@
 
                     <p class="wiki-lead">
                         EmeraldNetwork is a multi-page website. Its apps run in the browser and save
-                        work locally. The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart and AI Chat
-                        routes are guarded by a sign-in check; supported EmeraldCore data syncs to the account
-                        service while signed in and online. Sheets workbooks use separate browser storage and
-                        are not part of account sync; Drive uploads are stored with the shared EmeraldCore data.
+                        work locally. The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and
+                        AI Chat routes are guarded by a sign-in check; supported EmeraldCore data syncs to the
+                        account service while signed in and online. Sheets workbooks and Decide flows use
+                        separate browser storage and are not part of account sync; Drive uploads are stored
+                        with the shared EmeraldCore data.
                     </p>
                     <p>
                         The service worker caches the offline page and a small set of shared shell assets. It
@@ -137,6 +138,7 @@
                                 <li><a href="#sheets">EmeraldSheets</a> — formulas and charts</li>
                                 <li><a href="#drive">Drive</a> — files, folders and uploads</li>
                                 <li><a href="#flowchart">Flowchart</a> — visual programming and debugging</li>
+                                <li><a href="#decide">Decide</a> — ask questions over shared text and media</li>
                             </ul>
                         </div>
                         <div class="wiki-shelf">
@@ -221,6 +223,11 @@
                                     <td>Add a <b>Breakpoint</b> and <b>Step</b> through it watching the Variables panel.</td>
                                 </tr>
                                 <tr>
+                                    <td><a href="#decide">Decide</a></td>
+                                    <td>Write the shared context in the Input block, then click a question tile — it connects automatically.</td>
+                                    <td>Press <b>Decide</b>, then <b>Reset</b> to clear the results while keeping the flow.</td>
+                                </tr>
+                                <tr>
                                     <td><a href="#chat">AI Chat</a></td>
                                     <td>Ask something ordinary. Then press <b>+</b> and attach a PDF.</td>
                                     <td>Ask it to make an image, or to quiz you.</td>
@@ -241,11 +248,11 @@
                             <b>Know what clearing browser data does.</b> It removes this browser's local copy and signs you
                             out, but it does not delete supported data already synced to your EmeraldNetwork account.
                             Sign in to the same account while online to restore Notes, Docs, Slides, Flowchart and AI
-                            Chat data. Sheets workbooks are browser-only, and edits that had not synced yet cannot be
-                            restored, so keep an export of important work: Notes as a share link, Docs as PDF/HTML/TXT,
-                            Slides as PPTX/PDF/SVG, Sheets as XLSX/CSV, chats as a link, flowcharts as
-                            <code class="wiki-code">.emeraldcore</code>, and Drive files as a download (a ZIP when
-                            you select several).
+                            Chat data. Sheets workbooks and Decide flows are browser-only, and edits that had not
+                            synced yet cannot be restored, so keep an export of important work: Notes as a share link,
+                            Docs as PDF/HTML/TXT, Slides as PPTX/PDF/SVG, Sheets as XLSX/CSV, chats as a link,
+                            flowcharts as <code class="wiki-code">.emeraldcore</code>, and Drive files as a download
+                            (a ZIP when you select several).
                         </div>
                     </div>
                     <div class="wiki-note">
@@ -326,6 +333,13 @@
                             <span class="wiki-app-body">
                                 <b>EmeraldStudio Flowchart</b>
                                 <span>Write a program as shapes, then run, step and debug it with breakpoints.</span>
+                            </span>
+                        </a>
+                        <a class="wiki-app" href="#decide">
+                            <span class="wiki-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="19" height="7" rx="2"/><rect x="2.5" y="14" width="8.5" height="7" rx="2"/><rect x="13" y="14" width="8.5" height="7" rx="2"/><path d="M12 10v4"/><path d="M6.75 14v-1.5M17.25 14v-1.5"/></svg></span>
+                            <span class="wiki-app-body">
+                                <b>EmeraldStudio Decide</b>
+                                <span>Ask yes/no, choice and rubric-score questions over shared text and media.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#chat">
@@ -433,6 +447,13 @@
                                     <td><span class="wiki-tag wiki-tag--warn">Sign-in and sync</span></td>
                                     <td><code class="wiki-code">emeraldcore.storage.suite</code></td>
                                     <td><code class="wiki-code">.emeraldcore</code>, PNG</td>
+                                </tr>
+                                <tr>
+                                    <td><a href="#decide">Decide</a></td>
+                                    <td>Scoring options and judging text with yes/no, choice and score questions</td>
+                                    <td><span class="wiki-tag wiki-tag--danger">Sign-in and a decision request</span></td>
+                                    <td><code class="wiki-code">localStorage</code> + IndexedDB</td>
+                                    <td>Not available — results stay on the canvas</td>
                                 </tr>
                                 <tr>
                                     <td><a href="#chat">AI Chat</a></td>
@@ -1674,6 +1695,147 @@
                 </div>
             </section>
 
+            <section class="wiki-block" id="decide" data-group="EmeraldStudio" data-tags="decide decision yes no choice score rubric probability canvas input context questions attachments media run reset clear properties library connect disconnect" style="--w-app:#239a4d" data-product="decide" data-product-label="Decide" data-category="Create">
+                <header class="wiki-block-head">
+                    <span class="wiki-block-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="7" rx="2"/><rect x="2.5" y="14" width="8.5" height="7" rx="2"/><rect x="13" y="14" width="8.5" height="7" rx="2"/><path d="M12 10v4"/><path d="M6.75 14v-1.5M17.25 14v-1.5"/></svg>
+                    </span>
+                    <div class="wiki-block-titles">
+                        <h2>EmeraldStudio Decide</h2>
+                        <p>A visual decision playground — ask questions about one shared input and read calibrated answers on the canvas.</p>
+                    </div>
+                </header>
+                <div class="wiki-block-body">
+
+                    <p class="wiki-lead">
+                        Decide takes one piece of shared text or media — the <b>Input</b> — and asks a set of
+                        questions about it. A <b>Yes / No</b> question returns a probability, a <b>Choice</b>
+                        question returns confidences for each option, and a <b>Score</b> question returns an
+                        expected value on your rubric. The questions live on the same canvas as the input, and
+                        the results are drawn on the blocks, so a decision is something you can see and rearrange
+                        rather than a chat you have to reread.
+                    </p>
+                    <p>
+                        The editor follows the Flowchart canvas: pan, zoom, drag blocks, and right-click for a
+                        custom menu. The left side is the question library, the right side is the properties
+                        panel for whatever is selected, and the canvas in the middle is the whole flow.
+                    </p>
+
+                    <h3>Your first decision, end to end</h3>
+                    <ol class="wiki-steps">
+                        <li>Open <a href="/decide">/decide</a>. The Input block is on the canvas and the library is on the left.</li>
+                        <li>Select the Input block and write what every question should evaluate in the <b>Context</b> field.</li>
+                        <li>Click a tile in the <b>Questions</b> library to add a question; it connects to the Input automatically. Drag a tile onto the canvas if you want to place it there without connecting yet.</li>
+                        <li>Select the new question and fill in its <b>Question</b> text. Give a Choice question at least two options, or a Score question its rubric levels.</li>
+                        <li>Press <b>Decide</b> (or <span class="wiki-key">Ctrl</span>/<span class="wiki-key">Cmd</span>+<span class="wiki-key">Enter</span>). Connected questions show their results on the canvas.</li>
+                        <li>Press <b>Reset</b> to clear the results while keeping the flow, or <b>Clear</b> to wipe the canvas and start over.</li>
+                    </ol>
+
+                    <h3>The canvas</h3>
+                    <ul class="wiki-features">
+                        <li>Hold <span class="wiki-key">Space</span> and drag to pan; <span class="wiki-key">Ctrl</span>/<span class="wiki-key">Cmd</span>+wheel zooms around the pointer.</li>
+                        <li>Drag a block by its body to move it. Positions and the camera are saved, so the layout is still there when you come back.</li>
+                        <li>Click a block to select it. Click blank canvas to clear the selection.</li>
+                        <li>Right-click a block, a line, or blank canvas for the custom menu. Right-click an editable field for the browser's normal text menu.</li>
+                        <li>Editor panels float over the canvas; they are not separate pages.</li>
+                    </ul>
+
+                    <h3>The question library</h3>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>Tiles</th><th>What they add</th></tr></thead>
+                            <tbody>
+                                <tr><td><b>Terminal</b></td><td>The Input block. Only one exists per flow; the tile is disabled while it is on the canvas.</td></tr>
+                                <tr><td><b>Questions</b></td><td><b>Yes / No</b>, <b>Choice</b> and <b>Score</b> blocks. Click to add and connect, or drag to place without a connection.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Input, context and attachments</h3>
+                    <p>
+                        The Input block is the shared subject for the whole flow. Its <b>Context</b> field has a
+                        character counter, and you can attach images, audio, video and PDFs. Attachments are
+                        stored with the flow and are sent with the decision request. Each file is limited to
+                        <b>20 MB</b>, and all attachments together are limited to <b>60 MB</b>; larger files are
+                        refused with a message.
+                    </p>
+
+                    <h3>Question types</h3>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>Type</th><th>You write</th><th>You get back</th></tr></thead>
+                            <tbody>
+                                <tr><td><b>Yes / No</b></td><td>A question with optional true and false descriptions.</td><td>The probability that the answer is true.</td></tr>
+                                <tr><td><b>Choice</b></td><td>A question and at least two options, each with its own text.</td><td>A confidence score for each option; the highest is the most likely.</td></tr>
+                                <tr><td><b>Score</b></td><td>A question and 2–10 rubric levels, ordered from lowest to highest.</td><td>An expected score across the rubric.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Connecting questions</h3>
+                    <ul class="wiki-features">
+                        <li><b>Click</b> a question in the library to add it and connect it to the Input automatically.</li>
+                        <li><b>Drag</b> a question from the library onto the canvas to place it without a connection.</li>
+                        <li>Drag from the Input block's bottom port onto a question block to connect it. The target block highlights while you hover.</li>
+                        <li>Click a connection line to disconnect it. Right-click a line or a block for <b>Connect</b> / <b>Disconnect</b> / <b>Delete</b>.</li>
+                        <li>A disconnected question stays visible and editable, but it is not included when you run Decide.</li>
+                    </ul>
+
+                    <h3>Running and reading results</h3>
+                    <p>
+                        <b>Decide</b> sends the shared input and every connected question to the Decide service, then
+                        draws the answers back onto the blocks. While a run is in progress, connected question
+                        blocks pulse and their connections animate; disconnected blocks stay still. Results stay on
+                        the canvas until you change the flow or press <b>Reset</b>.
+                    </p>
+                    <ul class="wiki-features">
+                        <li><b>Nothing to run:</b> if the Input is empty or no question is connected, a toast explains what is missing and your selection stays where it is.</li>
+                        <li><b>Incomplete question:</b> a Choice question needs at least two options, and a Score question needs valid rubric levels. Validation messages appear as toasts rather than moving focus.</li>
+                        <li><b>Results:</b> Yes / No shows a percentage, Choice lists option confidences, and Score shows the expected value.</li>
+                    </ul>
+
+                    <h3>Reset and Clear</h3>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>Button</th><th>What it does</th></tr></thead>
+                            <tbody>
+                                <tr><td><b>Reset</b></td><td>Clears decision results and any last error, but keeps the input, questions, attachments and layout. It does nothing if there are no results yet.</td></tr>
+                                <tr><td><b>Clear</b></td><td>Removes the whole flow — input, questions, attachments and results. It asks for confirmation when the canvas has content.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Keyboard</h3>
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table">
+                            <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+                            <tbody>
+                                <tr><td><span class="wiki-key">Ctrl</span>/<span class="wiki-key">Cmd</span>+<span class="wiki-key">Enter</span></td><td>Run Decide.</td></tr>
+                                <tr><td><span class="wiki-key">Delete</span> / <span class="wiki-key">Backspace</span></td><td>Delete the selected question.</td></tr>
+                                <tr><td><span class="wiki-key">Esc</span></td><td>Clear the selection or cancel a connection drag.</td></tr>
+                                <tr><td><span class="wiki-key">Space</span>+drag</td><td>Pan the canvas.</td></tr>
+                                <tr><td><span class="wiki-key">Ctrl</span>/<span class="wiki-key">Cmd</span>+wheel</td><td>Zoom the canvas.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Storage and limits</h3>
+                    <p>
+                        Decide autosaves the flow, block positions, camera and results in this browser under
+                        <code class="wiki-code">emerald.decide.state.v1</code>, and keeps attachments separately in
+                        IndexedDB under <code class="wiki-code">emerald.decide.media.v1</code>. It does not use the
+                        shared EmeraldCore library and is not included in account sync, so a flow lives in the
+                        browser where you built it.
+                    </p>
+                    <ul class="wiki-features">
+                        <li>Up to <b>1,000 questions</b> per flow.</li>
+                        <li>Attachments: <b>20 MB per file</b>, <b>60 MB total</b>.</li>
+                        <li>Decision requests need a connection; the editor and saved flow work locally.</li>
+                        <li>There is no export format for a Decide flow yet — the flow and results stay on the canvas.</li>
+                    </ul>
+                </div>
+            </section>
+
             <section class="wiki-block" id="chat" data-group="EmeraldBot AI" data-tags="ai chat assistant emeraldbot emeraldcore models reasoning thinking web search attachments files images generate edit memories quizzes suggestions markdown latex katex code preview branch regenerate library settings import export" style="--w-app:#2563eb" data-product="aichat" data-product-label="AI Chat" data-category="Ask and automate">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
@@ -1811,7 +1973,7 @@
                     <div class="wiki-note">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>
                         <div>
-                            At onboarding you can paste memories exported from ChatGPT, Claude or Gemini and they
+                            At onboarding you can paste memories exported from another assistant and they
                             are imported for you. Otherwise just say <em>"remember that…"</em> in a chat.
                         </div>
                     </div>
@@ -2352,7 +2514,7 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart and AI Chat are guarded by the browser sign-in check. Signed-out visitors are sent to <a href="/account">/account</a> and returned to the requested page after signing in. App data is saved in this browser; supported data also syncs to your account when online. Sheets workbooks are stored locally and are not included in account sync; Drive records use the shared EmeraldCore database and do sync.</p>
+                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and AI Chat are guarded by the browser sign-in check. Signed-out visitors are sent to <a href="/account">/account</a> and returned to the requested page after signing in. App data is saved in this browser; supported data also syncs to your account when online. Sheets workbooks and Decide flows are stored locally and are not included in account sync; Drive records use the shared EmeraldCore database and do sync.</p>
                     <h3>Create an account or sign in</h3>
                     <ol class="wiki-steps">
                         <li>Open the app you want to use. If you are signed out, it redirects you to <a href="/account">/account</a> and remembers where to send you afterward. You can also open the account page directly.</li>
@@ -2371,7 +2533,7 @@
                     <h3>Activity history and storage</h3>
                     <p>Activity history records actions across EmeraldNetwork apps and can sync with your account. Clearing it removes the history from your signed-in devices; it does not delete your files. Clearing browser data is different: it removes the local browser copy and session, while supported data already synced to the account can be downloaded again after you sign in. The Storage page reports browser storage usage and the quota the browser makes available, so its numbers can vary by browser and device.</p>
                     <h3>What syncs</h3>
-                    <p>Account sync includes supported Notes, Docs, Slides, Flowchart, Drive and AI Chat data, plus account profile data. Changes are saved locally first and sync while you are signed in and online; offline edits wait for a connection. Sheets workbooks use a separate database and stay in that browser, so export and import them to move them to another device. Drive records sync with the shared database, but very large uploads can exceed the 8 MiB sync snapshot limit.</p>
+                    <p>Account sync includes supported Notes, Docs, Slides, Flowchart, Drive and AI Chat data, plus account profile data. Changes are saved locally first and sync while you are signed in and online; offline edits wait for a connection. Sheets workbooks and Decide flows use separate browser storage and stay in that browser. Drive records sync with the shared database, but very large uploads can exceed the 8 MiB sync snapshot limit.</p>
                     <div class="wiki-note wiki-note--warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 1 1.7-3h17a2 2 0 0 1 1.7 3L13.7 3.9a2 2 0 0 1-3.4 0z"/></svg><div><b>Keep independent exports for important work.</b> Account sync is a convenience and backup path, but it does not replace an export you control. EmeraldSheets must be exported separately.</div></div>
                 </div>
             </section>
@@ -2418,7 +2580,9 @@
                         Drive keeps its folders and files there under <code class="wiki-code">emerald.drive.*</code>.
                         Sheets keeps its own,
                         <code class="wiki-code">emeraldcore.storage.suite.sheets</code>, because workbooks are
-                        structured differently.
+                        structured differently. Decide keeps its flow in
+                        <code class="wiki-code">localStorage</code> and its attachments in IndexedDB, outside the
+                        shared library and account sync.
                     </p>
                     <div class="wiki-note wiki-note--danger">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
@@ -2455,7 +2619,7 @@
                     <ul class="wiki-features">
                         <li><b>Already loaded page:</b> browser-side editing and local reads/writes may remain available while that page stays open.</li>
                         <li><b>Account features:</b> registration, login, account sync, device actions and restoring account data call the auth Worker and need a connection.</li>
-                        <li><b>Connected app features:</b> AI requests, Notes live sharing and any library or service fetched on demand need a connection.</li>
+                        <li><b>Connected app features:</b> AI requests, Decide runs, Notes live sharing and any library or service fetched on demand need a connection.</li>
                         <li><b>Drive:</b> the loaded page can still browse, preview and upload locally; account sync waits for a connection.</li>
                         <li><b>Cold offline navigation:</b> the service worker displays the offline page. It does not cache app HTML or app JavaScript, so it cannot launch an app from a fresh offline navigation.</li>
                     </ul>
@@ -2486,6 +2650,8 @@
                                 <tr><td>Flowchart</td><td>100,000 iterations per run</td><td>A runaway loop stops and says so.</td></tr>
                                 <tr><td>Flowchart</td><td>Variables must be declared</td><td>Assigning before declaring stops the run with a message.</td></tr>
                                 <tr><td>Flowchart</td><td>No undo or multi-select</td><td>Duplicate a shape rather than expecting Ctrl+Z.</td></tr>
+                                <tr><td>Decide</td><td>1,000 questions per flow</td><td>New question tiles are refused after the limit.</td></tr>
+                                <tr><td>Decide</td><td>Attachments 20 MB per file, 60 MB total</td><td>Larger files or a total over the limit are refused with a message.</td></tr>
                                 <tr><td>AI Chat</td><td>Images 25 MB, other files 100 MB</td><td>Larger files are refused client-side.</td></tr>
                                 <tr><td>AI Chat</td><td>10 variants per message</td><td>Regenerating or editing a message more than ten times is blocked.</td></tr>
                                 <tr><td>AI Chat</td><td>Images to edit must be 512 × 512 or smaller</td><td>Resize before asking for an edit.</td></tr>
@@ -2516,6 +2682,8 @@
                                 <tr><td>Live sharing says "Connection Lost"</td><td>The network dropped mid-session. Reload when you are back online.</td></tr>
                                 <tr><td>An app says "Reconnecting…"</td><td>Notes, Docs, Slides and Sheets show this while offline; reconnect to dismiss the notice. After 15 seconds disconnected they show a reload prompt.</td></tr>
                                 <tr><td>Flowchart behaves oddly after moving shapes</td><td>Make sure the connection landed on the shape you meant — click a line to see whether it is the connection you think it is.</td></tr>
+                                <tr><td>Decide says to connect a question</td><td>Drag from the Input block's bottom port onto the question, or click a question in the library to add and connect it. A dragged-in block starts disconnected.</td></tr>
+                                <tr><td>A Decide flow is missing on another device</td><td>Decide flows and attachments are stored only in the browser where they were made and are not part of account sync.</td></tr>
                                 <tr><td>A formula shows <code class="wiki-code">#REF!</code></td><td>Rows or columns were deleted after it was written. Rewriting the formula usually fixes it.</td></tr>
                                 <tr><td>Nothing loads while offline</td><td>Sign in and open the app while connected, then leave its tab open before disconnecting.</td></tr>
                                 <tr><td>A Drive file is missing on another device</td><td>Check that sync finished while online. Uploads that push the account snapshot past 8 MiB may not sync; download and re-upload them instead.</td></tr>

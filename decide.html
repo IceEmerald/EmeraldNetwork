@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+    <meta name="referrer" content="origin-when-cross-origin">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EmeraldStudio | Decide</title>
+    <meta name="description" content="EmeraldStudio Decide — a visual decision playground. Ask yes/no, choice, and rubric-score questions over shared text and media, then see calibrated probabilities.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/styles/decide.css?v=15">
+    <link rel="stylesheet" href="assets/styles/app-skeleton.css">
+    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
+    <link rel="icon" type="image/webp" href="/assets/images/favicon.webp">
+    <link rel="apple-touch-icon" href="/assets/images/favicon.webp">
+</head>
+
+<body>
+    <div class="decide-app" id="decideApp">
+
+        <header class="dc-topbar" role="banner">
+            <div class="dc-brand">
+                <a href="/" class="dc-brand-link" aria-label="EmeraldNetwork home">
+                    <img src="/assets/images/favicon.webp" alt="EmeraldNetwork" class="dc-brand-icon">
+                </a>
+                <div class="dc-brand-copy">
+                    <span class="dc-brand-title">EmeraldStudio Decide</span>
+                </div>
+            </div>
+
+            <div class="dc-top-actions">
+                <button class="dc-run-btn" id="runBtn" type="button"
+                    title="Run decisions (⌘↵)" aria-label="Decide">
+                    <span class="dc-run-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3" />
+                        </svg>
+                    </span>
+                    <span class="dc-run-label">Decide</span>
+                </button>
+                <button class="dc-ghost-btn dc-reset-btn" id="resetBtn" type="button"
+                    title="Reset decision results">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                        <path d="M3 3v5h5" />
+                    </svg>
+                    <span>Reset</span>
+                </button>
+                <div class="dc-top-divider" aria-hidden="true"></div>
+                <button class="dc-ghost-btn dc-clear-btn" id="clearBtn" type="button"
+                    title="Clear the canvas">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" />
+                        <path d="M10 11v6" />
+                        <path d="M14 11v6" />
+                    </svg>
+                    <span>Clear</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="dc-shell">
+
+            <aside class="dc-side dc-left" aria-label="Node library">
+                <div class="dc-side-scroll">
+                    <section class="dc-lib-section" aria-labelledby="libTerminalTitle">
+                        <div class="dc-lib-title" id="libTerminalTitle">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="16" rx="2" />
+                                <path d="M7 9l3 3-3 3" />
+                                <path d="M13 15h4" />
+                            </svg>
+                            <span>Terminal</span>
+                        </div>
+                        <div class="dc-add-grid dc-add-grid--single">
+                            <button class="dc-add-btn dc-add-btn--input" type="button" data-add="input" draggable="true">
+                                <span class="dc-add-icon" aria-hidden="true">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 3v10" />
+                                        <path d="M8 9l4 4 4-4" />
+                                        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                                    </svg>
+                                </span>
+                                <span class="dc-add-copy">
+                                    <strong>Input</strong>
+                                </span>
+                            </button>
+                        </div>
+                    </section>
+                    <section class="dc-lib-section" aria-labelledby="libQuestionsTitle">
+                        <div class="dc-lib-title" id="libQuestionsTitle">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 5h16M4 12h16M4 19h10" />
+                            </svg>
+                            <span>Questions</span>
+                        </div>
+                        <div class="dc-add-grid">
+                            <button class="dc-add-btn dc-add-btn--noul" type="button" data-add="noul" draggable="true">
+                                <span class="dc-add-icon" aria-hidden="true">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M3 12.5l4.2 4.2L15.5 7" />
+                                        <path d="M16.5 9.5l4.5 4.5M21 9.5l-4.5 4.5" />
+                                    </svg>
+                                </span>
+                                <span class="dc-add-copy">
+                                    <strong>Yes / No</strong>
+                                </span>
+                            </button>
+                            <button class="dc-add-btn dc-add-btn--choice" type="button" data-add="choice" draggable="true">
+                                <span class="dc-add-icon" aria-hidden="true">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="5.5" cy="6" r="2" />
+                                        <circle cx="5.5" cy="12" r="2" />
+                                        <circle cx="5.5" cy="18" r="2" />
+                                        <path d="M10.5 6h9M10.5 12h9M10.5 18h9" />
+                                    </svg>
+                                </span>
+                                <span class="dc-add-copy">
+                                    <strong>Choice</strong>
+                                </span>
+                            </button>
+                            <button class="dc-add-btn dc-add-btn--score" type="button" data-add="score" draggable="true">
+                                <span class="dc-add-icon" aria-hidden="true">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M3 20h18" />
+                                        <path d="M6.5 20v-5" />
+                                        <path d="M12 20V9" />
+                                        <path d="M17.5 20V4" />
+                                    </svg>
+                                </span>
+                                <span class="dc-add-copy">
+                                    <strong>Score</strong>
+                                </span>
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </aside>
+
+            <main class="dc-canvas" id="canvas" aria-label="Decision flow canvas">
+                <div class="dc-canvas-scroll" id="canvasScroll">
+                    <div class="dc-flow-inner" id="flowInner">
+                        <svg id="edges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+
+                        <section class="dc-node dc-node--input" id="inputNode" tabindex="0"
+                            aria-label="Input node">
+                            <header class="dc-node-head">
+                                <span class="dc-node-kind dc-kind--input">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 19.5V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13.5" />
+                                        <path d="M8 9h8" />
+                                        <path d="M8 13h5" />
+                                        <path d="M3 21h18" />
+                                    </svg>
+                                    Input
+                                </span>
+                            </header>
+                            <h3 class="dc-node-title is-empty" id="inputNodeTitle">Add the input every question will evaluate…</h3>
+                            <div class="dc-node-body" id="inputNodeBody"></div>
+                            <div class="dc-port dc-port--out" data-port="out" data-node="input" title="Drag to connect to a question"></div>
+                        </section>
+
+                        <div class="dc-question-grid" id="questionGrid"></div>
+                    </div>
+                </div>
+            </main>
+
+            <aside class="dc-side dc-right" id="inspectorPanel" aria-label="Properties" hidden>
+                <header class="dc-side-head">
+                    <span class="dc-side-title">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                            <circle cx="16" cy="7" r="2" />
+                            <circle cx="8" cy="17" r="2" />
+                        </svg>
+                        <span id="inspectorTitle">Properties</span>
+                    </span>
+                </header>
+                <div class="dc-side-scroll" id="rightScroll">
+                    <section class="dc-pane" id="inspectorPane" aria-label="Inspector"></section>
+                </div>
+            </aside>
+
+        </div>
+    </div>
+
+    <div id="decideContextMenu" class="dc-context-menu" role="menu" aria-hidden="true"></div>
+
+    <div class="fc-toast" id="toast" role="status" aria-live="polite"></div>
+
+    <input type="file" id="fileInput" multiple hidden
+        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,audio/*,video/mp4,video/mpeg,video/quicktime,video/webm,application/pdf">
+
+    <script src="assets/scripts/idb-storage.js"></script>
+    <script src="assets/scripts/auth-client.js?v=5"></script>
+    <script src="assets/scripts/auth-guard.js"></script>
+    <script src="assets/scripts/decide.js?v=22"></script>
+    <script src="assets/scripts/rightclick.js"></script>
+</body>
+
+</html>

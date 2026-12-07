@@ -26,7 +26,7 @@ EmeraldNetwork is a static, multi-page website that also hosts a set of browser-
 The site is organised in four layers:
 
 - **Public pages** — home, about, products, wiki, status, legal pages, and the 404/offline fallbacks.
-- **Browser apps** — EmeraldSuite (Notes, Docs, Slides, Sheets), Flowchart, Drive, and AI Chat with live voice.
+- **Browser apps** — EmeraldSuite (Notes, Docs, Slides, Sheets), Flowchart, Decide, Drive, and AI Chat with live voice.
 - **Account layer** — sign-in, session handling, device list, activity history, and background sync for supported app data.
 - **Offline shell** — a service worker that keeps a small set of shared assets cached and shows an offline page when navigation fails.
 
@@ -50,6 +50,7 @@ Most work is saved locally first. When you are signed in and online, supported d
 | [`slides.html`](slides.html) | EmeraldSlides — decks, themes, presenter notes and PPTX export |
 | [`sheets.html`](sheets.html) | EmeraldSheets — formulas, charts and XLSX/CSV import/export |
 | [`flowchart.html`](flowchart.html) | EmeraldStudio Flowchart — visual programs with run, step and debug |
+| [`decide.html`](decide.html) | EmeraldStudio Decide — yes/no, choice and rubric-score decisions over shared text and media |
 | [`aichat.html`](aichat.html) | EmeraldBot AI Chat — text chat, attachments, search, images and live voice |
 | [`status.html`](status.html) | System status — uptime, incidents and maintenance |
 | [`discordemeraldbot.html`](discordemeraldbot.html) | Discord bot overview |

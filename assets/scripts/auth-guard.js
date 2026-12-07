@@ -9,6 +9,7 @@
         '/slides',
         '/aichat',
         '/flowchart',
+        '/decide',
         '/emeraldsuite',
         '/search',
         '/services'

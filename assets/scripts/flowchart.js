@@ -411,7 +411,6 @@ function buildShapeSvg(shape, sz) {
 function renderConnections() {
   const svg = $('#connections');
   svg.innerHTML = '';
-  ensureArrowhead(svg);
   State.shapes.forEach(shape => {
     if (shape.next) drawConnection(svg, shape, 'next', shape.next, 'T');
     if (shape.alt) drawConnection(svg, shape, 'alt', shape.alt, 'F');
@@ -421,12 +420,14 @@ function renderConnections() {
     if (from) {
       const start = getPortPos(from, State.connecting.fromPort);
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      p.setAttribute('d', makePath(start.x, start.y, State.connecting.mouseX, State.connecting.mouseY));
-      p.setAttribute('stroke', '#239a4d');
-      p.setAttribute('stroke-width', '2');
-      p.setAttribute('stroke-dasharray', '5 4');
-      p.setAttribute('fill', 'none');
-      p.setAttribute('pointer-events', 'none');
+      p.setAttribute('d', makePath(
+        start.x,
+        start.y,
+        State.connecting.mouseX,
+        State.connecting.mouseY,
+        getPortSide(from, State.connecting.fromPort)
+      ));
+      p.setAttribute('class', 'conn-temp');
       svg.appendChild(p);
     }
   }
@@ -446,52 +447,48 @@ function getShapeSize(shape) {
   }
 }
 
-function getPortPos(shape, port) {
-  const sz = getShapeSize(shape);
-  const x = shape.x, y = shape.y;
+function getPortSide(shape, port) {
   const isBranching = ['decision','loop','for','do'].includes(shape.type);
+  if (port === 'alt') return 'right';
+  if (port === 'next' && isBranching) return 'left';
+  return 'bottom';
+}
+
+function getPortPos(shape, port) {
+  // Measure the rendered shape so connectors land exactly on the white
+  // handles, instead of using the nominal palette size.
+  const el = document.querySelector('.shape[data-id="' + shape.id + '"]');
+  const fallback = getShapeSize(shape);
+  const w = (el && el.offsetWidth) || fallback.w;
+  const h = (el && el.offsetHeight) || fallback.h;
+  const x = shape.x, y = shape.y;
   switch (port) {
-    case 'in':   return { x: x + sz.w/2, y: y };
-    case 'next': return isBranching ? { x: x, y: y + sz.h/2 } : { x: x + sz.w/2, y: y + sz.h };
-    case 'alt':  return { x: x + sz.w, y: y + sz.h/2 };
-    default:     return { x: x + sz.w/2, y: y + sz.h/2 };
+    case 'in':   return { x: x + w / 2, y: y };
+    case 'next': return getPortSide(shape, port) === 'left' ? { x: x, y: y + h / 2 } : { x: x + w / 2, y: y + h };
+    case 'alt':  return { x: x + w, y: y + h / 2 };
+    default:     return { x: x + w / 2, y: y + h / 2 };
   }
 }
 
-function makePath(x1, y1, x2, y2) {
+const ROUTE_OFFSET = 18;
 
-  const dx = x2 - x1, dy = y2 - y1;
-  const adx = Math.abs(dx), ady = Math.abs(dy);
-
-  if (adx < 3) return 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
-
-  if (ady < 3) return 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
-
-  const r = Math.min(8, adx / 2, ady / 2, 12);
-
-  if (ady >= adx) {
-
-    const midY = y1 + dy / 2;
-    const sy = dy > 0 ? 1 : -1;
-    const sx = dx > 0 ? 1 : -1;
+function makePath(x1, y1, x2, y2, side) {
+  if (side === 'left' || side === 'right') {
+    const dir = side === 'right' ? 1 : -1;
+    const outX = x1 + dir * ROUTE_OFFSET;
+    const approachY = y2 - ROUTE_OFFSET;
     return 'M ' + x1 + ' ' + y1 +
-      ' L ' + x1 + ' ' + (midY - sy * r) +
-      ' Q ' + x1 + ' ' + midY + ' ' + (x1 + sx * r) + ' ' + midY +
-      ' L ' + (x2 - sx * r) + ' ' + midY +
-      ' Q ' + x2 + ' ' + midY + ' ' + x2 + ' ' + (midY + sy * r) +
-      ' L ' + x2 + ' ' + y2;
-  } else {
-
-    const midX = x1 + dx / 2;
-    const sx = dx > 0 ? 1 : -1;
-    const sy = dy > 0 ? 1 : -1;
-    return 'M ' + x1 + ' ' + y1 +
-      ' L ' + (midX - sx * r) + ' ' + y1 +
-      ' Q ' + midX + ' ' + y1 + ' ' + midX + ' ' + (y1 + sy * r) +
-      ' L ' + midX + ' ' + (y2 - sy * r) +
-      ' Q ' + midX + ' ' + y2 + ' ' + (midX + sx * r) + ' ' + y2 +
+      ' L ' + outX + ' ' + y1 +
+      ' L ' + outX + ' ' + approachY +
+      ' L ' + x2 + ' ' + approachY +
       ' L ' + x2 + ' ' + y2;
   }
+
+  const midY = y1 + (y2 - y1) / 2;
+  return 'M ' + x1 + ' ' + y1 +
+    ' L ' + x1 + ' ' + midY +
+    ' L ' + x2 + ' ' + midY +
+    ' L ' + x2 + ' ' + y2;
 }
 
 function drawConnection(svg, fromShape, portName, toId, label) {
@@ -499,7 +496,8 @@ function drawConnection(svg, fromShape, portName, toId, label) {
   if (!to) return;
   const start = getPortPos(fromShape, portName);
   const end = getPortPos(to, 'in');
-  const d = makePath(start.x, start.y, end.x, end.y);
+  const side = getPortSide(fromShape, portName);
+  const d = makePath(start.x, start.y, end.x, end.y, side);
   const isActive = State.execution && State.execution.lastEdge && State.execution.lastEdge.from === fromShape.id && State.execution.lastEdge.port === portName;
 
   const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -517,14 +515,21 @@ function drawConnection(svg, fromShape, portName, toId, label) {
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', d);
   path.setAttribute('class', 'conn-line' + (isActive ? ' active' : ''));
-  path.setAttribute('marker-end', isActive ? 'url(#arrowhead-active)' : 'url(#arrowhead)');
   svg.appendChild(path);
 
-  if (['decision','loop','for','do'].includes(fromShape.type) && label) {
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dot.setAttribute('cx', end.x);
+  dot.setAttribute('cy', end.y);
+  dot.setAttribute('r', '2.6');
+  dot.setAttribute('class', 'conn-dot' + (isActive ? ' active' : ''));
+  svg.appendChild(dot);
 
-    const tPos = 0.25;
-    const lblX = start.x + (end.x - start.x) * tPos;
-    const lblY = start.y + (end.y - start.y) * tPos;
+  if (['decision','loop','for','do'].includes(fromShape.type) && label) {
+    let lblX = start.x;
+    let lblY = start.y;
+    if (side === 'left') lblX -= 20;
+    else if (side === 'right') lblX += 20;
+    else lblY -= 16;
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     bg.setAttribute('x', lblX - 7); bg.setAttribute('y', lblY - 8);
     bg.setAttribute('width', 14); bg.setAttribute('height', 14);
@@ -536,34 +541,6 @@ function drawConnection(svg, fromShape, portName, toId, label) {
     t.textContent = label;
     svg.appendChild(t);
   }
-}
-
-function ensureArrowhead(svg) {
-  if (svg.querySelector('defs')) return;
-  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-  const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
-  marker.setAttribute('id', 'arrowhead');
-  marker.setAttribute('viewBox', '0 0 10 10');
-  marker.setAttribute('refX', '8'); marker.setAttribute('refY', '5');
-  marker.setAttribute('markerWidth', '7'); marker.setAttribute('markerHeight', '7');
-  marker.setAttribute('orient', 'auto');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
-  path.setAttribute('fill', 'rgba(44,62,80,0.55)');
-  marker.appendChild(path);
-  defs.appendChild(marker);
-  const markerA = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
-  markerA.setAttribute('id', 'arrowhead-active');
-  markerA.setAttribute('viewBox', '0 0 10 10');
-  markerA.setAttribute('refX', '8'); markerA.setAttribute('refY', '5');
-  markerA.setAttribute('markerWidth', '7'); markerA.setAttribute('markerHeight', '7');
-  markerA.setAttribute('orient', 'auto');
-  const pathA = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  pathA.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
-  pathA.setAttribute('fill', '#239a4d');
-  markerA.appendChild(pathA);
-  defs.appendChild(markerA);
-  svg.appendChild(defs);
 }
 
 function renderVariables() {
@@ -816,15 +793,176 @@ function showInsertMenu(x, y, fromId, port, toId) {
   });
 }
 
-$$('.palette-item').forEach(item => {
-  item.addEventListener('click', () => {
-    const type = item.dataset.type;
+const ANNOTATION_TYPES = ['comment', 'breakpoint'];
+const AUTO_GAP = 40;
+
+function shapeBox(shape) {
+  const el = document.querySelector('.shape[data-id="' + shape.id + '"]');
+  const sz = getShapeSize(shape);
+  return {
+    x: shape.x,
+    y: shape.y,
+    w: (el && el.offsetWidth) || sz.w,
+    h: (el && el.offsetHeight) || sz.h,
+  };
+}
+
+function isBranchingShape(shape) {
+  return !!shape && ['decision', 'loop', 'for', 'do'].includes(shape.type);
+}
+
+// The port a shape can still accept a new outgoing connection on.
+function freePortFor(shape) {
+  if (!shape || ANNOTATION_TYPES.includes(shape.type)) return null;
+  if (shape.type === 'terminal') {
+    const isStart = /^start/i.test((shape.data && shape.data.text) || shape.text || '');
+    if (!isStart) return null;
+    return shape.next ? null : 'next';
+  }
+  if (isBranchingShape(shape)) {
+    if (!shape.next) return 'next';
+    if (!shape.alt) return 'alt';
+    return null;
+  }
+  return shape.next ? null : 'next';
+}
+
+// Prefer the current selection, otherwise append to the end of the flow.
+function findAutoSource() {
+  const selected = State.selectedId ? getShape(State.selectedId) : null;
+  if (selected) {
+    const port = freePortFor(selected);
+    if (port) return { shape: selected, port };
+  }
+
+  let tail = null;
+  State.shapes.forEach(s => {
+    if (freePortFor(s) !== 'next') return;
+    if (!tail || s.y > tail.y || (s.y === tail.y && s.x > tail.x)) tail = s;
+  });
+  if (tail) return { shape: tail, port: 'next' };
+
+  let altTail = null;
+  State.shapes.forEach(s => {
+    if (freePortFor(s) !== 'alt') return;
+    if (!altTail || s.y > altTail.y) altTail = s;
+  });
+  if (altTail) return { shape: altTail, port: 'alt' };
+  return null;
+}
+
+function overlapsAnyShape(box, pad, exceptId) {
+  let hit = false;
+  State.shapes.forEach(s => {
+    if (exceptId && s.id === exceptId) return;
+    const b = shapeBox(s);
+    if (box.x < b.x + b.w + pad && box.x + box.w + pad > b.x &&
+        box.y < b.y + b.h + pad && box.y + box.h + pad > b.y) {
+      hit = true;
+    }
+  });
+  return hit;
+}
+
+// Slide down the column (then across) until the new shape has room.
+function findFreeSpot(box, exceptId) {
+  const pad = 18;
+  const step = box.h + AUTO_GAP;
+  for (let i = 0; i < 24; i++) {
+    const candidate = { x: box.x, y: box.y + i * step, w: box.w, h: box.h };
+    if (!overlapsAnyShape(candidate, pad, exceptId)) return candidate;
+  }
+  for (let col = 1; col <= 4; col++) {
+    const x = box.x + col * (box.w + 80);
+    for (let i = 0; i < 24; i++) {
+      const candidate = { x, y: box.y + i * step, w: box.w, h: box.h };
+      if (!overlapsAnyShape(candidate, pad, exceptId)) return candidate;
+    }
+  }
+  return { x: box.x, y: box.y, w: box.w, h: box.h };
+}
+
+function addShapeAutoConnected(type) {
+  const sz = getShapeSize({ type });
+  const isAnnotation = ANNOTATION_TYPES.includes(type);
+  const source = isAnnotation ? null : findAutoSource();
+
+  let x = null;
+  let y = null;
+
+  if (source) {
+    const b = shapeBox(source.shape);
+    y = b.y + b.h + AUTO_GAP;
+    if (source.port === 'next' && isBranchingShape(source.shape)) {
+      x = b.x - ROUTE_OFFSET - sz.w / 2;
+    } else if (source.port === 'alt') {
+      x = b.x + b.w + ROUTE_OFFSET - sz.w / 2;
+    } else {
+      x = b.x + (b.w - sz.w) / 2;
+    }
+  } else if (isAnnotation && State.selectedId) {
+    const sel = getShape(State.selectedId);
+    if (sel) {
+      const b = shapeBox(sel);
+      x = b.x + b.w + AUTO_GAP;
+      y = b.y;
+    }
+  }
+
+  if (x === null || y === null) {
     const rect = $('#canvas-wrap').getBoundingClientRect();
-    const x = (rect.width / 2 - State.pan.x) / State.zoom - 70 + (Math.random() * 40 - 20);
-    const y = (60 - State.pan.y) / State.zoom + State.shapes.size * 6;
-    const shape = createShape(type, x, y);
-    State.selectedId = shape.id;
+    x = (rect.width / 2 - State.pan.x) / State.zoom - sz.w / 2;
+    y = (rect.height / 2 - State.pan.y) / State.zoom - sz.h / 2;
+  }
+
+  const spot = findFreeSpot({ x, y, w: sz.w, h: sz.h });
+  const shape = createShape(type, spot.x, spot.y);
+
+  if (source) {
+    if (source.port === 'next') source.shape.next = shape.id;
+    else source.shape.alt = shape.id;
+
+    // A terminal appended to the end of a flow is an End, not another Start.
+    if (type === 'terminal') {
+      shape.data.text = 'End';
+      shape.text = getDisplayText(shape);
+    }
+  }
+
+  State.selectedId = shape.id;
+  renderAll();
+
+  // Re-measure after rendering: real text can make a shape wider than its
+  // nominal palette size. Align its centre with the connector landing point,
+  // and slide it down if the wider box now collides with something.
+  const actual = shapeBox(shape);
+  let targetX = shape.x;
+  if (source) {
+    const b = shapeBox(source.shape);
+    if (source.port === 'next' && isBranchingShape(source.shape)) {
+      targetX = b.x - ROUTE_OFFSET - actual.w / 2;
+    } else if (source.port === 'alt') {
+      targetX = b.x + b.w + ROUTE_OFFSET - actual.w / 2;
+    } else {
+      targetX = b.x + b.w / 2 - actual.w / 2;
+    }
+  }
+  const placed = { x: targetX, y: shape.y, w: actual.w, h: actual.h };
+  const free = overlapsAnyShape(placed, 18, shape.id) ? findFreeSpot(placed, shape.id) : placed;
+  if (Math.abs(free.x - shape.x) > 0.5 || Math.abs(free.y - shape.y) > 0.5) {
+    shape.x = free.x;
+    shape.y = free.y;
     renderAll();
+  }
+
+  persistState();
+  return shape;
+}
+
+$$('.palette-item').forEach(item => {
+  item.title = 'Click to auto-connect and place · Drag to place freely';
+  item.addEventListener('click', () => {
+    addShapeAutoConnected(item.dataset.type);
   });
   item.addEventListener('dragstart', (e) => {
     e.dataTransfer.setData('shape-type', item.dataset.type);
@@ -2632,9 +2770,9 @@ function showHelp() {
   o.className = 'modal-overlay';
   o.innerHTML = '<div class="prop-dialog" style="max-width:560px;">' + buildModalHeader('blue', HELP_ICONS.guide, 'Quick Start Guide') +
     '<div class="prop-body" style="font-size:13px;line-height:1.75;color:rgba(44,62,80,0.7);">' +
-    '<p><b style="color:var(--fc-text);">1. Add shapes:</b> Click a shape in the left palette, or drag it onto the canvas.</p>' +
+    '<p><b style="color:var(--fc-text);">1. Add shapes:</b> Click a shape in the left palette to auto-place it and auto-connect it below your selection (or at the end of the flow). Drag a shape onto the canvas to drop it exactly where you want, without connecting it.</p>' +
     '<p style="margin-top:10px;"><b style="color:var(--fc-text);">2. Edit properties:</b> Double-click any shape on the canvas to open its properties dialog. Each shape has its own dialog with the right fields.</p>' +
-    '<p style="margin-top:10px;"><b style="color:var(--fc-text);">3. Connect shapes:</b> Hover over a shape to see the green handle (pill-shaped). Drag from the handle onto another shape to connect. If/Loop/For/Do shapes have two handles: bottom = True, right = False.</p>' +
+    '<p style="margin-top:10px;"><b style="color:var(--fc-text);">3. Connect shapes:</b> Drag from a shape\'s white circle handle onto another shape to connect. If/Loop/For/Do shapes have two handles: left = True, right = False.</p>' +
     '<p style="margin-top:10px;"><b style="color:var(--fc-text);">4. Insert on a line:</b> Click any connection line to insert a new shape in between — a menu pops up with shape options.</p>' +
     '<p style="margin-top:10px;"><b style="color:var(--fc-text);">5. Pan the canvas:</b> Hold <kbd>Space</kbd> and drag with the mouse to move the whole view around.</p>' +
     '<p style="margin-top:10px;"><b style="color:var(--fc-text);">6. Run:</b> Click the Run or Step button in the bottom toolbar to execute. Watch variables update in the bottom-right panel.</p>' +
@@ -2723,7 +2861,6 @@ function isMobileFlowchartDevice() {
 async function init() {
   if (isMobileFlowchartDevice()) return;
   if (window.EmeraldAuth?.ready) await window.EmeraldAuth.ready();
-  ensureArrowhead($('#connections'));
   let loaded = false;
   try {
     loaded = await loadPersistedState();
@@ -2751,7 +2888,7 @@ async function init() {
     if (_persistDebounceTimer) { clearTimeout(_persistDebounceTimer); _persistDebounceTimer = null; }
     persistState();
   });
-  window.addEventListener('resize', () => { ensureArrowhead($('#connections')); renderConnections(); });
+  window.addEventListener('resize', () => { renderConnections(); });
 }
 if (isMobileFlowchartDevice()) {
   var mb = document.getElementById('mobile-block');
