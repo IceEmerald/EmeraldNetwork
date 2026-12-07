@@ -1794,7 +1794,9 @@
                     const q = state.questions.find(function (item) { return item.id === dragInfo.id; });
                     if (q) {
                         q.x = nx; q.y = ny;
-                        const el = inner.querySelector('.dc-node[data-qid="' + q.id.replace(/"/g, '\\"') + '"]');
+                        const el = $$('.dc-node', inner).find(function (node) {
+                            return node.dataset.qid === q.id;
+                        }) || null;
                         if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
                     }
                 }
