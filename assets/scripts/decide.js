@@ -14,8 +14,9 @@
     const DECIDE_REQ_FORMAT = 'emeraldnetwork.emeralddecide.request.v1';
     const DECIDE_RES_FORMAT = 'emeraldnetwork.emeralddecide.response.v1';
     const MAX_FILE_BYTES = 20 * 1024 * 1024;
-    // 60 MiB of binary attachments encodes to ~80 MB of base64 JSON.
-    const MAX_TOTAL_BYTES = 60 * 1024 * 1024;
+    // 32 MiB of binary attachments encodes to ~43 MB of base64 JSON, which
+    // keeps the Worker's buffered parse comfortably inside its memory limit.
+    const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
     const MAX_QUESTIONS = 1000;
     const KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
     const OPTION_COLORS = ['#7c5cb8', '#3b7a99', '#c97a3a', '#239a4d', '#c93b53', '#8a6d3b', '#2f7f7a', '#b5478b'];
@@ -766,7 +767,11 @@
         const numeric = Number(answer.score);
         const safeScore = isFinite(numeric) ? numeric : 0;
         const width = levels > 1 ? clamp(safeScore / (levels - 1), 0, 1) * 100 : 0;
-        const legend = answer.legend || question.levels[Math.round(clamp(safeScore, 0, levels - 1))] || '';
+        const legendIndex = Math.round(clamp(safeScore, 0, levels - 1));
+        const legendValue = answer.legend && typeof answer.legend === 'object'
+            ? answer.legend[String(legendIndex)]
+            : answer.legend;
+        const legend = legendValue || question.levels[legendIndex] || '';
         let marks = '';
         for (let index = 0; index < levels; index += 1) {
             marks += '<span class="dc-score-mark"></span>';
@@ -1247,10 +1252,14 @@
             const raw = data.results[question.key];
             if (!raw || typeof raw !== 'object') return;
             // Map custom protocol back to the shape the canvas renderer reads.
+            const confidence = Number(raw.confidence);
+            const hasConfidence = typeof raw.confidence === 'number' && Number.isFinite(confidence);
             if (raw.type === 'noul' && typeof raw.probabilityTrue === 'number') {
-                answers[question.id] = { noul: raw.probabilityTrue };
+                const answer = { noul: raw.probabilityTrue };
+                if (hasConfidence) answer.confidence = confidence;
+                answers[question.id] = answer;
             } else if (raw.type === 'choice' && raw.optionConfidences && typeof raw.optionConfidences === 'object') {
-                const probabilities = {};
+                const probabilities = Object.create(null);
                 let bestKey = '';
                 let bestValue = -Infinity;
                 question.options.forEach(function (item) {
@@ -1262,9 +1271,14 @@
                         bestKey = item.key;
                     }
                 });
-                answers[question.id] = { probabilities: probabilities, choice: bestKey };
+                const answer = { probabilities: probabilities, choice: bestKey };
+                if (hasConfidence) answer.confidence = confidence;
+                answers[question.id] = answer;
             } else if (raw.type === 'score' && typeof raw.value === 'number') {
-                answers[question.id] = { score: raw.value };
+                const answer = { score: raw.value };
+                if (hasConfidence) answer.confidence = confidence;
+                if (raw.legend && typeof raw.legend === 'object') answer.legend = raw.legend;
+                answers[question.id] = answer;
             }
         });
 

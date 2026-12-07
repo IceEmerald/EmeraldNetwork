@@ -1761,7 +1761,7 @@
                         The Input block is the shared subject for the whole flow. Its <b>Context</b> field has a
                         character counter, and you can attach images, audio, video and PDFs. Attachments are
                         stored with the flow and are sent with the decision request. Each file is limited to
-                        <b>20 MB</b>, and all attachments together are limited to <b>60 MB</b>; larger files are
+                        <b>20 MB</b>, and all attachments together are limited to <b>32 MB</b>; larger files are
                         refused with a message.
                     </p>
 
@@ -1796,7 +1796,7 @@
                     <ul class="wiki-features">
                         <li><b>Nothing to run:</b> if the Input is empty or no question is connected, a toast explains what is missing and your selection stays where it is.</li>
                         <li><b>Incomplete question:</b> a Choice question needs at least two options, and a Score question needs valid rubric levels. Validation messages appear as toasts rather than moving focus.</li>
-                        <li><b>Results:</b> Yes / No shows a percentage, Choice lists option confidences, and Score shows the expected value.</li>
+                        <li><b>Results:</b> Yes / No shows a percentage, Choice lists option confidences, and Score shows the expected value. When the service reports how sure it is, the block also shows a small confidence badge.</li>
                     </ul>
 
                     <h3>Reset and Clear</h3>
@@ -1834,7 +1834,7 @@
                     </p>
                     <ul class="wiki-features">
                         <li>Up to <b>1,000 questions</b> per flow.</li>
-                        <li>Attachments: <b>20 MB per file</b>, <b>60 MB total</b>.</li>
+                        <li>Attachments: <b>20 MB per file</b>, <b>32 MB total</b>.</li>
                         <li>Decision requests need a connection; the editor and saved flow work locally.</li>
                         <li>There is no export format for a Decide flow yet — the flow and results stay on the canvas.</li>
                     </ul>
