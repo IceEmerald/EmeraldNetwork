@@ -1246,13 +1246,25 @@
         state.questions.forEach(function (question) {
             const raw = data.results[question.key];
             if (!raw || typeof raw !== 'object') return;
-            // Map custom protocol back to the internal shape the UI already renders.
+            // Map custom protocol back to the shape the canvas renderer reads.
             if (raw.type === 'noul' && typeof raw.probabilityTrue === 'number') {
-                answers[question.id] = { probability_true: raw.probabilityTrue };
+                answers[question.id] = { noul: raw.probabilityTrue };
             } else if (raw.type === 'choice' && raw.optionConfidences && typeof raw.optionConfidences === 'object') {
-                answers[question.id] = { option_confidences: raw.optionConfidences };
+                const probabilities = {};
+                let bestKey = '';
+                let bestValue = -Infinity;
+                question.options.forEach(function (item) {
+                    const value = Number(raw.optionConfidences[item.key]);
+                    if (!Number.isFinite(value)) return;
+                    probabilities[item.key] = value;
+                    if (value > bestValue) {
+                        bestValue = value;
+                        bestKey = item.key;
+                    }
+                });
+                answers[question.id] = { probabilities: probabilities, choice: bestKey };
             } else if (raw.type === 'score' && typeof raw.value === 'number') {
-                answers[question.id] = { score: { value: raw.value } };
+                answers[question.id] = { score: raw.value };
             }
         });
 
