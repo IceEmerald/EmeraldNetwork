@@ -2484,7 +2484,6 @@ function loadConversation(id, opts) {
   if (state.convId === id && !state.isTemp) return;
   _refreshPanelStateSnapshot();
 
-  _dropPendingImageEdit();
   state.convId = id;
   state.isTemp = false;
   animateChatSwitch(() => {
@@ -5818,7 +5817,6 @@ function applyTheme(theme) {
 function toggleTempChat() {
   state.isTemp = !state.isTemp;
   state.convId = null;
-  _dropPendingImageEdit();
   state.tempHistory = [];
   const btn = $("tempChatBtn");
   const badge = $("tempBadge");
@@ -5861,7 +5859,6 @@ function doSearch() {
 }
 function newChat() {
   state.convId = null;
-  _dropPendingImageEdit();
   _efSuiteLatch = false;
   _efResetWriteGate();
   updateOwnedUrl();
@@ -6964,7 +6961,6 @@ function clearAllChats() {
   state.isTemp = false;
   state.tempHistory = [];
   state.attachments = [];
-  _dropPendingImageEdit();
   const btn = $("tempChatBtn");
   if (btn) btn.classList.remove("active");
   const badge = $("tempBadge");
@@ -7538,18 +7534,10 @@ function appendStoredAIMessage(m) {
   div.querySelector(".message-body").appendChild(buildMessageActionsEl(m.id || genId()));
   const _imgDataSafe = m.imageData ? _safeMediaSrc(m.imageData, "image") : '';
   if (m.imageData && _imgDataSafe) {
-    const _storedMsgId = m.id || "";
-
     const wrapper = buildImageResultEl({
       dataUrl: _imgDataSafe,
       alt: m.imagePrompt ? escapeHtmlAttr(m.imagePrompt.slice(0, 80)) : "",
       downloadName: "emeraldbot-image.png",
-      resolveDataUrl: () => {
-        const _conv = getConv(state.convId);
-        const _m = _conv && _conv.messages.find((x) => x.id === _storedMsgId);
-        const _raw = _m && typeof _m.imageData === "string" ? _m.imageData : m.imageData;
-        return /^data:image\//i.test(_raw || "") ? _raw : null;
-      },
     });
     insertBeforeMessageActions(div.querySelector(".message-body"), wrapper);
   }
@@ -11518,26 +11506,6 @@ const IMG_DIM_MULTIPLE = 16;
 const IMG_DIM_MIN = 256;
 const IMG_DIM_MAX = 1920;
 
-let _pendingImageEdit = null;
-
-function _setPendingImageEdit(dataUrl, name) {
-  if (!dataUrl || !/^data:image\//i.test(dataUrl)) return;
-  _pendingImageEdit = { dataUrl, name: name || "image" };
-  renderPendingImageEditChip();
-}
-
-function _takePendingImageEdit() {
-  const p = _pendingImageEdit;
-  _pendingImageEdit = null;
-  renderPendingImageEditChip();
-  return p;
-}
-
-function _dropPendingImageEdit() {
-  _pendingImageEdit = null;
-  renderPendingImageEditChip();
-}
-
 function _snapImgDim(n) {
   const v = Math.round(Number(n) / IMG_DIM_MULTIPLE) * IMG_DIM_MULTIPLE;
   if (!Number.isFinite(v)) return IMG_DIM_MIN;
@@ -11658,10 +11626,8 @@ function resolveImageEditSources(opts) {
     if (typeof u === "string" && /^data:image\//i.test(u) && !picked.includes(u) && picked.length < IMG_EDIT_MAX_SOURCES) picked.push(u);
   };
   imageDataUrlsFromFiles(o.files).forEach(push);
-  const pending = _takePendingImageEdit();
-  if (pending) push(pending.dataUrl);
   if (!picked.length) push(latestImageDataInConv(o.convId, o.msgId));
-  return { sources: picked, pickedFromButton: !!pending };
+  return { sources: picked };
 }
 
 function extractImageTags(text) {
@@ -11719,9 +11685,7 @@ function _imgGenErrorInto(body, message) {
     : `<span class="md-error">${escapeHtml(message)}</span>`;
 }
 
-const IMG_EDIT_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
-
-function buildImageResultEl({ dataUrl, displaySrc, alt, downloadName, resolveDataUrl }) {
+function buildImageResultEl({ dataUrl, displaySrc, alt, downloadName }) {
   const wrapper = document.createElement("div");
   wrapper.className = "img-gen-result";
 
@@ -11741,66 +11705,7 @@ function buildImageResultEl({ dataUrl, displaySrc, alt, downloadName, resolveDat
   dlLink.addEventListener("click", (e) => e.stopPropagation());
   wrapper.appendChild(dlLink);
 
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "img-gen-edit";
-  editBtn.title = "Edit this image";
-  editBtn.setAttribute("aria-label", "Edit this image");
-  editBtn.innerHTML = IMG_EDIT_ICON;
-  editBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const src = typeof resolveDataUrl === "function" ? resolveDataUrl() : dataUrl;
-    if (!src || !/^data:image\//i.test(src)) {
-      showToast(`${_aiSvgWarn} That image is no longer available.`);
-      return;
-    }
-    _setPendingImageEdit(src, alt || "image");
-    const ta = $("chatInput");
-    if (ta) {
-      if (!/\bedit\b/i.test(ta.value)) ta.value = "Edit this image: ";
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-    }
-    scrollToBottom();
-    showToast(`${_aiSvgInfo} Describe the change you want.`);
-  });
-  wrapper.appendChild(editBtn);
-
   return wrapper;
-}
-
-function renderPendingImageEditChip() {
-  const preview = $("attachPreview");
-  let host = document.getElementById("imgEditChipHost");
-  if (!_pendingImageEdit) {
-    if (host) host.style.display = "none";
-    return;
-  }
-  if (!host) {
-    host = document.createElement("div");
-    host.id = "imgEditChipHost";
-    host.className = "img-edit-chip-host";
-    if (preview && preview.parentNode) preview.parentNode.insertBefore(host, preview);
-  }
-  host.style.display = "flex";
-  let chip = host.querySelector(".pending-edit-chip");
-  if (!chip) {
-    chip = document.createElement("div");
-    chip.className = "pending-edit-chip";
-    chip.innerHTML = `
-      <img class="pending-edit-thumb" alt="">
-      <span class="pending-edit-text">Editing this image</span>
-      <button type="button" class="pending-edit-rm" title="Cancel image edit" aria-label="Cancel image edit">\xD7</button>`;
-    chip.querySelector(".pending-edit-rm").addEventListener("click", () => {
-      _dropPendingImageEdit();
-      const ta = $("chatInput");
-      if (ta && /^edit this image:\s*$/i.test(ta.value.trim())) ta.value = "";
-    });
-    host.appendChild(chip);
-  }
-  const thumb = chip.querySelector(".pending-edit-thumb");
-  if (thumb) thumb.src = _pendingImageEdit.dataUrl;
 }
 
 async function processImageGenTag(aiDiv, prompt, convId, msgId, opts) {
@@ -11836,7 +11741,7 @@ async function processImageGenTag(aiDiv, prompt, convId, msgId, opts) {
       : resolveImageEditSources({ files: o.files, convId, msgId });
     if (!resolved.sources.length) {
       loadEl.remove();
-      _imgGenErrorInto(body, "I need an image to edit \u2014 attach the picture you want changed, or use the edit button on an image.");
+      _imgGenErrorInto(body, "I need an image to edit \u2014 attach the picture you want changed and describe the edits.");
       scrollToBottom();
       return;
     }
@@ -12266,7 +12171,6 @@ try {
   if (typeof latestImageDataInConv !== "undefined" && typeof window.latestImageDataInConv === "undefined") window.latestImageDataInConv = latestImageDataInConv;
   if (typeof looksLikeImageEditRequest !== "undefined" && typeof window.looksLikeImageEditRequest === "undefined") window.looksLikeImageEditRequest = looksLikeImageEditRequest;
   if (typeof buildImageResultEl !== "undefined" && typeof window.buildImageResultEl === "undefined") window.buildImageResultEl = buildImageResultEl;
-  if (typeof renderPendingImageEditChip !== "undefined" && typeof window.renderPendingImageEditChip === "undefined") window.renderPendingImageEditChip = renderPendingImageEditChip;
   if (typeof processWebImageTags !== "undefined" && typeof window.processWebImageTags === "undefined") window.processWebImageTags = processWebImageTags;
   if (typeof processImageSearchTags !== "undefined" && typeof window.processImageSearchTags === "undefined") window.processImageSearchTags = processImageSearchTags;
   if (typeof proxySearch !== "undefined" && typeof window.proxySearch === "undefined") window.proxySearch = proxySearch;
