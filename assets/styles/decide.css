@@ -1008,6 +1008,18 @@ img {
     animation-delay: var(--delay, 0ms);
 }
 
+/* Re-renders caused by typing/interacting must not replay the entry animation
+   or the meter/stack fills. Only a fresh scoring run animates (see JS). */
+.dc-node-result.is-static,
+.dc-node-result.is-static .dc-meter > span,
+.dc-node-result.is-static .dc-score-fill {
+    animation: none;
+}
+
+.dc-node-result.is-static .dc-stack > span {
+    transition: none;
+}
+
 @keyframes dc-result-in {
     from { opacity: 0; transform: translateY(5px); }
     to { opacity: 1; transform: translateY(0); }
@@ -1029,6 +1041,17 @@ img {
     font-size: 11px;
     font-weight: 700;
     color: var(--dc-text-dim);
+}
+
+.dc-result-label.yes-highlight {
+    color: var(--dc-noul);
+    text-shadow: 0 0 6px rgba(201, 59, 83, 0.4);
+}
+
+.dc-result-label.no-highlight {
+    color: var(--dc-noul);
+    text-decoration: line-through;
+    text-shadow: 0 0 6px rgba(201, 59, 83, 0.4);
 }
 
 .dc-result-value {
@@ -1075,6 +1098,21 @@ img {
     margin-top: 5px;
     font-size: 9.5px;
     color: var(--dc-text-faint);
+}
+
+.dc-result-top--noul {
+    margin-bottom: 10px;
+}
+
+.dc-result-foot--noul {
+    margin-top: 16px;
+}
+
+.dc-result-opposite {
+    font-size: 9.5px;
+    font-weight: 500;
+    color: var(--dc-text-faint);
+    letter-spacing: 0.01em;
 }
 
 .dc-confidence {
@@ -1707,62 +1745,140 @@ img {
     }
 }
 /* ------------------------------------------------------------------ */
-/* Confirm modal (Flowchart-style, Decide look)                        */
+/* Confirm modal (Flowchart-style)                                     */
 /* ------------------------------------------------------------------ */
 .dc-modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(20, 28, 38, 0.28);
+    background: rgba(0, 0, 0, 0.45);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 100000;
-    animation: dc-overlay-fade 0.18s var(--dc-ease);
+    animation: dc-overlay-fade 0.22s var(--dc-ease);
 }
-@keyframes dc-overlay-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes dc-overlay-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
 .dc-modal {
-    width: min(420px, calc(100vw - 32px));
-    background: rgba(255,255,255,0.98);
-    border: 1px solid var(--dc-border);
+    width: 92%;
+    max-width: 440px;
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 14px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
-    padding: 20px;
-    animation: dc-modal-slide 0.22s var(--dc-ease);
+    padding: 22px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    animation: dc-modal-slide 0.28s var(--dc-ease);
 }
-@keyframes dc-modal-slide { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@keyframes dc-modal-slide {
+    from { opacity: 0; transform: translateY(12px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dc-modal-header {
+    text-align: center;
+    margin-bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.dc-modal-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.dc-modal-icon svg {
+    width: 22px;
+    height: 22px;
+    color: #fff;
+}
+
 .dc-modal-title {
-    font-size: 15px;
-    font-weight: 800;
-    color: var(--dc-text-strong);
-    letter-spacing: -0.01em;
-    margin-bottom: 8px;
+    font-family: var(--dc-sans);
+    font-size: 18px;
+    font-weight: 600;
+    color: rgba(44, 62, 80, 0.9);
+    letter-spacing: normal;
+    margin: 0;
+    line-height: 1.4;
 }
+
 .dc-modal-body {
+    margin-bottom: 22px;
+    background: transparent;
+    padding: 0;
     font-size: 13px;
-    line-height: 1.6;
-    color: var(--dc-text-muted);
+    line-height: 1.65;
+    color: var(--dc-text-dim);
 }
+
+.dc-modal-body p {
+    margin: 0;
+}
+
 .dc-modal-actions {
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 18px;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+    margin-top: 0;
 }
+
 .dc-modal-btn {
-    height: 34px;
-    padding: 0 14px;
+    padding: 9px 22px;
+    min-width: 100px;
     border-radius: 8px;
-    border: 1px solid var(--dc-border);
-    background: #fff;
-    color: var(--dc-text);
-    font-size: 12px;
-    font-weight: 700;
-    transition: all 0.15s var(--dc-ease);
+    border: 1px solid rgba(108, 117, 125, 0.2);
+    background: rgba(108, 117, 125, 0.1);
+    color: rgba(108, 117, 125, 0.8);
+    font-family: var(--dc-sans);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s var(--dc-ease);
 }
-.dc-modal-btn:hover { background: var(--dc-surface-soft); border-color: var(--dc-border-strong); }
-.dc-modal-btn.is-danger { background: #e05252; border-color: #e05252; color: #fff; }
-.dc-modal-btn.is-danger:hover { background: #c93f3f; border-color: #c93f3f; }
-.dc-modal-btn.is-primary { background: var(--dc-accent); border-color: var(--dc-accent); color: #fff; }
-.dc-modal-btn.is-primary:hover { background: var(--dc-accent-hover); border-color: var(--dc-accent-hover); }
+
+.dc-modal-btn:hover {
+    background: rgba(108, 117, 125, 0.2);
+    color: rgba(108, 117, 125, 1);
+}
+
+.dc-modal-btn.is-primary {
+    background: var(--dc-accent);
+    color: #fff;
+    border: 1px solid var(--dc-accent-border);
+    font-weight: 600;
+}
+
+.dc-modal-btn.is-primary:hover {
+    background: var(--dc-accent-hover);
+    box-shadow: 0 4px 12px rgba(35, 154, 77, 0.35);
+    transform: translateY(-1px);
+}
+
+.dc-modal-btn.is-danger {
+    background: #ee5a52;
+    color: #fff;
+    border: 1px solid rgba(238, 90, 82, 0.3);
+}
+
+.dc-modal-btn.is-danger:hover {
+    background: #e53935;
+    box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
+}

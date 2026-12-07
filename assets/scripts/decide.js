@@ -55,6 +55,11 @@
         file: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>'
     };
 
+    const MODAL_ICONS = {
+        warning: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+        error: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    };
+
     /* ------------------------------------------------------------------ */
     /* Small helpers                                                       */
     /* ------------------------------------------------------------------ */
@@ -180,10 +185,15 @@
         return new Promise(function (resolve) {
             const overlay = document.createElement('div');
             overlay.className = 'dc-modal-overlay';
+            const accent = danger ? '#ee5a52' : '#b48608';
+            const icon = danger ? MODAL_ICONS.error : MODAL_ICONS.warning;
             overlay.innerHTML =
                 '<div class="dc-modal" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
-                    '<div class="dc-modal-title">' + esc(title) + '</div>' +
-                    '<div class="dc-modal-body">' + esc(message) + '</div>' +
+                    '<div class="dc-modal-header">' +
+                        '<div class="dc-modal-icon" style="background:' + accent + ';box-shadow:0 4px 12px ' + accent + '40">' + icon + '</div>' +
+                        '<h3 class="dc-modal-title">' + esc(title) + '</h3>' +
+                    '</div>' +
+                    '<div class="dc-modal-body"><p>' + esc(message) + '</p></div>' +
                     '<div class="dc-modal-actions">' +
                         '<button type="button" class="dc-modal-btn" data-modal-cancel>' + esc(cancelLabel) + '</button>' +
                         '<button type="button" class="dc-modal-btn ' + (danger ? 'is-danger' : 'is-primary') + '" data-modal-ok>' + esc(confirmLabel) + '</button>' +
@@ -327,6 +337,9 @@
 
     let dragInfo = null;
     let connectInfo = null;
+    // Result animations only play once, right after a fresh scoring run. Any
+    // later re-render (typing, selecting, dragging, etc.) must stay static.
+    let animateResultsOnce = false;
 
     function loadState() {
         const raw = safeStorageGet(STORAGE_STATE);
@@ -350,6 +363,17 @@
                     if (Array.isArray(parsed.questions)) {
                         state.questions = parsed.questions.map(normalizeQuestion).filter(Boolean);
                         layoutQuestionsIfNeeded();
+                    }
+                    if (parsed.results && typeof parsed.results === 'object' &&
+                        parsed.results.answers && typeof parsed.results.answers === 'object') {
+                        state.results = {
+                            answers: parsed.results.answers,
+                            usage: parsed.results.usage,
+                            latencyMs: Number(parsed.results.latencyMs) || 0,
+                            signature: typeof parsed.results.signature === 'string' ? parsed.results.signature : ''
+                        };
+                    } else {
+                        state.results = null;
                     }
                     if (state.selectedId !== 'input' && !state.questions.some(function (question) { return question.id === state.selectedId; })) {
                         state.selectedId = 'input';
@@ -507,32 +531,37 @@
         saveState();
     }
 
+    function serializeState() {
+        return {
+            input: state.input,
+            inputVisible: state.inputVisible,
+            inputPos: state.inputPos,
+            camera: cameraState(),
+            selectedId: state.selectedId,
+            results: state.results,
+            questions: state.questions.map(function (question) {
+                return {
+                    id: question.id,
+                    key: question.key,
+                    type: question.type,
+                    instructions: question.instructions,
+                    trueDescription: question.trueDescription,
+                    falseDescription: question.falseDescription,
+                    options: question.options,
+                    levels: question.levels,
+                    x: question.x,
+                    y: question.y,
+                    connected: question.connected !== false
+                };
+            })
+        };
+    }
+
     function saveState() {
         clearTimeout(saveState._timer);
         saveState._timer = setTimeout(function () {
             persistMedia();
-            safeStorageSet(STORAGE_STATE, JSON.stringify({
-                input: state.input,
-                inputVisible: state.inputVisible,
-                inputPos: state.inputPos,
-                camera: cameraState(),
-                selectedId: state.selectedId,
-                questions: state.questions.map(function (question) {
-                    return {
-                        id: question.id,
-                        key: question.key,
-                        type: question.type,
-                        instructions: question.instructions,
-                        trueDescription: question.trueDescription,
-                        falseDescription: question.falseDescription,
-                        options: question.options,
-                        levels: question.levels,
-                        x: question.x,
-                        y: question.y,
-                        connected: question.connected !== false
-                    };
-                })
-            }));
+            safeStorageSet(STORAGE_STATE, JSON.stringify(serializeState()));
         }, 220);
     }
 
@@ -625,6 +654,9 @@
         const grid = $('#questionGrid');
         if (!grid) return;
 
+        const animateResults = animateResultsOnce;
+        animateResultsOnce = false;
+
         grid.innerHTML = state.questions.map(function (question, index) {
             const meta = TYPE_META[question.type] || TYPE_META.noul;
             const answer = answerFor(question);
@@ -640,7 +672,7 @@
                 ? question.instructions.trim()
                 : (placeholders[question.type] || ('Add the ' + meta.long.toLowerCase() + '…'));
             const criteria = renderCriteriaPreview(question, answer);
-            const result = renderNodeResult(question, answer, index);
+            const result = renderNodeResult(question, answer, index, animateResults);
             const pos = ' style="left:' + (Number(question.x) || 0) + 'px;top:' + (Number(question.y) || 0) + 'px"';
 
             return '<article class="dc-node dc-node--' + question.type + selected + running + '" ' +
@@ -709,25 +741,30 @@
         return state.results.answers[question.id] || null;
     }
 
-    function renderNodeResult(question, answer, index) {
+    function renderNodeResult(question, answer, index, animate) {
         if (!answer) return '';
         const delay = Math.max(0, index * 70);
-        const confidence = Number(answer.confidence);
-        const confidenceBadge = isFinite(confidence)
-            ? '<span class="dc-confidence ' + confidenceClass(confidence) + '">conf ' + round(confidence, 2) + '</span>'
-            : '';
+        const resultClass = animate ? 'dc-node-result' : 'dc-node-result is-static';
+        const resultOpen = '<div class="' + resultClass + '" style="--delay:' + delay + 'ms">';
 
         if (question.type === 'noul') {
             const probability = clamp(Number(answer.noul) || 0, 0, 1);
-            return '<div class="dc-node-result" style="--delay:' + delay + 'ms">' +
-                '<div class="dc-result-top">' +
-                    '<span class="dc-result-label">P(yes)</span>' +
-                    '<span class="dc-result-value is-noul">' + pct(probability) + '</span>' +
+            const isYes = probability > 0.5;
+            const pickedLabel = isYes ? 'Yes' : 'No';
+            const oppositeLabel = isYes ? 'No' : 'Yes';
+            const pickedPct = isYes ? pct(probability) : pct(1 - probability);
+            const oppositePct = isYes ? pct(1 - probability) : pct(probability);
+            const labelClass = isYes ? 'yes-highlight' : 'no-highlight';
+            const meterPct = isYes ? probability * 100 : (1 - probability) * 100;
+            return resultOpen +
+                '<div class="dc-result-top dc-result-top--noul">' +
+                    '<span class="dc-result-label ' + labelClass + '">' + pickedLabel + '</span>' +
+                    '<span class="dc-result-value is-noul">' + pickedPct + '</span>' +
                 '</div>' +
                 '<div class="dc-meter" style="--meter-color:#c93b53">' +
-                    '<span style="--w:' + (probability * 100).toFixed(1) + '%;--delay:' + delay + 'ms"></span>' +
+                    '<span style="--w:' + meterPct.toFixed(1) + '%;--delay:' + delay + 'ms"></span>' +
                 '</div>' +
-                '<div class="dc-result-foot"><span>P(no) ' + pct(1 - probability) + '</span>' + confidenceBadge + '</div>' +
+                '<div class="dc-result-foot dc-result-foot--noul"><span class="dc-result-opposite">' + oppositeLabel + ' ' + oppositePct + '</span></div>' +
             '</div>';
         }
 
@@ -752,14 +789,13 @@
                     OPTION_COLORS[entryIndex % OPTION_COLORS.length] + '"></i>' +
                     esc(entry.label) + '</span><span class="dc-prob-val">' + pct(entry.value, 1) + '</span></div>';
             }).join('');
-            return '<div class="dc-node-result" style="--delay:' + delay + 'ms">' +
+            return resultOpen +
                 '<div class="dc-result-top">' +
                     '<span class="dc-result-label">' + esc(chosenEntry.label) + '</span>' +
                     '<span class="dc-result-value is-choice">' + pct(chosenEntry.value, 1) + '</span>' +
                 '</div>' +
                 '<div class="dc-stack">' + stack + '</div>' +
                 '<div class="dc-prob-list">' + rows + '</div>' +
-                '<div class="dc-result-foot"><span>' + entries.length + ' options</span>' + confidenceBadge + '</div>' +
             '</div>';
         }
 
@@ -776,7 +812,7 @@
         for (let index = 0; index < levels; index += 1) {
             marks += '<span class="dc-score-mark"></span>';
         }
-        return '<div class="dc-node-result" style="--delay:' + delay + 'ms">' +
+        return resultOpen +
             '<div class="dc-result-top">' +
                 '<span class="dc-result-label" title="' + esc(legend) + '">' + esc(legend || 'Expected level') + '</span>' +
                 '<span class="dc-result-value is-score">' + (isFinite(numeric) ? round(numeric, 2) : '—') + '</span>' +
@@ -786,7 +822,7 @@
                 '<div class="dc-score-fill" style="--w:' + width.toFixed(1) + '%"></div>' +
                 '<div class="dc-score-marks">' + marks + '</div>' +
             '</div>' +
-            '<div class="dc-result-foot"><span>level 0 – ' + (levels - 1) + '</span>' + confidenceBadge + '</div>' +
+            '<div class="dc-result-foot"><span>level 0 – ' + (levels - 1) + '</span></div>' +
         '</div>';
     }
 
@@ -1192,8 +1228,10 @@
             };
             state.running = false;
             state.lastError = '';
+            animateResultsOnce = true;
             renderCanvas();
             updateTopState();
+            saveState();
             const count = Object.keys(response.answers).length;
             toast('Scored ' + count + ' question' + (count === 1 ? '' : 's') + ' in ' +
                 fmtMs(elapsed), 'success');
@@ -1202,6 +1240,7 @@
             state.lastError = runError && runError.message ? runError.message : 'Scoring failed. Please try again.';
             renderCanvas();
             updateTopState();
+            saveState();
             toast(state.lastError, 'error');
         }
     }
@@ -1977,28 +2016,7 @@
         window.addEventListener('pagehide', function () {
             clearTimeout(saveState._timer);
             persistMedia();
-            safeStorageSet(STORAGE_STATE, JSON.stringify({
-                input: state.input,
-                inputVisible: state.inputVisible,
-                inputPos: state.inputPos,
-                camera: cameraState(),
-                selectedId: state.selectedId,
-                questions: state.questions.map(function (question) {
-                    return {
-                        id: question.id,
-                        key: question.key,
-                        type: question.type,
-                        instructions: question.instructions,
-                        trueDescription: question.trueDescription,
-                        falseDescription: question.falseDescription,
-                        options: question.options,
-                        levels: question.levels,
-                        x: question.x,
-                        y: question.y,
-                        connected: question.connected !== false
-                    };
-                })
-            }));
+            safeStorageSet(STORAGE_STATE, JSON.stringify(serializeState()));
         });
     }
 
