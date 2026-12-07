@@ -235,9 +235,30 @@ function setupChatStorageSync() {
     }
   });
 }
+const FILE_INLINE_TOTAL_B64 = 14 * 1024 * 1024; // ~10.5 MB of raw bytes; model request cap is 20 MB
+const FILE_INLINE_MAX_B64 = 8 * 1024 * 1024;
+const FILE_TEXT_MAX_B64 = 4 * 1024 * 1024;
+let _lastFilePartsSkipped = [];
+
 function buildFileParts(files) {
   const parts = [];
   const unreadable = [];
+  const skipped = [];
+  _lastFilePartsSkipped = [];
+  let inlineUsed = 0;
+  const isValidB64 = (s) => {
+    if (typeof s !== "string") return false;
+    const clean = s.replace(/\s+/g, "");
+    return clean.length > 0 && clean.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(clean);
+  };
+  const tryInline = (b64, part) => {
+    if (!isValidB64(b64)) return false;
+    if (b64.length > FILE_INLINE_MAX_B64) return false;
+    if (inlineUsed + b64.length > FILE_INLINE_TOTAL_B64) return false;
+    inlineUsed += b64.length;
+    parts.push(part);
+    return true;
+  };
   const INLINE_PREFIXES = ["image/", "audio/", "video/", "text/"];
   const INLINE_EXACT =  new Set(["application/pdf", "application/json", "application/xml", "application/x-yaml", "application/x-sh"]);
   const TEXT_EXTS =  new Set([
@@ -285,41 +306,78 @@ function buildFileParts(files) {
     "env"
   ]);
   for (const f of files) {
-    const type = (f.type || "application/octet-stream").toLowerCase();
-    const ext = (f.name || "").split(".").pop().toLowerCase();
-    const isOffice = ["pptx", "ppt", "docx", "doc", "xlsx", "xls"].includes(ext);
-    const meta = ` [File: ${f.name} (${type})]`;
-    if (isOffice && f.extractedText) {
-      try {
+    if (!f) continue;
+    const name = f.name || "attachment";
+    try {
+      const type = (f.type || "application/octet-stream").toLowerCase();
+      const ext = (name.split(".").pop() || "").toLowerCase();
+      const isOffice = ["pptx", "ppt", "docx", "doc", "xlsx", "xls"].includes(ext);
+      const meta = ` [File: ${name} (${type})]`;
+      if (isOffice && f.extractedText) {
         const txt = `${meta}
 ${f.extractedText}`;
         const b642 = btoa(unescape(encodeURIComponent(txt)));
-        parts.push({ type: "file", name: f.name || "attachment", mimeType: "text/plain", data: b642, extractedText: f.extractedText || "" });
-      } catch (e) {
-        unreadable.push(f.name);
+        if (!tryInline(b642, { type: "file", name, mimeType: "text/plain", data: b642, extractedText: f.extractedText || "" })) {
+          skipped.push(name);
+        }
+        continue;
       }
-      continue;
-    }
-    if (!f.data) continue;
-    const b64 = f.data.includes(",") ? f.data.split(",")[1] : f.data;
-    const isInline = INLINE_PREFIXES.some((p) => type.startsWith(p)) || INLINE_EXACT.has(type);
-    const isTextExt = TEXT_EXTS.has(ext);
-    if (isInline) {
-      parts.push({ type: "text", text: meta });
-      parts.push({ type: "file", name: f.name || "attachment", mimeType: type, data: b64 });
-    } else if (isTextExt) {
-      const txt = `${meta}
+      if (!f.data) continue;
+      const b64 = f.data.includes(",") ? f.data.split(",")[1] : f.data;
+      const isInline = INLINE_PREFIXES.some((p) => type.startsWith(p)) || INLINE_EXACT.has(type);
+      const isTextExt = TEXT_EXTS.has(ext);
+      if (isInline) {
+        if (!isValidB64(b64)) {
+          unreadable.push(name);
+          continue;
+        }
+        if (!tryInline(b64, { type: "file", name, mimeType: type, data: b64 })) {
+          skipped.push(name);
+          continue;
+        }
+        parts.push({ type: "text", text: meta });
+      } else if (isTextExt) {
+        if (b64.length > FILE_TEXT_MAX_B64) {
+          skipped.push(name);
+          continue;
+        }
+        const txt = `${meta}
 ${atob(b64)}`;
-      const b64txt = btoa(unescape(encodeURIComponent(txt)));
-      parts.push({ type: "file", name: f.name || "attachment", mimeType: "text/plain", data: b64txt });
-    } else {
-      unreadable.push(f.name);
+        const b64txt = btoa(unescape(encodeURIComponent(txt)));
+        if (!tryInline(b64txt, { type: "file", name, mimeType: "text/plain", data: b64txt })) {
+          skipped.push(name);
+        }
+      } else {
+        unreadable.push(name);
+      }
+    } catch (e) {
+      console.warn("Could not prepare attachment:", name, e);
+      unreadable.push(name);
     }
   }
   if (unreadable.length) {
     parts.push({ type: "text", text: `[The following file(s) were attached but cannot be read directly in this format: ${unreadable.join(", ")}. Ask the user to copy and paste the content, or describe what they need help with.]` });
   }
+  if (skipped.length) {
+    _lastFilePartsSkipped = skipped.slice();
+    parts.push({ type: "text", text: `[The following file(s) were attached but are too large to include in this message: ${skipped.join(", ")}. Their contents were NOT sent. Tell the user briefly that these files were too big to include, and if they are needed ask for a smaller version or the relevant excerpt.]` });
+  }
   return parts;
+}
+
+function _safeBuildFileParts(files) {
+  try {
+    const parts = buildFileParts(files);
+    if (_lastFilePartsSkipped.length) {
+      const names = _lastFilePartsSkipped.slice(0, 3).join(", ") + (_lastFilePartsSkipped.length > 3 ? "\u2026" : "");
+      showToast(`${_aiSvgWarn} Too large to send: ${escapeHtml(names)}. Try smaller files.`, "error");
+    }
+    return parts;
+  } catch (e) {
+    console.warn("Failed to prepare attachments:", e);
+    showToast(`${_aiSvgWarn} Some attachments could not be read and were skipped.`, "error");
+    return [];
+  }
 }
 function getConv(id) {
   return loadConvs().find((c) => c.id === id) || null;
@@ -4028,8 +4086,10 @@ async function handleSend(opts) {
     state.tempHistory.push({ role: "user", parts: [{ text }] });
   }
   const history = buildHistory(conv);
-  const fileParts = buildFileParts(files);
-  if (fileParts.length) history[history.length - 1].parts.push(...fileParts);
+  const fileParts = _safeBuildFileParts(files);
+  if (fileParts.length && history.length && history[history.length - 1]?.parts) {
+    history[history.length - 1].parts.push(...fileParts);
+  }
 
   _efResetWriteGate();
   if (!_silent) {
@@ -4218,7 +4278,7 @@ async function handleSend(opts) {
     fullText += chunk;
     clearTimeout(_saveTimeout);
     _saveTimeout = setTimeout(() => {
-
+      if (!conv) return;
       const lastUserMsg = conv.messages[conv.messages.length - 1];
       if (lastUserMsg && lastUserMsg.role === "user") {
         conv.messages.push({
@@ -4246,6 +4306,15 @@ async function handleSend(opts) {
   }, o || _streamOpts);
   try {
     let _streamResult = await _doStream(history);
+    // An empty 200 response (no text, no finish reason) is usually a dropped
+    // upstream connection. Retry quietly instead of showing an error.
+    let _emptyRetries = 0;
+    while (!fullText && !_streamResult.finishReason && _emptyRetries < 2 &&
+           !state.abortCtrl?.signal?.aborted && !_thinkingText && !_searchingBlock && !_codeExecData) {
+      _emptyRetries++;
+      await new Promise((r) => setTimeout(r, 800 * _emptyRetries));
+      _streamResult = await _doStream(history);
+    }
     let finishReason = _streamResult.finishReason;
     if (_streamResult.groundingMetadata) {
 
@@ -4309,9 +4378,14 @@ async function handleSend(opts) {
       textEl = aiDiv.querySelector(".message-text");
     }
     if (!(err.name === "AbortError" && fullText)) {
-      textEl.innerHTML = `<span class="md-error">${escapeHtml(aiChatErrorText(err, "generating the response"))}</span>`;
+      if (fullText) {
+        showToast(`${_aiSvgWarn} The connection dropped \u2014 the partial answer was kept.`, "error");
+      } else {
+        textEl.innerHTML = `<span class="md-error">${escapeHtml(aiChatErrorText(err, "generating the response"))}</span>`;
+      }
     }
   }
+  try {
   _hideTypingIndicator();
 
   _markSearchingDoneOnce();
@@ -4473,6 +4547,12 @@ async function handleSend(opts) {
       upsertConv(conv);
     } else {
       state.tempHistory.push({ role: "model", parts: [{ text: errorText }] });
+    }
+  }
+  } catch (postErr) {
+    console.warn("Post-stream processing failed:", postErr);
+    if (aiDiv && textEl && !textEl.querySelector(".md-error")) {
+      textEl.insertAdjacentHTML("beforeend", `<div class="md-error">${escapeHtml(aiErrorMessage("finishing the response"))}</div>`);
     }
   }
   updateLastMsgActions();
@@ -4726,7 +4806,7 @@ async function regenerateMessage(msgEl) {
   if (userMsgIdx >= 0) {
     const userMsg = conv.messages[userMsgIdx];
     if (userMsg.files && userMsg.files.length) {
-      const fileParts = buildFileParts(userMsg.files);
+      const fileParts = _safeBuildFileParts(userMsg.files);
       if (fileParts.length && history.length) {
         const last = history[history.length - 1];
         if (last?.parts?.length) last.parts.push(...fileParts);
@@ -4876,13 +4956,18 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
   } catch (err) {
     _hideTypingIndicator();
     if (!(err.name === "AbortError" && fullText)) {
-      if (!aiDiv) {
-        aiDiv = _streamViewing() ? appendAIMessageDOM("", newId, true) : buildAIBubbleDOM("", newId, true);
-        textEl = aiDiv.querySelector(".message-text");
+      if (fullText) {
+        showToast(`${_aiSvgWarn} The connection dropped \u2014 the partial answer was kept.`, "error");
+      } else {
+        if (!aiDiv) {
+          aiDiv = _streamViewing() ? appendAIMessageDOM("", newId, true) : buildAIBubbleDOM("", newId, true);
+          textEl = aiDiv.querySelector(".message-text");
+        }
+        textEl.innerHTML = `<span class="md-error">${escapeHtml(aiChatErrorText(err, "regenerating the response"))}</span>`;
       }
-      textEl.innerHTML = `<span class="md-error">${escapeHtml(aiChatErrorText(err, "regenerating the response"))}</span>`;
     }
   }
+  try {
   _hideTypingIndicator();
   _markSearchingDoneOnce();
   _markThinkingDoneOnce();
@@ -5041,6 +5126,12 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
     upsertConv(conv);
     updateRegenNavDOM(regenBranchId);
   }
+  } catch (postErr) {
+    console.warn("Post-stream processing failed (regenerate):", postErr);
+    if (aiDiv && textEl && !textEl.querySelector(".md-error")) {
+      textEl.insertAdjacentHTML("beforeend", `<div class="md-error">${escapeHtml(aiErrorMessage("finishing the response"))}</div>`);
+    }
+  }
   updateLastMsgActions();
   state.isStreaming = false;
   state.abortCtrl = null;
@@ -5096,7 +5187,6 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     userText: options.userText || ""
   };
   const url = `${CHAT_WORKER_URL}/chat?model=${encodeURIComponent(requestedId)}`;
-  let res;
   try {
     if (window.EmeraldAuth && typeof window.EmeraldAuth.ready === "function") {
       await Promise.race([window.EmeraldAuth.ready().catch(() => null), new Promise((r) => setTimeout(r, 1500))]);
@@ -5109,32 +5199,68 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
         window.EmeraldAuth.syncCurrentData().catch(() => null);
       }
     }
-    const headers = { "Content-Type": "application/json" };
+  } catch (err) {
+    console.warn("Auth preparation failed:", err);
+  }
+  const headers = { "Content-Type": "application/json" };
+  try {
     if (window.EmeraldAuth && typeof window.EmeraldAuth.getSession === "function") {
       const session = await window.EmeraldAuth.getSession().catch(() => null);
       if (session && session.token) headers.Authorization = "Bearer " + session.token;
     }
-    res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(reqBody),
-      signal: state.abortCtrl?.signal
-    });
   } catch (err) {
-    if (err.name === "AbortError") throw err;
-    const e = new Error("Network error: " + (err?.message || err));
-    e._modelError = true;
-    e._httpStatus = 0;
-    throw e;
+    console.warn("Session lookup failed:", err);
   }
-  if (!res.ok) {
 
-    await res.text().catch(() => "");
-    const e = new Error(`HTTP ${res.status}`);
+  // Transient network/HTTP hiccups should not surface as a dead answer. Retry a
+  // few times before giving up, but only when nothing has been streamed yet.
+  const MAX_REQUEST_ATTEMPTS = 3;
+  const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+  const bodyText = JSON.stringify(reqBody);
+  if (bodyText.length > 45 * 1024 * 1024) {
+    const e = new Error("Request body too large");
     e._modelError = true;
-    e._httpStatus = res.status;
+    e._httpStatus = 413;
     throw e;
   }
+  let res = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt < MAX_REQUEST_ATTEMPTS; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 800 * attempt));
+      if (state.abortCtrl?.signal?.aborted) {
+        const ae = new Error("Aborted");
+        ae.name = "AbortError";
+        throw ae;
+      }
+    }
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: bodyText,
+        signal: state.abortCtrl?.signal
+      });
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      lastErr = new Error("Network error: " + (err?.message || err));
+      lastErr._modelError = true;
+      lastErr._httpStatus = 0;
+      if (attempt < MAX_REQUEST_ATTEMPTS - 1) continue;
+      throw lastErr;
+    }
+    if (res.ok) {
+      lastErr = null;
+      break;
+    }
+    const errText = await res.text().catch(() => "");
+    lastErr = new Error(`HTTP ${res.status}${errText ? " \u2014 " + errText.slice(0, 300) : ""}`);
+    lastErr._modelError = true;
+    lastErr._httpStatus = res.status;
+    if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_REQUEST_ATTEMPTS - 1) continue;
+    throw lastErr;
+  }
+  if (!res || !res.ok) throw lastErr || new Error("Could not reach the EmeraldBot server");
 
   const _safetyStatus = res.headers.get("X-Safety-Status");
   if (_safetyStatus === "blocked") {
@@ -5161,18 +5287,34 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     } catch {
     }
   }
+  if (!res.body) {
+    const e = new Error("The server returned an empty response.");
+    e._modelError = true;
+    e._httpStatus = res.status;
+    throw e;
+  }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let finishReason = null;
   let groundingMetadata = null;
 
-  const STREAM_IDLE_TIMEOUT = 6e4;
+  const STREAM_IDLE_TIMEOUT = 120000;
+  // Heartbeats keep the connection alive during long thinking phases, so also
+  // enforce an upper bound on how long the model may produce no real content.
+  const STREAM_CONTENT_TIMEOUT = 240000;
+  let lastContentAt = Date.now();
   let timedOut = false;
   let streamedChars = 0;
   let streamDone = false;
 
-  const MIN_RESUME_TEXT = 20;
+  // A UI/rendering error inside a stream callback must never kill the answer.
+  const _safeHandler = (fn, ...args) => {
+    if (typeof fn !== "function") return;
+    try { fn(...args); } catch (err) { console.warn("Stream handler error:", err); }
+  };
+
+  const MIN_RESUME_TEXT = 1;
   let idleTimer = null;
   const _resetIdle = () => {
     clearTimeout(idleTimer);
@@ -5185,6 +5327,15 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     }, STREAM_IDLE_TIMEOUT);
   };
   _resetIdle();
+  const contentTimer = setInterval(() => {
+    if (Date.now() - lastContentAt > STREAM_CONTENT_TIMEOUT) {
+      timedOut = true;
+      try {
+        reader.cancel("Stream content timeout");
+      } catch {
+      }
+    }
+  }, 15000);
   try {
     while (!streamDone) {
       let chunk;
@@ -5208,6 +5359,7 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
       buffer = lines.pop();
       for (const line of lines) {
         if (!line.startsWith("data:")) continue;
+        lastContentAt = Date.now();
         const data = line.slice(5).trim();
         if (data === "[DONE]") {
           streamDone = true;
@@ -5218,15 +5370,15 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
           if (event.format !== "emeraldnetwork.emeraldbot.aichat") continue;
           if (event.event === "text" && event.text) {
             streamedChars += event.text.length;
-            onChunk(event.text);
+            _safeHandler(onChunk, event.text);
           } else if (event.event === "thinking" && event.text && typeof options.onThinkingChunk === "function") {
-            options.onThinkingChunk(event.text);
+            _safeHandler(options.onThinkingChunk, event.text);
           } else if (event.event === "search-status" && event.text && typeof options.onSearchStatusChunk === "function") {
-            options.onSearchStatusChunk(event.text);
+            _safeHandler(options.onSearchStatusChunk, event.text);
           } else if (event.event === "code" && typeof options.onCodeExecChunk === "function") {
-            options.onCodeExecChunk({ type: "code", language: event.language || "Python", code: event.code || "" });
+            _safeHandler(options.onCodeExecChunk, { type: "code", language: event.language || "Python", code: event.code || "" });
           } else if (event.event === "code-result" && typeof options.onCodeExecChunk === "function") {
-            options.onCodeExecChunk({ type: "result", outcome: event.outcome || "", output: event.output || "" });
+            _safeHandler(options.onCodeExecChunk, { type: "result", outcome: event.outcome || "", output: event.output || "" });
           } else if (event.event === "grounding") {
             groundingMetadata = event.metadata || null;
           } else if (event.event === "done") {
@@ -5239,13 +5391,14 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     }
   } finally {
     clearTimeout(idleTimer);
+    clearInterval(contentTimer);
   }
   if (timedOut && !finishReason) {
     if (streamedChars >= MIN_RESUME_TEXT) {
 
       return { finishReason: "STREAM_INTERRUPTED", groundingMetadata, modelId: usedModelId };
     }
-    const e = new Error(`Response timed out \u2014 the server did not send any data for ${STREAM_IDLE_TIMEOUT / 1e3} seconds.`);
+    const e = new Error(`Response timed out \u2014 the server did not send any data for ${Math.round(STREAM_IDLE_TIMEOUT / 1e3)} seconds.`);
     e._modelError = true;
     e._timedOut = true;
     throw e;
@@ -5275,6 +5428,7 @@ async function streamEmeraldBotResumable(history, _unused, onChunk, options = {}
   let accModelId = null;
   let accText = "";
   let h = history;
+  let emptyRetries = 0;
   for (let i = 0; i <= MAX_RESUMES; i++) {
     const _progress = (chunk) => {
       accText += chunk;
@@ -5292,6 +5446,12 @@ async function streamEmeraldBotResumable(history, _unused, onChunk, options = {}
       }
     }
     accFinish = res.finishReason;
+    if (!accFinish && !accText && emptyRetries < 2) {
+      emptyRetries++;
+      await new Promise((r) => setTimeout(r, 800 * emptyRetries));
+      i--;
+      continue;
+    }
     if (accFinish !== "MAX_TOKENS" && accFinish !== "STREAM_INTERRUPTED") break;
     h = [...history, { role: "model", parts: [{ text: accText }] }, { role: "user", parts: [{ text: CONTINUE_PROMPT }] }];
   }
@@ -5457,14 +5617,24 @@ async function processFileForAttachment(f) {
 }
 async function handleFileSelect(input) {
   const files = Array.from(input.files || []);
-  for (const f of files) {
-    try {
-      await processFileForAttachment(f);
-    } catch (e) {
-      console.warn("attachment failed:", f && f.name, e);
-    }
-  }
+  await processIncomingFiles(files);
   input.value = "";
+}
+let _attachQueue = Promise.resolve();
+function processIncomingFiles(list) {
+  const files = Array.from(list || []);
+  if (!files.length) return _attachQueue;
+  _attachQueue = _attachQueue.then(async () => {
+    for (const f of files) {
+      try {
+        await processFileForAttachment(f);
+      } catch (e) {
+        console.warn("attachment failed:", f && f.name, e);
+        showToast(`${_aiSvgWarn} Could not attach ${escapeHtml(f?.name || "file")}.`, "error");
+      }
+    }
+  }).catch((e) => console.warn("attachment queue failed:", e));
+  return _attachQueue;
 }
 function renderAttachmentPreviews() {
   const wrap = $("attachPreview");
@@ -6109,6 +6279,9 @@ function aiChatErrorText(err, action) {
   }
   const status = err?._httpStatus;
   const raw = (err?.message || "").trim();
+  if (status === 413 || /request body too large|payload too large|request too large|exceeds the maximum|size limit|too many tokens|input token count/i.test(raw)) {
+    return "That message or its attachments are too large to send. Try fewer or smaller files and send again.";
+  }
   if (err?._serverBlocked || status === 401 || status === 403) {
     return "The server blocked this request. Please try again.";
   }
@@ -6350,7 +6523,7 @@ async function init() {
         e.preventDefault();
         const file = item.getAsFile();
         if (file) {
-          processFileForAttachment(file);
+          processIncomingFiles([file]);
           hasImage = true;
         }
       }
@@ -6368,7 +6541,7 @@ async function init() {
   inputBox?.addEventListener("drop", function(e) {
     e.preventDefault();
     inputBox.classList.remove("drag-over");
-    Array.from(e.dataTransfer.files).forEach(processFileForAttachment);
+    processIncomingFiles(e.dataTransfer.files);
   });
   $("searchInput")?.addEventListener("input", doSearch);
   _initAutoScrollListener();
@@ -10589,7 +10762,7 @@ async function submitUserMsgEdit(msgId) {
   if (originalFiles.length && history.length) {
     const last = history[history.length - 1];
     if (last && last.parts && last.parts.length) {
-      const fileParts = buildFileParts(originalFiles);
+      const fileParts = _safeBuildFileParts(originalFiles);
       if (fileParts.length) last.parts.push(...fileParts);
     }
   }
@@ -10745,13 +10918,18 @@ async function submitUserMsgEdit(msgId) {
     }
     _hideTypingIndicator();
     if (!(err.name === "AbortError" && aiFullText)) {
-      if (!aiDiv) {
-        aiDiv = _streamViewing() ? appendAIMessageDOM("", aiMsgId, true) : buildAIBubbleDOM("", aiMsgId, true);
-        aiTextEl = aiDiv.querySelector(".message-text");
+      if (aiFullText) {
+        showToast(`${_aiSvgWarn} The connection dropped \u2014 the partial answer was kept.`, "error");
+      } else {
+        if (!aiDiv) {
+          aiDiv = _streamViewing() ? appendAIMessageDOM("", aiMsgId, true) : buildAIBubbleDOM("", aiMsgId, true);
+          aiTextEl = aiDiv.querySelector(".message-text");
+        }
+        aiTextEl.innerHTML = `<span class="md-error">${escapeHtml(aiChatErrorText(err, "generating the response"))}</span>`;
       }
-      aiTextEl.innerHTML = `<span class="md-error">${escapeHtml(aiChatErrorText(err, "generating the response"))}</span>`;
     }
   }
+  try {
   _hideTypingIndicator();
   _markSearchingDoneOnce();
   _markThinkingDoneOnce();
@@ -10906,6 +11084,12 @@ async function submitUserMsgEdit(msgId) {
       updateBranchNavDOM(branchRootId);
     } else {
       state.tempHistory.push({ role: "model", parts: [{ text: errorText }] });
+    }
+  }
+  } catch (postErr) {
+    console.warn("Post-stream processing failed (resend):", postErr);
+    if (aiDiv && aiTextEl && !aiTextEl.querySelector(".md-error")) {
+      aiTextEl.insertAdjacentHTML("beforeend", `<div class="md-error">${escapeHtml(aiErrorMessage("finishing the response"))}</div>`);
     }
   }
   updateLastMsgActions();
