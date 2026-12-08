@@ -1350,6 +1350,25 @@
         });
 
         var remoteRawByKey = {};
+        // Per-key failure isolation: one bad/oversized key (a slice read
+        // that fails server-side, a rejected batch) must degrade this sync
+        // and retry next round, not abort every other key's pull/push.
+        // Network/auth failures (no HTTP status, or 401/403-auth/404)
+        // still abort the whole sync via handleAuthSyncError.
+        var syncDegraded = false;
+        function isFatalSyncError(error) {
+            if (!error || !error.status) return true;
+            if (error.status === 401 || error.status === 404) return true;
+            if (error.status === 403 && (error.code === 'DEVICE_SIGNED_OUT' || error.code === 'ACCOUNT_DATA_RESET')) return true;
+            return false;
+        }
+        async function noteIsolatableError(error) {
+            if (isFatalSyncError(error)) {
+                await handleAuthSyncError(error);
+                throw error;
+            }
+            syncDegraded = true;
+        }
 
         async function fetchRemoteRawBySlices(key, entry) {
             var total = Number(entry && entry.size) || 0;
@@ -1371,7 +1390,14 @@
                 });
                 parts[sliceIndex] = part && typeof part.data === 'string' ? part.data : '';
             }, 4);
-            remoteRawByKey[key] = parts.join('');
+            var joinedSlices = parts.join('');
+            if (total > 0 && joinedSlices.length !== total) {
+                var shortReadError = new Error('Short slice read for ' + key + ' (' + joinedSlices.length + '/' + total + ')');
+                shortReadError.status = 500;
+                shortReadError.code = 'SYNC_SHORT_READ';
+                throw shortReadError;
+            }
+            remoteRawByKey[key] = joinedSlices;
         }
 
         async function fetchRemoteValues(keys) {
@@ -1380,25 +1406,34 @@
             var batchEstimate = 0;
             async function flushBatch() {
                 if (!batch.length) return;
-                var response = await fetchJson('/api/auth/sync?keys=' + batch.map(encodeURIComponent).join(','), {
-                    method: 'GET',
-                    headers: authHeaders()
-                });
-                var snap = response && response.snapshot && typeof response.snapshot === 'object' ? response.snapshot : {};
-                batch.forEach(function (key) {
-                    if (Object.prototype.hasOwnProperty.call(snap, key)) {
-                        try { remoteRawByKey[key] = JSON.stringify(snap[key]); } catch (_) {}
-                    }
-                });
+                var keysToFetch = batch.slice();
                 batch = [];
                 batchEstimate = 0;
+                try {
+                    var response = await fetchJson('/api/auth/sync?keys=' + keysToFetch.map(encodeURIComponent).join(','), {
+                        method: 'GET',
+                        headers: authHeaders()
+                    });
+                    var snap = response && response.snapshot && typeof response.snapshot === 'object' ? response.snapshot : {};
+                    keysToFetch.forEach(function (key) {
+                        if (Object.prototype.hasOwnProperty.call(snap, key)) {
+                            try { remoteRawByKey[key] = JSON.stringify(snap[key]); } catch (_) {}
+                        }
+                    });
+                } catch (error) {
+                    await noteIsolatableError(error);
+                }
             }
             for (var index = 0; index < sorted.length; index++) {
                 var key = sorted[index];
                 var estimate = (Number(manifest[key] && manifest[key].size) || 0) * 2 + 128;
                 if (estimate > SYNC_BATCH_MAX_BYTES) {
                     await flushBatch();
-                    await fetchRemoteRawBySlices(key, manifest[key]);
+                    try {
+                        await fetchRemoteRawBySlices(key, manifest[key]);
+                    } catch (error) {
+                        await noteIsolatableError(error);
+                    }
                     continue;
                 }
                 if (batch.length && batchEstimate + estimate > SYNC_BATCH_MAX_BYTES) await flushBatch();
@@ -1650,8 +1685,10 @@
                 emitSnapshot['emerald.account.devices'] = localDevices;
             }
         } catch (error) {
-            await handleAuthSyncError(error);
-            throw error;
+            // History/device-registry fetch failures degrade this round
+            // (both are re-fetched next sync) instead of aborting pulls
+            // and pushes that already succeeded.
+            await noteIsolatableError(error);
         }
 
         // Build upload entries from dirty local keys (raw text, no parsing
@@ -1820,15 +1857,31 @@
             });
             if (currentBatch.length) batches.push(currentBatch);
             for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
-                await pushEntriesWithSplit(batches[batchIndex]);
+                try {
+                    await pushEntriesWithSplit(batches[batchIndex]);
+                } catch (error) {
+                    // One rejected batch must not block the remaining
+                    // batches/singles; its keys keep their local stamps
+                    // in finalMeta and retry next round.
+                    await noteIsolatableError(error);
+                }
             }
             for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
-                await uploadRawChunks(singles[singleIndex]);
+                try {
+                    await uploadRawChunks(singles[singleIndex]);
+                } catch (error) {
+                    await noteIsolatableError(error);
+                }
             }
         } catch (error) {
             await handleAuthSyncError(error);
             throw error;
         }
+
+        var failedPullKeys = {};
+        pullKeys.forEach(function (key) {
+            if (remoteRawByKey[key] == null && pushState.applied.indexOf(key) === -1) failedPullKeys[key] = true;
+        });
 
         var finalManifest = pushState.manifest || manifest || {};
         var endMeta = { updated: {}, deleted: {} };
@@ -1849,6 +1902,13 @@
             var mD = Number(finalManifest[key] && finalManifest[key].deleted) || 0;
             var upd = Math.max(mU, Number(endMeta.updated[key]) || 0);
             var del = Math.max(mD, Number(endMeta.deleted[key]) || 0);
+            if (failedPullKeys[key]) {
+                // This key's remote value never arrived: keep the local
+                // stamp so the next sync pulls it again instead of
+                // believing local == server.
+                upd = Number(endMeta.updated[key]) || 0;
+                del = Number(endMeta.deleted[key]) || 0;
+            }
             if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') {
                 upd = mU;
                 del = mD;
@@ -1873,6 +1933,7 @@
         Object.keys(finalMeta.deleted).forEach(function (key) {
             if (finalMeta.deleted[key] > (Number(finalManifest[key] && finalManifest[key].deleted) || 0)) pendingLocalChanges = true;
         });
+        if (syncDegraded) pendingLocalChanges = true;
         if (pendingLocalChanges) syncRequestedAgain = true;
 
         hasSyncedThisSession = true;
@@ -1884,8 +1945,8 @@
         }
         lastManifest = finalManifest;
         lastProtocol2 = true;
-        lastSyncError = null;
-        lastSyncErrorCode = '';
+        lastSyncError = syncDegraded ? new Error('Some items could not be synced yet; they will retry automatically.') : null;
+        lastSyncErrorCode = syncDegraded ? 'SYNC_PARTIAL' : '';
         setSyncState(pendingLocalChanges ? 'syncing' : 'synced');
         emitSyncComplete(emitSnapshot);
         return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, tooLargeKeys: [] };
