@@ -53,11 +53,11 @@ When in doubt, report it privately and we will help decide whether it is in scop
 
 These are the controls the project currently relies on. They are listed to help researchers understand the design, not as a guarantee that every path is covered.
 
-- **Content Security Policy** — declared in `_headers` for hosts that support it and repeated as a `<meta>` tag in each page so the policy still applies on static hosts that ignore `_headers`.
-- **Additional headers** — `X-Frame-Options`, `X-Content-Type-Options`, HSTS, `Referrer-Policy`, and a restrictive `Permissions-Policy` where the host supports them.
-- **Local-first storage** — app data is written to IndexedDB first. Shared data is account-scoped, and a guest scope is used when nobody is signed in.
-- **Sign-in guard** — protected app routes are checked in the browser. Signed-out visitors are redirected to the account page and returned only to a same-origin URL, and redirect targets are sanitised before use. The guard includes a mobile-device exception.
-- **Limited offline cache** — the service worker caches the offline page and a small shell asset list. It does not pre-cache app HTML, app scripts, or app data.
+- **Content Security Policy** : declared in `_headers` for hosts that support it and repeated as a `<meta>` tag in each page so the policy still applies on static hosts that ignore `_headers`.
+- **Additional headers** : `X-Frame-Options`, `X-Content-Type-Options`, HSTS, `Referrer-Policy`, and a restrictive `Permissions-Policy` where the host supports them.
+- **Local-first storage** : app data is written to IndexedDB first. Shared data is account-scoped, and a guest scope is used when nobody is signed in.
+- **Sign-in guard** : protected app routes are checked in the browser. Signed-out visitors are redirected to the account page and returned only to a same-origin URL, and redirect targets are sanitised before use. The guard includes a mobile-device exception.
+- **Limited offline cache** : the service worker caches the offline page and a small shell asset list. It does not pre-cache app HTML, app scripts, or app data.
 - **No analytics or tracking scripts** are included in the site.
 
 No client-side application can protect data from the person using that browser. Session tokens, local files, and cached data should be treated as readable by the signed-in user and by anyone with access to that browser profile.

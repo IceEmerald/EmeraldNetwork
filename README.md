@@ -25,7 +25,7 @@ EmeraldNetwork is a static, multi-page website that also hosts a set of browser-
 
 The site is organised in four layers:
 
-- **Public pages** — home, about, products, wiki, status, legal pages, and the 404/offline fallbacks.
+- **Public pages**: home, about, products, wiki, status, legal pages, and the 404/offline fallbacks.
 - **Browser apps** — EmeraldSuite (Notes, Docs, Slides, Sheets), Flowchart, Decide, Drive, and AI Chat with live voice.
 - **Account layer** — sign-in, session handling, device list, activity history, and background sync for supported app data.
 - **Offline shell** — a service worker that keeps a small set of shared assets cached and shows an offline page when navigation fails.
@@ -52,7 +52,7 @@ Most work is saved locally first. When you are signed in and online, supported d
 | [`flowchart.html`](flowchart.html) | EmeraldStudio Flowchart — visual programs with run, step and debug |
 | [`decide.html`](decide.html) | EmeraldStudio Decide — yes/no, choice and rubric-score decisions over shared text and media |
 | [`aichat.html`](aichat.html) | EmeraldBot AI Chat — text chat, attachments, search, images and live voice |
-| [`status.html`](status.html) | System status — uptime, incidents and maintenance |
+| [`status.html`](status.html) | System status (uptime, incidents and maintenance) |
 | [`discordemeraldbot.html`](discordemeraldbot.html) | Discord bot overview |
 | [`discordemeraldbotcmds.html`](discordemeraldbotcmds.html) | Discord bot command reference |
 | [`emeraldessentialsplugin.html`](emeraldessentialsplugin.html) | EmeraldEssentials Minecraft plugin page |
