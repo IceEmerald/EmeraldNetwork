@@ -14,6 +14,9 @@
     var SYNC_MAX_BACKOFF_MS = 60000;
     var SYNC_REQUEST_TIMEOUT_MS = 15000;
     var SYNC_LOCK_TIMEOUT_MS = 12000;
+    var SYNC_BATCH_MAX_BYTES = 4 * 1024 * 1024;
+    var SYNC_SINGLE_KEY_MAX_BYTES = Math.floor(7.5 * 1024 * 1024);
+    var SYNC_SLICE_CHARS = 262144;
 
     var autoSyncTimer = null;
     var storageSyncTimer = null;
@@ -27,6 +30,11 @@
     var lastSyncEtag = '';
     var lastSyncAt = 0;
     var lastSyncError = null;
+    var lastSyncErrorCode = '';
+    var lastManifest = null;
+    var lastProtocol2 = false;
+    var syncTooLargeKeys = [];
+    var syncSkippedSignatures = {};
     var syncState = 'idle';
     var realtimeDeviceTimer = null;
     var realtimeDeviceInFlight = null;
@@ -49,7 +57,9 @@
             pending: syncPendingLocal,
             lastSyncedAt: lastSyncAt,
             error: lastSyncError ? (lastSyncError.message || String(lastSyncError)) : '',
-            failures: syncFailureCount
+            failures: syncFailureCount,
+            code: lastSyncErrorCode || '',
+            tooLargeKeys: syncTooLargeKeys.slice()
         };
     }
 
@@ -396,6 +406,11 @@
         lastSyncEtag = '';
         lastSyncAt = 0;
         lastSyncError = null;
+        lastSyncErrorCode = '';
+        lastManifest = null;
+        lastProtocol2 = false;
+        syncTooLargeKeys = [];
+        syncSkippedSignatures = {};
         syncFailureCount = 0;
         syncPendingLocal = !!session;
 
@@ -531,6 +546,11 @@
         hasSyncedThisSession = false;
         lastSyncEtag = '';
         lastSyncError = null;
+        lastSyncErrorCode = '';
+        lastManifest = null;
+        lastProtocol2 = false;
+        syncTooLargeKeys = [];
+        syncSkippedSignatures = {};
         setSyncState('signed-out');
         await waitForStorage();
 
@@ -1035,7 +1055,7 @@
 
         return syncInFlight.then(function (result) {
             syncFailureCount = 0;
-            if (result && result.pendingLocalChanges) {
+            if (result && (result.pendingLocalChanges || (result.tooLargeKeys && result.tooLargeKeys.length))) {
                 syncPendingLocal = true;
             } else if (result) {
                 syncPendingLocal = false;
@@ -1044,6 +1064,7 @@
         }).catch(function (error) {
             syncFailureCount = Math.min(syncFailureCount + 1, 8);
             lastSyncError = error || new Error('Sync failed.');
+            lastSyncErrorCode = (error && error.code) || '';
             syncPendingLocal = true;
             setSyncState(navigator.onLine === false ? 'offline' : 'error');
             scheduleSyncRetry();
@@ -1068,30 +1089,74 @@
         return true;
     }
 
-    function hasPendingLocalWrites(localSnapshot, remoteSnapshot) {
-        var localMeta = {};
-        var remoteMeta = {};
+    function snapshotValueUpdatedAt(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return 0;
+        var raw = value.updatedAt;
+        if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+        var parsed = Date.parse(raw);
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    async function hashSyncValueText(value) {
+        var text = String(value || '');
         try {
-            localMeta = (localSnapshot && localSnapshot[STORAGE_KEYS.syncMeta]) || {};
-            remoteMeta = (remoteSnapshot && remoteSnapshot[STORAGE_KEYS.syncMeta]) || {};
+            var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+            var bytes = new Uint8Array(digest);
+            var hex = '';
+            for (var index = 0; index < 8; index++) {
+                hex += bytes[index].toString(16).padStart(2, '0');
+            }
+            return hex;
         } catch (_) {}
-
-        function stamp(source, field, key) {
-            var map = source && source[field] && typeof source[field] === 'object' ? source[field] : {};
-            return Number(map[key]) || 0;
+        var hash = 2166136261;
+        for (var fallbackIndex = 0; fallbackIndex < text.length; fallbackIndex++) {
+            hash ^= text.charCodeAt(fallbackIndex);
+            hash = Math.imul(hash, 16777619);
         }
+        return (hash >>> 0).toString(16);
+    }
 
-        function pending(field) {
-            var localStamps = localMeta[field] && typeof localMeta[field] === 'object' ? localMeta[field] : {};
-            return Object.keys(localStamps).some(function (key) {
-                var localTs = Number(localStamps[key]) || 0;
-                if (localTs <= 0) return false;
-                var remoteTs = Math.max(stamp(remoteMeta, 'updated', key), stamp(remoteMeta, 'deleted', key));
-                return localTs > remoteTs;
+    function utf8ByteLength(text) {
+        try { return new TextEncoder().encode(text).length; } catch (_) {}
+        try { return unescape(encodeURIComponent(text)).length; } catch (_) { return text.length; }
+    }
+
+    async function runPool(items, worker, concurrency) {
+        var nextIndex = 0;
+        var lanes = Math.max(1, Math.min(concurrency || 1, (items && items.length) || 1));
+        async function lane() {
+            while (nextIndex < items.length) {
+                var index = nextIndex++;
+                await worker(items[index], index);
+            }
+        }
+        var tasks = [];
+        for (var laneIndex = 0; laneIndex < lanes; laneIndex++) tasks.push(lane());
+        await Promise.all(tasks);
+    }
+
+    function sortedSyncMeta(meta) {
+        function sortMap(value) {
+            var result = {};
+            Object.keys(value || {}).sort().forEach(function (key) { result[key] = value[key]; });
+            return result;
+        }
+        var source = meta && typeof meta === 'object' ? meta : {};
+        return { updated: sortMap(source.updated), deleted: sortMap(source.deleted) };
+    }
+
+    function syncMetaFromSnapshot(snapshot) {
+        var result = { updated: {}, deleted: {} };
+        var meta = snapshot && snapshot[STORAGE_KEYS.syncMeta];
+        if (!meta || typeof meta !== 'object') return result;
+        ['updated', 'deleted'].forEach(function (field) {
+            var source = meta[field] && typeof meta[field] === 'object' ? meta[field] : {};
+            Object.keys(source).forEach(function (key) {
+                var stamp = Number(source[key]) || 0;
+                if (stamp > 0) result[field][key] = stamp;
             });
-        }
-
-        return pending('updated') || pending('deleted');
+        });
+        return result;
     }
 
     async function captureSnapshot() {
@@ -1120,6 +1185,556 @@
             setSyncState('signed-out');
             return null;
         }
+        if (navigator.onLine === false) {
+            setSyncState('offline');
+            return null;
+        }
+        var storage = window.EmeraldIDBStorage;
+        if (storage && typeof storage.getSyncMeta === 'function' && typeof storage.listKeys === 'function'
+            && typeof storage.getRaw === 'function' && typeof storage.setRaw === 'function'
+            && typeof storage.setSyncMeta === 'function') {
+            var rawResult = await performSyncRaw(session);
+            if (rawResult !== null) return rawResult;
+        }
+        return performSyncLegacy(session);
+    }
+
+    // Raw/dirty-key sync: never parses the whole local database. It compares
+    // per-key sync stamps (local meta vs server manifest), then reads,
+    // uploads, downloads, or imports only the keys that actually changed.
+    // Returns null when the server does not speak the manifest protocol so
+    // the caller can fall back to the legacy full-snapshot flow.
+    async function performSyncRaw(session) {
+        var storage = window.EmeraldIDBStorage;
+        var email = session.user && session.user.email ? session.user.email : '';
+
+        async function handleAuthSyncError(error) {
+            if (!error) return;
+            if (error.status === 401 || error.status === 404) await clearSession();
+            if (error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') await clearSession();
+            if (error.status === 403 && error.code === 'ACCOUNT_DATA_RESET') {
+                var resetSession = await getSession();
+                await clearAccountDataLocal(resetSession && resetSession.user && resetSession.user.email || email || '');
+                await clearSession();
+            }
+        }
+
+        setSyncState('syncing');
+        if (window.EmeraldHistory && typeof window.EmeraldHistory.flush === 'function') {
+            try { await window.EmeraldHistory.flush(); } catch (_) {}
+        }
+
+        function authHeaders() {
+            return { Authorization: 'Bearer ' + session.token };
+        }
+
+        var startMeta = { updated: {}, deleted: {} };
+        try { startMeta = await storage.getSyncMeta(); } catch (_) {}
+        if (!startMeta || typeof startMeta !== 'object') startMeta = { updated: {}, deleted: {} };
+        if (!startMeta.updated || typeof startMeta.updated !== 'object') startMeta.updated = {};
+        if (!startMeta.deleted || typeof startMeta.deleted !== 'object') startMeta.deleted = {};
+
+        var localKeysList = [];
+        try { localKeysList = await storage.listKeys(); } catch (_) {}
+        if (!Array.isArray(localKeysList)) localKeysList = [];
+        var localKeySet = {};
+        localKeysList.forEach(function (key) { localKeySet[key] = true; });
+
+        function localUpd(key) { return Number(startMeta.updated[key]) || 0; }
+        function localDel(key) { return Number(startMeta.deleted[key]) || 0; }
+
+        var manifestHeaders = authHeaders();
+        if (lastManifest && lastSyncEtag) manifestHeaders['If-None-Match'] = lastSyncEtag;
+        var remote;
+        try {
+            remote = await fetchJson('/api/auth/sync?manifest=1', {
+                method: 'GET',
+                headers: manifestHeaders,
+                allowNotModified: true
+            });
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
+        var manifest = null;
+        var resultEtag = '';
+        var manifestReused = false;
+        if (remote && remote.__notModified && lastManifest) {
+            manifest = lastManifest;
+            manifestReused = true;
+            resultEtag = remote.etag || lastSyncEtag;
+        } else if (remote && remote.keys && typeof remote.keys === 'object' && !Array.isArray(remote.keys)) {
+            manifest = remote.keys;
+            resultEtag = typeof remote.etag === 'string' && remote.etag ? remote.etag : '';
+        } else {
+            return null;
+        }
+
+        var SPECIAL_KEYS = {};
+        SPECIAL_KEYS[HISTORY_KEY] = true;
+        SPECIAL_KEYS['emerald.account.devices'] = true;
+        SPECIAL_KEYS['emerald.account.signout_requests'] = true;
+        SPECIAL_KEYS['emerald.account.revoked_devices'] = true;
+
+        var pullKeys = [];
+        var pullDeleteKeys = [];
+        var pushKeys = [];
+        var hashCheckKeys = [];
+
+        var allKeysSet = new Set();
+        localKeysList.forEach(function (key) { allKeysSet.add(key); });
+        Object.keys(manifest).forEach(function (key) { allKeysSet.add(key); });
+        Object.keys(startMeta.updated).forEach(function (key) { allKeysSet.add(key); });
+        Object.keys(startMeta.deleted).forEach(function (key) { allKeysSet.add(key); });
+
+        allKeysSet.forEach(function (key) {
+            if (key === STORAGE_KEYS.syncMeta || shouldExcludeFromSync(key) || SPECIAL_KEYS[key]) return;
+            var entry = manifest[key] || null;
+            var rU = entry ? (Number(entry.updated) || 0) : 0;
+            var rD = entry ? (Number(entry.deleted) || 0) : 0;
+            var lU = localUpd(key);
+            var lD = localDel(key);
+            var hasLocal = !!localKeySet[key];
+            var remoteDeleted = rD > 0 && rD >= rU;
+            if (remoteDeleted) {
+                if (lD >= rD && lD > 0) return;
+                if (hasLocal && lU > rD) { pushKeys.push(key); return; }
+                if (hasLocal || lU > 0) pullDeleteKeys.push(key);
+                return;
+            }
+            if (lU > rU || lD > rD) { pushKeys.push(key); return; }
+            if (rU > lU || rD > lD) { pullKeys.push(key); return; }
+            if (!entry) {
+                if (hasLocal) pushKeys.push(key);
+                return;
+            }
+            if (!hasLocal) { pullKeys.push(key); return; }
+            if (entry.hash && Number(entry.size) <= 1024 * 1024) hashCheckKeys.push(key);
+        });
+
+        var remoteRawByKey = {};
+
+        async function fetchRemoteRawBySlices(key, entry) {
+            var total = Number(entry && entry.size) || 0;
+            if (total <= 0) {
+                var single = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=0&limit=' + SYNC_SLICE_CHARS, {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                if (single && typeof single.data === 'string') remoteRawByKey[key] = single.data;
+                return;
+            }
+            var offsets = [];
+            for (var offset = 0; offset < total; offset += SYNC_SLICE_CHARS) offsets.push(offset);
+            var parts = new Array(offsets.length);
+            await runPool(offsets, async function (sliceOffset, sliceIndex) {
+                var part = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=' + sliceOffset + '&limit=' + SYNC_SLICE_CHARS, {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                parts[sliceIndex] = part && typeof part.data === 'string' ? part.data : '';
+            }, 4);
+            remoteRawByKey[key] = parts.join('');
+        }
+
+        async function fetchRemoteValues(keys) {
+            var sorted = keys.slice().sort();
+            var batch = [];
+            var batchEstimate = 0;
+            async function flushBatch() {
+                if (!batch.length) return;
+                var response = await fetchJson('/api/auth/sync?keys=' + batch.map(encodeURIComponent).join(','), {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                var snap = response && response.snapshot && typeof response.snapshot === 'object' ? response.snapshot : {};
+                batch.forEach(function (key) {
+                    if (Object.prototype.hasOwnProperty.call(snap, key)) {
+                        try { remoteRawByKey[key] = JSON.stringify(snap[key]); } catch (_) {}
+                    }
+                });
+                batch = [];
+                batchEstimate = 0;
+            }
+            for (var index = 0; index < sorted.length; index++) {
+                var key = sorted[index];
+                var estimate = (Number(manifest[key] && manifest[key].size) || 0) * 2 + 128;
+                if (estimate > SYNC_BATCH_MAX_BYTES) {
+                    await flushBatch();
+                    await fetchRemoteRawBySlices(key, manifest[key]);
+                    continue;
+                }
+                if (batch.length && batchEstimate + estimate > SYNC_BATCH_MAX_BYTES) await flushBatch();
+                batch.push(key);
+                batchEstimate += estimate;
+            }
+            await flushBatch();
+        }
+
+        try {
+            await fetchRemoteValues(pullKeys);
+
+            for (var hashIndex = 0; hashIndex < hashCheckKeys.length; hashIndex++) {
+                var hashKey = hashCheckKeys[hashIndex];
+                var localRaw = null;
+                try { localRaw = await storage.getRaw(hashKey); } catch (_) {}
+                if (localRaw == null || localRaw.length > 1024 * 1024) continue;
+                var localHash = await hashSyncValueText(localRaw);
+                if (localHash === String(manifest[hashKey].hash)) continue;
+                await fetchRemoteValues([hashKey]);
+                var remoteRaw = remoteRawByKey[hashKey];
+                if (remoteRaw == null) continue;
+                var localValue = null;
+                var remoteValue = null;
+                try { localValue = JSON.parse(localRaw); } catch (_) {}
+                try { remoteValue = JSON.parse(remoteRaw); } catch (_) {}
+                if (snapshotValueUpdatedAt(localValue) > snapshotValueUpdatedAt(remoteValue)) pushKeys.push(hashKey);
+                else pullKeys.push(hashKey);
+            }
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
+        // Apply pulls first so they survive any later upload failure.
+        try {
+            for (var deleteIndex = 0; deleteIndex < pullDeleteKeys.length; deleteIndex++) {
+                await storage.delete(pullDeleteKeys[deleteIndex], null, { preserveSyncMeta: true, type: 'import' });
+            }
+            for (var pullIndex = 0; pullIndex < pullKeys.length; pullIndex++) {
+                var pullKey = pullKeys[pullIndex];
+                var pullRaw = remoteRawByKey[pullKey];
+                if (pullRaw != null) await storage.setRaw(pullKey, pullRaw, { type: 'import' });
+            }
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
+        var emitSnapshot = {};
+
+        // Activity history: small, merged as a union (handled parsed).
+        var pushEntries = [];
+        try {
+            var historyEntry = manifest[HISTORY_KEY] || null;
+            var historyDeleted = historyEntry && Number(historyEntry.deleted) > 0 && Number(historyEntry.deleted) >= Number(historyEntry.updated);
+            var localHistory = null;
+            try { localHistory = await storage.getJSON(HISTORY_KEY); } catch (_) {}
+            var remoteHistory = null;
+            var historyRemoteStamp = Number(historyEntry && historyEntry.updated) || 0;
+            var needHistoryFetch = false;
+            if (historyEntry && !historyDeleted && !manifestReused) {
+                needHistoryFetch = historyRemoteStamp > localUpd(HISTORY_KEY)
+                    || (Number(historyEntry.deleted) || 0) > localDel(HISTORY_KEY)
+                    || localHistory == null;
+            }
+            if (needHistoryFetch) {
+                var historyResponse = await fetchJson('/api/auth/sync?keys=' + encodeURIComponent(HISTORY_KEY), {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                if (historyResponse && historyResponse.snapshot) remoteHistory = historyResponse.snapshot[HISTORY_KEY];
+            }
+            var mergedHistory = mergeHistoryValues(localHistory, remoteHistory);
+            if (mergedHistory) {
+                if (JSON.stringify(mergedHistory) !== JSON.stringify(localHistory)) {
+                    await storage.setJSON(HISTORY_KEY, mergedHistory, { type: 'import' });
+                }
+                var shouldPushHistory = needHistoryFetch
+                    ? JSON.stringify(mergedHistory) !== JSON.stringify(remoteHistory)
+                    : (localUpd(HISTORY_KEY) > historyRemoteStamp);
+                if (shouldPushHistory) {
+                    pushEntries.push({
+                        key: HISTORY_KEY,
+                        kind: 'value',
+                        value: mergedHistory,
+                        rawText: null,
+                        bytes: utf8ByteLength(JSON.stringify(mergedHistory)),
+                        stampU: Math.max(localUpd(HISTORY_KEY), Number(historyEntry && historyEntry.updated) || 0, Number(mergedHistory.updatedAt) || 0),
+                        stampD: 0
+                    });
+                }
+            }
+
+            // Device registry: server-authoritative lists, merged locally.
+            // Only fetched when their manifest stamps moved (or on a fresh
+            // manifest with no local copy), so settled syncs stay a single
+            // conditional manifest poll.
+            var localDevices = null;
+            try { localDevices = await storage.getJSON('emerald.account.devices'); } catch (_) {}
+            var localSignout = null;
+            try { localSignout = await storage.getJSON('emerald.account.signout_requests'); } catch (_) {}
+            var devicesEntry = manifest['emerald.account.devices'] || null;
+            var signoutEntry = manifest['emerald.account.signout_requests'] || null;
+            var deviceFetchKeys = [];
+            if (!manifestReused && devicesEntry && (Number(devicesEntry.updated) > localUpd('emerald.account.devices') || Number(devicesEntry.deleted) > localDel('emerald.account.devices') || localDevices == null)) {
+                deviceFetchKeys.push('emerald.account.devices');
+            }
+            if (!manifestReused && signoutEntry && (Number(signoutEntry.updated) > localUpd('emerald.account.signout_requests') || Number(signoutEntry.deleted) > localDel('emerald.account.signout_requests') || localSignout == null)) {
+                deviceFetchKeys.push('emerald.account.signout_requests');
+            }
+            if (deviceFetchKeys.length) {
+                var deviceResponse = await fetchJson('/api/auth/sync?keys=' + deviceFetchKeys.map(encodeURIComponent).join(','), {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                var deviceSnapshot = deviceResponse && deviceResponse.snapshot && typeof deviceResponse.snapshot === 'object' ? deviceResponse.snapshot : {};
+                if (Object.prototype.hasOwnProperty.call(deviceSnapshot, 'emerald.account.devices') || Array.isArray(localDevices)) {
+                    var mergedDevices = mergeDeviceLists(
+                        Array.isArray(localDevices) ? localDevices : [],
+                        Array.isArray(deviceSnapshot['emerald.account.devices']) ? deviceSnapshot['emerald.account.devices'] : []
+                    );
+                    emitSnapshot['emerald.account.devices'] = mergedDevices;
+                    if (JSON.stringify(mergedDevices) !== JSON.stringify(localDevices || null)) {
+                        await storage.setJSON('emerald.account.devices', mergedDevices, { type: 'import' });
+                    }
+                }
+                if (Object.prototype.hasOwnProperty.call(deviceSnapshot, 'emerald.account.signout_requests')) {
+                    emitSnapshot['emerald.account.signout_requests'] = deviceSnapshot['emerald.account.signout_requests'];
+                    if (JSON.stringify(deviceSnapshot['emerald.account.signout_requests']) !== JSON.stringify(localSignout)) {
+                        await storage.setJSON('emerald.account.signout_requests', deviceSnapshot['emerald.account.signout_requests'], { type: 'import' });
+                    }
+                }
+            } else if (Array.isArray(localDevices)) {
+                emitSnapshot['emerald.account.devices'] = localDevices;
+            }
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
+        // Build upload entries from dirty local keys (raw text, no parsing
+        // unless the value is small enough for a snapshot batch).
+        for (var pushIndex = 0; pushIndex < pushKeys.length; pushIndex++) {
+            var pushKey = pushKeys[pushIndex];
+            var pU = localUpd(pushKey);
+            var pD = localDel(pushKey);
+            if (pD > 0 && pD >= pU && !localKeySet[pushKey]) {
+                pushEntries.push({ key: pushKey, kind: 'delete', value: null, rawText: null, bytes: 4, stampU: 0, stampD: pD });
+                continue;
+            }
+            var rawText = null;
+            try { rawText = await storage.getRaw(pushKey); } catch (_) {}
+            if (rawText == null) {
+                pushEntries.push({ key: pushKey, kind: 'delete', value: null, rawText: null, bytes: 4, stampU: 0, stampD: pD || Date.now() });
+                continue;
+            }
+            pushEntries.push({
+                key: pushKey,
+                kind: 'value',
+                value: undefined,
+                rawText: rawText,
+                bytes: rawText.length > 1024 * 1024 ? rawText.length : utf8ByteLength(rawText),
+                stampU: pU || Date.now(),
+                stampD: pD
+            });
+        }
+        pushEntries.sort(function (first, second) { return first.key < second.key ? -1 : first.key > second.key ? 1 : 0; });
+
+        var pushState = { etag: resultEtag, manifest: manifest, applied: [] };
+
+        function notePushResult(result) {
+            if (!result || typeof result !== 'object') return;
+            if (result.keys && typeof result.keys === 'object') pushState.manifest = result.keys;
+            if (typeof result.etag === 'string' && result.etag) pushState.etag = result.etag;
+        }
+
+        async function postSyncBatch(entries) {
+            var snapshot = {};
+            var meta = { updated: {}, deleted: {} };
+            entries.forEach(function (entry) {
+                if (entry.kind === 'delete') {
+                    snapshot[entry.key] = null;
+                    meta.deleted[entry.key] = entry.stampD;
+                } else if (entry.rawText != null) {
+                    snapshot[entry.key] = JSON.parse(entry.rawText);
+                    if (entry.stampU > 0) meta.updated[entry.key] = entry.stampU;
+                } else {
+                    snapshot[entry.key] = entry.value;
+                    if (entry.stampU > 0) meta.updated[entry.key] = entry.stampU;
+                }
+            });
+            snapshot[STORAGE_KEYS.syncMeta] = meta;
+            var result = await fetchJson('/api/auth/sync', {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    snapshot: snapshot,
+                    partial: true,
+                    device: getCurrentDeviceInfo(),
+                    deviceId: getDeviceId()
+                })
+            });
+            notePushResult(result);
+        }
+
+        async function uploadRawChunks(entry) {
+            var text = entry.rawText;
+            var stamp = entry.stampU || entry.stampD || Date.now();
+            var total = Math.max(1, Math.ceil(text.length / SYNC_SLICE_CHARS));
+            var hash = '';
+            if (text.length <= 16 * 1024 * 1024) {
+                try { hash = await hashSyncValueText(text); } catch (_) {}
+            }
+            var groups = [];
+            for (var start = 0; start < total; start += 8) {
+                var group = [];
+                for (var index = start; index < Math.min(total, start + 8); index++) {
+                    group.push({
+                        key: entry.key,
+                        index: index,
+                        total: total,
+                        data: text.slice(index * SYNC_SLICE_CHARS, (index + 1) * SYNC_SLICE_CHARS),
+                        updatedAt: stamp,
+                        totalChars: text.length,
+                        hash: hash
+                    });
+                }
+                groups.push(group);
+            }
+            var appliedSeen = false;
+            await runPool(groups, async function (group) {
+                var result = await fetchJson('/api/auth/sync', {
+                    method: 'POST',
+                    headers: authHeaders(),
+                    body: JSON.stringify({
+                        keyChunks: group,
+                        partial: true,
+                        device: getCurrentDeviceInfo(),
+                        deviceId: getDeviceId()
+                    })
+                });
+                notePushResult(result);
+                if (result && Array.isArray(result.appliedKeys) && result.appliedKeys.indexOf(entry.key) >= 0) appliedSeen = true;
+            }, 4);
+            if (!appliedSeen) {
+                var chunkError = new Error('The chunked sync upload was not confirmed by the server.');
+                chunkError.code = 'CHUNK_UPLOAD_INCOMPLETE';
+                throw chunkError;
+            }
+            pushState.applied.push(entry.key);
+        }
+
+        async function pushEntriesWithSplit(entries) {
+            if (!entries.length) return;
+            try {
+                await postSyncBatch(entries);
+                entries.forEach(function (entry) { pushState.applied.push(entry.key); });
+                return;
+            } catch (error) {
+                if (!error || error.status !== 413) throw error;
+                if (entries.length > 1) {
+                    var splitAt = Math.ceil(entries.length / 2);
+                    await pushEntriesWithSplit(entries.slice(0, splitAt));
+                    await pushEntriesWithSplit(entries.slice(splitAt));
+                    return;
+                }
+                var single = entries[0];
+                if (single.kind === 'value' && single.rawText != null) {
+                    await uploadRawChunks(single);
+                    return;
+                }
+                throw error;
+            }
+        }
+
+        try {
+            var batches = [];
+            var singles = [];
+            var currentBatch = [];
+            var currentBytes = 2048;
+            pushEntries.forEach(function (entry) {
+                if (entry.kind === 'value' && entry.rawText != null && entry.bytes > SYNC_SINGLE_KEY_MAX_BYTES) {
+                    singles.push(entry);
+                    return;
+                }
+                if (currentBatch.length && currentBytes + entry.bytes + 64 > SYNC_BATCH_MAX_BYTES) {
+                    batches.push(currentBatch);
+                    currentBatch = [];
+                    currentBytes = 2048;
+                }
+                currentBatch.push(entry);
+                currentBytes += entry.bytes + 64;
+            });
+            if (currentBatch.length) batches.push(currentBatch);
+            for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+                await pushEntriesWithSplit(batches[batchIndex]);
+            }
+            for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
+                await uploadRawChunks(singles[singleIndex]);
+            }
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
+        var finalManifest = pushState.manifest || manifest || {};
+        var endMeta = { updated: {}, deleted: {} };
+        try { endMeta = await storage.getSyncMeta(); } catch (_) {}
+        if (!endMeta || typeof endMeta !== 'object') endMeta = { updated: {}, deleted: {} };
+        if (!endMeta.updated || typeof endMeta.updated !== 'object') endMeta.updated = {};
+        if (!endMeta.deleted || typeof endMeta.deleted !== 'object') endMeta.deleted = {};
+
+        var finalMeta = { updated: {}, deleted: {} };
+        var metaKeys = new Set();
+        allKeysSet.forEach(function (key) { metaKeys.add(key); });
+        Object.keys(finalManifest).forEach(function (key) { metaKeys.add(key); });
+        Object.keys(endMeta.updated).forEach(function (key) { metaKeys.add(key); });
+        Object.keys(endMeta.deleted).forEach(function (key) { metaKeys.add(key); });
+        metaKeys.forEach(function (key) {
+            if (key === STORAGE_KEYS.syncMeta || shouldExcludeFromSync(key)) return;
+            var mU = Number(finalManifest[key] && finalManifest[key].updated) || 0;
+            var mD = Number(finalManifest[key] && finalManifest[key].deleted) || 0;
+            var upd = Math.max(mU, Number(endMeta.updated[key]) || 0);
+            var del = Math.max(mD, Number(endMeta.deleted[key]) || 0);
+            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') {
+                upd = mU;
+                del = mD;
+            }
+            if (key === HISTORY_KEY) {
+                del = mD;
+                if (del > 0 && del >= upd) finalMeta.deleted[key] = del;
+                else if (upd > 0) finalMeta.updated[key] = upd;
+                return;
+            }
+            if (del > 0 && del >= upd) finalMeta.deleted[key] = del;
+            else if (upd > 0) finalMeta.updated[key] = upd;
+        });
+
+        try { await storage.setSyncMeta(finalMeta); } catch (_) {}
+
+        var pendingLocalChanges = false;
+        Object.keys(finalMeta.updated).forEach(function (key) {
+            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') return;
+            if (finalMeta.updated[key] > (Number(finalManifest[key] && finalManifest[key].updated) || 0)) pendingLocalChanges = true;
+        });
+        Object.keys(finalMeta.deleted).forEach(function (key) {
+            if (finalMeta.deleted[key] > (Number(finalManifest[key] && finalManifest[key].deleted) || 0)) pendingLocalChanges = true;
+        });
+        if (pendingLocalChanges) syncRequestedAgain = true;
+
+        hasSyncedThisSession = true;
+        lastSyncAt = Date.now();
+        syncTooLargeKeys = [];
+        if (pushState.etag) {
+            lastSyncEtag = pushState.etag;
+            saveStoredEtag(email, pushState.etag);
+        }
+        lastManifest = finalManifest;
+        lastProtocol2 = true;
+        lastSyncError = null;
+        lastSyncErrorCode = '';
+        setSyncState(pendingLocalChanges ? 'syncing' : 'synced');
+        emitSyncComplete(emitSnapshot);
+        return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, tooLargeKeys: [] };
+    }
+    async function performSyncLegacy(sessionHint) {
+        var session = sessionHint || await getSession();
+        if (!session || !session.token) {
+            setSyncState('signed-out');
+            return null;
+        }
 
         if (navigator.onLine === false) {
             setSyncState('offline');
@@ -1132,115 +1747,450 @@
             try { await window.EmeraldHistory.flush(); } catch (_) {}
         }
 
-        var snapshot = await captureSnapshot();
         var email = session.user && session.user.email ? session.user.email : '';
-        if (!lastSyncEtag && email) lastSyncEtag = loadStoredEtag(email);
 
-        var conditional = hasSyncedThisSession && !syncPendingLocal && !!lastSyncEtag;
-        var headers = { Authorization: 'Bearer ' + session.token };
-        if (conditional) headers['If-None-Match'] = lastSyncEtag;
+        async function handleAuthSyncError(error) {
+            if (!error) return;
+            if (error.status === 401 || error.status === 404) await clearSession();
+            if (error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') await clearSession();
+            if (error.status === 403 && error.code === 'ACCOUNT_DATA_RESET') {
+                var resetSession = await getSession();
+                await clearAccountDataLocal(resetSession && resetSession.user && resetSession.user.email || email || '');
+                await clearSession();
+            }
+        }
+
+        var localSnapshot = await captureSnapshot();
+        var localMeta = syncMetaFromSnapshot(localSnapshot);
+
+        function localUpdatedStamp(key) {
+            var value = Object.prototype.hasOwnProperty.call(localSnapshot, key) ? localSnapshot[key] : null;
+            return Math.max(Number(localMeta.updated[key]) || 0, snapshotValueUpdatedAt(value));
+        }
+
+        function localDeletedStamp(key) {
+            return Number(localMeta.deleted[key]) || 0;
+        }
+
+        function authHeaders() {
+            return { Authorization: 'Bearer ' + session.token };
+        }
+
+        // Fetch the remote manifest (per-key stamps/sizes). Servers without
+        // manifest support answer with the legacy full snapshot instead.
+        var manifest = null;
+        var protocol2 = false;
+        var remoteSnapshot = {};
+        var fetchedKeys = {};
+        var remoteMeta = { updated: {}, deleted: {} };
+        var resultEtag = '';
+
+        var manifestHeaders = authHeaders();
+        if (lastManifest && lastSyncEtag) manifestHeaders['If-None-Match'] = lastSyncEtag;
 
         var remote;
         try {
-            remote = await fetchJson('/api/auth/sync', {
+            remote = await fetchJson('/api/auth/sync?manifest=1', {
                 method: 'GET',
-                headers: headers,
+                headers: manifestHeaders,
                 allowNotModified: true
             });
         } catch (error) {
-            if (error && (error.status === 401 || error.status === 404)) await clearSession();
-            if (error && error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') await clearSession();
-            if (error && error.status === 403 && error.code === 'ACCOUNT_DATA_RESET') {
-                var resetSession = await getSession();
-                await clearAccountDataLocal(resetSession && resetSession.user && resetSession.user.email || '');
-                await clearSession();
-            }
+            await handleAuthSyncError(error);
             throw error;
         }
 
-        if (remote && remote.__notModified) {
-            hasSyncedThisSession = true;
-            syncPendingLocal = false;
-            lastSyncAt = Date.now();
-            lastSyncError = null;
-            if (remote.etag) {
-                lastSyncEtag = remote.etag;
-                saveStoredEtag(email, remote.etag);
-            }
-            setSyncState('synced');
-            emitSyncComplete(null);
-            return { ok: true, notModified: true, snapshot: null };
+        if (remote && remote.__notModified && lastManifest) {
+            manifest = lastManifest;
+            protocol2 = !!lastProtocol2;
+            resultEtag = remote.etag || lastSyncEtag;
+        } else if (remote && remote.keys && typeof remote.keys === 'object' && !Array.isArray(remote.keys)) {
+            manifest = remote.keys;
+            protocol2 = true;
+            resultEtag = typeof remote.etag === 'string' && remote.etag ? remote.etag : '';
+        } else if (remote && remote.snapshot && typeof remote.snapshot === 'object') {
+            remoteSnapshot = remote.snapshot;
+            remoteMeta = syncMetaFromSnapshot(remoteSnapshot);
+            Object.keys(remoteSnapshot).forEach(function (key) {
+                if (key !== STORAGE_KEYS.syncMeta) fetchedKeys[key] = true;
+            });
+            resultEtag = typeof remote.etag === 'string' && remote.etag ? remote.etag : '';
+        } else {
+            manifest = {};
         }
 
-        var baseSnapshot = remote && remote.snapshot && typeof remote.snapshot === 'object' ? remote.snapshot : {};
-        var remoteEtag = remote && typeof remote.etag === 'string' ? remote.etag : '';
-        var mergedSnapshot = mergeSnapshots(snapshot, baseSnapshot);
+        if (protocol2) {
+            manifest = manifest || {};
+            Object.keys(manifest).forEach(function (key) {
+                var entry = manifest[key] || {};
+                if (Number(entry.updated) > 0) remoteMeta.updated[key] = Number(entry.updated);
+                if (Number(entry.deleted) > 0) remoteMeta.deleted[key] = Number(entry.deleted);
+            });
 
-        if (snapshotsMatch(mergedSnapshot, baseSnapshot) && !hasPendingLocalWrites(snapshot, baseSnapshot)) {
+            var fetchSet = [];
+            var fetchHashChecks = [];
+            Object.keys(manifest).forEach(function (key) {
+                if (key === STORAGE_KEYS.syncMeta) return;
+                var entry = manifest[key] || {};
+                var entryUpdated = Number(entry.updated) || 0;
+                var entryDeleted = Number(entry.deleted) || 0;
+                if (entryDeleted > 0 && entryDeleted >= entryUpdated) return;
+                var shouldFetch = false;
+                if (key === HISTORY_KEY) {
+                    shouldFetch = entryUpdated > 0;
+                } else if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') {
+                    shouldFetch = true;
+                } else if (entryUpdated > localUpdatedStamp(key) || entryDeleted > localDeletedStamp(key)) {
+                    shouldFetch = true;
+                } else if (entryUpdated === localUpdatedStamp(key) && entryDeleted === localDeletedStamp(key) && entry.hash
+                    && Object.prototype.hasOwnProperty.call(localSnapshot, key)) {
+                    fetchHashChecks.push(key);
+                }
+                if (shouldFetch) fetchSet.push(key);
+            });
+            for (var hashCheckIndex = 0; hashCheckIndex < fetchHashChecks.length; hashCheckIndex++) {
+                var hashCheckKey = fetchHashChecks[hashCheckIndex];
+                try {
+                    var localHash = await hashSyncValueText(JSON.stringify(localSnapshot[hashCheckKey]));
+                    if (localHash !== String(manifest[hashCheckKey].hash)) fetchSet.push(hashCheckKey);
+                } catch (_) {}
+            }
+            fetchSet = [...new Set(fetchSet)];
+            fetchSet.sort();
 
-            if (!snapshotsMatch(snapshot, mergedSnapshot)) {
-                await importDeviceRegistry(mergedSnapshot);
-                await importAccountData(mergedSnapshot);
+            async function fetchKeyBySlices(key, entry) {
+                var total = Number(entry && entry.size) || 0;
+                if (total <= 0) {
+                    var single = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=0&limit=' + SYNC_SLICE_CHARS, {
+                        method: 'GET',
+                        headers: authHeaders()
+                    });
+                    if (single && typeof single.data === 'string') {
+                        remoteSnapshot[key] = JSON.parse(single.data);
+                        fetchedKeys[key] = true;
+                    }
+                    return;
+                }
+                var offsets = [];
+                for (var offset = 0; offset < total; offset += SYNC_SLICE_CHARS) offsets.push(offset);
+                var parts = new Array(offsets.length);
+                await runPool(offsets, async function (sliceOffset, sliceIndex) {
+                    var part = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=' + sliceOffset + '&limit=' + SYNC_SLICE_CHARS, {
+                        method: 'GET',
+                        headers: authHeaders()
+                    });
+                    parts[sliceIndex] = part && typeof part.data === 'string' ? part.data : '';
+                }, 4);
+                remoteSnapshot[key] = JSON.parse(parts.join(''));
+                fetchedKeys[key] = true;
             }
-            hasSyncedThisSession = true;
-            syncPendingLocal = false;
-            lastSyncAt = Date.now();
-            lastSyncError = null;
-            if (remoteEtag) {
-                lastSyncEtag = remoteEtag;
-                saveStoredEtag(email, remoteEtag);
+
+            async function flushFetchBatch(batch) {
+                if (!batch.length) return;
+                var response = await fetchJson('/api/auth/sync?keys=' + batch.map(encodeURIComponent).join(','), {
+                    method: 'GET',
+                    headers: authHeaders()
+                });
+                var snap = response && response.snapshot && typeof response.snapshot === 'object' ? response.snapshot : {};
+                batch.forEach(function (key) {
+                    if (Object.prototype.hasOwnProperty.call(snap, key)) {
+                        remoteSnapshot[key] = snap[key];
+                        fetchedKeys[key] = true;
+                    }
+                });
             }
-            setSyncState('synced');
-            emitSyncComplete(mergedSnapshot);
-            return { ok: true, snapshot: mergedSnapshot };
+
+            try {
+                var fetchBatch = [];
+                var fetchBatchEstimate = 0;
+                for (var fetchIndex = 0; fetchIndex < fetchSet.length; fetchIndex++) {
+                    var fetchKey = fetchSet[fetchIndex];
+                    var estimate = (Number(manifest[fetchKey] && manifest[fetchKey].size) || 0) * 2 + 128;
+                    if (estimate > SYNC_BATCH_MAX_BYTES) {
+                        await flushFetchBatch(fetchBatch);
+                        fetchBatch = [];
+                        fetchBatchEstimate = 0;
+                        await fetchKeyBySlices(fetchKey, manifest[fetchKey]);
+                        continue;
+                    }
+                    if (fetchBatch.length && fetchBatchEstimate + estimate > SYNC_BATCH_MAX_BYTES) {
+                        await flushFetchBatch(fetchBatch);
+                        fetchBatch = [];
+                        fetchBatchEstimate = 0;
+                    }
+                    fetchBatch.push(fetchKey);
+                    fetchBatchEstimate += estimate;
+                }
+                await flushFetchBatch(fetchBatch);
+            } catch (error) {
+                await handleAuthSyncError(error);
+                throw error;
+            }
         }
 
-        var syncResult = await fetchJson('/api/auth/sync', {
-            method: 'POST',
-            headers: {
-                Authorization: 'Bearer ' + session.token
-            },
-            body: JSON.stringify({
-                snapshot: mergedSnapshot,
-                device: getCurrentDeviceInfo(),
-                deviceId: getDeviceId()
-            })
+        var remoteForMerge = Object.assign({}, remoteSnapshot);
+        remoteForMerge[STORAGE_KEYS.syncMeta] = remoteMeta;
+        var mergedSnapshot = mergeSnapshots(localSnapshot, remoteForMerge);
+        var mergedMeta = syncMetaFromSnapshot(mergedSnapshot);
+
+        // Pull first: apply remote winners locally even if uploading local
+        // changes later fails, so devices keep converging.
+        var pullSnapshot = {};
+        Object.keys(mergedSnapshot).forEach(function (key) {
+            if (key === STORAGE_KEYS.syncMeta) return;
+            var localValue = Object.prototype.hasOwnProperty.call(localSnapshot, key) ? localSnapshot[key] : undefined;
+            if (JSON.stringify(localValue) !== JSON.stringify(mergedSnapshot[key])) pullSnapshot[key] = mergedSnapshot[key];
         });
+        var pullKeys = Object.keys(pullSnapshot);
+        if (pullKeys.length) {
+            pullSnapshot[STORAGE_KEYS.syncMeta] = mergedSnapshot[STORAGE_KEYS.syncMeta];
+            await importAccountData(pullSnapshot);
+            emitSyncComplete(mergedSnapshot);
+        }
 
-        var serverSnapshot = syncResult && syncResult.snapshot && typeof syncResult.snapshot === 'object'
-            ? syncResult.snapshot
-            : mergedSnapshot;
+        var expectedSnapshot = Object.assign({}, localSnapshot);
+        pullKeys.forEach(function (key) {
+            if (pullSnapshot[key] == null) delete expectedSnapshot[key];
+            else expectedSnapshot[key] = pullSnapshot[key];
+        });
+        expectedSnapshot[STORAGE_KEYS.syncMeta] = sortedSyncMeta(mergedSnapshot[STORAGE_KEYS.syncMeta]);
 
-        await importDeviceRegistry(serverSnapshot);
+        // Work out which merged keys the server does not already have.
+        var pushEntries = [];
+        var candidateKeys = {};
+        Object.keys(mergedSnapshot).forEach(function (key) { candidateKeys[key] = true; });
+        Object.keys(mergedMeta.deleted).forEach(function (key) { candidateKeys[key] = true; });
+        var pushHashChecks = [];
+
+        function buildPushEntry(key) {
+            var hasMergedValue = Object.prototype.hasOwnProperty.call(mergedSnapshot, key);
+            var entryValue = hasMergedValue ? mergedSnapshot[key] : null;
+            var entryText = 'null';
+            try { entryText = JSON.stringify(entryValue); } catch (_) {}
+            return {
+                key: key,
+                value: entryValue,
+                text: entryText,
+                bytes: utf8ByteLength(entryText),
+                stampU: Number(mergedMeta.updated[key]) || 0,
+                stampD: Number(mergedMeta.deleted[key]) || 0
+            };
+        }
+
+        Object.keys(candidateKeys).forEach(function (key) {
+            if (key === STORAGE_KEYS.syncMeta || shouldExcludeFromSync(key)) return;
+            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests' || key === 'emerald.account.revoked_devices') return;
+            var hasMerged = Object.prototype.hasOwnProperty.call(mergedSnapshot, key);
+            var value = hasMerged ? mergedSnapshot[key] : null;
+            var shouldPush = false;
+            if (fetchedKeys[key]) {
+                shouldPush = JSON.stringify(value) !== JSON.stringify(remoteSnapshot[key]);
+            } else if (localUpdatedStamp(key) > (Number(remoteMeta.updated[key]) || 0)
+                || localDeletedStamp(key) > (Number(remoteMeta.deleted[key]) || 0)) {
+                shouldPush = true;
+            } else if (protocol2 && manifest && manifest[key] && hasMerged && value != null && manifest[key].hash) {
+                pushHashChecks.push(key);
+            }
+            if (!shouldPush) return;
+            pushEntries.push(buildPushEntry(key));
+        });
+        for (var pushHashIndex = 0; pushHashIndex < pushHashChecks.length; pushHashIndex++) {
+            var pushHashKey = pushHashChecks[pushHashIndex];
+            if (pushEntries.some(function (entry) { return entry.key === pushHashKey; })) continue;
+            try {
+                var pushLocalHash = await hashSyncValueText(JSON.stringify(mergedSnapshot[pushHashKey]));
+                if (pushLocalHash !== String(manifest[pushHashKey].hash)) pushEntries.push(buildPushEntry(pushHashKey));
+            } catch (_) {}
+        }
+        pushEntries.sort(function (first, second) { return first.key < second.key ? -1 : first.key > second.key ? 1 : 0; });
+
+        var pushState = { protocol2: protocol2, etag: resultEtag, manifest: manifest, applied: [], tooLarge: [] };
+
+        function notePushResult(result) {
+            if (!result || typeof result !== 'object') return;
+            if (result.keys && typeof result.keys === 'object') {
+                pushState.manifest = result.keys;
+                pushState.protocol2 = true;
+            }
+            if (result.protocol === 2) pushState.protocol2 = true;
+            if (typeof result.etag === 'string' && result.etag) pushState.etag = result.etag;
+        }
+
+        function markTooLarge(entry) {
+            syncSkippedSignatures[entry.key] = entry.key + '@' + entry.stampU + '/' + entry.stampD + '/' + entry.bytes;
+            if (!pushState.tooLarge.some(function (item) { return item.key === entry.key; })) {
+                pushState.tooLarge.push({ key: entry.key, size: entry.bytes });
+            }
+        }
+
+        async function postSyncBatch(entries) {
+            var snapshot = {};
+            var meta = { updated: {}, deleted: {} };
+            entries.forEach(function (entry) {
+                snapshot[entry.key] = entry.value;
+                if (entry.value == null && entry.stampD > 0) meta.deleted[entry.key] = entry.stampD;
+                else if (entry.stampU > 0) meta.updated[entry.key] = entry.stampU;
+                else if (entry.stampD > 0) meta.deleted[entry.key] = entry.stampD;
+            });
+            snapshot[STORAGE_KEYS.syncMeta] = meta;
+            var result = await fetchJson('/api/auth/sync', {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    snapshot: snapshot,
+                    partial: true,
+                    device: getCurrentDeviceInfo(),
+                    deviceId: getDeviceId()
+                })
+            });
+            notePushResult(result);
+        }
+
+        async function uploadKeyChunks(entry) {
+            var text = entry.text;
+            var stamp = entry.stampU || entry.stampD || Date.now();
+            var total = Math.max(1, Math.ceil(text.length / SYNC_SLICE_CHARS));
+            var groups = [];
+            for (var start = 0; start < total; start += 8) {
+                var group = [];
+                for (var index = start; index < Math.min(total, start + 8); index++) {
+                    group.push({
+                        key: entry.key,
+                        index: index,
+                        total: total,
+                        data: text.slice(index * SYNC_SLICE_CHARS, (index + 1) * SYNC_SLICE_CHARS),
+                        updatedAt: stamp
+                    });
+                }
+                groups.push(group);
+            }
+            var appliedSeen = false;
+            await runPool(groups, async function (group) {
+                var result = await fetchJson('/api/auth/sync', {
+                    method: 'POST',
+                    headers: authHeaders(),
+                    body: JSON.stringify({
+                        keyChunks: group,
+                        partial: true,
+                        device: getCurrentDeviceInfo(),
+                        deviceId: getDeviceId()
+                    })
+                });
+                notePushResult(result);
+                if (result && Array.isArray(result.appliedKeys) && result.appliedKeys.indexOf(entry.key) >= 0) appliedSeen = true;
+            }, 4);
+            if (!appliedSeen) {
+                var chunkError = new Error('The chunked sync upload was not confirmed by the server.');
+                chunkError.code = 'CHUNK_UPLOAD_INCOMPLETE';
+                throw chunkError;
+            }
+            pushState.applied.push(entry.key);
+            delete syncSkippedSignatures[entry.key];
+        }
+
+        async function pushEntriesWithSplit(entries) {
+            if (!entries.length) return;
+            try {
+                await postSyncBatch(entries);
+                entries.forEach(function (entry) {
+                    pushState.applied.push(entry.key);
+                    delete syncSkippedSignatures[entry.key];
+                });
+                return;
+            } catch (error) {
+                if (!error || error.status !== 413) throw error;
+                if (entries.length > 1) {
+                    var splitAt = Math.ceil(entries.length / 2);
+                    await pushEntriesWithSplit(entries.slice(0, splitAt));
+                    await pushEntriesWithSplit(entries.slice(splitAt));
+                    return;
+                }
+                var single = entries[0];
+                if (pushState.protocol2) {
+                    await uploadKeyChunks(single);
+                    return;
+                }
+                markTooLarge(single);
+            }
+        }
+
+        try {
+            var batches = [];
+            var singles = [];
+            var currentBatch = [];
+            var currentBytes = 2048;
+            pushEntries.forEach(function (entry) {
+                if (entry.bytes > SYNC_SINGLE_KEY_MAX_BYTES) {
+                    singles.push(entry);
+                    return;
+                }
+                if (currentBatch.length && currentBytes + entry.bytes + 64 > SYNC_BATCH_MAX_BYTES) {
+                    batches.push(currentBatch);
+                    currentBatch = [];
+                    currentBytes = 2048;
+                }
+                currentBatch.push(entry);
+                currentBytes += entry.bytes + 64;
+            });
+            if (currentBatch.length) batches.push(currentBatch);
+
+            for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+                await pushEntriesWithSplit(batches[batchIndex]);
+            }
+            for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
+                var singleEntry = singles[singleIndex];
+                var signature = singleEntry.key + '@' + singleEntry.stampU + '/' + singleEntry.stampD + '/' + singleEntry.bytes;
+                if (!pushState.protocol2 && syncSkippedSignatures[singleEntry.key] === signature) {
+                    markTooLarge(singleEntry);
+                    continue;
+                }
+                if (pushState.protocol2) await uploadKeyChunks(singleEntry);
+                else await pushEntriesWithSplit([singleEntry]);
+            }
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
+        syncTooLargeKeys = pushState.tooLarge.slice();
+        if (syncTooLargeKeys.length) {
+            try {
+                console.warn('Emerald sync: the following items are too large to upload to this server version and remain only on this device:', syncTooLargeKeys);
+            } catch (_) {}
+        }
 
         var latestSnapshot = await exportAccountData();
-        if (!snapshotsMatch(snapshot, latestSnapshot)) {
-            syncRequestedAgain = true;
-            setSyncState('syncing');
-            return { ok: true, pendingLocalChanges: true };
-        }
-
-        if (serverSnapshot) {
-            await importAccountData(serverSnapshot);
-        }
+        var pendingLocalChanges = !snapshotsMatch(expectedSnapshot, latestSnapshot);
+        if (pendingLocalChanges) syncRequestedAgain = true;
 
         hasSyncedThisSession = true;
-        syncPendingLocal = false;
         lastSyncAt = Date.now();
-        lastSyncError = null;
-
-        var resultEtag = syncResult && typeof syncResult.etag === 'string' ? syncResult.etag : '';
-        if (resultEtag) {
-            lastSyncEtag = resultEtag;
-            saveStoredEtag(email, resultEtag);
+        if (pushState.etag) {
+            lastSyncEtag = pushState.etag;
+            saveStoredEtag(email, pushState.etag);
+        }
+        if (pushState.protocol2 && pushState.manifest) {
+            lastManifest = pushState.manifest;
+            lastProtocol2 = true;
         }
 
-        setSyncState('synced');
-        emitSyncComplete(serverSnapshot || mergedSnapshot);
+        if (pushState.tooLarge.length) {
+            lastSyncError = new Error('Some data on this device is too large to upload in a single sync request. It stays on this device until the largest items are removed or reduced.');
+            lastSyncErrorCode = 'SYNC_TOO_LARGE';
+            setSyncState('error');
+        } else if (pendingLocalChanges) {
+            lastSyncError = null;
+            lastSyncErrorCode = '';
+            setSyncState('syncing');
+        } else {
+            lastSyncError = null;
+            lastSyncErrorCode = '';
+            setSyncState('synced');
+        }
+        emitSyncComplete(mergedSnapshot);
 
-        return { ok: true, snapshot: serverSnapshot };
+        return { ok: true, snapshot: mergedSnapshot, pendingLocalChanges: pendingLocalChanges, tooLargeKeys: pushState.tooLarge.slice() };
     }
-
     async function importDeviceRegistry(snapshot) {
         if (!snapshot || typeof snapshot !== 'object') return;
         var serverDevices = snapshot && snapshot['emerald.account.devices'];

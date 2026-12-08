@@ -9,6 +9,8 @@
     // Attachments can be far larger than the localStorage quota, so they are
     // persisted separately in IndexedDB (via assets/scripts/idb-storage.js).
     const MEDIA_STORAGE_KEY = 'emerald.decide.media.v1';
+    const MEDIA_CONTENT_PREFIX = 'emerald.decide.media.v1.';
+    let _decideMediaIds = new Set();
     // Backend: EmeraldNetwork Decide worker (custom protocol; no client API key).
     const DECIDE_WORKER_URL = 'https://emeraldnetwork-decide.iceemerald.workers.dev';
     const DECIDE_REQ_FORMAT = 'emeraldnetwork.emeralddecide.request.v1';
@@ -474,20 +476,52 @@
         return { x: pan.x, y: pan.y, zoom: zoom };
     }
 
+    function normalizeMediaItem(item) {
+        if (!item || typeof item.base64 !== 'string' || !item.base64) return null;
+        const mime = String(item.mime || 'application/octet-stream');
+        const kind = String(item.kind || mediaKind(mime));
+        return {
+            id: typeof item.id === 'string' && item.id ? item.id : uid('media'),
+            name: String(item.name || 'attachment'),
+            mime: mime,
+            kind: kind,
+            size: Number(item.size) || 0,
+            base64: item.base64
+        };
+    }
+
     function persistMedia() {
         const storage = window.EmeraldIDBStorage;
         if (!storage || typeof storage.setJSONSync !== 'function') return;
         try {
-            storage.setJSONSync(MEDIA_STORAGE_KEY, state.media.map(function (item) {
-                return {
+            const seen = new Set();
+            const index = [];
+            state.media.forEach(function (item) {
+                if (!item || !item.id) return;
+                seen.add(item.id);
+                index.push({
+                    id: item.id,
+                    name: item.name,
+                    mime: item.mime,
+                    kind: item.kind,
+                    size: item.size
+                });
+                storage.setJSONSync(MEDIA_CONTENT_PREFIX + item.id, {
                     id: item.id,
                     name: item.name,
                     mime: item.mime,
                     kind: item.kind,
                     size: item.size,
                     base64: item.base64
-                };
-            }));
+                });
+            });
+            _decideMediaIds.forEach(function (id) {
+                if (!seen.has(id) && storage.delete) {
+                    try { storage.delete(MEDIA_CONTENT_PREFIX + id).catch(function () {}); } catch (_) {}
+                }
+            });
+            _decideMediaIds = seen;
+            storage.setJSONSync(MEDIA_STORAGE_KEY, index);
         } catch (error) {
             /* attachments remain available for this session only */
         }
@@ -496,27 +530,38 @@
     function restoreMedia() {
         const storage = window.EmeraldIDBStorage;
         if (!storage || typeof storage.getJSON !== 'function') return;
-        storage.getJSON(MEDIA_STORAGE_KEY, null, { allowLegacy: false }).then(function (media) {
+        storage.getJSON(MEDIA_STORAGE_KEY, null, { allowLegacy: false }).then(async function (media) {
             if (state.media.length || !Array.isArray(media)) return;
-            const restored = [];
-            media.forEach(function (item) {
-                if (!item || typeof item.base64 !== 'string' || !item.base64) return;
-                const mime = String(item.mime || 'application/octet-stream');
-                const kind = String(item.kind || mediaKind(mime));
-                restored.push({
-                    id: typeof item.id === 'string' && item.id ? item.id : uid('media'),
-                    name: String(item.name || 'attachment'),
-                    mime: mime,
-                    kind: kind,
-                    size: Number(item.size) || 0,
-                    base64: item.base64
-                });
+            const legacy = media.some(function (item) {
+                return item && typeof item.base64 === 'string' && item.base64;
             });
+            const restored = [];
+            if (legacy) {
+                media.forEach(function (item) {
+                    const normalized = normalizeMediaItem(item);
+                    if (normalized) restored.push(normalized);
+                });
+            } else {
+                const fullItems = await Promise.all(media.map(async function (item) {
+                    if (!item || !item.id) return null;
+                    try {
+                        return await storage.getJSON(MEDIA_CONTENT_PREFIX + item.id, null, { allowLegacy: false });
+                    } catch (_) {
+                        return null;
+                    }
+                }));
+                fullItems.forEach(function (item) {
+                    const normalized = normalizeMediaItem(item);
+                    if (normalized) restored.push(normalized);
+                });
+            }
             if (!restored.length) return;
+            restored.forEach(function (item) { _decideMediaIds.add(item.id); });
             state.media = restored;
             renderCanvas();
             if (state.selectedId === 'input') renderInspector();
             drawEdges();
+            if (legacy) persistMedia();
         }).catch(function () {
             /* media stays in-memory only */
         });

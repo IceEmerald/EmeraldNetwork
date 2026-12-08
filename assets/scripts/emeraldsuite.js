@@ -155,7 +155,7 @@
                 title: (n.title || '').trim() || 'Untitled note',
 
                 updatedAt: toTs(n.modifiedAt || n.createdAt || n.updatedAt),
-                detail: countWords(n.content) + ' words'
+                detail: ((n.content ? countWords(n.content) : (Number(n.wordCount) || 0))) + ' words'
             }));
     }
 
@@ -240,20 +240,42 @@
 
     async function loadSheets() {
         try {
-            const db = await openSheetDB();
-            const store = db.transaction('workbooks').objectStore('workbooks');
-            const keys = await idbReq(store.getAllKeys());
-            const vals = await idbReq(store.getAll());
+            const byId = new Map();
+            try {
+                const db = await openSheetDB();
+                const store = db.transaction('workbooks').objectStore('workbooks');
+                const keys = await idbReq(store.getAllKeys());
+                const vals = await idbReq(store.getAll());
+                keys.forEach((k, i) => {
+                    if (vals[i] && typeof vals[i] === 'object') byId.set(String(k), vals[i]);
+                });
+            } catch (_) {}
+            const s = storage();
+            let sheetMeta = null;
+            if (s && s.listKeys && s.getJSON) {
+                try { sheetMeta = s.getSyncMeta ? await s.getSyncMeta() : null; } catch (_) {}
+                try {
+                    const sharedKeys = await s.listKeys();
+                    const sharedIds = sharedKeys.filter(k => typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0).map(k => k.slice('emerald.sheets.workbook.'.length));
+                    for (const sid of sharedIds) {
+                        let sdoc = null;
+                        try { sdoc = await s.getJSON('emerald.sheets.workbook.' + sid); } catch (_) {}
+                        if (!sdoc) continue;
+                        const prev = byId.get(sid);
+                        if (!prev || Number(sdoc.savedAt || 0) >= Number(prev.savedAt || 0)) byId.set(sid, sdoc);
+                    }
+                } catch (_) {}
+            }
             const trash = await driveTrashMap();
             const out = [];
-            for (let i = 0; i < keys.length; i++) {
-                const d = vals[i];
-                if (!d || typeof d !== 'object' || trash['sheets:' + keys[i]]) continue;
+            for (const [id, d] of byId.entries()) {
+                if (!d || typeof d !== 'object' || trash['sheets:' + id]) continue;
+                if (sheetMeta && sheetMeta.deleted && Number(sheetMeta.deleted['emerald.sheets.workbook.' + id]) > 0) continue;
                 const data = (d && d.data) || {};
                 const sheets = (data.sheets || []);
                 out.push({
                     type: 'sheets',
-                    id: String(keys[i]),
+                    id: String(id),
                     title: (data.title || '').trim() || 'Untitled spreadsheet',
                     updatedAt: toTs(d.savedAt || data.createdAt),
                     detail: sheets.length + (sheets.length === 1 ? ' sheet' : ' sheets'),
@@ -265,7 +287,6 @@
             return [];
         }
     }
-
     function setSyncing(on) {
         state.syncing = on;
         const el = $('syncIndicator');
@@ -316,6 +337,14 @@
             const n = findIn(arr, f.id);
             if (n) { n.title = t; n.updatedAt = new Date().toISOString(); }
             if (s) { s.setJSONSync('emeraldcore.storage.suite.notes', arr); }
+            try {
+                const nk = 'emeraldcore.storage.suite.notes.' + f.id;
+                const data = s ? await s.getJSON(nk) : null;
+                if (data) {
+                    data.title = t;
+                    if (s) { await s.setJSON(nk, data); }
+                }
+            } catch (e) {}
         } else if (f.type === 'docs') {
             let arr = s ? (await s.getJSON('emeraldcore.storage.suite.docs')) : null;
             arr = Array.isArray(arr) ? arr : [];
@@ -346,13 +375,23 @@
             } catch (e) {}
         } else if (f.type === 'sheets') {
             try {
-                const db = await openSheetDB();
-                const doc = await idbReq(db.transaction('workbooks').objectStore('workbooks').get(f.id));
+                let doc = null;
+                if (s && s.getJSON) {
+                    try { doc = await s.getJSON('emerald.sheets.workbook.' + f.id); } catch (_) {}
+                }
+                if (!doc) {
+                    const db = await openSheetDB();
+                    doc = await idbReq(db.transaction('workbooks').objectStore('workbooks').get(f.id));
+                }
                 if (doc && doc.data) {
                     doc.data.title = t;
                     doc.savedAt = Date.now();
-                    const store = db.transaction('workbooks', 'readwrite').objectStore('workbooks');
-                    store.put(doc, f.id);
+                    if (s && s.setJSON) { try { await s.setJSON('emerald.sheets.workbook.' + f.id, doc); } catch (_) {} }
+                    try {
+                        const db = await openSheetDB();
+                        const store = db.transaction('workbooks', 'readwrite').objectStore('workbooks');
+                        store.put(doc, f.id);
+                    } catch (_) {}
                 }
             } catch (e) { console.warn('[EmeraldSuite] rename sheets failed', e); }
             postSync();

@@ -68,7 +68,7 @@ No client-side application can protect data from the person using that browser. 
 
 This context helps assess the impact of a report:
 
-- **App data** is stored in browser storage. Supported data and profile changes sync to the account service while signed in and online. Sheets workbooks stay local and are not synced.
+- **App data** is stored in browser storage. Supported data and profile changes sync to the account service while signed in and online.
 - **Notes live collaboration** sends the shared note, participant names, and presence to a realtime database so collaborators can follow the session.
 - **Profile setup** may contact an IP geolocation service to suggest a city, region, and country.
 - **AI Chat** sends the prompt, display name, saved memories, and any attached file. **Live voice** sends audio with the same account context; optional camera video or screen sharing sends JPEG frames when enabled, and video is off by default.

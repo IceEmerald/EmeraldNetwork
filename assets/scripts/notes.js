@@ -86,7 +86,18 @@ class NotesApp {
             const storage = window.EmeraldIDBStorage;
             let storedNotes = null;
             if (storage) {
-                storedNotes = await storage.getJSON('emeraldcore.storage.suite.notes');
+                const index = await storage.getJSON('emeraldcore.storage.suite.notes');
+                if (Array.isArray(index) && index.length && index.some(n => n && ('content' in n))) {
+                    storedNotes = index;
+                    this._notesLegacyInline = true;
+                } else if (Array.isArray(index)) {
+                    storedNotes = [];
+                    for (const rec of index) {
+                        if (!rec || !rec.id) continue;
+                        const full = await storage.getJSON('emeraldcore.storage.suite.notes.' + rec.id);
+                        storedNotes.push(full && typeof full === 'object' ? full : rec);
+                    }
+                }
             } else {
                 storedNotes = NotesApp.memoryStorageFallback.get('emeraldcore.storage.suite.notes') || null;
             }
@@ -107,18 +118,78 @@ class NotesApp {
                         }
                     }
                 });
+                this._rememberNoteStates();
+                if (this._notesLegacyInline) {
+                    this._notesLegacyInline = false;
+                    this.saveNotesToStorage();
+                }
             }
         } catch (error) {
             console.error('Error loading notes from storage:', error);
             this.notes = [];
         }
     }
+    _noteWordCount(content) {
+        try {
+            const text = String(content || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ');
+            const trimmed = text.trim();
+            return trimmed ? trimmed.split(/\s+/).length : 0;
+        } catch (_) {
+            return 0;
+        }
+    }
+    _rememberNoteStates() {
+        if (!this._savedNoteRaw) this._savedNoteRaw = new Map();
+        if (!this._savedNoteIds) this._savedNoteIds = new Set();
+        this._savedNoteRaw.clear();
+        this._savedNoteIds = new Set();
+        (this.notes || []).forEach(note => {
+            if (!note || !note.id || note._isCollabNote) return;
+            this._savedNoteIds.add(note.id);
+            try { this._savedNoteRaw.set(note.id, JSON.stringify(note)); } catch (_) {}
+        });
+    }
     saveNotesToStorage() {
         try {
             const toSave = this.notes.filter(n => !n._isCollabNote);
             const storage = window.EmeraldIDBStorage;
             if (storage) {
-                storage.setJSONSync('emeraldcore.storage.suite.notes', toSave);
+                if (!this._savedNoteRaw) this._savedNoteRaw = new Map();
+                if (!this._savedNoteIds) this._savedNoteIds = new Set();
+                const seen = new Set();
+                const index = [];
+                toSave.forEach(note => {
+                    if (!note || !note.id) return;
+                    seen.add(note.id);
+                    index.push({
+                        id: note.id,
+                        title: note.title || '',
+                        color: note.color || '',
+                        createdAt: note.createdAt || null,
+                        modifiedAt: note.modifiedAt || null,
+                        updatedAt: note.updatedAt || null,
+                        wordCount: this._noteWordCount(note.content)
+                    });
+                    let raw = null;
+                    try { raw = JSON.stringify(note); } catch (_) {}
+                    if (raw !== null) {
+                        if (this._savedNoteRaw.get(note.id) !== raw) {
+                            if (typeof storage.setRawSync === 'function') storage.setRawSync('emeraldcore.storage.suite.notes.' + note.id, raw);
+                            else storage.setJSONSync('emeraldcore.storage.suite.notes.' + note.id, note);
+                            this._savedNoteRaw.set(note.id, raw);
+                        }
+                    } else {
+                        storage.setJSONSync('emeraldcore.storage.suite.notes.' + note.id, note);
+                    }
+                });
+                Array.from(this._savedNoteIds).forEach(id => {
+                    if (!seen.has(id)) {
+                        storage.delete('emeraldcore.storage.suite.notes.' + id).catch(() => {});
+                        this._savedNoteRaw.delete(id);
+                    }
+                });
+                this._savedNoteIds = seen;
+                storage.setJSONSync('emeraldcore.storage.suite.notes', index);
             } else {
                 NotesApp.memoryStorageFallback.set('emeraldcore.storage.suite.notes', toSave);
             }
@@ -147,7 +218,7 @@ class NotesApp {
         if (this._storageSyncReady || !window.EmeraldIDBStorage?.subscribe) return;
         this._storageSyncReady = true;
         window.EmeraldIDBStorage.subscribe(({ key }) => {
-            if (key === 'emeraldcore.storage.suite.notes') {
+            if (key === 'emeraldcore.storage.suite.notes' || (typeof key === 'string' && key.startsWith('emeraldcore.storage.suite.notes.'))) {
                 this.handleExternalNotesChange();
             }
         });

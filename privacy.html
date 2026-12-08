@@ -180,7 +180,7 @@
                         </tr>
                         <tr>
                             <td>IndexedDB <code>emeraldcore.storage.suite.sheets</code></td>
-                            <td>Sheets workbooks in a <code>workbooks</code> store; recent workbook key <code>emeraldcore.suite.sheets.recent</code>. Sheets is separate and not part of account sync.</td>
+                            <td>Sheets workbooks in a <code>workbooks</code> store; recent workbook key <code>emeraldcore.suite.sheets.recent</code>.</td>
                         </tr>
                         <tr>
                             <td><code>localStorage</code> / <code>sessionStorage</code></td>
@@ -206,7 +206,7 @@
                     <li><strong>Drive:</strong> <code>emerald.drive.folders</code>, <code>emerald.drive.files</code>, <code>emerald.drive.flags</code>, <code>emerald.drive.trash</code>, <code>emerald.drive.columns.*</code>.</li>
                     <li><strong>AI Chat:</strong> <code>en_chat_convs</code>, <code>en_chat_lib</code>, <code>en_chat_settings</code>, <code>en_chat_memory</code>, <code>en_onboarded</code>, share key <code>#import=</code>.</li>
                     <li><strong>Wiki/preferences:</strong> <code>emeraldcore.wiki.theme</code>, <code>emeraldcore.wiki.collapsed</code>.</li>
-                    <li><strong>Sheets:</strong> separate <code>emeraldcore.storage.suite.sheets</code> database; workbooks are not included in account sync.</li>
+                    <li><strong>Sheets:</strong> workbooks in the shared database under <code>emerald.sheets.workbook.*</code> keys, with a separate <code>emeraldcore.storage.suite.sheets</code> database kept as a local cache.</li>
                 </ul>
 
                 <h3>5.3 On EmeraldNetwork-controlled account and sync service</h3>
@@ -225,11 +225,11 @@
                     Signed session tokens are short-lived (currently 7 days) and sent as <code>Authorization: Bearer</code>.
                     Device sign-out removes presence from the device list and records a sign-out request. Resetting account
                     data clears the synced <code>data</code> object and local matching shared-database keys; it does not
-                    delete your account record. Sheets workbooks in the separate Sheets database are not restored from
-                    account sync.
+                    delete your account record.
                 </p>
                 <p>
-                    Sync snapshots are size-limited. If a snapshot exceeds the configured limit, sync can fail. Data not
+                    Sync is sent in size-limited per-request batches of changed items, and large items are split
+                    across requests, so there is no fixed limit on the total synced snapshot size. Data not
                     successfully synced remains local. Offline edits sync after reconnection.
                 </p>
 
@@ -358,11 +358,10 @@
                 <ul>
                     <li><strong>Local first:</strong> apps save work in your browser first. Supported data syncs to your account when signed in and online.</li>
                     <li><strong>Account scope:</strong> keys are scoped to <code>acct:&lt;account&gt;:&lt;key&gt;</code>; guest data uses <code>guest</code>. Signing in can restore supported synced data.</li>
-                    <li><strong>Synced data:</strong> supported data in <code>emeraldcore.storage.suite</code>, including Notes, Docs, Slides, Flowchart, AI Chat, Drive-related keys where present, profile, connections, devices, activity history, and sync metadata. Keys explicitly excluded from sync include <code>emerald.auth.session</code>, <code>emerald.auth.return_url</code>, <code>emerald.auth.sync_etag</code>, <code>emerald.device.id</code>.</li>
-                    <li><strong>Not synced:</strong> EmeraldSheets workbooks in <code>emeraldcore.storage.suite.sheets</code>. Export/import XLSX/CSV to move them. Account reset does not restore Sheets from account sync.</li>
+                    <li><strong>Synced data:</strong> supported data in <code>emeraldcore.storage.suite</code>, including Notes, Docs, Slides, Sheets, Flowchart, Decide, AI Chat, Drive-related keys where present, profile, connections, devices, activity history, and sync metadata. Keys explicitly excluded from sync include <code>emerald.auth.session</code>, <code>emerald.auth.return_url</code>, <code>emerald.auth.sync_etag</code>, <code>emerald.device.id</code>.</li>
                     <li><strong>Offline:</strong> offline edits remain local and sync after reconnection. Connected features need a connection.</li>
                     <li><strong>Clearing browser data:</strong> removes local copy, IndexedDB, cache, session. It does not erase a synced account snapshot. Sign in while online to restore supported data. Local offline edits may not have reached the account.</li>
-                    <li><strong>Delete data / reset synced data:</strong> account page can reset synced account data and clear matching local shared-database keys; account record itself is not necessarily deleted. Separate local Sheets data may remain. See Section 17.</li>
+                    <li><strong>Delete data / reset synced data:</strong> account page can reset synced account data and clear matching local shared-database keys; account record itself is not necessarily deleted. See Section 17.</li>
                 </ul>
             </div>
 
@@ -419,8 +418,8 @@
                     <li><strong>Activity history:</strong> up to 400 entries locally. Clear history removes it from signed-in devices when synced; it does not delete your files. Clearing browser data removes local copy.</li>
                     <li><strong>Notes live sharing:</strong> session data on Firebase persists until removed/closed as implemented; Firebase retention applies. Active presence is removed on leave/unload where possible.</li>
                     <li><strong>AI Chat:</strong> conversations, memories, settings, generated images, and attachments are retained locally and, where synced, on your account until deleted/cleared. Third-party AI provider retention applies.</li>
-                    <li><strong>Sheets:</strong> workbooks retained in your browser's Sheets database until deleted, cleared, or storage is removed. Sheets is not restored from account sync. Export for backup.</li>
-                    <li><strong>Reset synced account data:</strong> clears synced <code>data</code> and matching local shared keys. It does not delete account identity or separate Sheets storage.</li>
+                    <li><strong>Sheets:</strong> workbooks retained in your browser and synced to your account until deleted, cleared, or storage is removed. Export for backup.</li>
+                    <li><strong>Reset synced account data:</strong> clears synced <code>data</code> and matching local shared keys. It does not delete account identity or separate local cache data.</li>
                     <li><strong>Contact/security data:</strong> retained as needed to respond, investigate, comply with law, and maintain security. Security reports are handled according to <a href="SECURITY.md">SECURITY.md</a>.</li>
                     <li><strong>Backups:</strong> deletion may not be immediate in backups or third-party systems; deleted data is not used for Services.</li>
                 </ul>
@@ -443,7 +442,7 @@
                 <p>
                     In-app controls include editing/deleting content, clearing history, clearing memories, disabling profile
                     sharing, exporting account data as <code>account.emeraldcore</code>, resetting synced account data,
-                    signing out devices, and clearing browser storage. Sheets must be exported separately.
+                    signing out devices, and clearing browser storage.
                 </p>
                 <p>
                     To exercise rights, email <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>

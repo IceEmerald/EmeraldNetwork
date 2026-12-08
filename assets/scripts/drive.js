@@ -201,6 +201,15 @@
     var FLAGS_KEY = 'emerald.drive.flags';
     var FOLDERS_KEY = 'emerald.drive.folders';
     var FILES_KEY = 'emerald.drive.files';
+    var FILES_CONTENT_PREFIX = 'emerald.drive.files.';
+    var knownDriveContentIds = new Set();
+
+    function deleteDriveContentKey(id) {
+        var s = storage();
+        knownDriveContentIds.delete(id);
+        if (s && s.delete) return Promise.resolve(s.delete(FILES_CONTENT_PREFIX + id)).catch(function () {});
+        return Promise.resolve();
+    }
     var trashMap = {};
     var flagsMap = {};
     var loading = true;
@@ -225,6 +234,28 @@
         files = Array.isArray(files) ? files : [];
         trashMap = trashMap && typeof trashMap === 'object' ? trashMap : {};
         flagsMap = flagsMap && typeof flagsMap === 'object' ? flagsMap : {};
+        // Native file contents live in per-file keys
+        // (`emerald.drive.files.<id>`) so one large file does not force the
+        // whole Drive index to be re-uploaded on every change. Legacy
+        // records with an inline dataUrl are split on first load.
+        var legacyInlineFiles = false;
+        await Promise.all(files.filter(function (file) { return file && !file.driveKey && !file.externalApp; }).map(async function (file) {
+            if (typeof file.dataUrl === 'string' && file.dataUrl) {
+                legacyInlineFiles = true;
+                knownDriveContentIds.add(file.id);
+                return;
+            }
+            if (s && s.getJSON) {
+                try {
+                    var content = await s.getJSON(FILES_CONTENT_PREFIX + file.id);
+                    if (typeof content === 'string' && content) { file.dataUrl = content; knownDriveContentIds.add(file.id); }
+                    else if (content && typeof content.dataUrl === 'string' && content.dataUrl) { file.dataUrl = content.dataUrl; knownDriveContentIds.add(file.id); }
+                } catch (_) {}
+            }
+        }));
+        if (legacyInlineFiles) {
+            try { await saveDriveData(); } catch (_) {}
+        }
         folders.forEach(function (folder) { folder.trashed = !!(folder.trashed || trashMap[folder.id]); });
         files.forEach(function (file) {
             var fileFlags = flagsMap[file.driveKey || file.id] || {};
@@ -248,23 +279,49 @@
                 var deleted = !!trashMap[key];
                 var modifiedAt = record.updatedAt || record.modifiedAt || record.createdAt || Date.now();
                 var payload = record;
-                if (mapping[2] !== 'notes' && s && s.getJSON) payload = await s.getJSON('emeraldcore.storage.suite.' + mapping[2] + '.' + record.id) || record;
-                var sizeBytes = byteLengthOf(payload);
+                if (s && s.getJSON) payload = await s.getJSON('emeraldcore.storage.suite.' + mapping[2] + '.' + record.id) || record;
+                var sizeBytes = (mapping[2] === 'slides' && payload && Number(payload.dataSizeBytes)) || byteLengthOf(payload);
                 var flags = flagsMap[key] || {};
                 files.push({ id: String(record.id), driveKey: key, name: record.title || 'Untitled ' + mapping[1], type: mapping[1], appType: mapping[2], folder: flags.folder || null,
-                    size: formatBytes(sizeBytes), sizeBytes: sizeBytes, previewData: payload, previewText: suitePreviewText(mapping[2], payload), modifiedAt: modifiedAt, lastOpenedAt: flags.lastOpenedAt || 0, modified: relativeOrOriginalDate(modifiedAt), starred: !!flags.starred, shared: !!(flags.sharedWith && flags.sharedWith.length), sharedWith: flags.sharedWith || [], trashed: deleted, externalApp: true });
+                    size: formatBytes(sizeBytes), sizeBytes: sizeBytes, previewData: payload, previewText: (payload && payload.previewText) || suitePreviewText(mapping[2], payload), modifiedAt: modifiedAt, lastOpenedAt: flags.lastOpenedAt || 0, modified: relativeOrOriginalDate(modifiedAt), starred: !!flags.starred, shared: !!(flags.sharedWith && flags.sharedWith.length), sharedWith: flags.sharedWith || [], trashed: deleted, externalApp: true });
             }
         }
         try {
-            var db = await new Promise(function (resolve, reject) {
-                var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1);
-                req.onsuccess = function () { resolve(req.result); };
-                req.onerror = function () { reject(req.error); };
+            var sheetEntries = new Map();
+            try {
+                var db = await new Promise(function (resolve, reject) {
+                    var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1);
+                    req.onsuccess = function () { resolve(req.result); };
+                    req.onerror = function () { reject(req.error); };
+                });
+                var tx = db.transaction('workbooks', 'readonly');
+                var keys = await new Promise(function (resolve, reject) { var req = tx.objectStore('workbooks').getAllKeys(); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                var vals = await new Promise(function (resolve, reject) { var req = tx.objectStore('workbooks').getAll(); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                keys.forEach(function (id, index) {
+                    if (id === 'emeraldcore.suite.sheets.recent') return;
+                    if (vals[index]) sheetEntries.set(String(id), vals[index]);
+                });
+            } catch (_) {}
+            var sharedSheetMeta = null;
+            if (s && s.listKeys && s.getJSON) {
+                try { sharedSheetMeta = s.getSyncMeta ? await s.getSyncMeta() : null; } catch (_) {}
+                try {
+                    var sharedKeys = await s.listKeys();
+                    var sharedIds = sharedKeys.filter(function (k) { return typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0; }).map(function (k) { return k.slice('emerald.sheets.workbook.'.length); });
+                    for (var sheetIndex = 0; sheetIndex < sharedIds.length; sheetIndex++) {
+                        var sharedId = sharedIds[sheetIndex];
+                        var sharedDoc = null;
+                        try { sharedDoc = await s.getJSON('emerald.sheets.workbook.' + sharedId); } catch (_) {}
+                        if (!sharedDoc) continue;
+                        var previousSheet = sheetEntries.get(sharedId);
+                        if (!previousSheet || Number(sharedDoc.savedAt || 0) >= Number(previousSheet.savedAt || 0)) sheetEntries.set(sharedId, sharedDoc);
+                    }
+                } catch (_) {}
+            }
+            sheetEntries.forEach(function (rec, id) {
+                if (sharedSheetMeta && sharedSheetMeta.deleted && Number(sharedSheetMeta.deleted['emerald.sheets.workbook.' + id]) > 0) return;
+                var data = rec && rec.data || {}; var key = 'sheets:' + id; var flags = flagsMap[key] || {}; var modifiedAt = rec && rec.savedAt || Date.now(); var sizeBytes = byteLengthOf(data); files.push({ id: String(id), driveKey: key, name: data.title || 'Untitled spreadsheet', type: 'sheet', appType: 'sheets', folder: flags.folder || null, size: formatBytes(sizeBytes), sizeBytes: sizeBytes, previewData: data, previewText: suitePreviewText('sheets', data), modifiedAt: modifiedAt, lastOpenedAt: flags.lastOpenedAt || 0, modified: relativeOrOriginalDate(modifiedAt), starred: !!flags.starred, shared: !!(flags.sharedWith && flags.sharedWith.length), sharedWith: flags.sharedWith || [], trashed: !!trashMap[key], externalApp: true });
             });
-            var tx = db.transaction('workbooks', 'readonly');
-            var keys = await new Promise(function (resolve, reject) { var req = tx.objectStore('workbooks').getAllKeys(); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
-            var vals = await new Promise(function (resolve, reject) { var req = tx.objectStore('workbooks').getAll(); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
-            keys.forEach(function (id, index) { var data = vals[index] && vals[index].data || {}; var key = 'sheets:' + id; var flags = flagsMap[key] || {}; var modifiedAt = vals[index] && vals[index].savedAt || Date.now(); var sizeBytes = byteLengthOf(data); files.push({ id: String(id), driveKey: key, name: data.title || 'Untitled spreadsheet', type: 'sheet', appType: 'sheets', folder: flags.folder || null, size: formatBytes(sizeBytes), sizeBytes: sizeBytes, previewData: data, previewText: suitePreviewText('sheets', data), modifiedAt: modifiedAt, lastOpenedAt: flags.lastOpenedAt || 0, modified: relativeOrOriginalDate(modifiedAt), starred: !!flags.starred, shared: !!(flags.sharedWith && flags.sharedWith.length), sharedWith: flags.sharedWith || [], trashed: !!trashMap[key], externalApp: true }); });
         } catch (_) {}
         if (ensureSuiteFolders()) await saveDriveData();
         loading = false;
@@ -308,7 +365,26 @@
             var key = file.driveKey || file.id;
             flagsMap[key] = Object.assign({}, flagsMap[key], { starred: !!file.starred, sharedWith: file.sharedWith || [], folder: file.folder || null, lastOpenedAt: file.lastOpenedAt || 0 });
         });
-        return Promise.all([s.setJSON(FOLDERS_KEY, folders), s.setJSON(FILES_KEY, files.filter(function (f) { return !f.externalApp; })), s.setJSON(TRASH_KEY, trashMap), s.setJSON(FLAGS_KEY, flagsMap)]);
+        var writes = [s.setJSON(FOLDERS_KEY, folders), s.setJSON(TRASH_KEY, trashMap), s.setJSON(FLAGS_KEY, flagsMap)];
+        var indexFiles = [];
+        var presentIds = {};
+        files.filter(function (f) { return !f.externalApp; }).forEach(function (file) {
+            presentIds[file.id] = true;
+            if (typeof file.dataUrl === 'string' && file.dataUrl) {
+                writes.push(s.setJSON(FILES_CONTENT_PREFIX + file.id, file.dataUrl));
+                knownDriveContentIds.add(file.id);
+            }
+            var record = {};
+            Object.keys(file).forEach(function (key) {
+                if (key !== 'dataUrl' && key !== '_needsDriveSplit') record[key] = file[key];
+            });
+            indexFiles.push(record);
+        });
+        Array.from(knownDriveContentIds).forEach(function (id) {
+            if (!presentIds[id]) writes.push(deleteDriveContentKey(id));
+        });
+        writes.push(s.setJSON(FILES_KEY, indexFiles));
+        return Promise.all(writes);
     }
 
     function saveDriveFlags() {
@@ -1954,6 +2030,12 @@
             var noteStorage = storage();
             var records = noteStorage && noteStorage.getJSON ? await noteStorage.getJSON('emeraldcore.storage.suite.notes') : [];
             var note = Array.isArray(records) && records.find(function (entry) { return String(entry && entry.id) === String(file.id); });
+            if ((!note || !note.content) && noteStorage && noteStorage.getJSON) {
+                try {
+                    var fullNote = await noteStorage.getJSON('emeraldcore.storage.suite.notes.' + file.id);
+                    if (fullNote) note = fullNote;
+                } catch (_) {}
+            }
             var sanitizedNoteContent = DOMPurify.sanitize(String(note && note.content || ''));
             var parsedHolder = new DOMParser().parseFromString(sanitizedNoteContent, 'text/html');
             var holder = parsedHolder.body || parsedHolder.documentElement;
@@ -3006,13 +3088,22 @@
         var title = String(newName || '').replace(/\.[^.]+$/, '') || 'Untitled';
         if (file.appType === 'sheets') {
             try {
-                var db = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
-                var original = await new Promise(function (resolve, reject) { var req = db.transaction('workbooks').objectStore('workbooks').get(file.id); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                var sharedDoc = null;
+                try { sharedDoc = await s.getJSON('emerald.sheets.workbook.' + file.id); } catch (_) {}
+                var original = sharedDoc;
+                if (!original) {
+                    var db = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                    original = await new Promise(function (resolve, reject) { var req = db.transaction('workbooks').objectStore('workbooks').get(file.id); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                }
                 if (original) {
                     var copy = JSON.parse(JSON.stringify(original));
                     if (copy.data) copy.data.title = title;
                     copy.savedAt = Date.now();
-                    await new Promise(function (resolve, reject) { var tx = db.transaction('workbooks', 'readwrite'); tx.objectStore('workbooks').put(copy, file.id); tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error); }; });
+                    await s.setJSON('emerald.sheets.workbook.' + file.id, copy).catch(function () {});
+                    try {
+                        var db2 = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                        await new Promise(function (resolve, reject) { var tx = db2.transaction('workbooks', 'readwrite'); tx.objectStore('workbooks').put(copy, file.id); tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error); }; });
+                    } catch (_) {}
                 }
             } catch (error) { console.warn('[Drive] spreadsheet rename failed', error); }
             return;
@@ -3042,12 +3133,21 @@
                 var db = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
                 await new Promise(function (resolve, reject) { var tx = db.transaction('workbooks', 'readwrite'); tx.objectStore('workbooks').delete(file.id); tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error); }; });
             } catch (_) {}
+            if (s.delete) { try { await s.delete('emerald.sheets.workbook.' + file.id); } catch (_) {} }
             return;
         }
         var records = await s.getJSON(listKey) || [];
         if (Array.isArray(records)) await s.setJSON(listKey, records.filter(function (entry) { return String(entry && entry.id) !== String(file.id); }));
         if (file.appType === 'docs') { await s.delete('emeraldcore.storage.suite.docs.' + file.id); await s.delete('emeraldcore.storage.suite.docs.versions.' + file.id); }
-        if (file.appType === 'slides') await s.delete('emeraldcore.storage.suite.slides.' + file.id);
+        if (file.appType === 'slides') {
+            var slideShell = null;
+            try { slideShell = await s.getJSON('emeraldcore.storage.suite.slides.' + file.id); } catch (_) {}
+            var slideIdsToDelete = slideShell && Array.isArray(slideShell.slideIds) ? slideShell.slideIds : [];
+            await Promise.all(slideIdsToDelete.map(function (slideKey) {
+                return s.delete('emeraldcore.storage.suite.slides.' + file.id + '.slide.' + slideKey).catch(function () {});
+            }));
+            await s.delete('emeraldcore.storage.suite.slides.' + file.id);
+        }
     }
 
     async function duplicateSuiteFile(file) {
@@ -3055,9 +3155,21 @@
         var newId = 'copy_' + randomToken(9);
         if (file.appType === 'sheets') {
             try {
-                var db = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
-                var original = await new Promise(function (resolve, reject) { var req = db.transaction('workbooks').objectStore('workbooks').get(file.id); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
-                if (original) await new Promise(function (resolve, reject) { var tx = db.transaction('workbooks', 'readwrite'); var copy = JSON.parse(JSON.stringify(original)); if (copy.data) copy.data.title = uniqueName(file.name, file.folder).replace(/\.\w+$/, ''); copy.savedAt = Date.now(); tx.objectStore('workbooks').put(copy, newId); tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error); }; });
+                var sharedOriginal = null;
+                if (s && s.getJSON) { try { sharedOriginal = await s.getJSON('emerald.sheets.workbook.' + file.id); } catch (_) {} }
+                var original = sharedOriginal;
+                if (!original) {
+                    var db = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                    original = await new Promise(function (resolve, reject) { var req = db.transaction('workbooks').objectStore('workbooks').get(file.id); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                }
+                if (original) {
+                    var copy = JSON.parse(JSON.stringify(original));
+                    if (copy.data) copy.data.title = uniqueName(file.name, file.folder).replace(/\.\w+$/, '');
+                    copy.savedAt = Date.now();
+                    if (s && s.setJSON) { try { await s.setJSON('emerald.sheets.workbook.' + newId, copy); } catch (_) {} }
+                    var db2 = await new Promise(function (resolve, reject) { var req = indexedDB.open('emeraldcore.storage.suite.sheets', 1); req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; });
+                    await new Promise(function (resolve, reject) { var tx = db2.transaction('workbooks', 'readwrite'); tx.objectStore('workbooks').put(copy, newId); tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error); }; });
+                }
             } catch (error) { console.warn('[Drive] spreadsheet copy failed', error); }
             return newId;
         }
@@ -3071,10 +3183,27 @@
         var copiedRecord = Object.assign({}, originalRecord, { id: newId, title: title, updatedAt: Date.now(), createdAt: new Date().toISOString() });
         list.push(copiedRecord);
         await s.setJSON(listKey, list);
-        if (file.appType === 'docs' || file.appType === 'slides') {
+        if (file.appType === 'docs') {
             var contentKey = listKey + '.' + file.id;
             var content = await s.getJSON(contentKey);
             if (content) { content = Object.assign({}, content, { title: title }); await s.setJSON(listKey + '.' + newId, content); }
+        }
+        if (file.appType === 'slides') {
+            var slideShell = await s.getJSON(listKey + '.' + file.id);
+            if (slideShell) {
+                var copiedShell = Object.assign({}, slideShell, { id: newId, title: title });
+                await s.setJSON(listKey + '.' + newId, copiedShell);
+                if (Array.isArray(slideShell.slideIds)) {
+                    for (var slideCopyIndex = 0; slideCopyIndex < slideShell.slideIds.length; slideCopyIndex++) {
+                        var slideCopyKey = slideShell.slideIds[slideCopyIndex];
+                        var slideData = await s.getJSON(listKey + '.' + file.id + '.slide.' + slideCopyKey);
+                        if (slideData) await s.setJSON(listKey + '.' + newId + '.slide.' + slideCopyKey, slideData);
+                    }
+                } else if (Array.isArray(slideShell.slides)) {
+                    // Legacy inline presentation: Slides splits it on next save.
+                    await s.setJSON(listKey + '.' + newId, Object.assign({}, slideShell, { id: newId, title: title }));
+                }
+            }
         }
         return newId;
     }

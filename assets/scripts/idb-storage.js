@@ -319,6 +319,12 @@
         var qualifiedKey = qualifyKey(key, scope);
         var raw = JSON.stringify(value);
         await readyPromise;
+        if (cache.get(qualifiedKey) === raw) {
+            if (shouldScopeKey(key)) {
+                try { localStorage.removeItem(key); } catch (_) {}
+            }
+            return;
+        }
         cache.set(qualifiedKey, raw);
         if (db) {
             try { await putRaw(qualifiedKey, raw); }
@@ -345,6 +351,7 @@
         var scope = options.scope || getAccountScope(options.accountScope);
         var qualifiedKey = qualifyKey(key, scope);
         var raw = JSON.stringify(value);
+        if (cache.get(qualifiedKey) === raw) return;
         cache.set(qualifiedKey, raw);
         if (options.type !== 'import' && options.type !== 'meta') {
             markSyncMetaSync(String(key), scope, false, Date.now());
@@ -369,6 +376,97 @@
         }
         if (!raw) return null;
         try { return JSON.parse(raw); } catch (_) { return null; }
+    }
+
+    async function getRaw(key, explicitScope) {
+        await readyPromise;
+        var qualifiedKey = qualifyKey(key, explicitScope);
+        var raw = readCache(qualifiedKey);
+        if (raw == null) {
+            await refreshKey(qualifiedKey);
+            raw = readCache(qualifiedKey);
+        }
+        if (raw == null && shouldScopeKey(key)) raw = readLocalRaw(qualifiedKey);
+        return raw;
+    }
+
+    async function setRaw(key, rawText, options = {}) {
+        var scope = options.scope || getAccountScope(options.accountScope);
+        var qualifiedKey = qualifyKey(key, scope);
+        var raw = String(rawText == null ? 'null' : rawText);
+        await readyPromise;
+        if (cache.get(qualifiedKey) === raw) return;
+        cache.set(qualifiedKey, raw);
+        if (db) {
+            try { await putRaw(qualifiedKey, raw); }
+            catch (error) {
+                cache.delete(qualifiedKey);
+                console.warn('IndexedDB raw write failed; data was not persisted:', qualifiedKey, error);
+                throw error;
+            }
+        }
+        if (shouldScopeKey(key)) {
+            try { localStorage.removeItem(key); } catch (_) {}
+        }
+        if (options.type !== 'import' && options.type !== 'meta') {
+            await markSyncMeta(String(key), scope, false, Date.now());
+        }
+        var change = { key: qualifiedKey, type: options.type || 'set' };
+        broadcast(change);
+        notifyLocal(change);
+        if (options.type === 'import') notify(change);
+    }
+
+    function setRawSync(key, rawText, options = {}) {
+        var scope = options.scope || getAccountScope(options.accountScope);
+        var qualifiedKey = qualifyKey(key, scope);
+        var raw = String(rawText == null ? 'null' : rawText);
+        if (cache.get(qualifiedKey) === raw) return;
+        cache.set(qualifiedKey, raw);
+        if (options.type !== 'import' && options.type !== 'meta') {
+            markSyncMetaSync(String(key), scope, false, Date.now());
+        }
+        notifyLocal({ key: qualifiedKey, type: options.type || 'set' });
+        readyPromise.then(function () {
+            var write = db ? putRaw(qualifiedKey, raw) : Promise.resolve();
+            return write.then(function () {
+                broadcast({ key: qualifiedKey, type: options.type || 'set' });
+            });
+        }).catch(function (error) {
+            console.warn('Failed to write IndexedDB raw value:', qualifiedKey, error);
+        });
+    }
+
+    async function listKeys(explicitScope) {
+        await readyPromise;
+        var scope = getAccountScope(explicitScope);
+        var prefix = 'acct:' + scope + ':';
+        var keys = new Set();
+        cache.forEach(function (_value, key) {
+            if (typeof key === 'string' && key.startsWith(prefix)) keys.add(key.slice(prefix.length));
+        });
+        if (db) {
+            try {
+                var allKeys = await requestToPromise(db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAllKeys());
+                (allKeys || []).forEach(function (key) {
+                    if (typeof key === 'string' && key.startsWith(prefix)) keys.add(key.slice(prefix.length));
+                });
+            } catch (_) {}
+        }
+        return Array.from(keys);
+    }
+
+    async function getSyncMeta(explicitScope) {
+        await readyPromise;
+        return readSyncMeta(getAccountScope(explicitScope));
+    }
+
+    async function setSyncMeta(meta, explicitScope) {
+        var normalized = {
+            updated: meta && meta.updated && typeof meta.updated === 'object' ? meta.updated : {},
+            deleted: meta && meta.deleted && typeof meta.deleted === 'object' ? meta.deleted : {}
+        };
+        await writeSyncMeta(normalized, getAccountScope(explicitScope));
     }
 
     function migrateLocalJSON(key, explicitScope) {
@@ -472,6 +570,12 @@
         getJSONSync: getJSONSync,
         setJSON: setJSON,
         setJSONSync: setJSONSync,
+        getRaw: getRaw,
+        setRaw: setRaw,
+        setRawSync: setRawSync,
+        listKeys: listKeys,
+        getSyncMeta: getSyncMeta,
+        setSyncMeta: setSyncMeta,
         delete: deleteRaw,
         migrateLocalJSON: migrateLocalJSON,
         exportAll: exportAll,

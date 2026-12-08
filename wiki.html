@@ -99,9 +99,7 @@
                         EmeraldNetwork is a multi-page website. Its apps run in the browser and save
                         work locally. The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and
                         AI Chat routes are guarded by a sign-in check; supported EmeraldCore data syncs to the
-                        account service while signed in and online. Sheets workbooks and Decide flows use
-                        separate browser storage and are not part of account sync; Drive uploads are stored
-                        with the shared EmeraldCore data.
+                        account service while signed in and online.
                     </p>
                     <p>
                         The service worker caches the offline page and a small set of shared shell assets. It
@@ -247,9 +245,7 @@
                         <div>
                             <b>Know what clearing browser data does.</b> It removes this browser's local copy and signs you
                             out, but it does not delete supported data already synced to your EmeraldNetwork account.
-                            Sign in to the same account while online to restore Notes, Docs, Slides, Flowchart and AI
-                            Chat data. Sheets workbooks and Decide flows are browser-only, and edits that had not
-                            synced yet cannot be restored, so keep an export of important work: Notes as a share link,
+                            Sign in to the same account while online to restore Notes, Docs, Slides, Sheets, Flowchart, Drive, Decide and AI Chat data. Edits that had not synced yet cannot be restored, so keep an export of important work: Notes as a share link,
                             Docs as PDF/HTML/TXT, Slides as PPTX/PDF/SVG, Sheets as XLSX/CSV, chats as a link,
                             flowcharts as <code class="wiki-code">.emeraldcore</code>, and Drive files as a download
                             (a ZIP when you select several).
@@ -383,10 +379,7 @@
                         Most app data uses the shared <code class="wiki-code">emeraldcore.storage.suite</code>
                         IndexedDB database through the storage adapter. Drive keeps its folder and file records in
                         the same database under <code class="wiki-code">emerald.drive.*</code> keys, so uploaded
-                        files are included in account sync. Sheets uses a separate
-                        <code class="wiki-code">emeraldcore.storage.suite.sheets</code> database and is not
-                        included in account sync. The Worker merges supported account snapshots and rejects
-                        snapshots larger than 8 MiB, which matters when Drive holds very large uploads. Static hosting and the Worker are separate deployment
+                        files are included in account sync. Sheets workbooks are stored per workbook in the shared database and sync like other app data. The Worker stores each item separately and accepts changed items in size-limited requests, so very large uploads sync in chunks. Static hosting and the Worker are separate deployment
                         pieces; this repository does not contain a build pipeline or Worker deployment configuration.
                     </p>
 
@@ -1828,9 +1821,7 @@
                     <p>
                         Decide autosaves the flow, block positions, camera and results in this browser under
                         <code class="wiki-code">emerald.decide.state.v1</code>, and keeps attachments separately in
-                        IndexedDB under <code class="wiki-code">emerald.decide.media.v1</code>. It does not use the
-                        shared EmeraldCore library and is not included in account sync, so a flow lives in the
-                        browser where you built it.
+                        IndexedDB under <code class="wiki-code">emerald.decide.media.v1</code>. It syncs to your account like other app data, so a flow follows you to your other devices.
                     </p>
                     <ul class="wiki-features">
                         <li>Up to <b>1,000 questions</b> per flow.</li>
@@ -2519,7 +2510,7 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and AI Chat are guarded by the browser sign-in check. Signed-out visitors are sent to <a href="/account">/account</a> and returned to the requested page after signing in. App data is saved in this browser; supported data also syncs to your account when online. Sheets workbooks and Decide flows are stored locally and are not included in account sync; Drive records use the shared EmeraldCore database and do sync.</p>
+                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and AI Chat are guarded by the browser sign-in check. Signed-out visitors are sent to <a href="/account">/account</a> and returned to the requested page after signing in. App data is saved in this browser; supported data also syncs to your account when online.</p>
                     <h3>Create an account or sign in</h3>
                     <ol class="wiki-steps">
                         <li>Open the app you want to use. If you are signed out, it redirects you to <a href="/account">/account</a> and remembers where to send you afterward. You can also open the account page directly.</li>
@@ -2538,8 +2529,8 @@
                     <h3>Activity history and storage</h3>
                     <p>Activity history records actions across EmeraldNetwork apps and can sync with your account. Clearing it removes the history from your signed-in devices; it does not delete your files. Clearing browser data is different: it removes the local browser copy and session, while supported data already synced to the account can be downloaded again after you sign in. The Storage page reports browser storage usage and the quota the browser makes available, so its numbers can vary by browser and device.</p>
                     <h3>What syncs</h3>
-                    <p>Account sync includes supported Notes, Docs, Slides, Flowchart, Drive and AI Chat data, plus account profile data. Changes are saved locally first and sync while you are signed in and online; offline edits wait for a connection. Sheets workbooks and Decide flows use separate browser storage and stay in that browser. Drive records sync with the shared database, but very large uploads can exceed the 8 MiB sync snapshot limit.</p>
-                    <div class="wiki-note wiki-note--warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 1 1.7-3h17a2 2 0 0 1 1.7 3L13.7 3.9a2 2 0 0 1-3.4 0z"/></svg><div><b>Keep independent exports for important work.</b> Account sync is a convenience and backup path, but it does not replace an export you control. EmeraldSheets must be exported separately.</div></div>
+                    <p>Account sync includes supported Notes, Docs, Slides, Sheets, Flowchart, Drive, Decide and AI Chat data, plus account profile data. Changes are saved locally first and sync while you are signed in and online; offline edits wait for a connection. Very large items sync in chunks across multiple size-limited requests.</p>
+                    <div class="wiki-note wiki-note--warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 1 1.7-3h17a2 2 0 0 1 1.7 3L13.7 3.9a2 2 0 0 1-3.4 0z"/></svg><div><b>Keep independent exports for important work.</b> Account sync is a convenience and backup path, but it does not replace an export you control.</div></div>
                 </div>
             </section>
 
@@ -2583,16 +2574,12 @@
                         AI Chat use EmeraldCore's shared database, <code class="wiki-code">emeraldcore.storage.suite</code>,
                         which lets the hub list supported files and sync supported data to the signed-in account.
                         Drive keeps its folders and files there under <code class="wiki-code">emerald.drive.*</code>.
-                        Sheets keeps its own,
-                        <code class="wiki-code">emeraldcore.storage.suite.sheets</code>, because workbooks are
-                        structured differently. Decide keeps its flow in
-                        <code class="wiki-code">localStorage</code> and its attachments in IndexedDB, outside the
-                        shared library and account sync.
+                        Sheets workbooks and Decide attachments are also stored per item in the shared database and sync like other app data.
                     </p>
                     <div class="wiki-note wiki-note--danger">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
                         <div>
-                            <b>Clearing browser data removes the local copy.</b> It can remove the local copy, IndexedDB databases and sign-in session, but it does not erase the account snapshot. Sign in to the same account while online to restore supported shared-database data. Sheets workbooks never sync, and local edits made while offline may not have reached the account, so use an export for those.
+                            <b>Clearing browser data removes the local copy.</b> It can remove the local copy, IndexedDB databases and sign-in session, but it does not erase the account snapshot. Sign in to the same account while online to restore supported shared-database data. Local edits made while offline may not have reached the account, so use an export for those.
                         </div>
                     </div>
 
@@ -2678,9 +2665,9 @@
                         <table class="wiki-table">
                             <thead><tr><th>Symptom</th><th>Try</th></tr></thead>
                             <tbody>
-                                <tr><td>The library is empty after clearing browser data</td><td>Sign in to the same account and stay online while supported data is restored. Sheets workbooks are local to the browser where they were saved and cannot be restored from account sync; import an XLSX/CSV export instead.</td></tr>
-                                <tr><td>Account data has not appeared on this device</td><td>Check that you are signed in to the same account and online. Sync retries after reconnecting; Sheets is not included in account sync.</td></tr>
-                                <tr><td>"Save failed" in Sheets</td><td>Sheets uses IndexedDB only, with no localStorage fallback. Private browsing or a full disk will cause this.</td></tr>
+                                <tr><td>The library is empty after clearing browser data</td><td>Sign in to the same account and stay online while supported data is restored.</td></tr>
+                                <tr><td>Account data has not appeared on this device</td><td>Check that you are signed in to the same account and online. Sync retries after reconnecting.</td></tr>
+                                <tr><td>"Save failed" in Sheets</td><td>Sheets uses IndexedDB, with no localStorage fallback. Private browsing or a full disk will cause this.</td></tr>
                                 <tr><td>PDF or XLSX export fails</td><td>Those features download a library on first use. Reconnect and try again.</td></tr>
                                 <tr><td>PDF import fails or says the library is not loaded</td><td>Same cause — pdf.js is downloaded the first time a PDF is opened. Reconnect and import again; a password-protected PDF cannot be imported.</td></tr>
                                 <tr><td>A note will not finish a share link</td><td>It has grown past what a URL can hold. Split it, or use a live session instead.</td></tr>
@@ -2721,14 +2708,14 @@
                     <div class="wiki-copy">
                         <code>/drive?folder=folder_1735689600000_a1b2c3d4e</code>
                     </div>
-                    <p>These open when the file is available in the current browser or has synced to your account. Sheets workbooks do not sync, so a Sheets link only works on a browser that has that workbook.</p>
+                    <p>These open when the file is available in the current browser or has synced to your account.</p>
 
                     <h3>What leaves your device</h3>
                     <p>
                         These are the main data flows between your browser and other services.
                     </p>
                     <ul class="wiki-features">
-                        <li><b>App data</b> is saved in browser storage. Supported EmeraldCore data and profile changes sync to EmeraldNetwork account services while signed in and online, including Drive file and folder records and their uploaded contents. Sheets workbooks do not sync.</li>
+                        <li><b>App data</b> is saved in browser storage. Supported EmeraldCore data and profile changes sync to EmeraldNetwork account services while signed in and online, including Drive file and folder records and their uploaded contents.</li>
                         <li><b>Notes live collaboration</b> sends the shared note and participant names and presence to Firebase Realtime Database so collaborators can follow the session and, when allowed, edit the note.</li>
                         <li><b>Account profile setup</b> may contact IP geolocation services to suggest your city, region and country. Review those suggestions before saving your profile.</li>
                         <li><b>AI chat</b> sends what you type, plus your display name, your saved memories and any file you attach.</li>

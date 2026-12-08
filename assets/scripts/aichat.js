@@ -136,11 +136,97 @@ let state = {
   attachments: [],
   tempHistory: []
 };
+const CONV_CONTENT_PREFIX = CONV_KEY + ".";
+let _convsCache = null;
+const _convSavedRaw = new Map();
+let _convSavedIds = new Set();
+function convContentKey(id) {
+  return CONV_CONTENT_PREFIX + id;
+}
+function convIndexRecord(conv) {
+  return { id: conv.id, title: conv.title || "", createdAt: conv.createdAt || 0, updatedAt: conv.updatedAt || 0 };
+}
+function readConvsFromStorageSync() {
+  const index = S.get(CONV_KEY) || [];
+  if (!Array.isArray(index)) return [];
+  const convs = [];
+  for (const rec of index) {
+    if (!rec || !rec.id) continue;
+    if (Array.isArray(rec.messages)) { convs.push(rec); continue; }
+    const full = S.get(convContentKey(rec.id));
+    if (full && typeof full === "object") convs.push(full);
+  }
+  return convs;
+}
+function rememberConvStates(convs) {
+  _convSavedRaw.clear();
+  _convSavedIds = new Set();
+  convs.forEach((conv) => {
+    if (!conv || !conv.id) return;
+    _convSavedIds.add(conv.id);
+    try { _convSavedRaw.set(conv.id, JSON.stringify(conv)); } catch (_) {}
+  });
+}
+async function hydrateConvs() {
+  if (!window.EmeraldIDBStorage) {
+    _convsCache = S.get(CONV_KEY) || [];
+    return _convsCache;
+  }
+  try { await window.EmeraldIDBStorage.ready(); } catch (_) {}
+  const convs = readConvsFromStorageSync();
+  _convsCache = convs;
+  rememberConvStates(convs);
+  const index = S.get(CONV_KEY) || [];
+  if (Array.isArray(index) && index.some((rec) => rec && Array.isArray(rec.messages))) {
+    saveConvs(_convsCache);
+  }
+  return _convsCache;
+}
 function loadConvs() {
-  return S.get(CONV_KEY) || [];
+  if (_convsCache) return _convsCache;
+  const convs = readConvsFromStorageSync();
+  if (convs.length) {
+    _convsCache = convs;
+    rememberConvStates(convs);
+    return convs;
+  }
+  const stored = S.get(CONV_KEY);
+  if (Array.isArray(stored) && stored.some((rec) => rec && Array.isArray(rec.messages))) return stored;
+  return _convsCache || [];
 }
 function saveConvs(arr) {
-  S.set(CONV_KEY, arr);
+  if (!window.EmeraldIDBStorage) {
+    S.set(CONV_KEY, arr);
+    _convsCache = arr;
+    return;
+  }
+  _convsCache = arr;
+  const seen = new Set();
+  const index = [];
+  for (const conv of arr) {
+    if (!conv || !conv.id) continue;
+    seen.add(conv.id);
+    index.push(convIndexRecord(conv));
+    let raw = null;
+    try { raw = JSON.stringify(conv); } catch (_) {}
+    if (raw !== null) {
+      if (_convSavedRaw.get(conv.id) !== raw) {
+        if (typeof window.EmeraldIDBStorage.setRawSync === "function") window.EmeraldIDBStorage.setRawSync(convContentKey(conv.id), raw);
+        else S.set(convContentKey(conv.id), conv);
+        _convSavedRaw.set(conv.id, raw);
+      }
+    } else {
+      S.set(convContentKey(conv.id), conv);
+    }
+  }
+  for (const id of Array.from(_convSavedIds)) {
+    if (!seen.has(id)) {
+      S.del(convContentKey(id));
+      _convSavedRaw.delete(id);
+    }
+  }
+  _convSavedIds = seen;
+  S.set(CONV_KEY, index);
 }
 function loadLib() {
   return S.get(LIB_KEY) || [];
@@ -153,6 +239,7 @@ function loadSettings() {
 }
 async function initTheme() {
   await migrateChatStorageToIndexedDB();
+  await hydrateConvs();
   applyTheme(loadSettings().theme || "system");
   refreshSidebarProfile();
   refreshThinkingToggleUI();
@@ -193,7 +280,12 @@ function setupChatStorageSync() {
   chatStorageSyncReady = true;
   const watchedKeys =  new Set([CONV_KEY, LIB_KEY, SETTINGS_KEY, MEMORY_KEY, OB_KEY]);
   window.EmeraldIDBStorage.subscribe(({ key }) => {
-    if (!watchedKeys.has(key)) return;
+    const isConvKey = key === CONV_KEY || (typeof key === "string" && key.startsWith(CONV_CONTENT_PREFIX));
+    if (!watchedKeys.has(key) && !isConvKey) return;
+    if (isConvKey && !state.isStreaming) {
+      _convsCache = readConvsFromStorageSync();
+      rememberConvStates(_convsCache);
+    }
 
     if (document.getElementById("settingsModal")?.classList.contains("open")) {
       _refreshStorageMeter();
@@ -203,7 +295,7 @@ function setupChatStorageSync() {
       refreshSidebarProfile();
       refreshThinkingToggleUI();
     }
-    if (key === CONV_KEY) {
+    if (isConvKey) {
       const activeId = state.convId;
       const activeConv = activeId ? getConv(activeId) : null;
       renderSidebar();
@@ -5839,6 +5931,15 @@ function _sumAppKeyBytes() {
       const v = S.get(k);
       const raw = v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
       bytes = raw ? new TextEncoder().encode(raw).length : 0;
+      if (k === CONV_KEY && Array.isArray(v)) {
+        for (const rec of v) {
+          if (!rec || !rec.id || Array.isArray(rec.messages)) continue;
+          try {
+            const full = S.get(convContentKey(rec.id));
+            if (full) bytes += new TextEncoder().encode(JSON.stringify(full)).length;
+          } catch { }
+        }
+      }
     } catch { }
     rows.push({ label: labels[k], bytes });
     total += bytes;

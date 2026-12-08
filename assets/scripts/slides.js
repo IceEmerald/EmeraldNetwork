@@ -531,26 +531,83 @@ class SlidesApp {
         } catch (e) { console.warn('saveIndex', e); }
     }
 
+    slideDataKey(presId, slideKey) {
+        return this.PRES_DATA_KEY(presId) + '.slide.' + slideKey;
+    }
+
     async loadPresData(id) {
         try {
             const storage = window.EmeraldIDBStorage;
-            let data = storage ? await storage.getJSON(this.PRES_DATA_KEY(id)) : null;
-            return data;
+            if (!storage) return null;
+            const shell = await storage.getJSON(this.PRES_DATA_KEY(id));
+            if (!shell || typeof shell !== 'object') return null;
+            if (Array.isArray(shell.slides)) return shell;
+            const slideIds = Array.isArray(shell.slideIds) ? shell.slideIds : [];
+            const slides = [];
+            for (const slideKey of slideIds) {
+                const slide = await storage.getJSON(this.slideDataKey(id, slideKey));
+                if (slide && typeof slide === 'object') slides.push(slide);
+            }
+            if (!this._savedSlideKeys) this._savedSlideKeys = new Map();
+            this._savedSlideKeys.set(id, slideIds.slice());
+            return Object.assign({}, shell, { slides });
         } catch (e) { return null; }
     }
 
     async savePresData(pres) {
         try {
             const storage = window.EmeraldIDBStorage;
-            const key = this.PRES_DATA_KEY(pres.id);
-            if (storage) await storage.setJSON(key, pres);
+            if (!storage || !pres || !pres.id) return;
+            if (!Array.isArray(pres.slides)) {
+                await storage.setJSON(this.PRES_DATA_KEY(pres.id), pres);
+                return;
+            }
+            const slideIds = [];
+            const writes = [];
+            let dataSizeBytes = 0;
+            pres.slides.forEach((slide, index) => {
+                const slideKey = slide && slide.id ? String(slide.id) : 'idx' + index;
+                slideIds.push(slideKey);
+                try { dataSizeBytes += new Blob([JSON.stringify(slide)]).size; } catch (_) {}
+                writes.push(storage.setJSON(this.slideDataKey(pres.id, slideKey), slide));
+            });
+            let previewText = '';
+            try {
+                const texts = [];
+                pres.slides.slice(0, 3).forEach(slide => {
+                    ((slide && slide.elements) || []).forEach(el => { if (el && (el.text || el.value)) texts.push(String(el.text || el.value)); });
+                });
+                previewText = (texts.join(' · ') || (pres.slides.length + ' slides')).slice(0, 260);
+            } catch (_) {}
+            const shell = Object.assign({}, pres, { slideIds, previewText, dataSizeBytes });
+            delete shell.slides;
+            writes.push(storage.setJSON(this.PRES_DATA_KEY(pres.id), shell));
+            if (!this._savedSlideKeys) this._savedSlideKeys = new Map();
+            const previousKeys = this._savedSlideKeys.get(pres.id) || [];
+            const currentSet = new Set(slideIds);
+            previousKeys.forEach(k => {
+                if (!currentSet.has(k)) writes.push(storage.delete(this.slideDataKey(pres.id, k)).catch(() => {}));
+            });
+            this._savedSlideKeys.set(pres.id, slideIds.slice());
+            await Promise.all(writes);
         } catch (e) { console.warn('savePresData', e); }
     }
 
     async deletePresData(id) {
         try {
             const storage = window.EmeraldIDBStorage;
-            if (storage) await storage.delete(this.PRES_DATA_KEY(id));
+            if (!storage) return;
+            let slideIds = [];
+            if (this._savedSlideKeys && this._savedSlideKeys.has(id)) slideIds = this._savedSlideKeys.get(id) || [];
+            if (!slideIds.length) {
+                try {
+                    const shell = await storage.getJSON(this.PRES_DATA_KEY(id));
+                    if (shell && Array.isArray(shell.slideIds)) slideIds = shell.slideIds;
+                } catch (_) {}
+            }
+            await Promise.all(slideIds.map(k => storage.delete(this.slideDataKey(id, k)).catch(() => {})));
+            if (this._savedSlideKeys) this._savedSlideKeys.delete(id);
+            await storage.delete(this.PRES_DATA_KEY(id));
         } catch (e) {}
     }
 
@@ -9094,7 +9151,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window.EmeraldIDBStorage.subscribe(({ key }) => {
             const app = window.slidesApp;
             if (!app || !app.pres || !app.pres.id || !key) return;
-            if (key !== app.PRES_DATA_KEY(app.pres.id)) return;
+            if (key !== app.PRES_DATA_KEY(app.pres.id) && !(typeof key === 'string' && key.startsWith(app.PRES_DATA_KEY(app.pres.id) + '.slide.'))) return;
             
             app.openPresentation(app.pres.id, false);
         });

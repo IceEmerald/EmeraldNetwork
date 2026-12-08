@@ -17,6 +17,9 @@ const State = {
 const VALID_TYPES = ['Integer', 'Real', 'String', 'Boolean'];
 
 const STORAGE_KEY = 'flowcode:current-program';
+const SHAPE_KEY_PREFIX = 'flowcode:current-program.shape.';
+let _persistedShapeIds = new Set();
+let _loadedLegacyFlowchart = false;
 let _persistenceReady = false;
 let _persistDebounceTimer = null;
 let _remoteRefreshPending = false;
@@ -72,11 +75,58 @@ function deserializeState(data) {
   return true;
 }
 
+function shapeStorageKey(id) {
+  return SHAPE_KEY_PREFIX + id;
+}
+
+function writeSplitState(data) {
+  const shell = {
+    version: 3,
+    nextId: data.nextId,
+    pan: data.pan,
+    zoom: data.zoom,
+    speed: data.speed,
+    savedAt: data.savedAt,
+    shapeIds: []
+  };
+  const seen = new Set();
+  (Array.isArray(data.shapes) ? data.shapes : []).forEach(function (shape) {
+    if (!shape || !shape.id) return;
+    seen.add(shape.id);
+    shell.shapeIds.push(shape.id);
+    EmeraldIDBStorage.setJSONSync(shapeStorageKey(shape.id), shape);
+  });
+  _persistedShapeIds.forEach(function (id) {
+    if (!seen.has(id)) {
+      try { EmeraldIDBStorage.delete(shapeStorageKey(id)).catch(function () {}); } catch (_) {}
+    }
+  });
+  _persistedShapeIds = seen;
+  EmeraldIDBStorage.setJSONSync(STORAGE_KEY, shell);
+}
+
+async function loadSplitState() {
+  const shell = await EmeraldIDBStorage.getJSON(STORAGE_KEY, null, { allowLegacy: false });
+  if (!shell || typeof shell !== 'object') return null;
+  if (Array.isArray(shell.shapes)) {
+    _loadedLegacyFlowchart = true;
+    return shell;
+  }
+  const shapes = [];
+  const ids = Array.isArray(shell.shapeIds) ? shell.shapeIds : [];
+  for (const id of ids) {
+    const shape = await EmeraldIDBStorage.getJSON(shapeStorageKey(id), null, { allowLegacy: false });
+    if (shape) shapes.push(shape);
+  }
+  _persistedShapeIds = new Set(ids);
+  return Object.assign({}, shell, { shapes });
+}
+
 function persistState() {
   if (!_persistenceReady) return;
   if (!window.EmeraldIDBStorage) return;
   try {
-    EmeraldIDBStorage.setJSONSync(STORAGE_KEY, serializeState());
+    writeSplitState(serializeState());
   } catch (err) {
     console.warn('[FlowCode] Failed to persist flowchart state:', err);
   }
@@ -90,7 +140,7 @@ function persistStateDebounced(delay = 350) {
 async function applyPendingRemoteState() {
   if (!_remoteRefreshPending || dragInfo || panInfo || State.connecting) return;
   _remoteRefreshPending = false;
-  const latest = await EmeraldIDBStorage.getJSON(STORAGE_KEY, null, { allowLegacy: false });
+  const latest = await loadSplitState();
   if (!latest) return;
   deserializeState(latest);
   renderAll();
@@ -100,9 +150,15 @@ async function loadPersistedState() {
   if (!window.EmeraldIDBStorage) return false;
   await EmeraldIDBStorage.ready();
 
-  const data = await EmeraldIDBStorage.getJSON(STORAGE_KEY, null, { allowLegacy: false });
+  const data = await loadSplitState();
   if (!data) return false;
-  return deserializeState(data);
+  const ok = deserializeState(data);
+  if (ok && _loadedLegacyFlowchart) {
+    _loadedLegacyFlowchart = false;
+    _persistenceReady = true;
+    persistState();
+  }
+  return ok;
 }
 
 const DIALOG_INFO = {
@@ -2878,7 +2934,7 @@ async function init() {
   if (isFreshStart) centerViewOnShapes();
   if (window.EmeraldIDBStorage?.subscribe) {
     window.EmeraldIDBStorage.subscribe(async function (change) {
-      if (!change || change.key !== STORAGE_KEY || change.type !== 'import') return;
+      if (!change || (change.key !== STORAGE_KEY && !(typeof change.key === 'string' && change.key.startsWith(STORAGE_KEY + '.'))) || change.type !== 'import') return;
       _remoteRefreshPending = true;
       await applyPendingRemoteState();
     });

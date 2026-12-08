@@ -30,7 +30,7 @@ The site is organised in four layers:
 - **Account layer**: sign-in, session handling, device list, activity history, and background sync for supported app data.
 - **Offline shell**: a service worker that keeps a small set of shared assets cached and shows an offline page when navigation fails.
 
-Most work is saved locally first. When you are signed in and online, supported data is synced to your account so it can follow you to another device. EmeraldSheets is the exception: workbooks stay in the browser where they were created and are moved by export/import.
+Most work is saved locally first. When you are signed in and online, supported data is synced to your account so it can follow you to another device.
 
 ---
 
@@ -77,16 +77,16 @@ The apps keep their data in the browser through [`assets/scripts/idb-storage.js`
 
 | Storage | Used by |
 |---------|---------|
-| IndexedDB `emeraldcore.storage.suite` | Notes, Docs, Slides, Flowchart, AI Chat, Drive metadata |
+| IndexedDB `emeraldcore.storage.suite` | Notes, Docs, Slides, Sheets, Flowchart, Decide, AI Chat, Drive metadata |
 | IndexedDB `emeraldcore.storage.suite.sheets` | Sheets workbooks |
 | `localStorage` | Small UI preferences, themes, collapsed sidebars, auth session and return URLs |
 | `BroadcastChannel` (`emeraldcore.storage.suite`) | Cross-tab updates |
 
-Storage keys are account-scoped (`acct:<account>:<key>`), with a `guest` scope when nobody is signed in. The shared database is what lets the Suite hub and Drive list files produced by the individual apps. Sheets uses its own database because workbooks are structured differently, which is also why Sheets is not part of account sync.
+Storage keys are account-scoped (`acct:<account>:<key>`), with a `guest` scope when nobody is signed in. The shared database is what lets the Suite hub and Drive list files produced by the individual apps.
 
 ### Account and sync
 
-[`assets/scripts/auth-client.js`](assets/scripts/auth-client.js) owns the session and the sync loop. It saves changes locally first, then syncs supported data while signed in and online. Sync is debounced, backs off after failures, polls periodically, and retries when connectivity returns. A sync snapshot includes supported Notes, Docs, Slides, Flowchart and AI Chat data plus profile data.
+[`assets/scripts/auth-client.js`](assets/scripts/auth-client.js) owns the session and the sync loop. It saves changes locally first, then syncs supported data while signed in and online. Sync is debounced, backs off after failures, polls periodically, and retries when connectivity returns. A sync snapshot includes supported Notes, Docs, Slides, Sheets, Flowchart, Drive, Decide and AI Chat data plus profile data.
 
 [`assets/scripts/auth-guard.js`](assets/scripts/auth-guard.js) protects the app routes (`/notes`, `/docs`, `/slides`, `/sheets`, `/flowchart`, `/drive`, `/aichat`, `/emeraldsuite`, `/search`, `/services`). A signed-out visitor is redirected to `/account.html?redirect=…` and returned to the requested page after signing in. The guard also includes a mobile-device exception for Flowchart on small screens.
 

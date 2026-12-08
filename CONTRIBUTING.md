@@ -45,7 +45,7 @@ Keep changes consistent with the structure, naming, style, and patterns of the s
 - **App pattern**: each app is `name.html` + `assets/styles/name.css` + `assets/scripts/name.js`; shared helpers live in `assets/scripts/` (e.g. `idb-storage.js`, `auth-client.js`, `auth-guard.js`, `sw-register.js`, `animationvisible.js`, `rightclick.js`, `activity-history.js`).
 - **Cache busting**: when you change a shared stylesheet or script, bump its version query (e.g. `notes.js?v=1` → `notes.js?v=2`); there is no asset pipeline.
 - **Content Security Policy**: CSP is declared in `_headers` *and* as a `<meta>` tag in every page. Don't add external scripts, styles, fonts, images, or network connections without updating the policy. Keep new pages' `<meta>` CSP in line with the others. No analytics or tracking.
-- **Local-first storage**: data is written to IndexedDB first; keys are account-scoped (`acct:<account>:<key>`, `guest` when signed out); broadcast changes over `BroadcastChannel`. Don't break storage key names or the sync snapshot shape without flagging it. EmeraldSheets stays local and is not part of account sync.
+- **Local-first storage**: data is written to IndexedDB first; keys are account-scoped (`acct:<account>:<key>`, `guest` when signed out); broadcast changes over `BroadcastChannel`. Don't break storage key names or per-item storage shapes without flagging it.
 - **Offline shell**: `sw.js` caches only `offline.html` plus a small shell list; it does not pre-cache app HTML, scripts, or data.
 - **Service worker**: avoid breaking offline fallback behaviour.
 - **Style**: match existing formatting, naming, and tone; keep it simple and readable. No new dependencies without a clear reason.

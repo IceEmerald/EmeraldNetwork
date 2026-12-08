@@ -125,7 +125,7 @@
                     <li><strong>Notify us:</strong> contact <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a> promptly for suspected unauthorized access. Report security vulnerabilities privately.</li>
                     <li><strong>Device management:</strong> sign out a device, sign out other devices, or revoke device where provided. Signing out locally clears session; account synced data may remain server-side.</li>
                     <li><strong>Sign-in guard:</strong> protected app routes may redirect signed-out users to <code>/account.html?redirect=…</code> and return to same-origin URL. Some mobile exceptions exist. You must still comply with these Terms.</li>
-                    <li><strong>Account data reset:</strong> where provided, resets synced account data; not necessarily account deletion; separate local/Sheets data may remain. See Privacy Policy.</li>
+                    <li><strong>Account data reset:</strong> where provided, resets synced account data; not necessarily account deletion; separate local cache data may remain. See Privacy Policy.</li>
                 </ul>
             </div>
 
@@ -151,8 +151,7 @@
                 <ul>
                     <li><strong>Your responsibility:</strong> keep backups. Export important work. Clearing browser data can remove local IndexedDB, caches, session, and app data.</li>
                     <li><strong>Local first:</strong> apps save in browser first. Supported data syncs when signed in and online. Sync is a convenience, not a guarantee.</li>
-                    <li><strong>Sheets:</strong> EmeraldSheets workbooks are separate local browser storage and are not account-synced. Use XLSX/CSV export/import to move them.</li>
-                    <li><strong>Sync limits:</strong> sync snapshots can fail if too large; offline edits may not have reached account; no guarantee against data loss. Restore supported synced data by signing in while online.</li>
+                    <li><strong>Sync limits:</strong> sync is sent in size-limited batches of changed items; data that cannot be sent stays on the device; offline edits may not have reached account; no guarantee against data loss. Restore supported synced data by signing in while online.</li>
                     <li><strong>No professional backup service:</strong> we do not guarantee backup, restoration, exportability, or continuity for local-only or third-party data.</li>
                 </ul>
             </div>
