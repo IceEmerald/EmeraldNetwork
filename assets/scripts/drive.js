@@ -3548,41 +3548,20 @@
         input.click();
     }
 
-    var uploadProgressEl = null;
-
-    function ensureUploadProgressEl() {
-        if (uploadProgressEl && document.body.contains(uploadProgressEl)) return uploadProgressEl;
-        var el = document.createElement('div');
-        el.className = 'drive-upload-progress';
-        el.setAttribute('role', 'status');
-        el.innerHTML = '<div class="drive-upload-progress-head"><span class="drive-upload-progress-title"></span><span class="drive-upload-progress-pct"></span></div>'
-            + '<div class="drive-upload-progress-track"><div class="drive-upload-progress-bar"></div></div>'
-            + '<div class="drive-upload-progress-sub"></div>';
-        document.body.appendChild(el);
-        uploadProgressEl = el;
-        return el;
+    var lastUploadToastAt = 0;
+    var lastUploadToastPct = -1;
+    function toastUploadProgress(title, percent, sub) {
+        if (!window.showToast) return;
+        var now = Date.now();
+        var pct = (percent === null || percent === undefined) ? null : Math.round(percent);
+        if (pct !== null && lastUploadToastPct >= 0 && Math.abs(pct - lastUploadToastPct) < 2 && now - lastUploadToastAt < 800) return;
+        if (pct === null && now - lastUploadToastAt < 800) return;
+        lastUploadToastAt = now;
+        lastUploadToastPct = pct === null ? -1 : pct;
+        var message = 'Uploading “' + title + '”' + (pct === null ? '…' : ' — ' + pct + '%');
+        if (sub) message += ' (' + sub + ')';
+        window.showToast(message);
     }
-
-    function showUploadProgress(title, percent, sub) {
-        var el = ensureUploadProgressEl();
-        el.querySelector('.drive-upload-progress-title').textContent = title || '';
-        el.querySelector('.drive-upload-progress-pct').textContent = (percent === null || percent === undefined) ? '' : Math.round(percent) + '%';
-        el.querySelector('.drive-upload-progress-sub').textContent = sub || '';
-        var bar = el.querySelector('.drive-upload-progress-bar');
-        if (percent === null || percent === undefined) {
-            bar.classList.add('is-indeterminate');
-            bar.style.width = '';
-        } else {
-            bar.classList.remove('is-indeterminate');
-            bar.style.width = Math.max(0, Math.min(100, percent)) + '%';
-        }
-        el.classList.add('is-visible');
-    }
-
-    function hideUploadProgress() {
-        if (uploadProgressEl) uploadProgressEl.classList.remove('is-visible');
-    }
-
     function readFileAsDataUrl(file, onProgress) {
         return new Promise(function (resolve, reject) {
             var reader = new FileReader();
@@ -3613,7 +3592,7 @@
         var completedBytes = 0;
         var importedIds = [];
         var uploadTitle = entries.length === 1 ? (entries[0].file.name || 'file') : (entries.length + ' files');
-        showUploadProgress(uploadTitle, totalBytes ? 0 : null, 'Reading files…');
+        toastUploadProgress(uploadTitle, totalBytes ? 0 : null, 'Reading files…');
         try {
             for (var i = 0; i < entries.length; i++) {
                 var entry = entries[i];
@@ -3637,15 +3616,15 @@
                     try { previewText = (await file.text()).slice(0, 20000); } catch (_) {}
                 }
                 var dataUrl = await readFileAsDataUrl(file, function (loaded) {
-                    showUploadProgress(name, totalBytes ? ((completedBytes + (loaded || 0)) / totalBytes) * 100 : null, 'Reading…');
+                    toastUploadProgress(name, totalBytes ? ((completedBytes + (loaded || 0)) / totalBytes) * 100 : null, 'Reading…');
                 });
                 var recordId = 'file_' + randomToken(12);
                 files.push({ id: recordId, name: name, type: type, folder: parent, size: formatBytes(file.size), sizeBytes: file.size, mimeType: file.type || 'application/octet-stream', dataUrl: dataUrl, previewText: previewText, modifiedAt: Date.now(), modified: 'Just now', created: new Date().toISOString(), starred: false, shared: false, trashed: false });
                 importedIds.push(recordId);
                 completedBytes += file.size || 0;
-                showUploadProgress(name, totalBytes ? (completedBytes / totalBytes) * 100 : null, 'Reading…');
+                toastUploadProgress(name, totalBytes ? (completedBytes / totalBytes) * 100 : null, 'Reading…');
             }
-            showUploadProgress(uploadTitle, null, 'Saving locally…');
+            toastUploadProgress(uploadTitle, null, 'Saving locally…');
             await saveDriveData();
             var verifyStorage = storage();
             if (verifyStorage && typeof verifyStorage.getRaw === 'function') {
@@ -3654,11 +3633,9 @@
                     if (storedRaw == null) throw new Error('File was not saved locally (storage unavailable or full).');
                 }
             }
-            hideUploadProgress();
             if (window.showToast) window.showToast(entries.length + (entries.length === 1 ? ' file uploaded' : ' files uploaded'));
             render();
         } catch (error) {
-            hideUploadProgress();
             console.warn('[Drive] upload failed', error);
             if (window.showToast) window.showToast('Could not upload these files. Check available storage and try again.');
             render();
@@ -4107,18 +4084,17 @@
         });
         window.addEventListener('emerald-sync-complete', async function () {
             try { await loadDriveData(); render(); updateDriveStorage(); } catch (_) {}
-            hideUploadProgress();
         });
         window.addEventListener('emerald-sync-progress', function (event) {
             var detail = event && event.detail;
             if (!detail || !detail.total) return;
-            var label = 'Syncing to your account…';
+            var progressTitle = 'large file';
             if (typeof detail.key === 'string' && detail.key.indexOf(FILES_CONTENT_PREFIX) === 0) {
                 var progressFileId = detail.key.slice(FILES_CONTENT_PREFIX.length);
                 var progressFile = files.find(function (f) { return String(f.id) === progressFileId; });
-                label = 'Syncing ' + (progressFile ? ('“' + progressFile.name + '”') : 'large file') + ' to your account…';
+                if (progressFile) progressTitle = progressFile.name;
             }
-            showUploadProgress(label, (detail.sent / detail.total) * 100, 'Uploading…');
+            toastUploadProgress(progressTitle, (detail.sent / detail.total) * 100, 'Syncing to your account…');
         });
         var store = storage();
         if (store && store.subscribe) store.subscribe(function (change) {
