@@ -323,12 +323,12 @@ body.light-mode .sidebar-time-group {
     margin-top: auto;
 }
 
-.settings-btn {
+.sidebar-profile-btn {
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 10px;
+    padding: 6px 12px;
     border-radius: 8px;
     border: 1px solid transparent;
     background: none;
@@ -344,28 +344,54 @@ body.light-mode .sidebar-time-group {
     overflow: hidden;
 }
 
-.settings-btn svg {
+.sidebar-profile-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgb(26, 58, 36), rgb(80, 200, 120));
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
-    color: rgb(210, 210, 210);
-    transition: color 0.2s;
+    overflow: hidden;
+    position: relative;
 }
 
-.settings-btn:hover {
+.sidebar-profile-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    position: absolute;
+    top: 0px;
+    left: 0px;
+    display: none;
+}
+
+#sidebarProfileInitials {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: rgb(232, 245, 236);
+}
+
+.sidebar-profile-btn:hover {
     background: rgb(37, 37, 37);
     color: rgb(210, 210, 210);
 }
 
-.settings-btn:hover svg {
-    color: rgb(80, 200, 120);
-}
-
-.settings-btn-label {
+.sidebar-profile-name {
     overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     transition: opacity 0.18s;
 }
 
-.sidebar.collapsed .settings-btn-label {
+.sidebar.collapsed .sidebar-profile-btn {
+    justify-content: center;
+    padding: 6px 0px;
+}
+
+.sidebar.collapsed .sidebar-profile-name {
     opacity: 0;
     width: 0px;
 }
@@ -3476,16 +3502,12 @@ body.light-mode .sidebar-empty {
     color: rgb(187, 187, 187);
 }
 
-body.light-mode .settings-btn {
+body.light-mode .sidebar-profile-btn {
     color: rgb(85, 85, 85);
 }
 
-body.light-mode .settings-btn:hover {
+body.light-mode .sidebar-profile-btn:hover {
     background: rgb(240, 240, 240);
-}
-
-body.light-mode .settings-btn svg {
-    color: rgb(85, 85, 85);
 }
 
 body.light-mode .topbar-title {
@@ -4355,7 +4377,7 @@ body.light-mode .code-preview-panel {
         height: -webkit-fill-available;
     }
 
-    button, .quick-card, .history-item, .msg-file-card, .sidebar-btn, .settings-btn, .send-btn, .input-attach-btn, .mobile-hamburger, .attach-rm, .msg-action-btn {
+    button, .quick-card, .history-item, .msg-file-card, .sidebar-btn, .sidebar-profile-btn, .send-btn, .input-attach-btn, .mobile-hamburger, .attach-rm, .msg-action-btn {
         touch-action: manipulation;
     }
 

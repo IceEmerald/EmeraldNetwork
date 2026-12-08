@@ -154,7 +154,7 @@ function loadSettings() {
 async function initTheme() {
   await migrateChatStorageToIndexedDB();
   applyTheme(loadSettings().theme || "system");
- 
+  refreshSidebarProfile();
   refreshThinkingToggleUI();
 }
 function saveSettingsObj(o) {
@@ -200,7 +200,7 @@ function setupChatStorageSync() {
     }
     if (key === SETTINGS_KEY) {
       applyTheme(loadSettings().theme || "system");
-
+      refreshSidebarProfile();
       refreshThinkingToggleUI();
     }
     if (key === CONV_KEY) {
@@ -454,6 +454,33 @@ function getUserInitials() {
   const n = loadSettings().userName || "You";
 
   return (n.match(/\b\w/g) || ["U"]).join("").slice(0, 2).toUpperCase() || "U";
+}
+function refreshSidebarProfile() {
+  const nameEl = $("sidebarProfileName");
+  const initEl = $("sidebarProfileInitials");
+  const imgEl = $("sidebarProfileImg");
+  if (!nameEl && !initEl && !imgEl) return;
+  const s = loadSettings();
+  if (nameEl) nameEl.textContent = s.userName || "You";
+  const avatar = s.avatar || "";
+  const safe = avatar && /^data:image\//.test(avatar) && typeof _safeMediaSrc === "function" ? _safeMediaSrc(avatar, "image") : "";
+  if (safe && imgEl) {
+    if (imgEl._sidebarAvatarBlobUrl) URL.revokeObjectURL(imgEl._sidebarAvatarBlobUrl);
+    imgEl._sidebarAvatarBlobUrl = safe.startsWith("blob:") ? safe : null;
+    imgEl.src = safe;
+    imgEl.style.display = "block";
+    if (initEl) initEl.style.display = "none";
+    return;
+  }
+  if (imgEl) {
+    if (imgEl._sidebarAvatarBlobUrl) { URL.revokeObjectURL(imgEl._sidebarAvatarBlobUrl); imgEl._sidebarAvatarBlobUrl = null; }
+    imgEl.src = "";
+    imgEl.style.display = "none";
+  }
+  if (initEl) {
+    initEl.textContent = getUserInitials();
+    initEl.style.display = "block";
+  }
 }
 let _toastTimer;
 function showToast(msg, type = "default") {
@@ -5872,6 +5899,7 @@ function saveSettings() {
   const newS = { ...s, userName: name, theme: _pendingTheme || "system", avatar: _pendingAvatar !== void 0 ? _pendingAvatar : s.avatar || null };
   saveSettingsObj(newS);
   applyTheme(newS.theme);
+  refreshSidebarProfile();
   closeModal("settingsModal");
   showToast(`${_aiSvgCheck} Settings saved`);
   const nh = $("welcomeHeading");
@@ -6434,6 +6462,7 @@ function _obNext() {
     const name = (inp?.value || "").trim();
     const s = loadSettings();
     saveSettingsObj({ ...s, userName: name || s.userName || "You", avatar: _obPendingAvatar !== null ? _obPendingAvatar : s.avatar || null });
+    refreshSidebarProfile();
   }
   if (_obCurStep < OB_STEPS - 1) _obSetStep(_obCurStep + 1, false);
 }
@@ -6451,6 +6480,7 @@ function _obFinish() {
   const s = loadSettings();
   saveSettingsObj({ ...s, theme: _obSelTheme });
   applyTheme(_obSelTheme);
+  refreshSidebarProfile();
   S.set(OB_KEY, true);
   const name = (loadSettings().userName || "User").trim();
   const nh = $("welcomeHeading");
@@ -6484,6 +6514,7 @@ async function init() {
   setupMarked();
   setupContextMenu();
   renderSidebar();
+  refreshSidebarProfile();
   showWelcome();
 
   const ownedParam = (() => { try { return new URLSearchParams(location.search).get('chat'); } catch (e) { return null; } })();
@@ -12363,6 +12394,7 @@ try {
   if (typeof quizLoadingCardHTML !== "undefined" && typeof window.quizLoadingCardHTML === "undefined") window.quizLoadingCardHTML = quizLoadingCardHTML;
   if (typeof rateMsg !== "undefined" && typeof window.rateMsg === "undefined") window.rateMsg = rateMsg;
   if (typeof refreshModelSelectorUI !== "undefined" && typeof window.refreshModelSelectorUI === "undefined") window.refreshModelSelectorUI = refreshModelSelectorUI;
+  if (typeof refreshSidebarProfile !== "undefined" && typeof window.refreshSidebarProfile === "undefined") window.refreshSidebarProfile = refreshSidebarProfile;
   if (typeof regenFromCtx !== "undefined" && typeof window.regenFromCtx === "undefined") window.regenFromCtx = regenFromCtx;
   if (typeof regenerateMessage !== "undefined" && typeof window.regenerateMessage === "undefined") window.regenerateMessage = regenerateMessage;
   if (typeof removeAttachment !== "undefined" && typeof window.removeAttachment === "undefined") window.removeAttachment = removeAttachment;
