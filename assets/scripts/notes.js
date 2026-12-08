@@ -94,7 +94,7 @@ class NotesApp {
                     storedNotes = [];
                     for (const rec of index) {
                         if (!rec || !rec.id) continue;
-                        const full = await storage.getJSON('emeraldcore.storage.suite.notes.' + rec.id);
+                        const full = await storage.getJSON('emeraldcore.storage.suite.notes.' + rec.id, undefined, { noFetch: true });
                         storedNotes.push(full && typeof full === 'object' ? full : rec);
                     }
                 }
@@ -188,11 +188,14 @@ class NotesApp {
                         createdAt: note.createdAt || null,
                         modifiedAt: note.modifiedAt || null,
                         updatedAt: note.updatedAt || null,
-                        wordCount: this._noteWordCount(note.content)
+                        wordCount: typeof note.content === 'string' ? this._noteWordCount(note.content) : (note.wordCount || 0)
                     });
                     let raw = null;
                     try { raw = JSON.stringify(note); } catch (_) {}
-                    if (raw !== null) {
+                    if (typeof note.content !== 'string') {
+                        // Index-only stub (lazy content not downloaded yet):
+                        // never overwrite the stored note contents.
+                    } else if (raw !== null) {
                         if (this._savedNoteRaw.get(note.id) !== raw) {
                             if (typeof storage.setRawSync === 'function') storage.setRawSync('emeraldcore.storage.suite.notes.' + note.id, raw);
                             else storage.setJSONSync('emeraldcore.storage.suite.notes.' + note.id, note);
@@ -2696,9 +2699,19 @@ class NotesApp {
 
         if (this.isMobile()) this.closeMobileSidebar();
     }
-    selectNote(noteId) {
+    async selectNote(noteId) {
         const note = this.notes.find(n => n.id === noteId);
         if (!note) return;
+        if (typeof note.content !== 'string' && window.EmeraldAuth && typeof window.EmeraldAuth.fetchSyncKeyNow === 'function') {
+            try {
+                await window.EmeraldAuth.fetchSyncKeyNow('emeraldcore.storage.suite.notes.' + noteId);
+                const full = window.EmeraldIDBStorage
+                    ? await window.EmeraldIDBStorage.getJSON('emeraldcore.storage.suite.notes.' + noteId, undefined, { noFetch: true })
+                    : null;
+                if (full && typeof full === 'object') Object.assign(note, full);
+            } catch (_) {}
+            if (typeof note.content !== 'string') note.content = '';
+        }
         this.currentNoteId = noteId;
         const noteTitle = document.getElementById('noteTitle');
         if (!noteTitle) {

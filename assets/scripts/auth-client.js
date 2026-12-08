@@ -4,8 +4,31 @@
     var STORAGE_KEYS = {
         session: 'emerald.auth.session',
         returnUrl: 'emerald.auth.return_url',
-        syncMeta: '__emerald_sync_meta_v1__'
+        syncMeta: '__emerald_sync_meta_v1__',
+        pendingContent: '__emerald_pending_content_v1__'
     };
+
+    // Large per-item content keys are pulled lazily: indexes and small
+    // items sync immediately, big contents download only when an app
+    // actually opens them (see fetchSyncKeyNow + the storage hook).
+    var DEFERRED_CONTENT_MIN_SIZE = 65536;
+    var DEFERRED_CONTENT_PREFIXES = [
+        'emerald.drive.files.',
+        'en_chat_convs.',
+        'emeraldcore.storage.suite.docs.',
+        'emeraldcore.storage.suite.notes.',
+        'emeraldcore.storage.suite.slides.',
+        'emerald.sheets.workbook.',
+        'emerald.decide.media.v1.'
+    ];
+
+    function isDeferredContentKey(key, entry) {
+        if (!entry || !(Number(entry.size) > DEFERRED_CONTENT_MIN_SIZE)) return false;
+        for (var i = 0; i < DEFERRED_CONTENT_PREFIXES.length; i++) {
+            if (key.indexOf(DEFERRED_CONTENT_PREFIXES[i]) === 0) return true;
+        }
+        return false;
+    }
 
     var HISTORY_KEY = 'emerald.activity.history.v1';
     var HISTORY_MAX_ENTRIES = 400;
@@ -25,6 +48,7 @@
     var storageSyncTimer = null;
     var syncRetryTimer = null;
     var syncInFlight = null;
+    var syncKeyInFlight = {};
     var syncRequestedAgain = false;
     var syncListenersInstalled = false;
     var syncPendingLocal = false;
@@ -1372,6 +1396,7 @@
         var pullDeleteKeys = [];
         var pushKeys = [];
         var hashCheckKeys = [];
+        var deferredKeys = [];
 
         var allKeysSet = new Set();
         localKeysList.forEach(function (key) { allKeysSet.add(key); });
@@ -1395,12 +1420,20 @@
                 return;
             }
             if (lU > rU || lD > rD) { pushKeys.push(key); return; }
-            if (rU > lU || rD > lD) { pullKeys.push(key); return; }
+            if (rU > lU || rD > lD) {
+                if (isDeferredContentKey(key, entry)) deferredKeys.push(key);
+                else pullKeys.push(key);
+                return;
+            }
             if (!entry) {
                 if (hasLocal) pushKeys.push(key);
                 return;
             }
-            if (!hasLocal) { pullKeys.push(key); return; }
+            if (!hasLocal) {
+                if (isDeferredContentKey(key, entry)) deferredKeys.push(key);
+                else pullKeys.push(key);
+                return;
+            }
             if (entry.hash && Number(entry.size) <= 1024 * 1024) hashCheckKeys.push(key);
         });
 
@@ -1963,6 +1996,23 @@
             if (remoteRawByKey[key] == null && pushState.applied.indexOf(key) === -1) failedPullKeys[key] = true;
         });
 
+        // Persist the lazy-content registry: deferred keys awaiting
+        // on-demand fetch, minus anything pulled/deleted/gone this round.
+        try {
+            var pendingRegistry = await storage.getJSON(STORAGE_KEYS.pendingContent, undefined, { noFetch: true });
+            if (!pendingRegistry || typeof pendingRegistry !== 'object') pendingRegistry = {};
+            deferredKeys.forEach(function (key) {
+                var deferredEntry = manifest[key];
+                if (deferredEntry) pendingRegistry[key] = { updated: Number(deferredEntry.updated) || 0, size: Number(deferredEntry.size) || 0 };
+            });
+            pullKeys.forEach(function (key) { delete pendingRegistry[key]; });
+            pullDeleteKeys.forEach(function (key) { delete pendingRegistry[key]; });
+            Object.keys(pendingRegistry).forEach(function (key) {
+                if (!manifest[key]) delete pendingRegistry[key];
+            });
+            await storage.setJSON(STORAGE_KEYS.pendingContent, pendingRegistry, { type: 'import' });
+        } catch (_) {}
+
         var finalManifest = pushState.manifest || manifest || {};
         var endMeta = { updated: {}, deleted: {} };
         try { endMeta = await storage.getSyncMeta(); } catch (_) {}
@@ -2033,6 +2083,84 @@
         emitSyncComplete(emitSnapshot);
         return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, degraded: syncDegraded, changed: syncChanged || pushState.applied.length > 0, tooLargeKeys: [] };
     }
+    // Fetch one deferred (lazy) content key now and store it locally.
+    // Returns true when the local value is present and current afterwards.
+    // Safe to call via the storage layer on every missing/stale read: it
+    // no-ops for keys that are not in the pending registry.
+    function fetchSyncKeyNow(key) {
+        if (!key || typeof key !== 'string') return Promise.resolve(false);
+        if (syncKeyInFlight[key]) return syncKeyInFlight[key];
+        syncKeyInFlight[key] = (async function () {
+            try {
+                var storage = window.EmeraldIDBStorage;
+                if (!storage || typeof storage.getJSON !== 'function') return false;
+                var session = await getSession();
+                if (!session || !session.token) return false;
+                var registry = null;
+                try { registry = await storage.getJSON(STORAGE_KEYS.pendingContent, undefined, { noFetch: true }); } catch (_) {}
+                var entry = registry && typeof registry === 'object' ? registry[key] : null;
+                if (!entry) return false;
+                var meta = null;
+                try { meta = await storage.getSyncMeta(); } catch (_) {}
+                var localStamp = meta && meta.updated ? Number(meta.updated[key]) || 0 : 0;
+                var existingRaw = null;
+                try { existingRaw = await storage.getRaw(key); } catch (_) {}
+                if (existingRaw != null && localStamp >= (Number(entry.updated) || 0)) return false;
+
+                var headers = { Authorization: 'Bearer ' + session.token };
+                var expectedSize = Number(entry.size) || 0;
+                var raw = null;
+                if (expectedSize * 2 + 128 > SYNC_BATCH_MAX_BYTES) {
+                    var offsets = [];
+                    for (var offset = 0; offset < expectedSize; offset += SYNC_SLICE_CHARS) offsets.push(offset);
+                    if (!offsets.length) offsets = [0];
+                    var parts = new Array(offsets.length);
+                    await runPool(offsets, async function (sliceOffset, sliceIndex) {
+                        var part = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=' + sliceOffset + '&limit=' + SYNC_SLICE_CHARS, {
+                            method: 'GET',
+                            headers: headers
+                        });
+                        parts[sliceIndex] = part && typeof part.data === 'string' ? part.data : '';
+                    }, 4);
+                    raw = parts.join('');
+                    if (expectedSize > 0 && raw.length !== expectedSize) return false;
+                } else {
+                    var response = await fetchJson('/api/auth/sync?keys=' + encodeURIComponent(key), {
+                        method: 'GET',
+                        headers: headers
+                    });
+                    var value = response && response.snapshot ? response.snapshot[key] : undefined;
+                    if (value === undefined) return false;
+                    raw = JSON.stringify(value);
+                }
+
+                await storage.setRaw(key, raw, { type: 'import' });
+                try {
+                    var nextMeta = await storage.getSyncMeta();
+                    if (!nextMeta || typeof nextMeta !== 'object') nextMeta = { updated: {}, deleted: {} };
+                    if (!nextMeta.updated || typeof nextMeta.updated !== 'object') nextMeta.updated = {};
+                    if (!nextMeta.deleted || typeof nextMeta.deleted !== 'object') nextMeta.deleted = {};
+                    nextMeta.updated[key] = Number(entry.updated) || 0;
+                    delete nextMeta.deleted[key];
+                    await storage.setSyncMeta(nextMeta);
+                } catch (_) {}
+                try {
+                    var nextRegistry = await storage.getJSON(STORAGE_KEYS.pendingContent, undefined, { noFetch: true });
+                    if (nextRegistry && typeof nextRegistry === 'object' && nextRegistry[key]) {
+                        delete nextRegistry[key];
+                        await storage.setJSON(STORAGE_KEYS.pendingContent, nextRegistry, { type: 'import' });
+                    }
+                } catch (_) {}
+                return true;
+            } catch (_) {
+                return false;
+            } finally {
+                delete syncKeyInFlight[key];
+            }
+        })();
+        return syncKeyInFlight[key];
+    }
+
     async function performSyncLegacy(sessionHint) {
         var session = sessionHint || await getSession();
         if (!session || !session.token) {
@@ -2535,7 +2663,8 @@
         return key === 'emerald.auth.session' ||
             key === 'emerald.auth.return_url' ||
             key === 'emerald.auth.sync_etag' ||
-            key === 'emerald.device.id';
+            key === 'emerald.device.id' ||
+            key === STORAGE_KEYS.pendingContent;
     }
 
     async function exportAccountData() {
@@ -2606,6 +2735,7 @@
         register: register,
         beginOAuth: beginOAuth,
         syncCurrentData: syncCurrentData,
+        fetchSyncKeyNow: fetchSyncKeyNow,
         requestSync: function (options) { requestSyncFromLocalChange(options); },
         getSyncState: getSyncState,
         flushHistory: function () {
@@ -2625,6 +2755,10 @@
             return !!(session && session.user && session.token);
         }
     };
+
+    if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setMissingKeyFetcher === 'function') {
+        try { window.EmeraldIDBStorage.setMissingKeyFetcher(fetchSyncKeyNow); } catch (_) {}
+    }
 
     initializationPromise = (async function () {
         try {

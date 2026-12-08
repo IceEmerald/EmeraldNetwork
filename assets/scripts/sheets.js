@@ -218,6 +218,7 @@ const IO = (() => {
   const RECENT_KEY = 'emeraldcore.suite.sheets.recent';
   const SHARED_PREFIX = 'emerald.sheets.workbook.';
   const SHARED_RECENT_KEY = 'emerald.sheets.recent';
+  const SHARED_INDEX_KEY = 'emerald.sheets.index';
   let dbPromise = null;
 
   function openDB() {
@@ -269,6 +270,36 @@ const IO = (() => {
     if (!s || !s.delete) return;
     try { await s.delete(SHARED_PREFIX + id); } catch (_) {}
   }
+  // Lightweight workbook index ({id,title,updatedAt}[]) so workbook lists
+  // can show lazy (not yet downloaded) workbooks without fetching them.
+  async function readSharedIndex() {
+    const s = sharedStorage();
+    if (!s || !s.getJSON) return [];
+    try {
+      const ix = await s.getJSON(SHARED_INDEX_KEY, undefined, { noFetch: true });
+      return Array.isArray(ix) ? ix : [];
+    } catch (_) { return []; }
+  }
+  async function updateSharedIndex(id, doc) {
+    const s = sharedStorage();
+    if (!s || !s.setJSON || !id) return;
+    try {
+      const ix = await readSharedIndex();
+      const rec = { id: String(id), title: (doc && doc.data && doc.data.title) || '', updatedAt: Number(doc && doc.savedAt) || 0 };
+      const at = ix.findIndex(r => r && String(r.id) === String(id));
+      if (at >= 0) ix[at] = rec; else ix.push(rec);
+      await s.setJSON(SHARED_INDEX_KEY, ix);
+    } catch (_) {}
+  }
+  async function removeFromSharedIndex(id) {
+    const s = sharedStorage();
+    if (!s || !s.setJSON || !id) return;
+    try {
+      const ix = await readSharedIndex();
+      const next = ix.filter(r => r && String(r.id) !== String(id));
+      if (next.length !== ix.length) await s.setJSON(SHARED_INDEX_KEY, next);
+    } catch (_) {}
+  }
 
   async function legacySaveDoc(id, doc) {
     const db = await openDB();
@@ -304,6 +335,7 @@ const IO = (() => {
   async function saveDoc(id, doc) {
     await legacySaveDoc(id, doc);
     await mirrorSharedDoc(id, doc);
+    await updateSharedIndex(id, doc);
     return true;
   }
   async function loadDoc(id) {
@@ -329,18 +361,21 @@ const IO = (() => {
   async function deleteDoc(id) {
     await legacyDeleteDoc(id);
     await removeSharedDoc(id);
+    await removeFromSharedIndex(id);
     return true;
   }
   async function allDocs() {
     const legacyDocs = await legacyAllDocs().catch(() => []);
     const s = sharedStorage();
     let sharedDocs = [];
+    let indexRecords = [];
     if (s && typeof s.listKeys === 'function' && s.getJSON) {
       try {
+        indexRecords = await readSharedIndex();
         const keys = await s.listKeys();
         const ids = keys.filter(k => typeof k === 'string' && k.startsWith(SHARED_PREFIX)).map(k => k.slice(SHARED_PREFIX.length));
         const fetched = await Promise.all(ids.map(async (id) => {
-          try { return { id, doc: await s.getJSON(SHARED_PREFIX + id) }; } catch (_) { return null; }
+          try { return { id, doc: await s.getJSON(SHARED_PREFIX + id, undefined, { noFetch: true }) }; } catch (_) { return null; }
         }));
         sharedDocs = fetched.filter(x => x && x.doc);
       } catch (_) {}
@@ -355,6 +390,11 @@ const IO = (() => {
       if (sharedAt >= legacyAt) byId.set(x.id, x);
       else mirrorSharedDoc(x.id, prev.doc);
     });
+    // Lazy workbooks: known from the index but not downloaded yet.
+    indexRecords.forEach(rec => {
+      if (!rec || !rec.id || byId.has(String(rec.id))) return;
+      byId.set(String(rec.id), { id: String(rec.id), doc: { savedAt: Number(rec.updatedAt) || 0, data: { title: rec.title || '' } } });
+    });
     const sharedIds = new Set(sharedDocs.map(x => x.id));
     const merged = [];
     for (const x of byId.values()) {
@@ -363,9 +403,18 @@ const IO = (() => {
         continue;
       }
       merged.push(x);
-      if (!sharedIds.has(x.id)) mirrorSharedDoc(x.id, x.doc);
+      if (!sharedIds.has(x.id) && x.doc && x.doc.data && Array.isArray(x.doc.data.sheets)) mirrorSharedDoc(x.id, x.doc);
     }
-    return merged.filter(x => x.id !== RECENT_KEY && x.doc);
+    const result = merged.filter(x => x.id !== RECENT_KEY && x.doc);
+    // Backfill the index for workbooks that predate it.
+    const indexIds = new Set(indexRecords.map(r => String(r && r.id)));
+    for (const x of result) {
+      if (x.doc && x.doc.data && Array.isArray(x.doc.data.sheets) && !indexIds.has(String(x.id))) {
+        await updateSharedIndex(x.id, x.doc);
+        indexIds.add(String(x.id));
+      }
+    }
+    return result;
   }
   async function saveRecent(id) {
     const s = sharedStorage();
@@ -11758,7 +11807,7 @@ async function boot() {
 
   if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
     window.EmeraldIDBStorage.subscribe(({ key }) => {
-      if (typeof key === 'string' && key.indexOf('emerald.sheets.workbook.') === 0) {
+      if (typeof key === 'string' && (key.indexOf('emerald.sheets.workbook.') === 0 || key === 'emerald.sheets.index')) {
         renderWelcomeCards();
       }
     });

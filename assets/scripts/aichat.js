@@ -156,6 +156,7 @@ function readConvsFromStorageSync() {
     if (Array.isArray(rec.messages)) { convs.push(rec); continue; }
     const full = S.get(convContentKey(rec.id));
     if (full && typeof full === "object") convs.push(full);
+    else convs.push({ id: rec.id, title: rec.title || "", createdAt: rec.createdAt || 0, updatedAt: rec.updatedAt || 0 });
   }
   return convs;
 }
@@ -228,7 +229,10 @@ function saveConvs(arr) {
     index.push(convIndexRecord(conv));
     let raw = null;
     try { raw = JSON.stringify(conv); } catch (_) {}
-    if (raw !== null) {
+    if (raw !== null && !Array.isArray(conv.messages)) {
+      // Index-only stub (lazy content not downloaded yet): never write
+      // it back over the stored per-conversation content.
+    } else if (raw !== null) {
       if (_convSavedRaw.get(conv.id) !== raw) {
         if (typeof window.EmeraldIDBStorage.setRawSync === "function") window.EmeraldIDBStorage.setRawSync(convContentKey(conv.id), raw);
         else S.set(convContentKey(conv.id), conv);
@@ -2672,10 +2676,17 @@ function renderRecents() {
     item.addEventListener("click", () => loadConversation(item.dataset.convId));
   });
 }
-function loadConversation(id, opts) {
+async function loadConversation(id, opts) {
   const _opts = opts || {};
-  const conv = getConv(id);
+  let conv = getConv(id);
   if (!conv) return;
+  if (!Array.isArray(conv.messages) && window.EmeraldAuth && typeof window.EmeraldAuth.fetchSyncKeyNow === "function") {
+    try { await window.EmeraldAuth.fetchSyncKeyNow(convContentKey(id)); } catch (_) {}
+    try { await hydrateConvs(); } catch (_) {}
+    conv = getConv(id);
+    if (!conv) return;
+    if (!Array.isArray(conv.messages)) conv.messages = [];
+  }
 
   if (state.convId === id && !state.isTemp) return;
   _refreshPanelStateSnapshot();

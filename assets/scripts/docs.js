@@ -1910,11 +1910,11 @@ function startAutosaveSnapshots() {
     } catch (e) {}
   }
 
-  async function loadDocData(id) {
+  async function loadDocData(id, options) {
     try {
       var data = null;
       if (window.EmeraldIDBStorage) {
-        data = await window.EmeraldIDBStorage.getJSON(docDataKey(id));
+        data = await window.EmeraldIDBStorage.getJSON(docDataKey(id), undefined, options);
       }
       return data;
     } catch (e) { return null; }
@@ -2230,6 +2230,9 @@ function startAutosaveSnapshots() {
   async function openDocument(id, logOpen) {
     var data = await loadDocData(id);
     if (!data) { toast("Could not open document", "error"); return; }
+    if (window.EmeraldAuth && typeof window.EmeraldAuth.fetchSyncKeyNow === "function") {
+      try { await window.EmeraldAuth.fetchSyncKeyNow(versionsKey(id)); } catch (e) {}
+    }
     try { togglePrintPreview(false); } catch (e) {}
     currentDocId = id;
     applyDocData(data);
@@ -2420,7 +2423,7 @@ function startAutosaveSnapshots() {
 
     var snapshot = documents.slice(0, 12);
     Promise.all(snapshot.map(async function (meta) {
-      var data = await loadDocData(meta.id);
+      var data = await loadDocData(meta.id, { noFetch: true });
       return { meta: meta, data: data };
     })).then(function (results) {
       if (myToken !== _welcomeRenderToken) return;
@@ -2438,7 +2441,7 @@ function startAutosaveSnapshots() {
           thumb.className = "document-card-thumb";
           var snip = document.createElement("div");
           snip.className = "document-card-snippet" + (snippet ? "" : " is-empty");
-          snip.textContent = snippet ? snippet.slice(0, 220) : "Empty page";
+          snip.textContent = snippet ? snippet.slice(0, 220) : (meta.wordCount > 0 ? "Open to preview" : "Empty page");
           thumb.appendChild(snip);
 
           var info = document.createElement("div");

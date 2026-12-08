@@ -10,6 +10,7 @@
     const cache = new Map();
     const subscribers = new Set();
     const localSubscribers = new Set();
+    let missingKeyFetcher = null;
     const tabRandom = new Uint8Array(16);
     let hasSecureTabId = false;
     try {
@@ -310,6 +311,15 @@
         if (!raw && allowLegacy && shouldScopeKey(key)) {
             raw = readCache(key) || readLocalRaw(key);
         }
+        // Lazy sync content: auth-client registers a fetcher that pulls
+        // deferred large keys on demand. Callers that must not trigger a
+        // network fetch (bulk hydration paths) pass { noFetch: true }.
+        if (missingKeyFetcher && options.noFetch !== true) {
+            try {
+                var fetchedSyncKey = await missingKeyFetcher(String(key));
+                if (fetchedSyncKey) raw = readCache(qualifiedKey) || readLocalRaw(qualifiedKey);
+            } catch (_) {}
+        }
         if (!raw) return null;
         try { return JSON.parse(raw); } catch (_) { return null; }
     }
@@ -588,6 +598,9 @@
         subscribeLocal: function (callback) {
             localSubscribers.add(callback);
             return function () { localSubscribers.delete(callback); };
+        },
+        setMissingKeyFetcher: function (fetcher) {
+            missingKeyFetcher = typeof fetcher === 'function' ? fetcher : null;
         }
     };
 }());

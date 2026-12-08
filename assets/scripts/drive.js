@@ -205,6 +205,26 @@
     var knownDriveContentIds = new Set();
     var _driveDataLoaded = false;
 
+    async function ensureDriveFileContent(file) {
+        if (!file || file.externalApp || (typeof file.dataUrl === 'string' && file.dataUrl)) return file;
+        var s = storage();
+        if (!s || !s.getJSON) return file;
+        try {
+            var content = await s.getJSON(FILES_CONTENT_PREFIX + file.id);
+            if (typeof content === 'string' && content) {
+                file.dataUrl = content;
+                knownDriveContentIds.add(file.id);
+                if (!file.previewText && /\.(txt|md|markdown|json|csv|tsv|xml|yaml|yml|log|js|jsx|ts|tsx|css|html|htm|sql|py|sh)$/i.test(file.name || '')) {
+                    try { file.previewText = previewTextFromDataUrl(content); } catch (_) {}
+                }
+            } else if (content && typeof content.dataUrl === 'string' && content.dataUrl) {
+                file.dataUrl = content.dataUrl;
+                knownDriveContentIds.add(file.id);
+            }
+        } catch (_) {}
+        return file;
+    }
+
     function deleteDriveContentKey(id) {
         var s = storage();
         knownDriveContentIds.delete(id);
@@ -249,7 +269,7 @@
             }
             if (s && s.getJSON) {
                 try {
-                    var content = await s.getJSON(FILES_CONTENT_PREFIX + file.id);
+                    var content = await s.getJSON(FILES_CONTENT_PREFIX + file.id, undefined, { noFetch: true });
                     if (typeof content === 'string' && content) { file.dataUrl = content; knownDriveContentIds.add(file.id); }
                     else if (content && typeof content.dataUrl === 'string' && content.dataUrl) { file.dataUrl = content.dataUrl; knownDriveContentIds.add(file.id); }
                 } catch (_) {}
@@ -282,7 +302,7 @@
                 var deleted = !!trashMap[key];
                 var modifiedAt = record.updatedAt || record.modifiedAt || record.createdAt || Date.now();
                 var payload = record;
-                if (s && s.getJSON) payload = await s.getJSON('emeraldcore.storage.suite.' + mapping[2] + '.' + record.id) || record;
+                if (s && s.getJSON) payload = await s.getJSON('emeraldcore.storage.suite.' + mapping[2] + '.' + record.id, undefined, { noFetch: true }) || record;
                 var sizeBytes = (mapping[2] === 'slides' && payload && Number(payload.dataSizeBytes)) || byteLengthOf(payload);
                 var flags = flagsMap[key] || {};
                 files.push({ id: String(record.id), driveKey: key, name: record.title || 'Untitled ' + mapping[1], type: mapping[1], appType: mapping[2], folder: flags.folder || null,
@@ -314,15 +334,26 @@
                     for (var sheetIndex = 0; sheetIndex < sharedIds.length; sheetIndex++) {
                         var sharedId = sharedIds[sheetIndex];
                         var sharedDoc = null;
-                        try { sharedDoc = await s.getJSON('emerald.sheets.workbook.' + sharedId); } catch (_) {}
+                        try { sharedDoc = await s.getJSON('emerald.sheets.workbook.' + sharedId, undefined, { noFetch: true }); } catch (_) {}
                         if (!sharedDoc) continue;
                         var previousSheet = sheetEntries.get(sharedId);
                         if (!previousSheet || Number(sharedDoc.savedAt || 0) >= Number(previousSheet.savedAt || 0)) sheetEntries.set(sharedId, sharedDoc);
                     }
+                    try {
+                        var sheetIndexRecords = await s.getJSON('emerald.sheets.index', undefined, { noFetch: true });
+                        if (Array.isArray(sheetIndexRecords)) {
+                            sheetIndexRecords.forEach(function (rec) {
+                                if (!rec || !rec.id || sheetEntries.has(String(rec.id))) return;
+                                if (sharedSheetMeta && sharedSheetMeta.deleted && Number(sharedSheetMeta.deleted['emerald.sheets.workbook.' + rec.id]) > 0) return;
+                                sheetEntries.set(String(rec.id), { savedAt: Number(rec.updatedAt) || 0, data: { title: rec.title || '' } });
+                            });
+                        }
+                    } catch (_) {}
                     var sharedSheetIdSet = {};
                     sharedIds.forEach(function (sid) { sharedSheetIdSet[sid] = true; });
                     sheetEntries.forEach(function (rec, id) {
                         if (sharedSheetIdSet[id]) return;
+                        if (!rec || !rec.data || !Array.isArray(rec.data.sheets)) return;
                         if (sharedSheetMeta && sharedSheetMeta.deleted && Number(sharedSheetMeta.deleted['emerald.sheets.workbook.' + id]) > 0) return;
                         try { Promise.resolve(s.setJSON('emerald.sheets.workbook.' + id, rec)).catch(function () {}); } catch (_) {}
                     });
@@ -352,7 +383,7 @@
         try {
             var parts = [];
             var exact = [FOLDERS_KEY, TRASH_KEY, FLAGS_KEY, FILES_KEY,
-                'emeraldcore.storage.suite.docs', 'emeraldcore.storage.suite.notes', 'emeraldcore.storage.suite.slides'];
+                'emeraldcore.storage.suite.docs', 'emeraldcore.storage.suite.notes', 'emeraldcore.storage.suite.slides', 'emerald.sheets.index'];
             for (var i = 0; i < exact.length; i++) parts.push(exact[i] + ':' + (await s.getRaw(exact[i]) || ''));
             for (var f = 0; f < files.length; f++) {
                 var file = files[f];
@@ -1691,8 +1722,9 @@
         if (window.showToast) window.showToast('Permanently deleted ' + toPurge.length + (toPurge.length === 1 ? ' item' : ' items') + '.');
     }
 
-    function openDriveFile(file) {
+    async function openDriveFile(file) {
         if (!file) return;
+        if (!file.externalApp) await ensureDriveFileContent(file);
         file.lastOpenedAt = Date.now();
         flagsMap[file.driveKey || file.id] = Object.assign({}, flagsMap[file.driveKey || file.id], { lastOpenedAt: file.lastOpenedAt });
         saveDriveFlags();
@@ -1969,7 +2001,8 @@
         }
     }
 
-    function previewDriveFile(file) {
+    async function previewDriveFile(file) {
+        if (file && !file.externalApp) await ensureDriveFileContent(file);
         var bodyHtml = '';
         var mime = String(file.mimeType || '').toLowerCase();
         if (file.dataUrl && (/^image\//.test(mime) || file.type === 'image')) bodyHtml = '<div class="drive-preview-image-wrap"><img class="drive-preview-image" src="' + esc(file.dataUrl) + '" alt="' + esc(file.name) + '"></div>';
@@ -2049,6 +2082,7 @@
             } catch (error) { console.error('[Drive] export failed', error); if (window.showToast) window.showToast(error.message || 'Could not export this file.'); }
             return;
         }
+        await ensureDriveFileContent(file);
         if (!file.dataUrl) return;
         var anchor = document.createElement('a');
         var safeDataUrl = safeDownloadUrl(file.dataUrl);
@@ -2126,6 +2160,7 @@
 
     async function fileBytesForZip(file) {
         if (file.externalApp) return suiteFileBytes(file);
+        await ensureDriveFileContent(file);
         if (!file.dataUrl) throw new Error(file.name + ' has no downloadable data.');
         return bytesFromBase64DataUrl(file.dataUrl).bytes;
     }
