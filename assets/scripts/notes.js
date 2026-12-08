@@ -328,6 +328,16 @@ class NotesApp {
         this.dbUrl = 'https://emeraldnetworkweb-default-rtdb.asia-southeast1.firebasedatabase.app';
         this.collabDb = true;
         this.collabUser = this.loadCollaboratorInfo();
+        this.refreshCollaboratorProfile().catch(() => {});
+        try {
+            window.addEventListener('emerald-auth-changed', () => { this.refreshCollaboratorProfile().catch(() => {}); });
+            const collabStorage = window.EmeraldIDBStorage;
+            if (collabStorage && typeof collabStorage.subscribe === 'function') {
+                collabStorage.subscribe((change) => {
+                    if (change && change.key === 'emerald.account.profile') this.refreshCollaboratorProfile().catch(() => {});
+                });
+            }
+        } catch (_) {}
         this._setupConnectionMonitor();
         window.addEventListener('visibilitychange', () => {
             if (document.hidden) this.leaveCollaboration();
@@ -553,6 +563,62 @@ class NotesApp {
         this.setStoredValue('emeraldcore.storage.suite.notes.collaborator', collaborator);
         return collaborator;
     }
+    async _loadAccountProfile() {
+        try {
+            const storage = window.EmeraldIDBStorage;
+            if (storage && typeof storage.getJSON === 'function') {
+                const p = await storage.getJSON('emerald.account.profile', undefined, { noFetch: true });
+                if (p && typeof p === 'object') return p;
+            }
+        } catch (_) {}
+        return null;
+    }
+    _profileDisplayName(profile) {
+        if (profile && typeof profile.name === 'string' && profile.name.trim()) {
+            return profile.name.trim().slice(0, 60);
+        }
+        try {
+            const storage = window.EmeraldIDBStorage;
+            const session = storage && typeof storage.getJSONSync === 'function'
+                ? storage.getJSONSync('emerald.auth.session') : null;
+            const email = session && session.user && session.user.email ? String(session.user.email) : '';
+            if (email.indexOf('@') > 0) {
+                const words = email.split('@')[0].trim().replace(/[._-]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+                    .map(w => w.charAt(0).toUpperCase() + w.slice(1));
+                const derived = words.join(' ').trim();
+                if (derived) return derived.slice(0, 60);
+            }
+        } catch (_) {}
+        return '';
+    }
+    _profilePhoto(profile) {
+        const photo = profile && typeof profile.photo === 'string' ? profile.photo : '';
+        return photo.indexOf('data:image/') === 0 && photo.length <= 200 * 1024 ? photo : '';
+    }
+    async _refreshIdentityFromProfile() {
+        if (!this.collabUser) return false;
+        const profile = await this._loadAccountProfile();
+        const displayName = this._profileDisplayName(profile);
+        const photo = this._profilePhoto(profile);
+        let changed = false;
+        if (displayName && this.collabUser.name !== displayName) { this.collabUser.name = displayName; changed = true; }
+        if ((this.collabUser.photo || '') !== photo) { this.collabUser.photo = photo; changed = true; }
+        if (changed) {
+            try { this.setStoredValue('emeraldcore.storage.suite.notes.collaborator', this.collabUser); } catch (_) {}
+        }
+        return changed;
+    }
+    async refreshCollaboratorProfile() {
+        const changed = await this._refreshIdentityFromProfile().catch(() => false);
+        if (!changed) return;
+        if (this.collabSessionId) this.updateActiveUserPresence();
+        if (this._activeUsers && this.collabUser && this._activeUsers[this.collabUser.id]) {
+            this._activeUsers[this.collabUser.id].name = this.collabUser.name;
+            this._activeUsers[this.collabUser.id].photo = this.collabUser.photo || '';
+            this.renderCollabBar(this._activeUsers);
+            this.renderShareCollaborators(this._activeUsers);
+        }
+    }
     checkShareSessionFromURL() {
         const params = new URLSearchParams(window.location.search);
         const sessionId = params.get('collab');
@@ -715,7 +781,8 @@ class NotesApp {
             if (!silent) this.showToast('Failed to join session. Please try again.');
         }
     }
-    openShareModal() {
+    async openShareModal() {
+        await this._refreshIdentityFromProfile().catch(() => {});
         if (!this.currentNoteId && !this.collabMode) return;
         const note = this.notes.find(n => n.id === this.currentNoteId);
         const existingSess = note ? this._getSessionByNoteId(note.id) : null;
@@ -742,6 +809,7 @@ class NotesApp {
             const ownerEntry = {
                 id: this.collabUser.id,
                 name: safeName,
+                photo: this.collabUser.photo || '',
                 color: this.collabUser.color || '#00b894',
                 cursor: null,
                 updatedAt: new Date().toISOString(),
@@ -854,12 +922,14 @@ class NotesApp {
     }
     async updateActiveUserPresence() {
         if (!this.collabSessionId || !this.collabUser) return;
+        await this._refreshIdentityFromProfile().catch(() => {});
         const safeName = (this.collabUser.name && this.collabUser.name !== 'undefined')
             ? this.collabUser.name
             : ('User ' + (this.collabUser.id || '').slice(0, 4));
         await this._dbPatch(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`, {
             id: this.collabUser.id,
             name: safeName,
+            photo: this.collabUser.photo || '',
             color: this.collabUser.color || '#00b894',
             cursor: null,
             updatedAt: new Date().toISOString(),
@@ -1134,7 +1204,16 @@ class NotesApp {
             container.innerHTML = '';
             users.forEach(user => {
                 const badge = document.createElement('span');
-                badge.textContent = this._safeUserName(user) + (user.isOwner ? ' (Owner)' : '');
+                const badgePhoto = (typeof user.photo === 'string' && user.photo.indexOf('data:image/') === 0 && user.photo.length <= 250000)
+                    ? user.photo.replace(/"/g, '') : '';
+                if (badgePhoto) {
+                    const badgeImg = document.createElement('img');
+                    badgeImg.src = badgePhoto;
+                    badgeImg.alt = '';
+                    badgeImg.className = 'collab-badge-img';
+                    badge.appendChild(badgeImg);
+                }
+                badge.appendChild(document.createTextNode(this._safeUserName(user) + (user.isOwner ? ' (Owner)' : '')));
                 badge.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:' + (user.color || '#00b894') + ';color:#fff;padding:6px 10px;border-radius:999px;font-size:13px;';
                 container.appendChild(badge);
             });
@@ -1164,8 +1243,13 @@ class NotesApp {
             const displayName = this._safeUserName(user);
             const initial = displayName[0].toUpperCase();
             const isMe = user.id === this.collabUser.id;
-            return `<div class="collab-avatar${isMe ? ' collab-avatar-me' : ''}" style="background:${user.color || '#00b894'}" title="${displayName}${isMe ? ' (You)' : ''}${user.isOwner ? ' · Owner' : ''}">
-                ${initial}
+            const photo = (typeof user.photo === 'string' && user.photo.indexOf('data:image/') === 0 && user.photo.length <= 250000)
+                ? user.photo.replace(/"/g, '') : '';
+            const avatarInner = photo
+                ? `<img class="collab-avatar-img" src="${photo}" alt="">`
+                : initial;
+            return `<div class="collab-avatar${isMe ? ' collab-avatar-me' : ''}" style="background:${user.color || '#00b894'}" title="${this.escapeHtml(displayName).replace(/"/g, '&quot;')}${isMe ? ' (You)' : ''}${user.isOwner ? ' · Owner' : ''}">
+                ${avatarInner}
                 ${user.isOwner ? `<span class="collab-avatar-crown" title="Session Owner"><svg width="13" height="10" viewBox="0 0 13 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 8.5L2.5 3.5L5.5 6.5L6.5 1L7.5 6.5L10.5 3.5L12 8.5H1Z" stroke="#FFD700" stroke-width="1.4" stroke-linejoin="round" fill="rgba(255,215,0,0.15)"/></svg></span>` : ''}
             </div>`;
         }).join('');
@@ -1508,6 +1592,7 @@ class NotesApp {
                 this._dbPatch(`/sharednotes/${sid}/activeUsers/${this.collabUser.id}`, {
                     id: this.collabUser.id,
                     name: this.collabUser.name,
+                    photo: this.collabUser.photo || '',
                     color: this.collabUser.color,
                     cursor: null,
                     updatedAt: new Date().toISOString(),

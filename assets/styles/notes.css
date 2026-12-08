@@ -780,6 +780,22 @@
         filter: drop-shadow(0 1px 3px rgba(0,0,0,0.4));
         pointer-events: none;
     }
+    .collab-avatar-img {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        pointer-events: none;
+    }
+    .collab-badge-img {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex: 0 0 auto;
+        background: rgba(255,255,255,.25);
+    }
     .collab-avatar-overflow {
         background: #e5e7eb !important;
         color: #374151 !important;
