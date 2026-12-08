@@ -124,7 +124,9 @@ class NotesApp {
                     this.saveNotesToStorage();
                 }
             }
+            this._notesLoaded = true;
         } catch (error) {
+            this._notesLoaded = false;
             console.error('Error loading notes from storage:', error);
             this.notes = [];
         }
@@ -150,6 +152,20 @@ class NotesApp {
         });
     }
     saveNotesToStorage() {
+        const _storageCheck = window.EmeraldIDBStorage;
+        if (_storageCheck && !this._notesLoaded && typeof _storageCheck.getJSONSync === 'function') {
+            try {
+                const existingIndex = _storageCheck.getJSONSync('emeraldcore.storage.suite.notes');
+                if (Array.isArray(existingIndex) && existingIndex.length) {
+                    const incomingIds = new Set((this.notes || []).filter(n => n && n.id && !n._isCollabNote).map(n => n.id));
+                    const missing = existingIndex.filter(rec => rec && rec.id && !incomingIds.has(rec.id));
+                    if (missing.length) {
+                        console.warn('[Notes] saveNotesToStorage skipped: notes not loaded yet, refusing to overwrite stored index.', missing.length);
+                        return;
+                    }
+                }
+            } catch (_) {}
+        }
         try {
             const toSave = this.notes.filter(n => !n._isCollabNote);
             const storage = window.EmeraldIDBStorage;

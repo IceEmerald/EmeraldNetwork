@@ -203,6 +203,7 @@
     var FILES_KEY = 'emerald.drive.files';
     var FILES_CONTENT_PREFIX = 'emerald.drive.files.';
     var knownDriveContentIds = new Set();
+    var _driveDataLoaded = false;
 
     function deleteDriveContentKey(id) {
         var s = storage();
@@ -254,6 +255,7 @@
             }
         }));
         if (legacyInlineFiles) {
+            _driveDataLoaded = true;
             try { await saveDriveData(); } catch (_) {}
         }
         folders.forEach(function (folder) { folder.trashed = !!(folder.trashed || trashMap[folder.id]); });
@@ -323,6 +325,7 @@
                 var data = rec && rec.data || {}; var key = 'sheets:' + id; var flags = flagsMap[key] || {}; var modifiedAt = rec && rec.savedAt || Date.now(); var sizeBytes = byteLengthOf(data); files.push({ id: String(id), driveKey: key, name: data.title || 'Untitled spreadsheet', type: 'sheet', appType: 'sheets', folder: flags.folder || null, size: formatBytes(sizeBytes), sizeBytes: sizeBytes, previewData: data, previewText: suitePreviewText('sheets', data), modifiedAt: modifiedAt, lastOpenedAt: flags.lastOpenedAt || 0, modified: relativeOrOriginalDate(modifiedAt), starred: !!flags.starred, shared: !!(flags.sharedWith && flags.sharedWith.length), sharedWith: flags.sharedWith || [], trashed: !!trashMap[key], externalApp: true });
             });
         } catch (_) {}
+        _driveDataLoaded = true;
         if (ensureSuiteFolders()) await saveDriveData();
         loading = false;
     }
@@ -361,6 +364,20 @@
     function saveDriveData() {
         var s = storage();
         if (!s || !s.setJSON) return Promise.resolve();
+        if (!_driveDataLoaded && s.getJSONSync) {
+            try {
+                var existingIndex = s.getJSONSync(FILES_KEY);
+                if (Array.isArray(existingIndex) && existingIndex.length) {
+                    var incomingIds = {};
+                    files.filter(function (f) { return !f.externalApp; }).forEach(function (f) { incomingIds[f.id] = true; });
+                    var missingExisting = existingIndex.filter(function (rec) { return rec && rec.id && !incomingIds[rec.id]; });
+                    if (missingExisting.length) {
+                        console.warn('[Drive] saveDriveData skipped: data not loaded yet, refusing to overwrite stored index.', missingExisting.length);
+                        return Promise.resolve();
+                    }
+                }
+            } catch (_) {}
+        }
         files.forEach(function (file) {
             var key = file.driveKey || file.id;
             flagsMap[key] = Object.assign({}, flagsMap[key], { starred: !!file.starred, sharedWith: file.sharedWith || [], folder: file.folder || null, lastOpenedAt: file.lastOpenedAt || 0 });

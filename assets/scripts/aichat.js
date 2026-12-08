@@ -138,6 +138,7 @@ let state = {
 };
 const CONV_CONTENT_PREFIX = CONV_KEY + ".";
 let _convsCache = null;
+let _convsHydrated = false;
 const _convSavedRaw = new Map();
 let _convSavedIds = new Set();
 function convContentKey(id) {
@@ -170,11 +171,13 @@ function rememberConvStates(convs) {
 async function hydrateConvs() {
   if (!window.EmeraldIDBStorage) {
     _convsCache = S.get(CONV_KEY) || [];
+    _convsHydrated = true;
     return _convsCache;
   }
   try { await window.EmeraldIDBStorage.ready(); } catch (_) {}
   const convs = readConvsFromStorageSync();
   _convsCache = convs;
+  _convsHydrated = true;
   rememberConvStates(convs);
   const index = S.get(CONV_KEY) || [];
   if (Array.isArray(index) && index.some((rec) => rec && Array.isArray(rec.messages))) {
@@ -184,9 +187,11 @@ async function hydrateConvs() {
 }
 function loadConvs() {
   if (_convsCache) return _convsCache;
+  const storageReady = !window.EmeraldIDBStorage || typeof window.EmeraldIDBStorage.isReady !== "function" || window.EmeraldIDBStorage.isReady();
   const convs = readConvsFromStorageSync();
-  if (convs.length) {
+  if (convs.length && storageReady) {
     _convsCache = convs;
+    _convsHydrated = true;
     rememberConvStates(convs);
     return convs;
   }
@@ -199,6 +204,20 @@ function saveConvs(arr) {
     S.set(CONV_KEY, arr);
     _convsCache = arr;
     return;
+  }
+  if (!_convsHydrated) {
+    // Never let a not-yet-loaded (e.g. fresh/incognito) state overwrite the
+    // stored conversation index: that would hide every existing
+    // conversation on every device once synced.
+    const storedIndex = S.get(CONV_KEY);
+    if (Array.isArray(storedIndex) && storedIndex.length) {
+      const incomingIds = new Set((arr || []).filter((c) => c && c.id).map((c) => c.id));
+      const missing = storedIndex.filter((rec) => rec && rec.id && !incomingIds.has(rec.id));
+      if (missing.length) {
+        console.warn("[AIChat] saveConvs skipped: conversations not hydrated yet, refusing to overwrite stored index.", missing.length);
+        return;
+      }
+    }
   }
   _convsCache = arr;
   const seen = new Set();
