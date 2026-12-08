@@ -1593,6 +1593,15 @@
                 }
                 groups.push(group);
             }
+            var completedSlices = 0;
+            function emitChunkProgress() {
+                try {
+                    window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
+                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
+                    }));
+                } catch (_) {}
+            }
+            emitChunkProgress();
             var appliedSeen = false;
             await runPool(groups, async function (group) {
                 var result = await fetchJson('/api/auth/sync', {
@@ -1606,6 +1615,8 @@
                     })
                 });
                 notePushResult(result);
+                completedSlices += group.length;
+                emitChunkProgress();
                 if (result && Array.isArray(result.appliedKeys) && result.appliedKeys.indexOf(entry.key) >= 0) appliedSeen = true;
             }, 4);
             if (!appliedSeen) {
@@ -2064,6 +2075,15 @@
                 }
                 groups.push(group);
             }
+            var completedSlices = 0;
+            function emitChunkProgress() {
+                try {
+                    window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
+                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
+                    }));
+                } catch (_) {}
+            }
+            emitChunkProgress();
             var appliedSeen = false;
             await runPool(groups, async function (group) {
                 var result = await fetchJson('/api/auth/sync', {
@@ -2077,6 +2097,8 @@
                     })
                 });
                 notePushResult(result);
+                completedSlices += group.length;
+                emitChunkProgress();
                 if (result && Array.isArray(result.appliedKeys) && result.appliedKeys.indexOf(entry.key) >= 0) appliedSeen = true;
             }, 4);
             if (!appliedSeen) {

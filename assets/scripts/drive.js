@@ -3548,9 +3548,49 @@
         input.click();
     }
 
-    function readFileAsDataUrl(file) {
+    var uploadProgressEl = null;
+
+    function ensureUploadProgressEl() {
+        if (uploadProgressEl && document.body.contains(uploadProgressEl)) return uploadProgressEl;
+        var el = document.createElement('div');
+        el.className = 'drive-upload-progress';
+        el.setAttribute('role', 'status');
+        el.innerHTML = '<div class="drive-upload-progress-head"><span class="drive-upload-progress-title"></span><span class="drive-upload-progress-pct"></span></div>'
+            + '<div class="drive-upload-progress-track"><div class="drive-upload-progress-bar"></div></div>'
+            + '<div class="drive-upload-progress-sub"></div>';
+        document.body.appendChild(el);
+        uploadProgressEl = el;
+        return el;
+    }
+
+    function showUploadProgress(title, percent, sub) {
+        var el = ensureUploadProgressEl();
+        el.querySelector('.drive-upload-progress-title').textContent = title || '';
+        el.querySelector('.drive-upload-progress-pct').textContent = (percent === null || percent === undefined) ? '' : Math.round(percent) + '%';
+        el.querySelector('.drive-upload-progress-sub').textContent = sub || '';
+        var bar = el.querySelector('.drive-upload-progress-bar');
+        if (percent === null || percent === undefined) {
+            bar.classList.add('is-indeterminate');
+            bar.style.width = '';
+        } else {
+            bar.classList.remove('is-indeterminate');
+            bar.style.width = Math.max(0, Math.min(100, percent)) + '%';
+        }
+        el.classList.add('is-visible');
+    }
+
+    function hideUploadProgress() {
+        if (uploadProgressEl) uploadProgressEl.classList.remove('is-visible');
+    }
+
+    function readFileAsDataUrl(file, onProgress) {
         return new Promise(function (resolve, reject) {
             var reader = new FileReader();
+            if (typeof onProgress === 'function') {
+                reader.addEventListener('progress', function (event) {
+                    if (event.lengthComputable) onProgress(event.loaded, event.total);
+                });
+            }
             reader.onload = function () { resolve(String(reader.result || '')); };
             reader.onerror = function () { reject(reader.error || new Error('Unable to read file')); };
             reader.readAsDataURL(file);
@@ -3569,6 +3609,11 @@
         setActiveNav('mydrive');
         renderCrumbs();
         showSkeleton();
+        var totalBytes = entries.reduce(function (sum, e) { return sum + (e.file.size || 0); }, 0);
+        var completedBytes = 0;
+        var importedIds = [];
+        var uploadTitle = entries.length === 1 ? (entries[0].file.name || 'file') : (entries.length + ' files');
+        showUploadProgress(uploadTitle, totalBytes ? 0 : null, 'Reading files…');
         try {
             for (var i = 0; i < entries.length; i++) {
                 var entry = entries[i];
@@ -3591,12 +3636,29 @@
                 if (isTextLikeFile({ name: name, mimeType: file.type || 'application/octet-stream' })) {
                     try { previewText = (await file.text()).slice(0, 20000); } catch (_) {}
                 }
-                files.push({ id: 'file_' + randomToken(12), name: name, type: type, folder: parent, size: formatBytes(file.size), sizeBytes: file.size, mimeType: file.type || 'application/octet-stream', dataUrl: await readFileAsDataUrl(file), previewText: previewText, modifiedAt: Date.now(), modified: 'Just now', created: new Date().toISOString(), starred: false, shared: false, trashed: false });
+                var dataUrl = await readFileAsDataUrl(file, function (loaded) {
+                    showUploadProgress(name, totalBytes ? ((completedBytes + (loaded || 0)) / totalBytes) * 100 : null, 'Reading…');
+                });
+                var recordId = 'file_' + randomToken(12);
+                files.push({ id: recordId, name: name, type: type, folder: parent, size: formatBytes(file.size), sizeBytes: file.size, mimeType: file.type || 'application/octet-stream', dataUrl: dataUrl, previewText: previewText, modifiedAt: Date.now(), modified: 'Just now', created: new Date().toISOString(), starred: false, shared: false, trashed: false });
+                importedIds.push(recordId);
+                completedBytes += file.size || 0;
+                showUploadProgress(name, totalBytes ? (completedBytes / totalBytes) * 100 : null, 'Reading…');
             }
+            showUploadProgress(uploadTitle, null, 'Saving locally…');
             await saveDriveData();
+            var verifyStorage = storage();
+            if (verifyStorage && typeof verifyStorage.getRaw === 'function') {
+                for (var verifyIndex = 0; verifyIndex < importedIds.length; verifyIndex++) {
+                    var storedRaw = await verifyStorage.getRaw(FILES_CONTENT_PREFIX + importedIds[verifyIndex]);
+                    if (storedRaw == null) throw new Error('File was not saved locally (storage unavailable or full).');
+                }
+            }
+            hideUploadProgress();
             if (window.showToast) window.showToast(entries.length + (entries.length === 1 ? ' file uploaded' : ' files uploaded'));
             render();
         } catch (error) {
+            hideUploadProgress();
             console.warn('[Drive] upload failed', error);
             if (window.showToast) window.showToast('Could not upload these files. Check available storage and try again.');
             render();
@@ -4045,6 +4107,18 @@
         });
         window.addEventListener('emerald-sync-complete', async function () {
             try { await loadDriveData(); render(); updateDriveStorage(); } catch (_) {}
+            hideUploadProgress();
+        });
+        window.addEventListener('emerald-sync-progress', function (event) {
+            var detail = event && event.detail;
+            if (!detail || !detail.total) return;
+            var label = 'Syncing to your account…';
+            if (typeof detail.key === 'string' && detail.key.indexOf(FILES_CONTENT_PREFIX) === 0) {
+                var progressFileId = detail.key.slice(FILES_CONTENT_PREFIX.length);
+                var progressFile = files.find(function (f) { return String(f.id) === progressFileId; });
+                label = 'Syncing ' + (progressFile ? ('“' + progressFile.name + '”') : 'large file') + ' to your account…';
+            }
+            showUploadProgress(label, (detail.sent / detail.total) * 100, 'Uploading…');
         });
         var store = storage();
         if (store && store.subscribe) store.subscribe(function (change) {
