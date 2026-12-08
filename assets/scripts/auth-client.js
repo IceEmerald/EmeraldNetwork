@@ -10,6 +10,7 @@
     var HISTORY_KEY = 'emerald.activity.history.v1';
     var HISTORY_MAX_ENTRIES = 400;
     var SYNC_POLL_MS = 15000;
+    var SYNC_POLL_MAX_MS = 5 * 60 * 1000;
     var SYNC_DEBOUNCE_MS = 300;
     var SYNC_MAX_BACKOFF_MS = 60000;
     var SYNC_REQUEST_TIMEOUT_MS = 15000;
@@ -19,6 +20,8 @@
     var SYNC_SLICE_CHARS = 262144;
 
     var autoSyncTimer = null;
+    var autoSyncRunning = false;
+    var idlePollDelayMs = SYNC_POLL_MS;
     var storageSyncTimer = null;
     var syncRetryTimer = null;
     var syncInFlight = null;
@@ -83,20 +86,11 @@
         } catch (_) {}
     }
 
-    // Fine-grained progress for UI indicators. Detail fields when present:
-    // phase ('starting'|'manifest'|'pull'|'push'|'...'), key, done, total,
-    // bytesDone, bytesTotal. Distinct from the older
-    // 'emerald-sync-progress' event, whose {key, sent, total} shape is
-    // per-key chunked-upload progress consumed by Drive.
-    function emitSyncProgress(detail) {
-        try {
-            window.dispatchEvent(new CustomEvent('emerald-sync-detail', { detail: detail || {} }));
-        } catch (_) {}
-    }
 
     function requestSyncFromLocalChange(options) {
         if (resettingAccountData) return;
         syncPendingLocal = true;
+        idlePollDelayMs = SYNC_POLL_MS;
         if (storageSyncTimer) {
             clearTimeout(storageSyncTimer);
         }
@@ -142,21 +136,32 @@
         }, syncBackoffDelay());
     }
 
-    function startAutoSync() {
-        if (autoSyncTimer) return;
-
-        startRealtimeDeviceSync();
-        setSyncState('idle');
-
-        autoSyncTimer = window.setInterval(function () {
+    // Adaptive polling: fast (15s) right after activity, backing off to
+    // 5 minutes while rounds keep finding nothing changed. Local writes,
+    // tab visibility returns, and network recovery reset the delay.
+    // Hidden tabs don't poll at all (visibilitychange syncs on return).
+    function scheduleAutoSyncPoll() {
+        if (!autoSyncRunning) return;
+        if (autoSyncTimer) clearTimeout(autoSyncTimer);
+        autoSyncTimer = window.setTimeout(function () {
+            autoSyncTimer = null;
+            if (!autoSyncRunning) return;
             if (navigator.onLine === false) {
                 setSyncState('offline');
+                scheduleAutoSyncPoll();
                 return;
             }
-            // Respect failure/degraded backoff: without this the 15s poll
+            if (document.visibilityState === 'hidden') {
+                scheduleAutoSyncPoll();
+                return;
+            }
+            // Respect failure/degraded backoff: without this the poll
             // would override the exponential retry delay and hammer the
             // manifest/keys endpoints whenever a key keeps failing.
-            if (syncFailureCount > 0 && lastSyncAttemptAt > 0 && Date.now() - lastSyncAttemptAt < syncBackoffDelay()) return;
+            if (syncFailureCount > 0 && lastSyncAttemptAt > 0 && Date.now() - lastSyncAttemptAt < syncBackoffDelay()) {
+                scheduleAutoSyncPoll();
+                return;
+            }
             getSession().then(function (session) {
                 if (!session || !session.token) {
                     stopAutoSync();
@@ -164,8 +169,30 @@
                     return null;
                 }
                 return syncCurrentData();
-            }).catch(function () {});
-        }, SYNC_POLL_MS);
+            }).then(function (result) {
+                if (!autoSyncRunning) return;
+                if (result && (result.changed || result.pendingLocalChanges || result.degraded)) {
+                    idlePollDelayMs = SYNC_POLL_MS;
+                } else {
+                    idlePollDelayMs = Math.min(SYNC_POLL_MAX_MS, idlePollDelayMs * 2);
+                }
+                scheduleAutoSyncPoll();
+            }).catch(function () {
+                if (!autoSyncRunning) return;
+                idlePollDelayMs = SYNC_POLL_MS;
+                scheduleAutoSyncPoll();
+            });
+        }, idlePollDelayMs);
+    }
+
+    function startAutoSync() {
+        if (autoSyncRunning) return;
+        autoSyncRunning = true;
+        idlePollDelayMs = SYNC_POLL_MS;
+
+        startRealtimeDeviceSync();
+        setSyncState('idle');
+        scheduleAutoSyncPoll();
 
         if (!syncListenersInstalled) {
             syncListenersInstalled = true;
@@ -268,7 +295,7 @@
     }
 
     function devicePollDelay() {
-        if (!realtimeDeviceFailures) return 15000;
+        if (!realtimeDeviceFailures) return 60000;
         var backoff = Math.min(60000, 5000 * Math.pow(2, realtimeDeviceFailures));
         return Math.round(backoff * (0.75 + Math.random() * 0.5));
     }
@@ -313,9 +340,10 @@
     }
 
     function stopAutoSync() {
+        autoSyncRunning = false;
         stopRealtimeDeviceSync();
         if (autoSyncTimer) {
-            clearInterval(autoSyncTimer);
+            clearTimeout(autoSyncTimer);
             autoSyncTimer = null;
         }
         if (storageSyncTimer) {
@@ -1283,7 +1311,6 @@
         }
 
         setSyncState('syncing');
-        emitSyncProgress({ phase: 'starting' });
         if (window.EmeraldHistory && typeof window.EmeraldHistory.flush === 'function') {
             try { await window.EmeraldHistory.flush(); } catch (_) {}
         }
@@ -1384,6 +1411,7 @@
         // Network/auth failures (no HTTP status, or 401/403-auth/404)
         // still abort the whole sync via handleAuthSyncError.
         var syncDegraded = false;
+        var syncChanged = false;
         function isFatalSyncError(error) {
             if (!error || !error.status) return true;
             if (error.status === 401 || error.status === 404) return true;
@@ -1628,35 +1656,18 @@
         }
 
         // Apply pulls first so they survive any later upload failure.
-        var pullTotalCount = pullKeys.length + pullDeleteKeys.length;
-        var pullTotalBytes = 0;
-        pullKeys.forEach(function (key) { pullTotalBytes += Number(manifest[key] && manifest[key].size) || 0; });
-        var pullDoneCount = 0;
-        var pullDoneBytes = 0;
-        function emitPullProgress(key) {
-            emitSyncProgress({
-                phase: 'pull',
-                key: key || '',
-                done: pullDoneCount,
-                total: pullTotalCount,
-                bytesDone: pullDoneBytes,
-                bytesTotal: pullTotalBytes
-            });
-        }
-        emitPullProgress('');
         try {
             for (var deleteIndex = 0; deleteIndex < pullDeleteKeys.length; deleteIndex++) {
                 await storage.delete(pullDeleteKeys[deleteIndex], null, { preserveSyncMeta: true, type: 'import' });
-                pullDoneCount++;
-                emitPullProgress(pullDeleteKeys[deleteIndex]);
+                syncChanged = true;
             }
             for (var pullIndex = 0; pullIndex < pullKeys.length; pullIndex++) {
                 var pullKey = pullKeys[pullIndex];
                 var pullRaw = remoteRawByKey[pullKey];
-                if (pullRaw != null) await storage.setRaw(pullKey, pullRaw, { type: 'import' });
-                pullDoneCount++;
-                pullDoneBytes += Number(manifest[pullKey] && manifest[pullKey].size) || 0;
-                emitPullProgress(pullKey);
+                if (pullRaw != null) {
+                    await storage.setRaw(pullKey, pullRaw, { type: 'import' });
+                    syncChanged = true;
+                }
             }
         } catch (error) {
             await handleAuthSyncError(error);
@@ -1691,6 +1702,7 @@
             if (mergedHistory) {
                 if (JSON.stringify(mergedHistory) !== JSON.stringify(localHistory)) {
                     await storage.setJSON(HISTORY_KEY, mergedHistory, { type: 'import' });
+                    syncChanged = true;
                 }
                 var shouldPushHistory = needHistoryFetch
                     ? JSON.stringify(mergedHistory) !== JSON.stringify(remoteHistory)
@@ -1739,12 +1751,14 @@
                     emitSnapshot['emerald.account.devices'] = mergedDevices;
                     if (JSON.stringify(mergedDevices) !== JSON.stringify(localDevices || null)) {
                         await storage.setJSON('emerald.account.devices', mergedDevices, { type: 'import' });
+                        syncChanged = true;
                     }
                 }
                 if (Object.prototype.hasOwnProperty.call(deviceSnapshot, 'emerald.account.signout_requests')) {
                     emitSnapshot['emerald.account.signout_requests'] = deviceSnapshot['emerald.account.signout_requests'];
                     if (JSON.stringify(deviceSnapshot['emerald.account.signout_requests']) !== JSON.stringify(localSignout)) {
                         await storage.setJSON('emerald.account.signout_requests', deviceSnapshot['emerald.account.signout_requests'], { type: 'import' });
+                        syncChanged = true;
                     }
                 }
             } else if (Array.isArray(localDevices)) {
@@ -1850,7 +1864,7 @@
             function emitChunkProgress() {
                 try {
                     window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
-                        detail: { phase: 'push-chunk', key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
+                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
                     }));
                 } catch (_) {}
             }
@@ -1922,29 +1936,9 @@
                 currentBytes += entry.bytes + 64;
             });
             if (currentBatch.length) batches.push(currentBatch);
-            var pushBytesByKey = {};
-            var pushTotalBytes = 0;
-            pushEntries.forEach(function (entry) {
-                pushBytesByKey[entry.key] = Number(entry.bytes) || 0;
-                pushTotalBytes += Number(entry.bytes) || 0;
-            });
-            function emitPushProgress(key) {
-                var bytesDone = 0;
-                pushState.applied.forEach(function (appliedKey) { bytesDone += pushBytesByKey[appliedKey] || 0; });
-                emitSyncProgress({
-                    phase: 'push',
-                    key: key || '',
-                    done: pushState.applied.length,
-                    total: pushEntries.length,
-                    bytesDone: bytesDone,
-                    bytesTotal: pushTotalBytes
-                });
-            }
-            if (pushEntries.length) emitPushProgress('');
             for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
                 try {
                     await pushEntriesWithSplit(batches[batchIndex]);
-                    emitPushProgress(batches[batchIndex].length ? batches[batchIndex][batches[batchIndex].length - 1].key : '');
                 } catch (error) {
                     // One rejected batch must not block the remaining
                     // batches/singles; its keys keep their local stamps
@@ -1955,7 +1949,6 @@
             for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
                 try {
                     await uploadRawChunks(singles[singleIndex]);
-                    emitPushProgress(singles[singleIndex].key);
                 } catch (error) {
                     await noteIsolatableError(error);
                 }
@@ -2038,7 +2031,7 @@
         lastSyncErrorCode = syncDegraded ? 'SYNC_PARTIAL' : '';
         setSyncState((pendingLocalChanges || syncDegraded) ? 'syncing' : 'synced');
         emitSyncComplete(emitSnapshot);
-        return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, degraded: syncDegraded, tooLargeKeys: [] };
+        return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, degraded: syncDegraded, changed: syncChanged || pushState.applied.length > 0, tooLargeKeys: [] };
     }
     async function performSyncLegacy(sessionHint) {
         var session = sessionHint || await getSession();
@@ -2053,7 +2046,6 @@
         }
 
         setSyncState('syncing');
-        emitSyncProgress({ phase: 'starting' });
 
         if (window.EmeraldHistory && typeof window.EmeraldHistory.flush === 'function') {
             try { await window.EmeraldHistory.flush(); } catch (_) {}
@@ -2255,10 +2247,8 @@
         });
         var pullKeys = Object.keys(pullSnapshot);
         if (pullKeys.length) {
-            emitSyncProgress({ phase: 'pull', key: '', done: 0, total: pullKeys.length, bytesDone: 0, bytesTotal: 0 });
             pullSnapshot[STORAGE_KEYS.syncMeta] = mergedSnapshot[STORAGE_KEYS.syncMeta];
             await importAccountData(pullSnapshot);
-            emitSyncProgress({ phase: 'pull', key: '', done: pullKeys.length, total: pullKeys.length, bytesDone: 0, bytesTotal: 0 });
             emitSyncComplete(mergedSnapshot);
         }
 
@@ -2382,7 +2372,7 @@
             function emitChunkProgress() {
                 try {
                     window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
-                        detail: { phase: 'push-chunk', key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
+                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
                     }));
                 } catch (_) {}
             }
@@ -2459,29 +2449,8 @@
             });
             if (currentBatch.length) batches.push(currentBatch);
 
-            var legacyPushBytesByKey = {};
-            var legacyPushTotalBytes = 0;
-            pushEntries.forEach(function (entry) {
-                legacyPushBytesByKey[entry.key] = Number(entry.bytes) || 0;
-                legacyPushTotalBytes += Number(entry.bytes) || 0;
-            });
-            function emitLegacyPushProgress(key) {
-                var bytesDone = 0;
-                pushState.applied.forEach(function (appliedKey) { bytesDone += legacyPushBytesByKey[appliedKey] || 0; });
-                emitSyncProgress({
-                    phase: 'push',
-                    key: key || '',
-                    done: pushState.applied.length,
-                    total: pushEntries.length,
-                    bytesDone: bytesDone,
-                    bytesTotal: legacyPushTotalBytes
-                });
-            }
-            if (pushEntries.length) emitLegacyPushProgress('');
-
             for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
                 await pushEntriesWithSplit(batches[batchIndex]);
-                emitLegacyPushProgress(batches[batchIndex].length ? batches[batchIndex][batches[batchIndex].length - 1].key : '');
             }
             for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
                 var singleEntry = singles[singleIndex];
@@ -2492,7 +2461,6 @@
                 }
                 if (pushState.protocol2) await uploadKeyChunks(singleEntry);
                 else await pushEntriesWithSplit([singleEntry]);
-                emitLegacyPushProgress(singleEntry.key);
             }
         } catch (error) {
             await handleAuthSyncError(error);
@@ -2536,7 +2504,7 @@
         }
         emitSyncComplete(mergedSnapshot);
 
-        return { ok: true, snapshot: mergedSnapshot, pendingLocalChanges: pendingLocalChanges, tooLargeKeys: pushState.tooLarge.slice() };
+        return { ok: true, snapshot: mergedSnapshot, pendingLocalChanges: pendingLocalChanges, changed: pullKeys.length > 0 || pushState.applied.length > 0, tooLargeKeys: pushState.tooLarge.slice() };
     }
     async function importDeviceRegistry(snapshot) {
         if (!snapshot || typeof snapshot !== 'object') return;

@@ -295,11 +295,6 @@
     }
     function setSyncing(on) {
         state.syncing = on;
-        const el = $('syncIndicator');
-        const text = $('syncText');
-        if (!el) return;
-        el.classList.toggle('syncing', on);
-        if (text) text.textContent = on ? 'Syncing…' : 'All changes synced';
     }
 
     async function refresh(opts) {
@@ -850,9 +845,6 @@
                 if (e.target === $(id)) closeModal(id);
             });
         });
-
-        const syncEl = $('syncIndicator');
-        if (syncEl) syncEl.addEventListener('click', () => refresh({}));
 
         const profileBtn = $('profileBtn'), accountPop = $('accountPop');
         if (profileBtn && accountPop) {
