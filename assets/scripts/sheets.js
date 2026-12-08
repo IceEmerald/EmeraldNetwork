@@ -11756,6 +11756,14 @@ async function boot() {
   await loadLastOrNew();
   showWelcomeScreen(true);
 
+  if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
+    window.EmeraldIDBStorage.subscribe(({ key }) => {
+      if (typeof key === 'string' && key.indexOf('emerald.sheets.workbook.') === 0) {
+        renderWelcomeCards();
+      }
+    });
+  }
+
   if (window.emeraldsuiteAgent && window.emeraldsuiteAgent.onSync) {
     window.emeraldsuiteAgent.onSync((msg) => {
       if (msg && msg.type === 'es-edit' && msg.app === 'sheets' && msg.id && WB && msg.id === WB.id) {

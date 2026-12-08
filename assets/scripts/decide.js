@@ -550,7 +550,7 @@
     function restoreMedia() {
         const storage = window.EmeraldIDBStorage;
         if (!storage || typeof storage.getJSON !== 'function') return;
-        storage.getJSON(MEDIA_STORAGE_KEY, null, { allowLegacy: false }).then(async function (media) {
+        return storage.getJSON(MEDIA_STORAGE_KEY, null, { allowLegacy: false }).then(async function (media) {
             if (state.media.length || !Array.isArray(media)) return;
             const legacy = media.some(function (item) {
                 return item && typeof item.base64 === 'string' && item.base64;
@@ -718,6 +718,7 @@
     function renderQuestions() {
         const grid = $('#questionGrid');
         if (!grid) return;
+        grid.removeAttribute('aria-busy');
 
         const animateResults = animateResultsOnce;
         animateResultsOnce = false;
@@ -2469,15 +2470,48 @@
     /* Init                                                                */
     /* ------------------------------------------------------------------ */
 
+    let _decideRemotePending = false;
+    let _decideRefreshQueued = false;
+
+    async function reloadDecideFromStorage() {
+        await loadState();
+        state.media = [];
+        await restoreMedia();
+        renderAll();
+        if (state.selectedId === 'input') renderInspector();
+        drawEdges();
+    }
+
+    function queueDecideRefresh() {
+        if (_decideRefreshQueued) return;
+        _decideRefreshQueued = true;
+        setTimeout(async function () {
+            _decideRefreshQueued = false;
+            if (dragInfo || connectInfo) { queueDecideRefresh(); return; }
+            if (!_decideRemotePending) return;
+            _decideRemotePending = false;
+            try { await reloadDecideFromStorage(); } catch (_) {}
+        }, 300);
+    }
+
     function init() {
         function start() {
             bindEvents();
-            renderAll();
             applyPan();
-            restoreMedia();
-            requestAnimationFrame(function () {
-                drawEdges();
-                setTimeout(drawEdges, 120);
+            if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
+                window.EmeraldIDBStorage.subscribe(function (change) {
+                    if (!change || change.type !== 'import') return;
+                    if (change.key !== STORAGE_STATE && !(typeof change.key === 'string' && change.key.startsWith(MEDIA_CONTENT_PREFIX))) return;
+                    _decideRemotePending = true;
+                    queueDecideRefresh();
+                });
+            }
+            Promise.resolve(restoreMedia()).catch(function () {}).then(function () {
+                renderAll();
+                requestAnimationFrame(function () {
+                    drawEdges();
+                    setTimeout(drawEdges, 120);
+                });
             });
         }
         Promise.resolve(loadState()).then(start, start);

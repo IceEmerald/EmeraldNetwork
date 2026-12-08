@@ -254,8 +254,8 @@
                 } catch (_) {}
             }
         }));
+        _driveDataLoaded = true;
         if (legacyInlineFiles) {
-            _driveDataLoaded = true;
             try { await saveDriveData(); } catch (_) {}
         }
         folders.forEach(function (folder) { folder.trashed = !!(folder.trashed || trashMap[folder.id]); });
@@ -4048,7 +4048,11 @@
         });
         var store = storage();
         if (store && store.subscribe) store.subscribe(function (change) {
-            if (change && [FOLDERS_KEY, FILES_KEY, TRASH_KEY, FLAGS_KEY, 'emeraldcore.storage.suite.docs', 'emeraldcore.storage.suite.notes', 'emeraldcore.storage.suite.slides'].indexOf(change.key) !== -1) {
+            if (!change || typeof change.key !== 'string') return;
+            var watchedExact = [FOLDERS_KEY, FILES_KEY, TRASH_KEY, FLAGS_KEY, 'emeraldcore.storage.suite.docs', 'emeraldcore.storage.suite.notes', 'emeraldcore.storage.suite.slides'];
+            var watchedPrefixes = [FILES_CONTENT_PREFIX, 'emeraldcore.storage.suite.docs.', 'emeraldcore.storage.suite.slides.', 'emeraldcore.storage.suite.notes.'];
+            var watched = watchedExact.indexOf(change.key) !== -1 || watchedPrefixes.some(function (prefix) { return change.key.indexOf(prefix) === 0; });
+            if (watched) {
                 loadDriveData().then(function () { render(); updateDriveStorage(); }).catch(function () {});
             }
         });

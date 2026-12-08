@@ -174,7 +174,11 @@
                             <div class="dc-port dc-port--out" data-port="out" data-node="input" title="Drag to connect to a question"></div>
                         </section>
 
-                        <div class="dc-question-grid" id="questionGrid"></div>
+                        <div class="dc-question-grid" id="questionGrid" aria-busy="true">
+                            <div class="loading-placeholder loading-card" aria-hidden="true"><span class="loading-thumb"></span><span class="loading-line wide"></span><span class="loading-line"></span><span class="loading-line short"></span></div>
+                            <div class="loading-placeholder loading-card" aria-hidden="true"><span class="loading-thumb"></span><span class="loading-line wide"></span><span class="loading-line"></span><span class="loading-line short"></span></div>
+                            <div class="loading-placeholder loading-card" aria-hidden="true"><span class="loading-thumb"></span><span class="loading-line wide"></span><span class="loading-line"></span><span class="loading-line short"></span></div>
+                        </div>
                     </div>
                 </div>
             </main>
@@ -209,7 +213,7 @@
     <script src="assets/scripts/idb-storage.js?v=2"></script>
     <script src="assets/scripts/auth-client.js?v=8"></script>
     <script src="assets/scripts/auth-guard.js"></script>
-    <script src="assets/scripts/decide.js?v=34"></script>
+    <script src="assets/scripts/decide.js?v=35"></script>
     <script src="assets/scripts/rightclick.js"></script>
 </body>
 
