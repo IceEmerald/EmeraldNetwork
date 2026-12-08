@@ -79,7 +79,19 @@
     }
 
     function uid(prefix) {
-        return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9);
+        const bytes = new Uint8Array(9);
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+            crypto.getRandomValues(bytes);
+        } else {
+            let seed = Date.now();
+            for (let i = 0; i < bytes.length; i++) {
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                bytes[i] = seed & 0xff;
+            }
+        }
+        let hex = '';
+        bytes.forEach(function (b) { hex += ('0' + b.toString(16)).slice(-2); });
+        return (prefix || 'id') + '_' + hex;
     }
 
     function clamp(value, min, max) {
@@ -231,24 +243,17 @@
         }
     }
 
-    function safeStorageSet(key, value) {
-        try {
-            localStorage.setItem(key, value);
-        } catch (error) {
-            /* storage can be unavailable in private modes */
-        }
-    }
-
     function persistStateObject(obj) {
         const storage = window.EmeraldIDBStorage;
         if (storage && typeof storage.setJSONSync === 'function') {
             try {
                 storage.setJSONSync(STORAGE_STATE, obj);
                 try { localStorage.removeItem(STORAGE_STATE); } catch (_) {}
-                return;
             } catch (_) {}
         }
-        safeStorageSet(STORAGE_STATE, JSON.stringify(obj));
+        // No localStorage fallback: sensitive app state is never written
+        // to clear-text web storage. If IndexedDB is unavailable the
+        // state simply lives in memory for this page session.
     }
 
     /* ------------------------------------------------------------------ */

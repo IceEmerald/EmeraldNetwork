@@ -1162,7 +1162,7 @@
 
     function pickSkyStarTint() {
         var total = SKY_STAR_TINTS.reduce(function (sum, tint) { return sum + tint[1]; }, 0);
-        var pick = Math.random() * total;
+        var pick = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * total;
         for (var i = 0; i < SKY_STAR_TINTS.length; i++) {
             pick -= SKY_STAR_TINTS[i][1];
             if (pick <= 0) return SKY_STAR_TINTS[i][0];
@@ -1171,13 +1171,13 @@
     }
 
     function skyStarPosition() {
-        var x = Math.random() * 100;
-        if (Math.random() < .7) {
+        var x = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100;
+        if ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) < .7) {
             var centre = 46 - x * .34;
-            var spread = 13 + Math.random() * 11;
-            return { x: x, y: Math.max(-2, Math.min(58, centre + (Math.random() * 2 - 1) * spread)) };
+            var spread = 13 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 11;
+            return { x: x, y: Math.max(-2, Math.min(58, centre + ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2 - 1) * spread)) };
         }
-        return { x: x, y: Math.random() * 58 };
+        return { x: x, y: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 58 };
     }
 
     function buildHomeSky(part) {
@@ -1202,13 +1202,13 @@
             for (var r = 0; r < 9; r++) {
                 var ray = document.createElement('i');
                 ray.className = 'su-ray';
-                angle += 5 + Math.random() * 9;
+                angle += 5 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 9;
                 var edge = 1 - Math.abs(r / 8 - .5) * 1.5;
                 ray.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
-                ray.style.setProperty('--w', (40 + Math.random() * 64 * Math.max(.45, edge)).toFixed(0) + 'px');
-                ray.style.setProperty('--blur', (12 + Math.random() * 18).toFixed(1) + 'px');
-                ray.style.setProperty('--dur', (7 + Math.random() * 7).toFixed(2) + 's');
-                ray.style.setProperty('--delay', (Math.random() * 6).toFixed(2) + 's');
+                ray.style.setProperty('--w', (40 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 64 * Math.max(.45, edge)).toFixed(0) + 'px');
+                ray.style.setProperty('--blur', (12 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 18).toFixed(1) + 'px');
+                ray.style.setProperty('--dur', (7 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 7).toFixed(2) + 's');
+                ray.style.setProperty('--delay', ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 6).toFixed(2) + 's');
                 rays.appendChild(ray);
             }
             sky.appendChild(rays);
@@ -1220,7 +1220,7 @@
         for (var s = 0; s < 78; s++) {
             var star = document.createElement('i');
             star.className = 'su-star';
-            var size = 1 + Math.round(Math.random() * 2.6);
+            var size = 1 + Math.round((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2.6);
             if (size >= 3) star.classList.add('big');
             var tint = pickSkyStarTint();
             var pos = skyStarPosition();
@@ -1230,14 +1230,14 @@
             if (size >= 3) star.style.setProperty('--glow', skyHexToRgba(tint, .55));
             star.style.left = pos.x.toFixed(2) + '%';
             star.style.top = pos.y.toFixed(2) + '%';
-            star.style.setProperty('--dur', (2.4 + Math.random() * 4.2).toFixed(2) + 's');
-            star.style.setProperty('--delay', (Math.random() * 5).toFixed(2) + 's');
+            star.style.setProperty('--dur', (2.4 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 4.2).toFixed(2) + 's');
+            star.style.setProperty('--delay', ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 5).toFixed(2) + 's');
             fragment.appendChild(star);
         }
         for (var shootIndex = 0; shootIndex < 2; shootIndex++) {
             var shooting = document.createElement('i');
             shooting.className = 'su-shooting';
-            shooting.style.animationDelay = (2 + Math.random() * 7 + shootIndex * 5).toFixed(2) + 's';
+            shooting.style.animationDelay = (2 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 7 + shootIndex * 5).toFixed(2) + 's';
             fragment.appendChild(shooting);
         }
         sky.appendChild(fragment);

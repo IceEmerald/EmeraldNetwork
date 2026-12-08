@@ -2656,19 +2656,19 @@
         var count = window.innerWidth <= 860 ? 45 : 110;
         for (var i = 0; i < count; i++) {
             var star = document.createElement('span');
-            var size = (Math.random() * 1.6 + 0.6).toFixed(2);
-            star.style.left = (Math.random() * 100).toFixed(2) + '%';
-            star.style.top = (Math.random() * 100).toFixed(2) + '%';
+            var size = ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 1.6 + 0.6).toFixed(2);
+            star.style.left = ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100).toFixed(2) + '%';
+            star.style.top = ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100).toFixed(2) + '%';
             star.style.width = size + 'px';
             star.style.height = size + 'px';
-            star.style.animationDuration = (2.5 + Math.random() * 4).toFixed(2) + 's';
-            star.style.animationDelay = (Math.random() * 5).toFixed(2) + 's';
-            if (Math.random() < 0.06) {
+            star.style.animationDuration = (2.5 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 4).toFixed(2) + 's';
+            star.style.animationDelay = ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 5).toFixed(2) + 's';
+            if ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) < 0.06) {
                 star.style.boxShadow = '0 0 6px 1px rgba(180, 255, 200, 0.9)';
                 star.style.width = (parseFloat(size) + 1.2).toFixed(2) + 'px';
                 star.style.height = (parseFloat(size) + 1.2).toFixed(2) + 'px';
             }
-            var pick = Math.random();
+            var pick = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
             star.style.background =
                 pick < 0.20 ? 'rgba(255, 255, 255, 0.95)' :
                     (pick < 0.45 ? 'rgba(230, 255, 235, 0.85)' :

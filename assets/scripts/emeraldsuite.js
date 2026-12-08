@@ -1000,7 +1000,7 @@
 
     function pickStarTint() {
         const total = STAR_TINTS.reduce((n, t) => n + t[1], 0);
-        let r = Math.random() * total;
+        let r = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * total;
         for (const [hex, w] of STAR_TINTS) {
             r -= w;
             if (r <= 0) return hex;
@@ -1010,13 +1010,13 @@
 
     function starPosition() {
         const BAND = 0.7;
-        if (Math.random() < BAND) {
-            const x = Math.random() * 100;
+        if ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) < BAND) {
+            const x = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100;
             const centre = 46 - x * 0.34;
-            const spread = 13 + Math.random() * 11;
-            return { x: x, y: Math.max(-2, Math.min(58, centre + (Math.random() * 2 - 1) * spread)) };
+            const spread = 13 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 11;
+            return { x: x, y: Math.max(-2, Math.min(58, centre + ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2 - 1) * spread)) };
         }
-        return { x: Math.random() * 100, y: Math.random() * 58 };
+        return { x: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100, y: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 58 };
     }
 
     function buildSky(part) {
@@ -1031,7 +1031,7 @@
             const star = document.createElement('i');
             star.className = 'su-star';
 
-            const size = 1 + Math.round(Math.random() * 2.6);
+            const size = 1 + Math.round((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2.6);
             if (size >= 3) star.classList.add('big');
 
             const tint = pickStarTint();
@@ -1044,14 +1044,14 @@
             const pos = starPosition();
             star.style.left = pos.x.toFixed(2) + '%';
             star.style.top = pos.y.toFixed(2) + '%';
-            star.style.setProperty('--dur', (2.4 + Math.random() * 4.2).toFixed(2) + 's');
-            star.style.setProperty('--delay', (Math.random() * 5).toFixed(2) + 's');
+            star.style.setProperty('--dur', (2.4 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 4.2).toFixed(2) + 's');
+            star.style.setProperty('--delay', ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 5).toFixed(2) + 's');
             frag.appendChild(star);
         }
         for (let i = 0; i < 2; i++) {
             const shoot = document.createElement('i');
             shoot.className = 'su-shooting';
-            shoot.style.animationDelay = (2 + Math.random() * 7 + i * 5).toFixed(2) + 's';
+            shoot.style.animationDelay = (2 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 7 + i * 5).toFixed(2) + 's';
             frag.appendChild(shoot);
         }
         sky.appendChild(frag);
@@ -1067,16 +1067,16 @@
             const ray = document.createElement('i');
             ray.className = 'su-ray';
 
-            const gap = 5 + Math.random() * 9;
+            const gap = 5 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 9;
             angle += i === 0 ? gap : gap;
             ray.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
 
             const edge = 1 - Math.abs(i / (COUNT - 1) - 0.5) * 1.5;
-            ray.style.setProperty('--w', (40 + Math.random() * 64 * Math.max(.45, edge)).toFixed(0) + 'px');
+            ray.style.setProperty('--w', (40 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 64 * Math.max(.45, edge)).toFixed(0) + 'px');
 
-            ray.style.setProperty('--blur', (12 + Math.random() * 18).toFixed(1) + 'px');
-            ray.style.setProperty('--dur', (7 + Math.random() * 7).toFixed(2) + 's');
-            ray.style.setProperty('--delay', (Math.random() * 6).toFixed(2) + 's');
+            ray.style.setProperty('--blur', (12 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 18).toFixed(1) + 'px');
+            ray.style.setProperty('--dur', (7 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 7).toFixed(2) + 's');
+            ray.style.setProperty('--delay', ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 6).toFixed(2) + 's');
             holder.appendChild(ray);
         }
         sky.appendChild(holder);

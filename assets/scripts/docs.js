@@ -6952,15 +6952,15 @@ function startAutosaveSnapshots() {
     for (var i = 0; i < count; i++) {
       var piece = document.createElement("div");
       piece.className = "confetti-piece";
-      piece.style.left = Math.random() * 100 + "%";
-      piece.style.background = colors[Math.floor(Math.random() * colors.length)];
-      piece.style.animationDelay = (Math.random() * 0.6) + "s";
-      piece.style.animationDuration = (2 + Math.random() * 1.2) + "s";
-      var w = 6 + Math.random() * 8;
-      var h = 8 + Math.random() * 10;
+      piece.style.left = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100 + "%";
+      piece.style.background = colors[Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * colors.length)];
+      piece.style.animationDelay = ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 0.6) + "s";
+      piece.style.animationDuration = (2 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 1.2) + "s";
+      var w = 6 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 8;
+      var h = 8 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 10;
       piece.style.width = w + "px";
       piece.style.height = h + "px";
-      if (Math.random() > 0.5) piece.style.borderRadius = "50%";
+      if ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) > 0.5) piece.style.borderRadius = "50%";
       container.appendChild(piece);
       (function (p) {
         setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 3400);

@@ -1652,7 +1652,7 @@ const BUILTINS = {
   logten:(x)=>(Math.log10?Math.log10(x):Math.log(x)/Math.LN10),
   exp:(x)=>Math.exp(x),
 
-  random:(a,b)=>{ if(b===undefined) return Math.floor(Math.random()*(a+1)); return Math.floor(Math.random()*(b-a+1))+a; },
+  random:(a,b)=>{ if(b===undefined) return Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296)*(a+1)); return Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296)*(b-a+1))+a; },
   randomseed:(s)=>{  },
 
   length:(s)=>String(s).length,

@@ -433,7 +433,7 @@
     const idx =
       typeof _cryptoInt === "function"
         ? _cryptoInt(LIVE_GREETINGS.length)
-        : Math.floor(Math.random() * LIVE_GREETINGS.length);
+        : Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * LIVE_GREETINGS.length);
     heading.textContent = LIVE_GREETINGS[idx](displayName);
   }
 
