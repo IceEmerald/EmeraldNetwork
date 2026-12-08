@@ -235,6 +235,7 @@
         files = Array.isArray(files) ? files : [];
         trashMap = trashMap && typeof trashMap === 'object' ? trashMap : {};
         flagsMap = flagsMap && typeof flagsMap === 'object' ? flagsMap : {};
+        var hadLocalDriveData = (Array.isArray(files) && files.length > 0) || (Array.isArray(folders) && folders.length > 0);
         // Native file contents live in per-file keys
         // (`emerald.drive.files.<id>`) so one large file does not force the
         // whole Drive index to be re-uploaded on every change. Legacy
@@ -333,7 +334,10 @@
             });
         } catch (_) {}
         _driveDataLoaded = true;
-        if (ensureSuiteFolders()) await saveDriveData();
+        if (ensureSuiteFolders()) {
+            var authSyncState = window.EmeraldAuth && window.EmeraldAuth.getSyncState ? window.EmeraldAuth.getSyncState() : null;
+            if (hadLocalDriveData || (authSyncState && authSyncState.lastSyncedAt > 0)) await saveDriveData();
+        }
         loading = false;
     }
 

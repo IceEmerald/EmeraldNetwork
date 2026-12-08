@@ -1397,6 +1397,120 @@
             throw error;
         }
 
+        var INDEX_CONTENT_PREFIXES = {
+            'emerald.drive.files': 'emerald.drive.files.',
+            'en_chat_convs': 'en_chat_convs.',
+            'emeraldcore.storage.suite.notes': 'emeraldcore.storage.suite.notes.',
+            'emerald.decide.media.v1': 'emerald.decide.media.v1.',
+            'emeraldcore.storage.suite.docs': 'emeraldcore.storage.suite.docs.',
+            'emeraldcore.storage.suite.slides': 'emeraldcore.storage.suite.slides.'
+        };
+
+        function contentKeyGoneLocally(contentKey) {
+            var del = localDel(contentKey);
+            if (!del) return false;
+            var entry = manifest[contentKey];
+            return del > (entry ? (Number(entry.updated) || 0) : 0);
+        }
+
+        try {
+            // Empty-index protection: a fresh device may persist an empty
+            // index before its first pull finishes. Never let that overwrite
+            // a non-empty remote index unless every remote item is deleted.
+            for (var emptyIndexPos = 0; emptyIndexPos < Object.keys(INDEX_CONTENT_PREFIXES).length; emptyIndexPos++) {
+                var emptyIndexKey = Object.keys(INDEX_CONTENT_PREFIXES)[emptyIndexPos];
+                if (!manifest[emptyIndexKey] || pushKeys.indexOf(emptyIndexKey) === -1) continue;
+                var emptyLocalRaw = null;
+                try { emptyLocalRaw = await storage.getRaw(emptyIndexKey); } catch (_) {}
+                if (emptyLocalRaw == null || emptyLocalRaw.length > 65536) continue;
+                var emptyLocalValue = null;
+                try { emptyLocalValue = JSON.parse(emptyLocalRaw); } catch (_) {}
+                if (!Array.isArray(emptyLocalValue) || emptyLocalValue.length !== 0) continue;
+                var contentPrefixForEmpty = INDEX_CONTENT_PREFIXES[emptyIndexKey];
+                var remoteContentKeys = Object.keys(manifest).filter(function (mk) { return mk.indexOf(contentPrefixForEmpty) === 0; });
+                var allContentTombstoned = remoteContentKeys.length > 0 && remoteContentKeys.every(function (contentKey) {
+                    return contentKeyGoneLocally(contentKey);
+                });
+                if (!allContentTombstoned) {
+                    pushKeys = pushKeys.filter(function (k) { return k !== emptyIndexKey; });
+                    if (pullKeys.indexOf(emptyIndexKey) === -1) pullKeys.push(emptyIndexKey);
+                }
+            }
+
+            // Union merge for modest indexes present on both sides: keep
+            // local records, append remote-only records that are not
+            // tombstoned on either side, and drop locally-present records
+            // whose content was deleted remotely.
+            var indexInspectKeys = [];
+            Object.keys(INDEX_CONTENT_PREFIXES).forEach(function (indexKey) {
+                if (!manifest[indexKey]) return;
+                if (Number(manifest[indexKey].size) > 4 * 1024 * 1024) return;
+                if (pushKeys.indexOf(indexKey) === -1 && pullKeys.indexOf(indexKey) === -1 && !localKeySet[indexKey]) return;
+                indexInspectKeys.push(indexKey);
+            });
+            if (indexInspectKeys.length) {
+                await fetchRemoteValues(indexInspectKeys.filter(function (k) { return remoteRawByKey[k] == null; }));
+                for (var inspectIndex = 0; inspectIndex < indexInspectKeys.length; inspectIndex++) {
+                    var inspectKey = indexInspectKeys[inspectIndex];
+                    var remoteIndexRaw = remoteRawByKey[inspectKey];
+                    if (remoteIndexRaw == null) continue;
+                    var remoteIndex = null;
+                    try { remoteIndex = JSON.parse(remoteIndexRaw); } catch (_) {}
+                    if (!Array.isArray(remoteIndex)) continue;
+                    var localIndexRaw = null;
+                    try { localIndexRaw = await storage.getRaw(inspectKey); } catch (_) {}
+                    if (localIndexRaw == null || localIndexRaw.length > 4 * 1024 * 1024) continue;
+                    var localIndex = null;
+                    try { localIndex = JSON.parse(localIndexRaw); } catch (_) {}
+                    if (!Array.isArray(localIndex)) continue;
+                    var inspectPrefix = INDEX_CONTENT_PREFIXES[inspectKey];
+                    var inspectItemGone = function (id) {
+                        var contentKey = inspectPrefix + id;
+                        if (contentKeyGoneLocally(contentKey)) return true;
+                        var entry = manifest[contentKey];
+                        return !!(entry && Number(entry.deleted) > 0 && Number(entry.deleted) >= Number(entry.updated) && Number(entry.deleted) > localUpd(contentKey));
+                    };
+                    var mergedIndex = [];
+                    var mergedIds = new Set();
+                    localIndex.forEach(function (rec) {
+                        if (!rec || !rec.id || inspectItemGone(rec.id)) return;
+                        mergedIndex.push(rec);
+                        mergedIds.add(String(rec.id));
+                    });
+                    remoteIndex.forEach(function (rec) {
+                        if (!rec || !rec.id) return;
+                        if (mergedIds.has(String(rec.id)) || inspectItemGone(rec.id)) return;
+                        mergedIndex.push(rec);
+                        mergedIds.add(String(rec.id));
+                    });
+                    if (JSON.stringify(mergedIndex) === JSON.stringify(localIndex) && JSON.stringify(mergedIndex) === JSON.stringify(remoteIndex)) continue;
+                    if (JSON.stringify(mergedIndex) !== JSON.stringify(localIndex)) {
+                        await storage.setJSON(inspectKey, mergedIndex);
+                        startMeta.updated[inspectKey] = Date.now();
+                        delete startMeta.deleted[inspectKey];
+                    } else {
+                        var bumpedStamp = Date.now();
+                        try {
+                            var freshMeta = await storage.getSyncMeta();
+                            if (!freshMeta || typeof freshMeta !== 'object') freshMeta = { updated: {}, deleted: {} };
+                            if (!freshMeta.updated || typeof freshMeta.updated !== 'object') freshMeta.updated = {};
+                            if (!freshMeta.deleted || typeof freshMeta.deleted !== 'object') freshMeta.deleted = {};
+                            freshMeta.updated[inspectKey] = bumpedStamp;
+                            delete freshMeta.deleted[inspectKey];
+                            await storage.setSyncMeta(freshMeta);
+                        } catch (_) {}
+                        startMeta.updated[inspectKey] = bumpedStamp;
+                        delete startMeta.deleted[inspectKey];
+                    }
+                    pullKeys = pullKeys.filter(function (k) { return k !== inspectKey; });
+                    if (pushKeys.indexOf(inspectKey) === -1) pushKeys.push(inspectKey);
+                }
+            }
+        } catch (error) {
+            await handleAuthSyncError(error);
+            throw error;
+        }
+
         // Apply pulls first so they survive any later upload failure.
         try {
             for (var deleteIndex = 0; deleteIndex < pullDeleteKeys.length; deleteIndex++) {
