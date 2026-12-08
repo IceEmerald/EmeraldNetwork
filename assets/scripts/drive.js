@@ -338,7 +338,44 @@
             var authSyncState = window.EmeraldAuth && window.EmeraldAuth.getSyncState ? window.EmeraldAuth.getSyncState() : null;
             if (hadLocalDriveData || (authSyncState && authSyncState.lastSyncedAt > 0)) await saveDriveData();
         }
+        lastDriveSignature = await driveRenderSignature();
         loading = false;
+    }
+
+    // Cheap fingerprint of everything the grid renders from. Sync rounds
+    // that change nothing (settled polls, identical re-imports) must not
+    // rebuild the grid and reload every thumbnail.
+    var lastDriveSignature = null;
+    async function driveRenderSignature() {
+        var s = storage();
+        if (!s || !s.getRaw) return null;
+        try {
+            var parts = [];
+            var exact = [FOLDERS_KEY, TRASH_KEY, FLAGS_KEY, FILES_KEY,
+                'emeraldcore.storage.suite.docs', 'emeraldcore.storage.suite.notes', 'emeraldcore.storage.suite.slides'];
+            for (var i = 0; i < exact.length; i++) parts.push(exact[i] + ':' + (await s.getRaw(exact[i]) || ''));
+            for (var f = 0; f < files.length; f++) {
+                var file = files[f];
+                if (!file || file.externalApp || !file.id) continue;
+                parts.push('c:' + file.id + ':' + ((await s.getRaw(FILES_CONTENT_PREFIX + file.id) || '').length));
+            }
+            if (typeof s.listKeys === 'function') {
+                var sharedKeys = (await s.listKeys()).filter(function (k) { return typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0; }).sort();
+                for (var j = 0; j < sharedKeys.length; j++) parts.push(sharedKeys[j] + ':' + ((await s.getRaw(sharedKeys[j]) || '').length));
+            }
+            return parts.join('');
+        } catch (_) {
+            return null;
+        }
+    }
+
+    async function reloadDriveIfChanged() {
+        var sig = await driveRenderSignature();
+        if (sig !== null && sig === lastDriveSignature) return;
+        lastDriveSignature = sig;
+        await loadDriveData();
+        render();
+        updateDriveStorage();
     }
 
     function ensureSuiteFolders() {
@@ -4107,7 +4144,7 @@
             updateDriveStorage();
         });
         window.addEventListener('emerald-sync-complete', async function () {
-            try { await loadDriveData(); render(); updateDriveStorage(); } catch (_) {}
+            try { await reloadDriveIfChanged(); } catch (_) {}
         });
         window.addEventListener('emerald-sync-progress', function (event) {
             var detail = event && event.detail;
@@ -4127,7 +4164,7 @@
             var watchedPrefixes = [FILES_CONTENT_PREFIX, 'emeraldcore.storage.suite.docs.', 'emeraldcore.storage.suite.slides.', 'emeraldcore.storage.suite.notes.'];
             var watched = watchedExact.indexOf(change.key) !== -1 || watchedPrefixes.some(function (prefix) { return change.key.indexOf(prefix) === 0; });
             if (watched) {
-                loadDriveData().then(function () { render(); updateDriveStorage(); }).catch(function () {});
+                reloadDriveIfChanged().catch(function () {});
             }
         });
         window.setInterval(updateHomeGreeting, 60000);

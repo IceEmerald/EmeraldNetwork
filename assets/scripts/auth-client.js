@@ -26,6 +26,7 @@
     var syncListenersInstalled = false;
     var syncPendingLocal = false;
     var syncFailureCount = 0;
+    var lastSyncAttemptAt = 0;
     var hasSyncedThisSession = false;
     var lastSyncEtag = '';
     var lastSyncAt = 0;
@@ -152,6 +153,10 @@
                 setSyncState('offline');
                 return;
             }
+            // Respect failure/degraded backoff: without this the 15s poll
+            // would override the exponential retry delay and hammer the
+            // manifest/keys endpoints whenever a key keeps failing.
+            if (syncFailureCount > 0 && lastSyncAttemptAt > 0 && Date.now() - lastSyncAttemptAt < syncBackoffDelay()) return;
             getSession().then(function (session) {
                 if (!session || !session.token) {
                     stopAutoSync();
@@ -1096,16 +1101,27 @@
             return syncInFlight;
         }
 
+        lastSyncAttemptAt = Date.now();
         syncInFlight = withSyncLock(function () {
             return performSync();
         });
 
         return syncInFlight.then(function (result) {
-            syncFailureCount = 0;
-            if (result && (result.pendingLocalChanges || (result.tooLargeKeys && result.tooLargeKeys.length))) {
+            if (result && result.degraded) {
+                // Partial failure (some keys isolated): retry with the
+                // same exponential backoff as hard failures instead of
+                // looping immediately. Immediate retries here previously
+                // hammered manifest/keys endpoints in a tight loop.
+                syncFailureCount = Math.min(syncFailureCount + 1, 8);
                 syncPendingLocal = true;
-            } else if (result) {
-                syncPendingLocal = false;
+                scheduleSyncRetry();
+            } else {
+                syncFailureCount = 0;
+                if (result && (result.pendingLocalChanges || (result.tooLargeKeys && result.tooLargeKeys.length))) {
+                    syncPendingLocal = true;
+                } else if (result) {
+                    syncPendingLocal = false;
+                }
             }
             return result;
         }).catch(function (error) {
@@ -1472,7 +1488,24 @@
                 var remoteValue = null;
                 try { localValue = JSON.parse(localRaw); } catch (_) {}
                 try { remoteValue = JSON.parse(remoteRaw); } catch (_) {}
-                if (snapshotValueUpdatedAt(localValue) > snapshotValueUpdatedAt(remoteValue)) pushKeys.push(hashKey);
+                if (snapshotValueUpdatedAt(localValue) > snapshotValueUpdatedAt(remoteValue)) {
+                    // Content differs but stamps are equal: bump our stamp
+                    // so the push wins server-side instead of looping
+                    // (fetch -> push -> rejected as tie -> fetch ...) forever.
+                    var hashBumpStamp = Date.now();
+                    try {
+                        var hashMeta = await storage.getSyncMeta();
+                        if (!hashMeta || typeof hashMeta !== 'object') hashMeta = { updated: {}, deleted: {} };
+                        if (!hashMeta.updated || typeof hashMeta.updated !== 'object') hashMeta.updated = {};
+                        if (!hashMeta.deleted || typeof hashMeta.deleted !== 'object') hashMeta.deleted = {};
+                        hashMeta.updated[hashKey] = hashBumpStamp;
+                        delete hashMeta.deleted[hashKey];
+                        await storage.setSyncMeta(hashMeta);
+                    } catch (_) {}
+                    startMeta.updated[hashKey] = hashBumpStamp;
+                    delete startMeta.deleted[hashKey];
+                    if (pushKeys.indexOf(hashKey) === -1) pushKeys.push(hashKey);
+                }
                 else pullKeys.push(hashKey);
             }
         } catch (error) {
@@ -1987,8 +2020,10 @@
         Object.keys(finalMeta.deleted).forEach(function (key) {
             if (finalMeta.deleted[key] > (Number(finalManifest[key] && finalManifest[key].deleted) || 0)) pendingLocalChanges = true;
         });
-        if (syncDegraded) pendingLocalChanges = true;
-        if (pendingLocalChanges) syncRequestedAgain = true;
+        // Degraded rounds (isolated key failures) must NOT set
+        // syncRequestedAgain: that retries immediately in a tight loop.
+        // syncCurrentData schedules them with exponential backoff instead.
+        if (pendingLocalChanges && !syncDegraded) syncRequestedAgain = true;
 
         hasSyncedThisSession = true;
         lastSyncAt = Date.now();
@@ -2001,9 +2036,9 @@
         lastProtocol2 = true;
         lastSyncError = syncDegraded ? new Error('Some items could not be synced yet; they will retry automatically.') : null;
         lastSyncErrorCode = syncDegraded ? 'SYNC_PARTIAL' : '';
-        setSyncState(pendingLocalChanges ? 'syncing' : 'synced');
+        setSyncState((pendingLocalChanges || syncDegraded) ? 'syncing' : 'synced');
         emitSyncComplete(emitSnapshot);
-        return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, tooLargeKeys: [] };
+        return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, degraded: syncDegraded, tooLargeKeys: [] };
     }
     async function performSyncLegacy(sessionHint) {
         var session = sessionHint || await getSession();
