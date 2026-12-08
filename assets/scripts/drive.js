@@ -318,6 +318,13 @@
                         var previousSheet = sheetEntries.get(sharedId);
                         if (!previousSheet || Number(sharedDoc.savedAt || 0) >= Number(previousSheet.savedAt || 0)) sheetEntries.set(sharedId, sharedDoc);
                     }
+                    var sharedSheetIdSet = {};
+                    sharedIds.forEach(function (sid) { sharedSheetIdSet[sid] = true; });
+                    sheetEntries.forEach(function (rec, id) {
+                        if (sharedSheetIdSet[id]) return;
+                        if (sharedSheetMeta && sharedSheetMeta.deleted && Number(sharedSheetMeta.deleted['emerald.sheets.workbook.' + id]) > 0) return;
+                        try { Promise.resolve(s.setJSON('emerald.sheets.workbook.' + id, rec)).catch(function () {}); } catch (_) {}
+                    });
                 } catch (_) {}
             }
             sheetEntries.forEach(function (rec, id) {
@@ -364,19 +371,9 @@
     function saveDriveData() {
         var s = storage();
         if (!s || !s.setJSON) return Promise.resolve();
-        if (!_driveDataLoaded && s.getJSONSync) {
-            try {
-                var existingIndex = s.getJSONSync(FILES_KEY);
-                if (Array.isArray(existingIndex) && existingIndex.length) {
-                    var incomingIds = {};
-                    files.filter(function (f) { return !f.externalApp; }).forEach(function (f) { incomingIds[f.id] = true; });
-                    var missingExisting = existingIndex.filter(function (rec) { return rec && rec.id && !incomingIds[rec.id]; });
-                    if (missingExisting.length) {
-                        console.warn('[Drive] saveDriveData skipped: data not loaded yet, refusing to overwrite stored index.', missingExisting.length);
-                        return Promise.resolve();
-                    }
-                }
-            } catch (_) {}
+        if (!_driveDataLoaded) {
+            console.warn('[Drive] saveDriveData skipped: data not loaded yet, refusing to overwrite stored index.');
+            return Promise.resolve();
         }
         files.forEach(function (file) {
             var key = file.driveKey || file.id;

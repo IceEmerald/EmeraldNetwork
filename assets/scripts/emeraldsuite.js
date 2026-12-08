@@ -264,6 +264,12 @@
                         const prev = byId.get(sid);
                         if (!prev || Number(sdoc.savedAt || 0) >= Number(prev.savedAt || 0)) byId.set(sid, sdoc);
                     }
+                    const sharedIdSet = new Set(sharedIds);
+                    byId.forEach((rec, id) => {
+                        if (sharedIdSet.has(id)) return;
+                        if (sheetMeta && sheetMeta.deleted && Number(sheetMeta.deleted['emerald.sheets.workbook.' + id]) > 0) return;
+                        try { Promise.resolve(s.setJSON('emerald.sheets.workbook.' + id, rec)).catch(() => {}); } catch (_) {}
+                    });
                 } catch (_) {}
             }
             const trash = await driveTrashMap();

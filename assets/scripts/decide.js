@@ -239,6 +239,18 @@
         }
     }
 
+    function persistStateObject(obj) {
+        const storage = window.EmeraldIDBStorage;
+        if (storage && typeof storage.setJSONSync === 'function') {
+            try {
+                storage.setJSONSync(STORAGE_STATE, obj);
+                try { localStorage.removeItem(STORAGE_STATE); } catch (_) {}
+                return;
+            } catch (_) {}
+        }
+        safeStorageSet(STORAGE_STATE, JSON.stringify(obj));
+    }
+
     /* ------------------------------------------------------------------ */
     /* Question factories                                                  */
     /* ------------------------------------------------------------------ */
@@ -343,50 +355,59 @@
     // later re-render (typing, selecting, dragging, etc.) must stay static.
     let animateResultsOnce = false;
 
-    function loadState() {
-        const raw = safeStorageGet(STORAGE_STATE);
-        if (raw) {
-            try {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') {
-                    state.input = typeof parsed.input === 'string' ? parsed.input : '';
-                    state.inputVisible = parsed.inputVisible !== false;
-                    state.inputPos = normalizePos(parsed.inputPos, { x: 260, y: 40 });
-                    state.selectedId = typeof parsed.selectedId === 'string' ? parsed.selectedId : 'input';
-                    const camera = parsed.camera && typeof parsed.camera === 'object' ? parsed.camera : null;
-                    if (camera) {
-                        const cx = Number(camera.x);
-                        const cy = Number(camera.y);
-                        const cz = Number(camera.zoom);
-                        pan.x = Number.isFinite(cx) ? cx : 0;
-                        pan.y = Number.isFinite(cy) ? cy : 0;
-                        zoom = Number.isFinite(cz) ? Math.max(0.4, Math.min(2.5, cz)) : 1;
-                    }
-                    if (Array.isArray(parsed.questions)) {
-                        state.questions = parsed.questions.map(normalizeQuestion).filter(Boolean);
-                        layoutQuestionsIfNeeded();
-                    }
-                    if (parsed.results && typeof parsed.results === 'object' &&
-                        parsed.results.answers && typeof parsed.results.answers === 'object') {
-                        state.results = {
-                            answers: parsed.results.answers,
-                            usage: parsed.results.usage,
-                            latencyMs: Number(parsed.results.latencyMs) || 0,
-                            signature: typeof parsed.results.signature === 'string' ? parsed.results.signature : ''
-                        };
-                    } else {
-                        state.results = null;
-                    }
-                    if (state.selectedId !== 'input' && !state.questions.some(function (question) { return question.id === state.selectedId; })) {
-                        state.selectedId = 'input';
-                    }
-                    return;
-                }
-            } catch (error) {
-                /* fall through to blank state */
+    function applyLoadedState(parsed) {
+        state.input = typeof parsed.input === 'string' ? parsed.input : '';
+        state.inputVisible = parsed.inputVisible !== false;
+        state.inputPos = normalizePos(parsed.inputPos, { x: 260, y: 40 });
+        state.selectedId = typeof parsed.selectedId === 'string' ? parsed.selectedId : 'input';
+        const camera = parsed.camera && typeof parsed.camera === 'object' ? parsed.camera : null;
+        if (camera) {
+            const cx = Number(camera.x);
+            const cy = Number(camera.y);
+            const cz = Number(camera.zoom);
+            pan.x = Number.isFinite(cx) ? cx : 0;
+            pan.y = Number.isFinite(cy) ? cy : 0;
+            zoom = Number.isFinite(cz) ? Math.max(0.4, Math.min(2.5, cz)) : 1;
+        }
+        if (Array.isArray(parsed.questions)) {
+            state.questions = parsed.questions.map(normalizeQuestion).filter(Boolean);
+            layoutQuestionsIfNeeded();
+        }
+        if (parsed.results && typeof parsed.results === 'object' &&
+            parsed.results.answers && typeof parsed.results.answers === 'object') {
+            state.results = {
+                answers: parsed.results.answers,
+                usage: parsed.results.usage,
+                latencyMs: Number(parsed.results.latencyMs) || 0,
+                signature: typeof parsed.results.signature === 'string' ? parsed.results.signature : ''
+            };
+        } else {
+            state.results = null;
+        }
+        if (state.selectedId !== 'input' && !state.questions.some(function (question) { return question.id === state.selectedId; })) {
+            state.selectedId = 'input';
+        }
+    }
+
+    async function loadState() {
+        let parsed = null;
+        const storage = window.EmeraldIDBStorage;
+        if (storage && typeof storage.getJSONSync === 'function') {
+            try { parsed = storage.getJSONSync(STORAGE_STATE, null); } catch (_) {}
+        }
+        if (!parsed && storage && typeof storage.getJSON === 'function') {
+            try { parsed = await storage.getJSON(STORAGE_STATE, null, { allowLegacy: false }); } catch (_) {}
+        }
+        if (!parsed) {
+            const raw = safeStorageGet(STORAGE_STATE);
+            if (raw) {
+                try { parsed = JSON.parse(raw); } catch (_) {}
             }
         }
-
+        if (parsed && typeof parsed === 'object') {
+            applyLoadedState(parsed);
+            return;
+        }
         state.input = '';
         state.inputVisible = true;
         state.questions = [];
@@ -394,7 +415,6 @@
         state.selectedId = 'input';
         state.lastError = '';
     }
-
     function normalizePos(raw, fallback) {
         if (!raw || typeof raw !== 'object') return { x: fallback.x, y: fallback.y };
         const x = Number(raw.x);
@@ -606,7 +626,7 @@
         clearTimeout(saveState._timer);
         saveState._timer = setTimeout(function () {
             persistMedia();
-            safeStorageSet(STORAGE_STATE, JSON.stringify(serializeState()));
+            persistStateObject(serializeState());
         }, 220);
     }
 
@@ -2063,7 +2083,7 @@
         window.addEventListener('pagehide', function () {
             clearTimeout(saveState._timer);
             persistMedia();
-            safeStorageSet(STORAGE_STATE, JSON.stringify(serializeState()));
+            persistStateObject(serializeState());
         });
     }
 
@@ -2450,15 +2470,17 @@
     /* ------------------------------------------------------------------ */
 
     function init() {
-        loadState();
-        bindEvents();
-        renderAll();
-        applyPan();
-        restoreMedia();
-        requestAnimationFrame(function () {
-            drawEdges();
-            setTimeout(drawEdges, 120);
-        });
+        function start() {
+            bindEvents();
+            renderAll();
+            applyPan();
+            restoreMedia();
+            requestAnimationFrame(function () {
+                drawEdges();
+                setTimeout(drawEdges, 120);
+            });
+        }
+        Promise.resolve(loadState()).then(start, start);
     }
 
     if (document.readyState === 'loading') {

@@ -121,6 +121,7 @@ class NotesApp {
                 this._rememberNoteStates();
                 if (this._notesLegacyInline) {
                     this._notesLegacyInline = false;
+                    this._notesLoaded = true;
                     this.saveNotesToStorage();
                 }
             }
@@ -148,23 +149,26 @@ class NotesApp {
         (this.notes || []).forEach(note => {
             if (!note || !note.id || note._isCollabNote) return;
             this._savedNoteIds.add(note.id);
+            // Only record a saved snapshot when the per-note key actually
+            // exists in storage. Legacy inline notes have no per-item key
+            // yet; recording them as saved would make the migration save
+            // skip writing the per-item key and lose the contents.
+            let stored = null;
+            try {
+                const storage = window.EmeraldIDBStorage;
+                stored = storage && typeof storage.getJSONSync === 'function'
+                    ? storage.getJSONSync('emeraldcore.storage.suite.notes.' + note.id)
+                    : null;
+            } catch (_) {}
+            if (stored == null) return;
             try { this._savedNoteRaw.set(note.id, JSON.stringify(note)); } catch (_) {}
         });
     }
     saveNotesToStorage() {
         const _storageCheck = window.EmeraldIDBStorage;
-        if (_storageCheck && !this._notesLoaded && typeof _storageCheck.getJSONSync === 'function') {
-            try {
-                const existingIndex = _storageCheck.getJSONSync('emeraldcore.storage.suite.notes');
-                if (Array.isArray(existingIndex) && existingIndex.length) {
-                    const incomingIds = new Set((this.notes || []).filter(n => n && n.id && !n._isCollabNote).map(n => n.id));
-                    const missing = existingIndex.filter(rec => rec && rec.id && !incomingIds.has(rec.id));
-                    if (missing.length) {
-                        console.warn('[Notes] saveNotesToStorage skipped: notes not loaded yet, refusing to overwrite stored index.', missing.length);
-                        return;
-                    }
-                }
-            } catch (_) {}
+        if (_storageCheck && !this._notesLoaded) {
+            console.warn('[Notes] saveNotesToStorage skipped: notes not loaded yet, refusing to overwrite stored index.');
+            return;
         }
         try {
             const toSave = this.notes.filter(n => !n._isCollabNote);

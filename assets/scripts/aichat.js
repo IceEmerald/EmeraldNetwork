@@ -165,6 +165,13 @@ function rememberConvStates(convs) {
   convs.forEach((conv) => {
     if (!conv || !conv.id) return;
     _convSavedIds.add(conv.id);
+    // Only record a saved snapshot when the per-conversation key actually
+    // exists in storage. Legacy inline records have no per-item key yet;
+    // recording them as saved would make the migration save skip writing
+    // the per-item key and then overwrite the index without contents.
+    let stored = null;
+    try { stored = S.get(convContentKey(conv.id)); } catch (_) {}
+    if (stored == null) return;
     try { _convSavedRaw.set(conv.id, JSON.stringify(conv)); } catch (_) {}
   });
 }
@@ -209,15 +216,8 @@ function saveConvs(arr) {
     // Never let a not-yet-loaded (e.g. fresh/incognito) state overwrite the
     // stored conversation index: that would hide every existing
     // conversation on every device once synced.
-    const storedIndex = S.get(CONV_KEY);
-    if (Array.isArray(storedIndex) && storedIndex.length) {
-      const incomingIds = new Set((arr || []).filter((c) => c && c.id).map((c) => c.id));
-      const missing = storedIndex.filter((rec) => rec && rec.id && !incomingIds.has(rec.id));
-      if (missing.length) {
-        console.warn("[AIChat] saveConvs skipped: conversations not hydrated yet, refusing to overwrite stored index.", missing.length);
-        return;
-      }
-    }
+    console.warn("[AIChat] saveConvs skipped: conversations not hydrated yet.");
+    return;
   }
   _convsCache = arr;
   const seen = new Set();
