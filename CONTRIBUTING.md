@@ -12,7 +12,7 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
 
 ---
 
-## 🐛 Reporting bugs
+## Reporting bugs
 
 - Search [existing issues](https://github.com/IceEmerald/EmeraldNetwork/issues) first to avoid duplicates.
 - Open a new issue with:
@@ -28,7 +28,7 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
 
 ---
 
-## 💡 Suggesting features
+## Suggesting features
 
 - Check existing issues first.
 - Explain the problem, the proposed behaviour, and who it helps; note any alternatives you considered.
@@ -36,7 +36,7 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
 
 ---
 
-## 🛠️ Development conventions
+## Development conventions
 
 Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.
 
@@ -52,7 +52,7 @@ Keep changes consistent with the structure, naming, style, and patterns of the s
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 - Update [`README.md`](README.md) when structure, behaviour, or setup changes (project overview, pages table, storage notes, main files).
 - Keep [`SECURITY.md`](SECURITY.md) accurate when security-relevant behaviour changes (CSP, storage scoping, sync, auth, what leaves the device).
@@ -61,7 +61,7 @@ Keep changes consistent with the structure, naming, style, and patterns of the s
 
 ---
 
-## 💬 Questions
+## Questions
 
 Open a [discussion](https://github.com/IceEmerald/EmeraldNetwork/discussions) or issue on GitHub, or email [hello@emeraldnetwork.groups.id](mailto:hello@emeraldnetwork.groups.id).
 
@@ -69,6 +69,6 @@ Open a [discussion](https://github.com/IceEmerald/EmeraldNetwork/discussions) or
 
 <div align="center">
 
-Thanks for helping make EmeraldNetwork better 💚
+Thanks for helping make EmeraldNetwork better
 
 </div>

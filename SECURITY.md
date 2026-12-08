@@ -6,20 +6,20 @@
 
 </div>
 
-## 🛡️ Supported Versions
+## Supported Versions
 
 Only the latest live version of EmeraldNetwork is actively maintained and receives security updates.
 
 | Version | Supported |
 |---------|-----------|
-| Latest (`main` branch) | ✅ |
-| Older commits and forks | ❌ |
+| Latest (`main` branch) | Yes |
+| Older commits and forks | No |
 
 If you are testing an older commit, please confirm the issue still reproduces on the latest `main` before reporting it.
 
 ---
 
-## 🔍 Scope
+## Scope
 
 This policy covers the **EmeraldNetwork** website, its browser apps, and the source code in this repository.
 
@@ -49,7 +49,7 @@ When in doubt, report it privately and we will help decide whether it is in scop
 
 ---
 
-## 🔐 Security measures in place
+## Security measures in place
 
 These are the controls the project currently relies on. They are listed to help researchers understand the design, not as a guarantee that every path is covered.
 
@@ -64,7 +64,7 @@ No client-side application can protect data from the person using that browser. 
 
 ---
 
-## 📤 What leaves the device
+## What leaves the device
 
 This context helps assess the impact of a report:
 
@@ -78,7 +78,7 @@ See the [Privacy Policy](privacy.html) for the user-facing description.
 
 ---
 
-## 📢 Reporting a Vulnerability
+## Reporting a Vulnerability
 
 If you find a security vulnerability, **please do not open a public GitHub issue, pull request, or discussion.**
 
@@ -99,7 +99,7 @@ We will acknowledge valid reports and keep you informed of progress where practi
 
 ---
 
-## ⏱️ Response Timeline
+## Response Timeline
 
 | Stage | Timeframe |
 |-------|-----------|
@@ -112,6 +112,6 @@ We will acknowledge valid reports and keep you informed of progress where practi
 
 <div align="center">
 
-Thanks for helping keep EmeraldNetwork safe 💚
+Thanks for helping keep EmeraldNetwork safe
 
 </div>
