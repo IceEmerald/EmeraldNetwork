@@ -37,7 +37,9 @@
     var syncSkippedSignatures = {};
     var syncState = 'idle';
     var realtimeDeviceTimer = null;
+    var realtimeDeviceSyncRunning = false;
     var realtimeDeviceInFlight = null;
+    var realtimeDeviceFailures = 0;
     var lastDeviceRegistryHash = '';
     var initializationPromise = null;
     var resettingAccountData = false;
@@ -203,6 +205,7 @@
                     method: 'GET',
                     headers: { Authorization: 'Bearer ' + session.token }
                 });
+                realtimeDeviceFailures = 0;
                 var snapshot = {
                     'emerald.account.devices': Array.isArray(result.devices) ? result.devices : [],
                     'emerald.account.signout_requests': result.signOutRequests && typeof result.signOutRequests === 'object'
@@ -225,6 +228,10 @@
                 } catch (_) {}
                 return snapshot;
             } catch (error) {
+                // Count failures so the poll backs off (see
+                // startRealtimeDeviceSync): while the worker is down every
+                // tab polling every 5s only keeps it down.
+                realtimeDeviceFailures = Math.min(realtimeDeviceFailures + 1, 6);
                 if (error && error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') {
                     await clearSession();
                 }
@@ -244,14 +251,29 @@
         }
     }
 
-    function startRealtimeDeviceSync() {
-        if (realtimeDeviceTimer) return;
-        pollDeviceRegistry().catch(function () {});
-        realtimeDeviceTimer = window.setInterval(function () {
-            if (document.visibilityState === 'visible' && navigator.onLine !== false) {
-                pollDeviceRegistry().catch(function () {});
+    function devicePollDelay() {
+        if (!realtimeDeviceFailures) return 15000;
+        var backoff = Math.min(60000, 5000 * Math.pow(2, realtimeDeviceFailures));
+        return Math.round(backoff * (0.75 + Math.random() * 0.5));
+    }
+
+    function scheduleRealtimeDevicePoll() {
+        if (!realtimeDeviceSyncRunning) return;
+        if (realtimeDeviceTimer) clearTimeout(realtimeDeviceTimer);
+        realtimeDeviceTimer = window.setTimeout(function () {
+            realtimeDeviceTimer = null;
+            if (document.visibilityState !== 'visible' || navigator.onLine === false) {
+                scheduleRealtimeDevicePoll();
+                return;
             }
-        }, 5000);
+            pollDeviceRegistry().catch(function () {}).finally(scheduleRealtimeDevicePoll);
+        }, devicePollDelay());
+    }
+
+    function startRealtimeDeviceSync() {
+        if (realtimeDeviceSyncRunning) return;
+        realtimeDeviceSyncRunning = true;
+        pollDeviceRegistry().catch(function () {}).finally(scheduleRealtimeDevicePoll);
         document.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'visible') pollDeviceRegistry().catch(function () {});
         });
@@ -259,15 +281,18 @@
             pollDeviceRegistry().catch(function () {});
         });
         window.addEventListener('online', function () {
+            realtimeDeviceFailures = 0;
             pollDeviceRegistry().catch(function () {});
         });
     }
 
     function stopRealtimeDeviceSync() {
+        realtimeDeviceSyncRunning = false;
         if (realtimeDeviceTimer) {
-            clearInterval(realtimeDeviceTimer);
+            clearTimeout(realtimeDeviceTimer);
             realtimeDeviceTimer = null;
         }
+        realtimeDeviceFailures = 0;
         lastDeviceRegistryHash = '';
     }
 
@@ -590,6 +615,9 @@
         try {
             response = await fetch(fetchUrl, Object.assign({}, requestOptions, {
                 credentials: 'include',
+                // Sync responses carry ETags; never let the HTTP cache
+                // answer a manifest/snapshot request with a stale copy.
+                cache: 'no-store',
                 headers: headers,
                 signal: controller ? controller.signal : requestOptions.signal
             }));
@@ -625,6 +653,14 @@
             var requestError = new Error(reason);
             requestError.status = response.status;
             requestError.code = data && data.code ? data.code : null;
+            if (response.status === 503 && !data) {
+                // A non-JSON 503 means the response never came from the
+                // worker itself (e.g. Cloudflare rejected the invocation):
+                // retrying with backoff is right, claiming a CORS/config
+                // problem is not.
+                requestError.message = 'The sync service is unavailable right now. Your data is safe on this device and will retry automatically.';
+                requestError.code = 'SERVICE_UNAVAILABLE';
+            }
             throw requestError;
         }
 
