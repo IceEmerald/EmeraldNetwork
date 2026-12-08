@@ -6947,13 +6947,23 @@ function startAutosaveSnapshots() {
   function fireConfetti() {
     var container = $("confettiContainer");
     if (!container) return;
+    function secureRandomInt(maxExclusive) {
+      var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
+      var values = new Uint32Array(1);
+      var x;
+      do {
+        crypto.getRandomValues(values);
+        x = values[0];
+      } while (x >= max);
+      return x % maxExclusive;
+    }
     var colors = ["#0f9d6e", "#2ecc8f", "#fff59d", "#ffb300", "#e0a800", "#27b07c"];
     var count = 60;
     for (var i = 0; i < count; i++) {
       var piece = document.createElement("div");
       piece.className = "confetti-piece";
       piece.style.left = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100 + "%";
-      piece.style.background = colors[Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * colors.length)];
+      piece.style.background = colors[secureRandomInt(colors.length)];
       piece.style.animationDelay = ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 0.6) + "s";
       piece.style.animationDuration = (2 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 1.2) + "s";
       var w = 6 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 8;

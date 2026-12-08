@@ -72,10 +72,21 @@
     var initializationPromise = null;
     var resettingAccountData = false;
 
+    function secureRandomInt(maxExclusive) {
+        var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
+        var values = new Uint32Array(1);
+        var x;
+        do {
+            crypto.getRandomValues(values);
+            x = values[0];
+        } while (x >= max);
+        return x % maxExclusive;
+    }
+
     function syncBackoffDelay() {
         if (!syncFailureCount) return SYNC_DEBOUNCE_MS;
         var base = Math.min(SYNC_MAX_BACKOFF_MS, 1000 * Math.pow(2, Math.min(syncFailureCount, 6)));
-        var jitter = 0.75 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 0.5;
+        var jitter = 0.75 + secureRandomInt(501) / 1000;
         return Math.min(SYNC_MAX_BACKOFF_MS, Math.round(base * jitter));
     }
 
@@ -321,7 +332,7 @@
     function devicePollDelay() {
         if (!realtimeDeviceFailures) return 60000;
         var backoff = Math.min(60000, 5000 * Math.pow(2, realtimeDeviceFailures));
-        return Math.round(backoff * (0.75 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 0.5));
+        return Math.round(backoff * (0.75 + secureRandomInt(501) / 1000));
     }
 
     function scheduleRealtimeDevicePoll() {

@@ -293,6 +293,17 @@
             return [];
         }
     }
+    function secureRandomInt(maxExclusive) {
+        var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
+        var values = new Uint32Array(1);
+        var x;
+        do {
+            crypto.getRandomValues(values);
+            x = values[0];
+        } while (x >= max);
+        return x % maxExclusive;
+    }
+
     function setSyncing(on) {
         state.syncing = on;
     }
@@ -1014,7 +1025,7 @@
             const x = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100;
             const centre = 46 - x * 0.34;
             const spread = 13 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 11;
-            return { x: x, y: Math.max(-2, Math.min(58, centre + ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2 - 1) * spread)) };
+            return { x: x, y: Math.max(-2, Math.min(58, centre + ((secureRandomInt(2001) / 1000) - 1) * spread)) };
         }
         return { x: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100, y: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 58 };
     }
@@ -1031,7 +1042,7 @@
             const star = document.createElement('i');
             star.className = 'su-star';
 
-            const size = 1 + Math.round((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2.6);
+            const size = 1 + secureRandomInt(4);
             if (size >= 3) star.classList.add('big');
 
             const tint = pickStarTint();

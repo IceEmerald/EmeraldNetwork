@@ -102,6 +102,17 @@
 
     function storage() { return window.EmeraldIDBStorage || null; }
 
+    function secureRandomInt(maxExclusive) {
+        var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
+        var values = new Uint32Array(1);
+        var x;
+        do {
+            crypto.getRandomValues(values);
+            x = values[0];
+        } while (x >= max);
+        return x % maxExclusive;
+    }
+
     function byteLengthOf(value) {
         try { return new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value || '')).byteLength; }
         catch (_) { return 0; }
@@ -1175,7 +1186,7 @@
         if ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) < .7) {
             var centre = 46 - x * .34;
             var spread = 13 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 11;
-            return { x: x, y: Math.max(-2, Math.min(58, centre + ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2 - 1) * spread)) };
+            return { x: x, y: Math.max(-2, Math.min(58, centre + ((secureRandomInt(2001) / 1000) - 1) * spread)) };
         }
         return { x: x, y: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 58 };
     }
@@ -1220,7 +1231,7 @@
         for (var s = 0; s < 78; s++) {
             var star = document.createElement('i');
             star.className = 'su-star';
-            var size = 1 + Math.round((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2.6);
+            var size = 1 + secureRandomInt(4);
             if (size >= 3) star.classList.add('big');
             var tint = pickSkyStarTint();
             var pos = skyStarPosition();

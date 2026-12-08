@@ -1736,8 +1736,16 @@ defFn('ROUND', 'Math & Trig', 'ROUND(number, digits)', 'Rounds to a specified nu
 defFn('ROUNDUP', 'Math & Trig', 'ROUNDUP(number, digits)', 'Rounds away from zero.', (a, ctx) => { const d = a[1] ? _int(a[1], ctx) : 0; const f = Math.pow(10, d); const v = _num(a[0], ctx); return v > 0 ? Math.ceil(v * f) / f : -Math.ceil(-v * f) / f; });
 defFn('ROUNDDOWN', 'Math & Trig', 'ROUNDDOWN(number, digits)', 'Rounds toward zero.', (a, ctx) => { const d = a[1] ? _int(a[1], ctx) : 0; const f = Math.pow(10, d); return Math.trunc(_num(a[0], ctx) * f) / f; });
 defFn('PRODUCT', 'Math & Trig', 'PRODUCT(number1, ...)', 'Multiplies its arguments.', (a, ctx) => { const n = numbersOf(a, ctx); return n.length ? n.reduce((p, x) => p * x, 1) : 0; });
+function secureRandomInt(maxExclusive) {
+  if (!(maxExclusive > 1)) return 0;
+  const max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
+  const values = new Uint32Array(1);
+  let x;
+  do { crypto.getRandomValues(values); x = values[0]; } while (x >= max);
+  return x % maxExclusive;
+}
 defFn('RAND', 'Math & Trig', 'RAND()', 'Random number between 0 and 1.', () => (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296));
-defFn('RANDBETWEEN', 'Math & Trig', 'RANDBETWEEN(bottom, top)', 'Random integer between two values.', (a, ctx) => { const lo = Math.ceil(_num(a[0], ctx)), hi = Math.floor(_num(a[1], ctx)); return lo + Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * (hi - lo + 1)); });
+defFn('RANDBETWEEN', 'Math & Trig', 'RANDBETWEEN(bottom, top)', 'Random integer between two values.', (a, ctx) => { const lo = Math.ceil(_num(a[0], ctx)), hi = Math.floor(_num(a[1], ctx)); return lo + secureRandomInt(hi - lo + 1); });
 defFn('PI', 'Math & Trig', 'PI()', 'Value of pi.', () => Math.PI);
 defFn('LARGE', 'Math & Trig', 'LARGE(array, k)', 'k-th largest value.', (a, ctx) => { const n = numbersOf([a[0]], ctx).sort((x, y) => y - x); const k = _int(a[1], ctx); if (k < 1 || k > n.length) return xlerr('#NUM!'); return n[k - 1]; });
 defFn('SMALL', 'Math & Trig', 'SMALL(array, k)', 'k-th smallest value.', (a, ctx) => { const n = numbersOf([a[0]], ctx).sort(cmpNum); const k = _int(a[1], ctx); if (k < 1 || k > n.length) return xlerr('#NUM!'); return n[k - 1]; });

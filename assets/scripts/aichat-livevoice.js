@@ -430,10 +430,17 @@
     }
     const displayName = name && name !== "You" ? name : "User";
 
+    const secureIdx = (n) => {
+      const max = Math.floor(4294967296 / n) * n;
+      const buf = new Uint32Array(1);
+      let x;
+      do { crypto.getRandomValues(buf); x = buf[0]; } while (x >= max);
+      return x % n;
+    };
     const idx =
       typeof _cryptoInt === "function"
         ? _cryptoInt(LIVE_GREETINGS.length)
-        : Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * LIVE_GREETINGS.length);
+        : secureIdx(LIVE_GREETINGS.length);
     heading.textContent = LIVE_GREETINGS[idx](displayName);
   }
 
