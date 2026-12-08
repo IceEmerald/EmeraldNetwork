@@ -2086,8 +2086,7 @@
     async function fileBytesForZip(file) {
         if (file.externalApp) return suiteFileBytes(file);
         if (!file.dataUrl) throw new Error(file.name + ' has no downloadable data.');
-        var response = await fetch(file.dataUrl);
-        return new Uint8Array(await response.arrayBuffer());
+        return bytesFromBase64DataUrl(file.dataUrl).bytes;
     }
 
     function collectFolderEntries(folderId, prefix) {
@@ -2300,9 +2299,21 @@
         return { bytes: bytes, entries: entries, dirs: dirs };
     }
 
+    function bytesFromBase64DataUrl(dataUrl) {
+        var text = String(dataUrl || '');
+        var comma = text.indexOf(',');
+        var header = comma >= 0 ? text.slice(0, comma) : '';
+        var base64 = comma >= 0 ? text.slice(comma + 1) : text;
+        var mimeMatch = header.match(/^data:([^;,]+)/i);
+        var mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+        var binary = atob(base64.replace(/\s+/g, ''));
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return { bytes: bytes, mime: mime };
+    }
+
     async function bytesFromDataUrl(dataUrl) {
-        var response = await fetch(String(dataUrl));
-        return new Uint8Array(await response.arrayBuffer());
+        return bytesFromBase64DataUrl(dataUrl).bytes;
     }
 
     async function loadZipArchive(file) {
@@ -3467,6 +3478,9 @@
                 wrap.classList.remove('closing');
                 wrap.classList.add('open');
             } else {
+                if (menu.contains(document.activeElement)) {
+                    button.focus();
+                }
                 wrap.classList.remove('open');
                 wrap.classList.add('closing');
                 menu.setAttribute('aria-hidden', 'true');
@@ -3947,8 +3961,14 @@
 
             if (photo) {
                 try {
-                    var res = await fetch(photo, { mode: 'cors', credentials: 'omit' });
-                    var blob = res.ok ? await res.blob() : null;
+                    var blob = null;
+                    if (typeof photo === 'string' && photo.indexOf('data:') === 0) {
+                        var decodedPhoto = bytesFromBase64DataUrl(photo);
+                        if (decodedPhoto && /^image\//.test(decodedPhoto.mime || '')) blob = new Blob([decodedPhoto.bytes], { type: decodedPhoto.mime });
+                    } else {
+                        var res = await fetch(photo, { mode: 'cors', credentials: 'omit' });
+                        blob = res.ok ? await res.blob() : null;
+                    }
                     if (blob && /^image\//.test(blob.type || '')) {
                         var obj = URL.createObjectURL(blob);
                         ['profileAvatar', 'accountPopAvatar'].forEach(function (id) {
