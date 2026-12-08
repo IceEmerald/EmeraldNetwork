@@ -72,7 +72,7 @@ This context helps assess the impact of a report:
 - **Notes live collaboration** sends the shared note, participant names, and presence to a realtime database so collaborators can follow the session.
 - **Profile setup** may contact an IP geolocation service to suggest a city, region, and country.
 - **AI Chat** sends the prompt, display name, saved memories, and any attached file. **Live voice** sends audio with the same account context; optional camera video or screen sharing sends JPEG frames when enabled, and video is off by default.
-- **Share links** — Notes exports place the note in a `?share=` query parameter; AI Chat share links place the conversation after `#`, which browsers do not send with the page request.
+- **Share links** : Notes exports place the note in a `?share=` query parameter; AI Chat share links place the conversation after `#`, which browsers do not send with the page request.
 
 See the [Privacy Policy](privacy.html) for the user-facing description.
 
@@ -92,7 +92,7 @@ Report it privately through one of these channels:
 1. A clear description of the vulnerability and the affected page, script, or route.
 2. Steps to reproduce it, including the browser and version where possible.
 3. A proof of concept or minimal test case.
-4. The potential impact — what an attacker could read, change, or bypass.
+4. The potential impact : what an attacker could read, change, or bypass.
 5. Any suggested fix, if you have one.
 
 We will acknowledge valid reports and keep you informed of progress where practical.

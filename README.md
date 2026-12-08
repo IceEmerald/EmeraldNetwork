@@ -26,9 +26,9 @@ EmeraldNetwork is a static, multi-page website that also hosts a set of browser-
 The site is organised in four layers:
 
 - **Public pages**: home, about, products, wiki, status, legal pages, and the 404/offline fallbacks.
-- **Browser apps** — EmeraldSuite (Notes, Docs, Slides, Sheets), Flowchart, Decide, Drive, and AI Chat with live voice.
-- **Account layer** — sign-in, session handling, device list, activity history, and background sync for supported app data.
-- **Offline shell** — a service worker that keeps a small set of shared assets cached and shows an offline page when navigation fails.
+- **Browser apps** : EmeraldSuite (Notes, Docs, Slides, Sheets), Flowchart, Decide, Drive, and AI Chat with live voice.
+- **Account layer** : sign-in, session handling, device list, activity history, and background sync for supported app data.
+- **Offline shell** : a service worker that keeps a small set of shared assets cached and shows an offline page when navigation fails.
 
 Most work is saved locally first. When you are signed in and online, supported data is synced to your account so it can follow you to another device. EmeraldSheets is the exception: workbooks stay in the browser where they were created and are moved by export/import.
 
@@ -38,20 +38,20 @@ Most work is saved locally first. When you are signed in and online, supported d
 
 | File | Purpose |
 |------|---------|
-| [`index.html`](index.html) | Home — hero, news carousel, products and about sections |
+| [`index.html`](index.html) | Home: hero, news carousel, products and about sections |
 | [`about.html`](about.html) | About EmeraldNetwork |
 | [`products.html`](products.html) | Product catalog |
 | [`wiki.html`](wiki.html) | Searchable help wiki for the site, apps and account |
 | [`account.html`](account.html) | Sign in / register and the account dashboard |
-| [`drive.html`](drive.html) | Drive — files, folders, starred, shared and trash views |
-| [`emeraldsuite.html`](emeraldsuite.html) | EmeraldSuite hub — one library across Notes, Docs, Slides and Sheets |
-| [`notes.html`](notes.html) | EmeraldNotes — rich text, to-dos, tables, drawing and live sharing |
-| [`docs.html`](docs.html) | EmeraldDocs — paginated word processor with PDF/HTML/TXT export |
-| [`slides.html`](slides.html) | EmeraldSlides — decks, themes, presenter notes and PPTX export |
-| [`sheets.html`](sheets.html) | EmeraldSheets — formulas, charts and XLSX/CSV import/export |
-| [`flowchart.html`](flowchart.html) | EmeraldStudio Flowchart — visual programs with run, step and debug |
-| [`decide.html`](decide.html) | EmeraldStudio Decide — yes/no, choice and rubric-score decisions over shared text and media |
-| [`aichat.html`](aichat.html) | EmeraldBot AI Chat — text chat, attachments, search, images and live voice |
+| [`drive.html`](drive.html) | Drive: files, folders, starred, shared and trash views |
+| [`emeraldsuite.html`](emeraldsuite.html) | EmeraldSuite hub: one library across Notes, Docs, Slides and Sheets |
+| [`notes.html`](notes.html) | EmeraldNotes: rich text, to-dos, tables, drawing and live sharing |
+| [`docs.html`](docs.html) | EmeraldDocs: paginated word processor with PDF/HTML/TXT export |
+| [`slides.html`](slides.html) | EmeraldSlides: decks, themes, presenter notes and PPTX export |
+| [`sheets.html`](sheets.html) | EmeraldSheets: formulas, charts and XLSX/CSV import/export |
+| [`flowchart.html`](flowchart.html) | EmeraldStudio Flowchart: visual programs with run, step and debug |
+| [`decide.html`](decide.html) | EmeraldStudio Decide: yes/no, choice and rubric-score decisions over shared text and media |
+| [`aichat.html`](aichat.html) | EmeraldBot AI Chat: text chat, attachments, search, images and live voice |
 | [`status.html`](status.html) | System status (uptime, incidents and maintenance) |
 | [`discordemeraldbot.html`](discordemeraldbot.html) | Discord bot overview |
 | [`discordemeraldbotcmds.html`](discordemeraldbotcmds.html) | Discord bot command reference |
@@ -130,7 +130,7 @@ The storage adapter broadcasts changes, so the same note can be open in two tabs
 └── README.md
 ```
 
-Each app follows the same pattern: a page (`notes.html`), a stylesheet (`assets/styles/notes.css`), and a script (`assets/scripts/notes.js`). Shared behaviour lives in the smaller scripts under `assets/scripts/` — for example `animationvisible.js`, `rightclick.js`, `activity-history.js`, `sw-register.js`, `idb-storage.js`, `auth-client.js` and `auth-guard.js`.
+Each app follows the same pattern: a page (`notes.html`), a stylesheet (`assets/styles/notes.css`), and a script (`assets/scripts/notes.js`). Shared behaviour lives in the smaller scripts under `assets/scripts/` : for example `animationvisible.js`, `rightclick.js`, `activity-history.js`, `sw-register.js`, `idb-storage.js`, `auth-client.js` and `auth-guard.js`.
 
 ---
 
