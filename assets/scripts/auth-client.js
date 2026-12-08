@@ -82,6 +82,17 @@
         } catch (_) {}
     }
 
+    // Fine-grained progress for UI indicators. Detail fields when present:
+    // phase ('starting'|'manifest'|'pull'|'push'|'...'), key, done, total,
+    // bytesDone, bytesTotal. Distinct from the older
+    // 'emerald-sync-progress' event, whose {key, sent, total} shape is
+    // per-key chunked-upload progress consumed by Drive.
+    function emitSyncProgress(detail) {
+        try {
+            window.dispatchEvent(new CustomEvent('emerald-sync-detail', { detail: detail || {} }));
+        } catch (_) {}
+    }
+
     function requestSyncFromLocalChange(options) {
         if (resettingAccountData) return;
         syncPendingLocal = true;
@@ -1256,6 +1267,7 @@
         }
 
         setSyncState('syncing');
+        emitSyncProgress({ phase: 'starting' });
         if (window.EmeraldHistory && typeof window.EmeraldHistory.flush === 'function') {
             try { await window.EmeraldHistory.flush(); } catch (_) {}
         }
@@ -1583,14 +1595,35 @@
         }
 
         // Apply pulls first so they survive any later upload failure.
+        var pullTotalCount = pullKeys.length + pullDeleteKeys.length;
+        var pullTotalBytes = 0;
+        pullKeys.forEach(function (key) { pullTotalBytes += Number(manifest[key] && manifest[key].size) || 0; });
+        var pullDoneCount = 0;
+        var pullDoneBytes = 0;
+        function emitPullProgress(key) {
+            emitSyncProgress({
+                phase: 'pull',
+                key: key || '',
+                done: pullDoneCount,
+                total: pullTotalCount,
+                bytesDone: pullDoneBytes,
+                bytesTotal: pullTotalBytes
+            });
+        }
+        emitPullProgress('');
         try {
             for (var deleteIndex = 0; deleteIndex < pullDeleteKeys.length; deleteIndex++) {
                 await storage.delete(pullDeleteKeys[deleteIndex], null, { preserveSyncMeta: true, type: 'import' });
+                pullDoneCount++;
+                emitPullProgress(pullDeleteKeys[deleteIndex]);
             }
             for (var pullIndex = 0; pullIndex < pullKeys.length; pullIndex++) {
                 var pullKey = pullKeys[pullIndex];
                 var pullRaw = remoteRawByKey[pullKey];
                 if (pullRaw != null) await storage.setRaw(pullKey, pullRaw, { type: 'import' });
+                pullDoneCount++;
+                pullDoneBytes += Number(manifest[pullKey] && manifest[pullKey].size) || 0;
+                emitPullProgress(pullKey);
             }
         } catch (error) {
             await handleAuthSyncError(error);
@@ -1784,7 +1817,7 @@
             function emitChunkProgress() {
                 try {
                     window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
-                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
+                        detail: { phase: 'push-chunk', key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
                     }));
                 } catch (_) {}
             }
@@ -1856,9 +1889,29 @@
                 currentBytes += entry.bytes + 64;
             });
             if (currentBatch.length) batches.push(currentBatch);
+            var pushBytesByKey = {};
+            var pushTotalBytes = 0;
+            pushEntries.forEach(function (entry) {
+                pushBytesByKey[entry.key] = Number(entry.bytes) || 0;
+                pushTotalBytes += Number(entry.bytes) || 0;
+            });
+            function emitPushProgress(key) {
+                var bytesDone = 0;
+                pushState.applied.forEach(function (appliedKey) { bytesDone += pushBytesByKey[appliedKey] || 0; });
+                emitSyncProgress({
+                    phase: 'push',
+                    key: key || '',
+                    done: pushState.applied.length,
+                    total: pushEntries.length,
+                    bytesDone: bytesDone,
+                    bytesTotal: pushTotalBytes
+                });
+            }
+            if (pushEntries.length) emitPushProgress('');
             for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
                 try {
                     await pushEntriesWithSplit(batches[batchIndex]);
+                    emitPushProgress(batches[batchIndex].length ? batches[batchIndex][batches[batchIndex].length - 1].key : '');
                 } catch (error) {
                     // One rejected batch must not block the remaining
                     // batches/singles; its keys keep their local stamps
@@ -1869,6 +1922,7 @@
             for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
                 try {
                     await uploadRawChunks(singles[singleIndex]);
+                    emitPushProgress(singles[singleIndex].key);
                 } catch (error) {
                     await noteIsolatableError(error);
                 }
@@ -1964,6 +2018,7 @@
         }
 
         setSyncState('syncing');
+        emitSyncProgress({ phase: 'starting' });
 
         if (window.EmeraldHistory && typeof window.EmeraldHistory.flush === 'function') {
             try { await window.EmeraldHistory.flush(); } catch (_) {}
@@ -2165,8 +2220,10 @@
         });
         var pullKeys = Object.keys(pullSnapshot);
         if (pullKeys.length) {
+            emitSyncProgress({ phase: 'pull', key: '', done: 0, total: pullKeys.length, bytesDone: 0, bytesTotal: 0 });
             pullSnapshot[STORAGE_KEYS.syncMeta] = mergedSnapshot[STORAGE_KEYS.syncMeta];
             await importAccountData(pullSnapshot);
+            emitSyncProgress({ phase: 'pull', key: '', done: pullKeys.length, total: pullKeys.length, bytesDone: 0, bytesTotal: 0 });
             emitSyncComplete(mergedSnapshot);
         }
 
@@ -2290,7 +2347,7 @@
             function emitChunkProgress() {
                 try {
                     window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
-                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
+                        detail: { phase: 'push-chunk', key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
                     }));
                 } catch (_) {}
             }
@@ -2367,8 +2424,29 @@
             });
             if (currentBatch.length) batches.push(currentBatch);
 
+            var legacyPushBytesByKey = {};
+            var legacyPushTotalBytes = 0;
+            pushEntries.forEach(function (entry) {
+                legacyPushBytesByKey[entry.key] = Number(entry.bytes) || 0;
+                legacyPushTotalBytes += Number(entry.bytes) || 0;
+            });
+            function emitLegacyPushProgress(key) {
+                var bytesDone = 0;
+                pushState.applied.forEach(function (appliedKey) { bytesDone += legacyPushBytesByKey[appliedKey] || 0; });
+                emitSyncProgress({
+                    phase: 'push',
+                    key: key || '',
+                    done: pushState.applied.length,
+                    total: pushEntries.length,
+                    bytesDone: bytesDone,
+                    bytesTotal: legacyPushTotalBytes
+                });
+            }
+            if (pushEntries.length) emitLegacyPushProgress('');
+
             for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
                 await pushEntriesWithSplit(batches[batchIndex]);
+                emitLegacyPushProgress(batches[batchIndex].length ? batches[batchIndex][batches[batchIndex].length - 1].key : '');
             }
             for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
                 var singleEntry = singles[singleIndex];
@@ -2379,6 +2457,7 @@
                 }
                 if (pushState.protocol2) await uploadKeyChunks(singleEntry);
                 else await pushEntriesWithSplit([singleEntry]);
+                emitLegacyPushProgress(singleEntry.key);
             }
         } catch (error) {
             await handleAuthSyncError(error);
