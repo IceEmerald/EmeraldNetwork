@@ -5973,9 +5973,11 @@ async function handleAvatarUpload(input) {
       img.onerror = () => reject(new Error("Could not decode image. Please choose a valid image file."));
     });
     const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 64;
+    canvas.width = 256;
+    canvas.height = 256;
     const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     const size = Math.min(img.width, img.height);
     const sx = (img.width - size) / 2;
     const sy = (img.height - size) / 2;
@@ -5987,10 +5989,10 @@ async function handleAvatarUpload(input) {
       size,
       0,
       0,
-      64,
-      64
+      256,
+      256
     );
-    _pendingAvatar = canvas.toDataURL("image/webp", 0.85);
+    _pendingAvatar = canvas.toDataURL("image/webp", 0.9);
     URL.revokeObjectURL(img.src);
     const name = $("settName")?.value || loadSettings().userName || "";
     _refreshSettAvatarUI(name, _pendingAvatar);
@@ -6379,11 +6381,13 @@ async function _obAvatarUpload(input) {
       imgEl.onerror = () => reject(new Error("Could not decode image."));
     });
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 96;
+    canvas.width = canvas.height = 256;
     const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     const size = Math.min(imgEl.width, imgEl.height);
-    ctx.drawImage(imgEl, (imgEl.width - size) / 2, (imgEl.height - size) / 2, size, size, 0, 0, 96, 96);
-    _obPendingAvatar = canvas.toDataURL("image/webp", 0.88);
+    ctx.drawImage(imgEl, (imgEl.width - size) / 2, (imgEl.height - size) / 2, size, size, 0, 0, 256, 256);
+    _obPendingAvatar = canvas.toDataURL("image/webp", 0.9);
     URL.revokeObjectURL(imgEl.src);
     _obShowAvatarImg(_obPendingAvatar);
   } catch (e) {
