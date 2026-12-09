@@ -1690,9 +1690,7 @@
         window.addEventListener('blur', function () { setSpace(false); });
 
         window.addEventListener('resize', function () {
-            requestAnimationFrame(function () {
-                if (window.innerWidth <= 1120 && (pan.x || pan.y || zoom !== 1)) resetView();
-            });
+            requestAnimationFrame(function () { drawEdges(); });
         });
 
         canvas.addEventListener('wheel', function (event) {
@@ -2499,7 +2497,19 @@
         }, 300);
     }
 
+    function isMobileDecideDevice() {
+        try {
+            if (window.__DC_MOBILE__) return true;
+            var ua = navigator.userAgent || navigator.vendor || '';
+            if (/android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua)) return true;
+            if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+            if (window.innerWidth <= 768) return true;
+        } catch (e) {}
+        return false;
+    }
+
     function init() {
+        if (isMobileDecideDevice()) return;
         function start() {
             bindEvents();
             applyPan();
