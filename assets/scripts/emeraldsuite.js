@@ -93,7 +93,28 @@
     async function driveTrashMap() {
         const s = storage();
         const value = s && s.getJSON ? await s.getJSON('emerald.drive.trash') : {};
-        return value && typeof value === 'object' ? value : {};
+        const map = value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.assign({}, value)
+            : {};
+        // Drive stores trash state per file, one last-write-wins key each.
+        // Those flags are authoritative: a restore writes trashed:false and
+        // must hide any stale entry left in the legacy shared map.
+        if (s && typeof s.listKeys === 'function' && typeof s.getJSON === 'function') {
+            try {
+                const prefix = 'emerald.drive.flags.';
+                const keys = (await s.listKeys()).filter(k => typeof k === 'string' && k.indexOf(prefix) === 0);
+                for (const key of keys) {
+                    let flags = null;
+                    try { flags = await s.getJSON(key); } catch (e) { continue; }
+                    if (!flags || typeof flags !== 'object' || Array.isArray(flags)) continue;
+                    if (!Object.prototype.hasOwnProperty.call(flags, 'trashed')) continue;
+                    const itemKey = key.slice(prefix.length);
+                    if (flags.trashed) map[itemKey] = Number(flags.trashedAt) || Date.now();
+                    else delete map[itemKey];
+                }
+            } catch (e) {}
+        }
+        return map;
     }
 
     function toTs(v) {
@@ -315,13 +336,15 @@
             let arr = s ? (await s.getJSON('emeraldcore.storage.suite.notes')) : null;
             arr = Array.isArray(arr) ? arr : [];
             const n = findIn(arr, f.id);
-            if (n) { n.title = t; n.updatedAt = new Date().toISOString(); }
+            const nowIso = new Date().toISOString();
+            if (n) { n.title = t; n.updatedAt = nowIso; n.modifiedAt = nowIso; }
             if (s) { s.setJSONSync('emeraldcore.storage.suite.notes', arr); }
             try {
                 const nk = 'emeraldcore.storage.suite.notes.' + f.id;
                 const data = s ? await s.getJSON(nk) : null;
                 if (data) {
                     data.title = t;
+                    data.modifiedAt = nowIso;
                     if (s) { await s.setJSON(nk, data); }
                 }
             } catch (e) {}
@@ -378,12 +401,26 @@
         return true;
     }
 
+    async function setDriveTrashFlag(key, trashed) {
+        const s = storage();
+        if (!s || !s.setJSON) return;
+        const flagKey = 'emerald.drive.flags.' + key;
+        let flags = {};
+        try { flags = await s.getJSON(flagKey) || {}; } catch (_) {}
+        flags = Object.assign({}, flags, { trashed: !!trashed, trashedAt: trashed ? Date.now() : 0 });
+        await s.setJSON(flagKey, flags);
+    }
+
     async function deleteFile(f) {
         const s = storage();
         if (!s || !s.setJSON) return false;
+        const key = f.type + ':' + f.id;
         const trash = await driveTrashMap();
-        trash[f.type + ':' + f.id] = Date.now();
+        trash[key] = Date.now();
         await s.setJSON('emerald.drive.trash', trash);
+        // Drive stores per-file trash state in its own last-write-wins key.
+        // Without this, a Drive tab keeps showing the item as not deleted.
+        await setDriveTrashFlag(key, true);
         return true;
     }
 

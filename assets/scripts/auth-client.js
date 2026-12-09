@@ -1527,11 +1527,18 @@
                     try { localIndex = JSON.parse(localIndexRaw); } catch (_) {}
                     if (!Array.isArray(localIndex)) continue;
                     var inspectPrefix = INDEX_CONTENT_PREFIXES[inspectKey];
+                    // Re-read the stamps here: a delete/rename/trash may have
+                    // happened while this sync was fetching the remote index.
+                    var mergeMeta = startMeta;
+                    try { mergeMeta = await storage.getSyncMeta() || startMeta; } catch (_) {}
+                    function mergeUpd(key) { return Number(mergeMeta.updated && mergeMeta.updated[key]) || 0; }
+                    function mergeDel(key) { return Number(mergeMeta.deleted && mergeMeta.deleted[key]) || 0; }
                     var inspectItemGone = function (id) {
                         var contentKey = inspectPrefix + id;
-                        if (contentKeyGoneLocally(contentKey)) return true;
+                        var del = mergeDel(contentKey);
                         var entry = manifest[contentKey];
-                        return !!(entry && Number(entry.deleted) > 0 && Number(entry.deleted) >= Number(entry.updated) && Number(entry.deleted) > localUpd(contentKey));
+                        if (del > 0 && del > (entry ? Number(entry.updated) || 0 : 0)) return true;
+                        return !!(entry && Number(entry.deleted) > 0 && Number(entry.deleted) >= Number(entry.updated) && Number(entry.deleted) > mergeUpd(contentKey));
                     };
                     // Drive file locations live in `emerald.drive.flags`,
                     // not in the file index. Strip any stale `folder` field
@@ -1547,21 +1554,83 @@
                             return copy;
                         }
                         : function (rec) { return rec; };
-                    var mergedIndex = [];
-                    var mergedIds = new Set();
+                    // Pick the newer record for duplicates instead of always
+                    // keeping the local one. Without this, a rename, star or
+                    // trash from another device is silently reverted by a
+                    // device that still holds the old record.
+                    function indexRecordStamp(rec) {
+                        if (!rec || typeof rec !== 'object') return 0;
+                        // Some apps store ISO strings (Notes) and others store
+                        // epoch numbers, so parse both before comparing.
+                        function stampOf(value) {
+                            if (typeof value === 'number' && isFinite(value)) return value;
+                            if (typeof value === 'string' && value) {
+                                var parsed = Date.parse(value);
+                                return isFinite(parsed) ? parsed : 0;
+                            }
+                            return 0;
+                        }
+                        return stampOf(rec.metaUpdatedAt) || stampOf(rec.updatedAt) || stampOf(rec.modifiedAt) || stampOf(rec.createdAt) || 0;
+                    }
+                    var mergedById = new Map();
+                    var mergedOrder = [];
+                    function mergeIndexRecord(rec) {
+                        if (!rec || !rec.id) return;
+                        var id = String(rec.id);
+                        var candidate = indexRecordForMerge(rec);
+                        var existing = mergedById.get(id);
+                        if (!existing) {
+                            mergedById.set(id, candidate);
+                            mergedOrder.push(id);
+                            return;
+                        }
+                        // Keep fields that only exist on one side, but let the
+                        // newer record win for fields both sides carry.
+                        if (indexRecordStamp(candidate) > indexRecordStamp(existing)) {
+                            mergedById.set(id, Object.assign({}, existing, candidate));
+                        } else {
+                            mergedById.set(id, Object.assign({}, candidate, existing));
+                        }
+                    }
                     localIndex.forEach(function (rec) {
                         if (!rec || !rec.id || inspectItemGone(rec.id)) return;
-                        mergedIndex.push(indexRecordForMerge(rec));
-                        mergedIds.add(String(rec.id));
+                        mergeIndexRecord(rec);
                     });
                     remoteIndex.forEach(function (rec) {
-                        if (!rec || !rec.id) return;
-                        if (mergedIds.has(String(rec.id)) || inspectItemGone(rec.id)) return;
-                        mergedIndex.push(indexRecordForMerge(rec));
-                        mergedIds.add(String(rec.id));
+                        if (!rec || !rec.id || inspectItemGone(rec.id)) return;
+                        mergeIndexRecord(rec);
                     });
-                    if (JSON.stringify(mergedIndex) === JSON.stringify(localIndex) && JSON.stringify(mergedIndex) === JSON.stringify(remoteIndex)) continue;
-                    if (JSON.stringify(mergedIndex) !== JSON.stringify(localIndex)) {
+                    // The merge above started from the index snapshot read
+                    // before the remote fetch. A delete/move/rename may have
+                    // landed since then, so re-read the local index and the
+                    // sync stamps before writing: a freshly deleted record
+                    // must win over the stale copy this round started with.
+                    var latestLocalRaw = null;
+                    try { latestLocalRaw = await storage.getRaw(inspectKey); } catch (_) {}
+                    var finalLocal = localIndex;
+                    if (latestLocalRaw != null && latestLocalRaw !== localIndexRaw) {
+                        var latestLocalIndex = null;
+                        try { latestLocalIndex = JSON.parse(latestLocalRaw); } catch (_) {}
+                        if (Array.isArray(latestLocalIndex)) {
+                            finalLocal = latestLocalIndex;
+                            try { mergeMeta = await storage.getSyncMeta() || mergeMeta; } catch (_) {}
+                            latestLocalIndex.forEach(function (rec) {
+                                if (!rec || !rec.id || inspectItemGone(rec.id)) return;
+                                mergeIndexRecord(rec);
+                            });
+                        }
+                    }
+                    // Drop records tombstoned by the freshest stamps too.
+                    mergedOrder = mergedOrder.filter(function (id) {
+                        var rec = mergedById.get(id);
+                        return rec && !inspectItemGone(id);
+                    });
+                    var mergedIndex = mergedOrder.map(function (id) { return mergedById.get(id); });
+                    if (JSON.stringify(mergedIndex) === JSON.stringify(finalLocal) && JSON.stringify(mergedIndex) === JSON.stringify(remoteIndex)) {
+                        pullKeys = pullKeys.filter(function (k) { return k !== inspectKey; });
+                        continue;
+                    }
+                    if (JSON.stringify(mergedIndex) !== JSON.stringify(finalLocal)) {
                         await storage.setJSON(inspectKey, mergedIndex);
                         startMeta.updated[inspectKey] = Date.now();
                         delete startMeta.deleted[inspectKey];
