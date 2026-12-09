@@ -354,13 +354,11 @@ img {
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* While the saved flow loads, only the canvas skeleton is shown; the
-   chrome appears once decide.js adds .is-ready after the first render.
-   visibility (not display) keeps layout intact so nodes stay measurable. */
-.decide-app:not(.is-ready) .dc-topbar,
-.decide-app:not(.is-ready) .dc-side,
-.decide-app:not(.is-ready) .dc-node--input,
-.decide-app:not(.is-ready) #edges {
+/* While the saved flow loads, the UI chrome stays visible (like
+   Flowchart) but the real Input node does not: only the canvas skeleton
+   shows until decide.js adds .is-ready after the first render.
+   visibility (not display) keeps layout intact so the node stays measurable. */
+.decide-app:not(.is-ready) .dc-node--input {
     visibility: hidden;
 }
 
