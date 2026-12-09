@@ -1025,7 +1025,8 @@
             const x = (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100;
             const centre = 46 - x * 0.34;
             const spread = 13 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 11;
-            return { x: x, y: Math.max(-2, Math.min(58, centre + ((secureRandomInt(2001) / 1000) - 1) * spread)) };
+            const offset = 1 - (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2;
+            return { x: x, y: Math.max(-2, Math.min(58, centre - offset * spread)) };
         }
         return { x: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 100, y: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 58 };
     }

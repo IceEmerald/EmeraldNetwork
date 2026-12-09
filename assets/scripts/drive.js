@@ -1186,7 +1186,8 @@
         if ((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) < .7) {
             var centre = 46 - x * .34;
             var spread = 13 + (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 11;
-            return { x: x, y: Math.max(-2, Math.min(58, centre + ((secureRandomInt(2001) / 1000) - 1) * spread)) };
+            var offset = 1 - (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 2;
+            return { x: x, y: Math.max(-2, Math.min(58, centre - offset * spread)) };
         }
         return { x: x, y: (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * 58 };
     }
