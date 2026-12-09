@@ -300,34 +300,23 @@
         } catch (_) {}
     }
 
-    function clearLegacySheetsDatabase() {
+    // Sheets used to keep a second, app-private IndexedDB database. That
+    // database is gone now: workbooks live in the shared store above like
+    // every other Suite app. Drop the old database so it can never shadow
+    // or resurrect stale workbooks.
+    const LEGACY_SHEETS_DB = 'emeraldcore.storage.suite.sheets';
+
+    function deleteLegacySheetsDatabase() {
         return new Promise(function (resolve) {
-            if (typeof indexedDB === 'undefined') { resolve(); return; }
+            if (typeof indexedDB === 'undefined') { resolve(false); return; }
             try {
-                var request = indexedDB.open('emeraldcore.storage.suite.sheets', 1);
-                request.onupgradeneeded = function () {
-                    var database = request.result;
-                    if (!database.objectStoreNames.contains('workbooks')) database.createObjectStore('workbooks');
-                };
-                request.onsuccess = function () {
-                    var database = request.result;
-                    try {
-                        var tx = database.transaction('workbooks', 'readwrite');
-                        tx.objectStore('workbooks').clear();
-                        tx.oncomplete = function () { database.close(); resolve(); };
-                        tx.onerror = function () { database.close(); resolve(); };
-                        tx.onabort = function () { database.close(); resolve(); };
-                    } catch (_) {
-                        try { database.close(); } catch (e) {}
-                        resolve();
-                    }
-                };
-                request.onerror = function () { resolve(); };
-                // Another connection is upgrading/blocking: the shared
-                // storage remains the source of truth, so this is safe.
-                request.onblocked = function () { resolve(); };
+                var request = indexedDB.deleteDatabase(LEGACY_SHEETS_DB);
+                request.onsuccess = function () { resolve(true); };
+                request.onerror = function () { resolve(false); };
+                // Another tab still holds it open; the next load retries.
+                request.onblocked = function () { resolve(false); };
             } catch (_) {
-                resolve();
+                resolve(false);
             }
         });
     }
@@ -348,10 +337,8 @@
                 });
             } catch (_) {}
         }
-        // Legacy Sheets cache database: stale workbooks there are
-        // re-mirrored into shared storage on first access, so it has to
-        // be emptied too or the wipe would not stick.
-        await clearLegacySheetsDatabase();
+        // Remove the old app-private Sheets database entirely.
+        await deleteLegacySheetsDatabase();
         cache.clear();
         try { localStorage.setItem(STORAGE_LAYOUT_KEY, STORAGE_LAYOUT_VERSION); } catch (_) {}
     }
@@ -362,6 +349,9 @@
         .then(async function (database) {
             db = database;
             await resetLegacyStorageIfNeeded();
+            // Also remove the old Sheets database for users whose layout
+            // wipe already ran before the shared-storage migration.
+            await deleteLegacySheetsDatabase();
             return loadCache();
         })
         .catch(function (error) {
@@ -698,6 +688,6 @@
         setMissingKeyFetcher: function (fetcher) {
             missingKeyFetcher = typeof fetcher === 'function' ? fetcher : null;
         },
-        clearLegacyCaches: clearLegacySheetsDatabase
+        clearLegacyCaches: deleteLegacySheetsDatabase
     };
 }());

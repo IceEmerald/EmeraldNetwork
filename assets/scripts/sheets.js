@@ -214,29 +214,14 @@ ICONS.bdNone = borderIcon('', 'none');
 function setIcon(elm, name) { if (elm) elm.innerHTML = icon(name); }
 
 const IO = (() => {
-  const DB_NAME = 'emeraldcore.storage.suite.sheets', STORE = 'workbooks';
-  const RECENT_KEY = 'emeraldcore.suite.sheets.recent';
+  // Workbooks live in the shared Suite storage (one key per workbook:
+  // `emerald.sheets.workbook.<id>`) exactly like Notes, Docs and Slides.
+  // There is no separate local Sheets database; the shared store already
+  // caches locally in IndexedDB and syncs to the account.
   const SHARED_PREFIX = 'emerald.sheets.workbook.';
   const SHARED_RECENT_KEY = 'emerald.sheets.recent';
   const SHARED_INDEX_KEY = 'emerald.sheets.index';
-  let dbPromise = null;
 
-  function openDB() {
-    if (dbPromise) return dbPromise;
-    dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE); };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    return dbPromise;
-  }
-  const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-
-  // Workbooks now live primarily in the shared Suite storage (one key per
-  // workbook: `emerald.sheets.workbook.<id>`) so they sync to the account
-  // like Notes/Docs/Slides. The legacy Sheets database below is kept as a
-  // local cache/fallback and is migrated on first access.
   function sharedStorage() {
     return window.EmeraldIDBStorage || null;
   }
@@ -259,16 +244,6 @@ const IO = (() => {
     } catch (_) {
       return null;
     }
-  }
-  async function mirrorSharedDoc(id, doc) {
-    const s = sharedStorage();
-    if (!s || !s.setJSON || !doc) return;
-    try { await s.setJSON(SHARED_PREFIX + id, doc); } catch (_) {}
-  }
-  async function removeSharedDoc(id) {
-    const s = sharedStorage();
-    if (!s || !s.delete) return;
-    try { await s.delete(SHARED_PREFIX + id); } catch (_) {}
   }
   // Lightweight workbook index ({id,title,updatedAt}[]) so workbook lists
   // can show lazy (not yet downloaded) workbooks without fetching them.
@@ -301,114 +276,52 @@ const IO = (() => {
     } catch (_) {}
   }
 
-  async function legacySaveDoc(id, doc) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(STORE, 'readwrite');
-      t.objectStore(STORE).put(doc, id);
-      t.oncomplete = () => resolve(true);
-      t.onerror = () => reject(t.error);
-    });
-  }
-  async function legacyLoadDoc(id) {
-    const db = await openDB();
-    return reqP(db.transaction(STORE).objectStore(STORE).get(id));
-  }
-  async function legacyDeleteDoc(id) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(STORE, 'readwrite');
-      t.objectStore(STORE).delete(id);
-      t.oncomplete = () => resolve(true);
-      t.onerror = () => reject(t.error);
-    });
-  }
-  async function legacyAllDocs() {
-    const db = await openDB();
-    const store = db.transaction(STORE).objectStore(STORE);
-    const keys = await reqP(store.getAllKeys());
-    const vals = await reqP(store.getAll());
-    return keys.map((k, i) => ({ id: k, doc: vals[i] }))
-      .filter(x => x.id !== RECENT_KEY && x.doc);
-  }
-
   async function saveDoc(id, doc) {
-    await legacySaveDoc(id, doc);
-    await mirrorSharedDoc(id, doc);
+    const s = sharedStorage();
+    if (!s || !s.setJSON) throw new Error('Browser storage is unavailable.');
+    await s.setJSON(SHARED_PREFIX + id, doc);
     await updateSharedIndex(id, doc);
     return true;
   }
   async function loadDoc(id) {
-    const sharedDoc = await loadSharedDoc(id);
-    if (sharedDoc) {
-      const legacy = await legacyLoadDoc(id).catch(() => null);
-      const sharedAt = Number(sharedDoc.savedAt) || 0;
-      const legacyAt = Number(legacy && legacy.savedAt) || 0;
-      if (legacy && legacyAt > sharedAt) {
-        mirrorSharedDoc(id, legacy);
-        return legacy;
-      }
-      return sharedDoc;
-    }
-    if (await sharedTombstoned(id)) {
-      legacyDeleteDoc(id).catch(() => {});
-      return null;
-    }
-    const legacy = await legacyLoadDoc(id);
-    if (legacy) mirrorSharedDoc(id, legacy);
-    return legacy;
+    if (!id) return null;
+    if (await sharedTombstoned(id)) return null;
+    return loadSharedDoc(id);
   }
   async function deleteDoc(id) {
-    await legacyDeleteDoc(id);
-    await removeSharedDoc(id);
+    const s = sharedStorage();
+    if (s && typeof s.delete === 'function') {
+      try { await s.delete(SHARED_PREFIX + id); } catch (_) {}
+    }
     await removeFromSharedIndex(id);
     return true;
   }
   async function allDocs() {
-    const legacyDocs = await legacyAllDocs().catch(() => []);
     const s = sharedStorage();
-    let sharedDocs = [];
-    let indexRecords = [];
+    const byId = new Map();
     if (s && typeof s.listKeys === 'function' && s.getJSON) {
       try {
-        indexRecords = await readSharedIndex();
         const keys = await s.listKeys();
-        const ids = keys.filter(k => typeof k === 'string' && k.startsWith(SHARED_PREFIX)).map(k => k.slice(SHARED_PREFIX.length));
+        const ids = keys.filter(k => typeof k === 'string' && k.startsWith(SHARED_PREFIX))
+          .map(k => k.slice(SHARED_PREFIX.length));
         const fetched = await Promise.all(ids.map(async (id) => {
           try { return { id, doc: await s.getJSON(SHARED_PREFIX + id, undefined, { noFetch: true }) }; } catch (_) { return null; }
         }));
-        sharedDocs = fetched.filter(x => x && x.doc);
+        fetched.forEach(x => { if (x && x.doc) byId.set(x.id, x); });
       } catch (_) {}
     }
-    const byId = new Map();
-    legacyDocs.forEach(x => byId.set(x.id, x));
-    sharedDocs.forEach(x => {
-      const prev = byId.get(x.id);
-      if (!prev) { byId.set(x.id, x); return; }
-      const sharedAt = Number(x.doc && x.doc.savedAt) || 0;
-      const legacyAt = Number(prev.doc && prev.doc.savedAt) || 0;
-      if (sharedAt >= legacyAt) byId.set(x.id, x);
-      else mirrorSharedDoc(x.id, prev.doc);
-    });
     // Lazy workbooks: known from the index but not downloaded yet.
+    const indexRecords = await readSharedIndex();
     indexRecords.forEach(rec => {
       if (!rec || !rec.id || byId.has(String(rec.id))) return;
       byId.set(String(rec.id), { id: String(rec.id), doc: { savedAt: Number(rec.updatedAt) || 0, data: { title: rec.title || '' } } });
     });
-    const sharedIds = new Set(sharedDocs.map(x => x.id));
-    const merged = [];
-    for (const x of byId.values()) {
-      if (await sharedTombstoned(x.id)) {
-        legacyDeleteDoc(x.id).catch(() => {});
-        continue;
-      }
-      merged.push(x);
-      if (!sharedIds.has(x.id) && x.doc && x.doc.data && Array.isArray(x.doc.data.sheets)) mirrorSharedDoc(x.id, x.doc);
-    }
-    const result = merged.filter(x => x.id !== RECENT_KEY && x.doc);
-    // Backfill the index for workbooks that predate it.
+    const result = [];
     const indexIds = new Set(indexRecords.map(r => String(r && r.id)));
-    for (const x of result) {
+    for (const x of byId.values()) {
+      if (await sharedTombstoned(x.id)) continue;
+      result.push(x);
+      // Backfill the index for workbooks that predate it.
       if (x.doc && x.doc.data && Array.isArray(x.doc.data.sheets) && !indexIds.has(String(x.id))) {
         await updateSharedIndex(x.id, x.doc);
         indexIds.add(String(x.id));
@@ -418,30 +331,16 @@ const IO = (() => {
   }
   async function saveRecent(id) {
     const s = sharedStorage();
-    if (s && s.setJSON) {
-      try { await s.setJSON(SHARED_RECENT_KEY, id); } catch (_) {}
-    }
-    const db = await openDB();
-    return new Promise((resolve) => {
-      const t = db.transaction(STORE, 'readwrite');
-      t.objectStore(STORE).put(id, RECENT_KEY);
-      t.oncomplete = () => resolve(true);
-      t.onerror = () => resolve(false);
-    });
+    if (!s || !s.setJSON) return false;
+    try { await s.setJSON(SHARED_RECENT_KEY, id); return true; } catch (_) { return false; }
   }
   async function loadRecent() {
     const s = sharedStorage();
-    if (s && s.getJSON) {
-      try {
-        const sharedVal = await s.getJSON(SHARED_RECENT_KEY);
-        if (typeof sharedVal === 'string' && sharedVal) return sharedVal;
-      } catch (_) {}
-    }
+    if (!s || !s.getJSON) return null;
     try {
-      const db = await openDB();
-      const val = await reqP(db.transaction(STORE).objectStore(STORE).get(RECENT_KEY));
-      return typeof val === 'string' ? val : null;
-    } catch (e) { return null; }
+      const val = await s.getJSON(SHARED_RECENT_KEY);
+      return typeof val === 'string' && val ? val : null;
+    } catch (_) { return null; }
   }
   return { saveDoc, loadDoc, deleteDoc, allDocs, saveRecent, loadRecent };
 })();
@@ -9546,7 +9445,7 @@ async function openDocumentsDialog() {
   let docs = [];
   try { docs = await IO.allDocs(); } catch (e) { toast('Could not read browser storage', 'error'); return; }
   docs.sort((a, b) => (b.doc.savedAt || 0) - (a.doc.savedAt || 0));
-  const content = el('<div><div class="listbox" id="doc-list"></div><div class="hint">Documents are stored locally in this browser via IndexedDB.</div></div>');
+  const content = el('<div><div class="listbox" id="doc-list"></div><div class="hint">Spreadsheets are stored in this browser and synced to your account.</div></div>');
   const list = content.querySelector('#doc-list');
   if (!docs.length) list.innerHTML = '<div class="list-row"><span class="sub">No saved documents yet.</span></div>';
   for (const d of docs) {

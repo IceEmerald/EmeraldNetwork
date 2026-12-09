@@ -179,8 +179,8 @@
                             <td>Account-scoped app data under <code>acct:&lt;account&gt;:&lt;key&gt;</code> or <code>guest</code> scope. Shared Notes, Docs, Slides, Flowchart, AI Chat, Drive metadata, profile, settings, activity history, and app keys.</td>
                         </tr>
                         <tr>
-                            <td>IndexedDB <code>emeraldcore.storage.suite.sheets</code></td>
-                            <td>Sheets workbooks in a <code>workbooks</code> store; recent workbook key <code>emeraldcore.suite.sheets.recent</code>.</td>
+                            <td>IndexedDB <code>emeraldcore.storage.suite</code> (Sheets keys)</td>
+                            <td>Sheets workbooks under <code>emerald.sheets.workbook.&lt;id&gt;</code>, a lightweight workbook index under <code>emerald.sheets.index</code>, and the recent workbook key <code>emerald.sheets.recent</code>.</td>
                         </tr>
                         <tr>
                             <td><code>localStorage</code> / <code>sessionStorage</code></td>
@@ -206,7 +206,7 @@
                     <li><strong>Drive:</strong> <code>emerald.drive.folders</code>, <code>emerald.drive.files</code>, <code>emerald.drive.flags</code>, <code>emerald.drive.trash</code>, <code>emerald.drive.columns.*</code>.</li>
                     <li><strong>AI Chat:</strong> <code>en_chat_convs</code>, <code>en_chat_lib</code>, <code>en_chat_settings</code>, <code>en_chat_memory</code>, <code>en_onboarded</code>, share key <code>#import=</code>.</li>
                     <li><strong>Wiki/preferences:</strong> <code>emeraldcore.wiki.theme</code>, <code>emeraldcore.wiki.collapsed</code>.</li>
-                    <li><strong>Sheets:</strong> workbooks in the shared database under <code>emerald.sheets.workbook.*</code> keys, with a separate <code>emeraldcore.storage.suite.sheets</code> database kept as a local cache.</li>
+                    <li><strong>Sheets:</strong> workbooks in the shared database under <code>emerald.sheets.workbook.*</code> keys, the workbook index <code>emerald.sheets.index</code>, and the recent workbook key <code>emerald.sheets.recent</code>.</li>
                 </ul>
 
                 <h3>5.3 On EmeraldNetwork-controlled account and sync service</h3>

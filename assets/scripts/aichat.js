@@ -8316,20 +8316,23 @@ async function _esStoreSet(key, val) {
   if (window.EmeraldIDBStorage) { await window.EmeraldIDBStorage.setJSON(key, val); return; }
   throw new Error("Secure app storage is unavailable.");
 }
-function _esSheetsPut(id, doc) {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB unavailable")); return; }
-    const req = indexedDB.open("emeraldcore.storage.suite.sheets", 1);
-    req.onupgradeneeded = () => { const d = req.result; if (!d.objectStoreNames.contains("workbooks")) d.createObjectStore("workbooks"); };
-    req.onsuccess = () => {
-      const db = req.result;
-      const t = db.transaction("workbooks", "readwrite");
-      t.objectStore("workbooks").put(doc, id);
-      t.oncomplete = () => { try { db.close(); } catch (e) {} resolve(true); };
-      t.onerror = () => reject(t.error);
-    };
-    req.onerror = () => reject(req.error);
-  });
+async function _esSheetIndex(s, id, doc) {
+  if (!s || !s.setJSON) return;
+  try {
+    const ix = await s.getJSON("emerald.sheets.index", undefined, { noFetch: true });
+    const list = Array.isArray(ix) ? ix : [];
+    const rec = { id: String(id), title: (doc && doc.data && doc.data.title) || "", updatedAt: Number(doc && doc.savedAt) || Date.now() };
+    const at = list.findIndex((r) => r && String(r.id) === String(id));
+    if (at >= 0) list[at] = rec; else list.push(rec);
+    await s.setJSON("emerald.sheets.index", list);
+  } catch (e) {}
+}
+async function _esSheetsPut(id, doc) {
+  const s = window.EmeraldIDBStorage;
+  if (!s || !s.setJSON) throw new Error("Secure app storage is unavailable.");
+  await s.setJSON("emerald.sheets.workbook." + id, doc);
+  await _esSheetIndex(s, id, doc);
+  return true;
 }
 function _esHtml(md) {
   const html = renderMarkdown(String(md == null ? "" : md));
@@ -10716,58 +10719,41 @@ function _esAgentPostSync(msg) {
   } catch (e) {}
 }
 
-function _efSheetsGet(id) {
-  return new Promise((resolve) => {
-    if (typeof indexedDB === "undefined") { resolve(null); return; }
-    let req;
-    try { req = indexedDB.open("emeraldcore.storage.suite.sheets", 1); } catch (e) { resolve(null); return; }
-    req.onerror = () => resolve(null);
-    req.onupgradeneeded = () => { const d = req.result; if (!d.objectStoreNames.contains("workbooks")) d.createObjectStore("workbooks"); };
-    req.onsuccess = () => {
-      const db = req.result;
-      try {
-        const tx = db.transaction("workbooks", "readonly");
-        const r = tx.objectStore("workbooks").get(id);
-        r.onsuccess = () => { try { db.close(); } catch (e) {} resolve(r.result || null); };
-        r.onerror = () => { try { db.close(); } catch (e) {} resolve(null); };
-      } catch (e) { try { db.close(); } catch (e2) {} resolve(null); }
-    };
-  });
+async function _efSheetsGet(id) {
+  try {
+    const s = window.EmeraldIDBStorage;
+    if (s && s.getJSON) return (await s.getJSON("emerald.sheets.workbook." + id)) || null;
+  } catch (e) {}
+  return null;
 }
-function _efSheetsAll() {
-  return new Promise((resolve) => {
-    if (typeof indexedDB === "undefined") { resolve([]); return; }
-    let req;
-    try { req = indexedDB.open("emeraldcore.storage.suite.sheets", 1); } catch (e) { resolve([]); return; }
-    req.onerror = () => resolve([]);
-    req.onupgradeneeded = () => { const d = req.result; if (!d.objectStoreNames.contains("workbooks")) d.createObjectStore("workbooks"); };
-    req.onsuccess = () => {
-      const db = req.result;
-      try {
-        const tx = db.transaction("workbooks", "readonly");
-        const st = tx.objectStore("workbooks");
-        const kreq = st.getAllKeys();
-        const vreq = st.getAll();
-        let keys = null, vals = null, done = 0;
-        const finish = () => {
-          try { db.close(); } catch (e) {}
-          if (!Array.isArray(keys) || !Array.isArray(vals)) { resolve([]); return; }
-          const out = [];
-          keys.forEach((k, i) => {
-            const doc = vals[i];
-            const d = doc && doc.data;
-            if (d) out.push({ id: k, title: d.title || "Untitled Spreadsheet", updatedAt: (doc && doc.savedAt) || 0 });
-          });
-          out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-          resolve(out);
-        };
-        kreq.onsuccess = () => { keys = kreq.result; if (++done === 2) finish(); };
-        kreq.onerror = () => { keys = null; if (++done === 2) finish(); };
-        vreq.onsuccess = () => { vals = vreq.result; if (++done === 2) finish(); };
-        vreq.onerror = () => { vals = null; if (++done === 2) finish(); };
-      } catch (e) { try { db.close(); } catch (e2) {} resolve([]); }
-    };
-  });
+async function _efSheetsAll() {
+  try {
+    const s = window.EmeraldIDBStorage;
+    if (!s) return [];
+    const out = new Map();
+    if (typeof s.listKeys === "function" && s.getJSON) {
+      const keys = await s.listKeys();
+      const ids = keys.filter((k) => typeof k === "string" && k.indexOf("emerald.sheets.workbook.") === 0)
+        .map((k) => k.slice("emerald.sheets.workbook.".length));
+      const docs = await Promise.all(ids.map(async (id) => {
+        try { return { id, doc: await s.getJSON("emerald.sheets.workbook." + id, undefined, { noFetch: true }) }; } catch (e) { return null; }
+      }));
+      docs.forEach((x) => {
+        const d = x && x.doc && x.doc.data;
+        if (d) out.set(String(x.id), { id: x.id, title: d.title || "Untitled Spreadsheet", updatedAt: (x.doc && x.doc.savedAt) || 0 });
+      });
+    }
+    try {
+      const ix = await s.getJSON("emerald.sheets.index", undefined, { noFetch: true });
+      if (Array.isArray(ix)) ix.forEach((rec) => {
+        if (!rec || !rec.id || out.has(String(rec.id))) return;
+        out.set(String(rec.id), { id: String(rec.id), title: rec.title || "Untitled Spreadsheet", updatedAt: Number(rec.updatedAt) || 0 });
+      });
+    } catch (e) {}
+    const list = Array.from(out.values());
+    list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return list;
+  } catch (e) { return []; }
 }
 
 document.addEventListener("click", function(e) {
