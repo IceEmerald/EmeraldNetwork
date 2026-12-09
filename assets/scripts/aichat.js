@@ -4185,6 +4185,7 @@ async function handleSend(opts) {
   _autoScrollSticky = true;
   const textarea = $("chatInput");
   const text = _silent ? (opts.silentText || "").trim() : textarea.value.trim();
+  if (!_silent) await _attachQueue;
   const files = _silent ? [] : [...state.attachments];
   if (!text && files.length === 0) return;
   const apiKey = getApiKey();
@@ -4835,7 +4836,8 @@ function _contextFileText(files) {
     if (isText && typeof f.data === "string" && f.data && f.data.length <= 200000) {
       try {
         const b64 = f.data.includes(",") ? f.data.split(",")[1] : f.data;
-        out.push(atob(b64));
+        const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+        out.push(new TextDecoder("utf-8").decode(bytes));
       } catch {}
     }
   }
@@ -5703,6 +5705,41 @@ async function _compressImageDataUrl(dataUrl, mimeType) {
   const outUrl = await _readFileAsDataURL(blob);
   return { dataUrl: outUrl, size: blob.size };
 }
+const LONG_PASTE_THRESHOLD = 5000;
+const PASTED_CONTENT_FILE_PREFIX = "Pasted_Content_";
+let _pastedContentSequence = 0;
+
+function createPastedContentFile(text) {
+  _pastedContentSequence += 1;
+  const suffix = `${Date.now()}_${_pastedContentSequence}`;
+  return new File([text], `${PASTED_CONTENT_FILE_PREFIX}${suffix}.txt`, { type: "text/plain" });
+}
+
+function handleChatPaste(e) {
+  const incomingFiles = [];
+  const items = e.clipboardData?.items;
+  let shouldPreventDefault = false;
+
+  if (items) {
+    for (const item of items) {
+      if (!item?.type?.startsWith("image/")) continue;
+      shouldPreventDefault = true;
+      const file = item.getAsFile?.();
+      if (file) incomingFiles.push(file);
+    }
+  }
+
+  const pastedText = e.clipboardData?.getData?.("text/plain") || e.clipboardData?.getData?.("text") || "";
+  if (pastedText.length >= LONG_PASTE_THRESHOLD) {
+    shouldPreventDefault = true;
+    incomingFiles.push(createPastedContentFile(pastedText));
+  }
+
+  if (!shouldPreventDefault) return;
+  e.preventDefault();
+  if (incomingFiles.length) return processIncomingFiles(incomingFiles);
+}
+
 async function processFileForAttachment(f) {
   const ext = (f.name.split(".").pop() || "").toLowerCase();
   const isImage = f.type.startsWith("image/");
@@ -6680,21 +6717,7 @@ async function init() {
       handleSend();
     }
   });
-  textarea?.addEventListener("paste", function(e) {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    let hasImage = false;
-    for (const item of items) {
-      if (item.type.startsWith("image/")) {
-        e.preventDefault();
-        const file = item.getAsFile();
-        if (file) {
-          processIncomingFiles([file]);
-          hasImage = true;
-        }
-      }
-    }
-  });
+  textarea?.addEventListener("paste", handleChatPaste);
   const inputBox = document.querySelector(".chat-input-box");
   inputBox?.addEventListener("dragover", function(e) {
     e.preventDefault();
