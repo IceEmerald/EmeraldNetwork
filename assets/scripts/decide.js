@@ -345,7 +345,7 @@
     const state = {
         input: '',
         inputVisible: true,
-        inputPos: { x: 260, y: 40 },
+        inputPos: defaultInputPos(),
         media: [],
         questions: [],
         results: null,
@@ -363,7 +363,7 @@
     function applyLoadedState(parsed) {
         state.input = typeof parsed.input === 'string' ? parsed.input : '';
         state.inputVisible = parsed.inputVisible !== false;
-        state.inputPos = normalizePos(parsed.inputPos, { x: 260, y: 40 });
+        state.inputPos = normalizePos(parsed.inputPos, defaultInputPos());
         state.selectedId = typeof parsed.selectedId === 'string' ? parsed.selectedId : 'input';
         const camera = parsed.camera && typeof parsed.camera === 'object' ? parsed.camera : null;
         if (camera) {
@@ -415,6 +415,7 @@
         }
         state.input = '';
         state.inputVisible = true;
+        state.inputPos = defaultInputPos();
         state.questions = [];
         state.results = null;
         state.selectedId = 'input';
@@ -430,13 +431,28 @@
         };
     }
 
+    function defaultInputPos() {
+        // Centre of the flow canvas. Only used for a fresh/default flow
+        // (no saved inputPos) or after Clear; a saved position always wins.
+        const inner = $('#flowInner');
+        const node = $('#inputNode');
+        const w = inner ? inner.clientWidth : 980;
+        const h = inner ? inner.clientHeight : 760;
+        const nw = node ? (node.offsetWidth || 320) : 320;
+        const nh = node ? (node.offsetHeight || 100) : 100;
+        return {
+            x: Math.max(0, Math.round((w - nw) / 2)),
+            y: Math.max(0, Math.round((h - nh) / 2))
+        };
+    }
+
     function defaultQuestionPos(index) {
-        // Two columns keep freshly added questions clear of the floating
-        // library and properties panels.
+        // Two columns below the centred default input, clear of the
+        // floating library and properties panels.
         const cols = 2;
         const col = index % cols;
         const row = Math.floor(index / cols);
-        return { x: 260 + col * 340, y: 300 + row * 280 };
+        return { x: 260 + col * 340, y: 500 + row * 280 };
     }
 
     function layoutQuestionsIfNeeded() {
@@ -486,6 +502,7 @@
     function blankFlow() {
         state.input = '';
         state.inputVisible = true;
+        state.inputPos = defaultInputPos();
         state.media = [];
         state.questions = [];
         state.results = null;
@@ -2521,13 +2538,18 @@
                     queueDecideRefresh();
                 });
             }
-            Promise.resolve(restoreMedia()).catch(function () {}).then(function () {
-                renderAll();
-                requestAnimationFrame(function () {
-                    drawEdges();
-                    setTimeout(drawEdges, 120);
+            Promise.resolve()
+                .then(function () { return restoreMedia(); })
+                .catch(function () {})
+                .then(function () {
+                    renderAll();
+                    const app = $('#decideApp');
+                    if (app) app.classList.add('is-ready');
+                    requestAnimationFrame(function () {
+                        drawEdges();
+                        setTimeout(drawEdges, 120);
+                    });
                 });
-            });
         }
         Promise.resolve(loadState()).then(start, start);
     }
