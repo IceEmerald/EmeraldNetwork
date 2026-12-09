@@ -325,7 +325,12 @@ class NotesApp {
         this._toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
     }
     initializeCollaboration() {
-        this.dbUrl = 'https://emeraldnetworkweb-default-rtdb.asia-southeast1.firebasedatabase.app';
+        // Cloudflare Worker + Durable Object backend (cloudflare/notes-collab.mjs).
+        // Local: `wrangler dev --port 8788`; production: the deployed worker.
+        const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+        this.collabApiUrl = isLocalHost
+            ? 'http://localhost:8788'
+            : 'https://emeraldnetwork-notes-collab.iceemerald.workers.dev';
         this.collabDb = true;
         this.collabUser = this.loadCollaboratorInfo();
         this.refreshCollaboratorProfile().catch(() => {});
@@ -345,25 +350,26 @@ class NotesApp {
         });
         window.addEventListener('beforeunload', () => {
             if (this.collabSessionId && this.collabUser) {
+                // sendBeacon cannot set headers/methods, so the worker exposes
+                // a POST beacon endpoint: { note?, leaveUserId? } + ?userId=.
+                const payload = {};
                 if (this.collabMode && (this.collabPermission === 'edit' || this.collabIsOwner) && this.collabNoteData) {
-                    try {
-                        navigator.sendBeacon(
-                            `${this.dbUrl}/sharednotes/${this.collabSessionId}.json`,
-                            JSON.stringify({ note: this.collabNoteData })
-                        );
-                    } catch (err) {
-                        console.warn('Failed to flush collab note before unload', err);
-                    }
+                    payload.note = this.collabNoteData;
                 }
-                navigator.sendBeacon(
-                    `${this.dbUrl}/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}.json?x-http-method-override=DELETE`,
-                    ''
-                );
+                payload.leaveUserId = this.collabUser.id;
+                try {
+                    navigator.sendBeacon(
+                        `${this.collabApiUrl}/api/collab/${this.collabSessionId}/beacon?userId=${encodeURIComponent(this.collabUser.id)}`,
+                        new Blob([JSON.stringify(payload)], { type: 'application/json' })
+                    );
+                } catch (err) {
+                    console.warn('Failed to flush collab note before unload', err);
+                }
             }
         });
     }
     _sessionUrl(path = '') {
-        return `${this.dbUrl}/sharednotes/${this.collabSessionId}${path}.json`;
+        return `${this.collabApiUrl}/api/collab/${this.collabSessionId}${path}`;
     }
     _getSessionByNoteId(noteId) {
         for (const s of this.collabSessions.values()) {
@@ -386,14 +392,15 @@ class NotesApp {
             permission: data.permission ?? existing.permission ?? 'edit',
             noteData: data.noteData ?? existing.noteData ?? null,
             activeUsers: data.activeUsers ?? existing.activeUsers ?? {},
-            eventSource: data.eventSource ?? existing.eventSource ?? null,
+            socket: data.socket ?? existing.socket ?? null,
+            socketReconnectAttempts: data.socketReconnectAttempts ?? existing.socketReconnectAttempts ?? 0,
             lastPushedModifiedAt: existing.lastPushedModifiedAt ?? null
         });
         this._persistAllSessions();
     }
     _unregisterSession(sessionId) {
         const s = this.collabSessions.get(sessionId);
-        if (s && s.eventSource) { try { s.eventSource.close(); } catch (_) {} }
+        if (s && s.socket) { try { s.socket.close(); } catch (_) {} }
         this.collabSessions.delete(sessionId);
         this._persistAllSessions();
     }
@@ -433,7 +440,7 @@ class NotesApp {
     }
     _clearAllSessions() {
         for (const s of this.collabSessions.values()) {
-            if (s.eventSource) { try { s.eventSource.close(); } catch (_) {} }
+            if (s.socket) { try { s.socket.close(); } catch (_) {} }
         }
         this.collabSessions.clear();
         this._activeCollabSessionId = null;
@@ -509,27 +516,60 @@ class NotesApp {
             this._disconnectModalEl = null;
         }
     }
+    // --- Collaboration transport (Cloudflare Worker + Durable Object) ---
+    // Call sites keep the old Firebase-style paths
+    // (`/sharednotes/<sid>[/activeUsers/<uid>]`); these helpers translate
+    // them to the worker API and attach the caller identity header the
+    // worker uses to enforce owner / view-only rules.
+    _collabApiPath(path = '') {
+        const match = String(path).match(/^\/sharednotes\/([^/]+)(?:\/activeUsers\/([^/]+))?\/?$/);
+        if (!match) return null;
+        const sid = encodeURIComponent(match[1]);
+        return match[2]
+            ? `/api/collab/${sid}/presence/${encodeURIComponent(match[2])}`
+            : `/api/collab/${sid}`;
+    }
+    _collabHeaders(extra = {}) {
+        const headers = { ...extra };
+        if (this.collabUser && this.collabUser.id) headers['X-Collab-User-Id'] = this.collabUser.id;
+        return headers;
+    }
     async _dbGet(path = '') {
-        const res = await fetch(`${this.dbUrl}${path}.json`);
+        const apiPath = this._collabApiPath(path);
+        if (!apiPath) throw new Error(`DB GET failed: bad path ${path}`);
+        const res = await fetch(`${this.collabApiUrl}${apiPath}`, { headers: this._collabHeaders() });
+        if (res.status === 404) return null;
         if (!res.ok) throw new Error(`DB GET failed: ${res.status}`);
         return res.json();
     }
     async _dbPut(path = '', data) {
-        await fetch(`${this.dbUrl}${path}.json`, {
+        const apiPath = this._collabApiPath(path);
+        if (!apiPath) return;
+        const res = await fetch(`${this.collabApiUrl}${apiPath}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: this._collabHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(data)
         });
+        if (!res.ok) console.warn(`Collab PUT failed: ${res.status} ${path}`);
     }
     async _dbPatch(path = '', data) {
-        await fetch(`${this.dbUrl}${path}.json`, {
+        const apiPath = this._collabApiPath(path);
+        if (!apiPath) return;
+        const res = await fetch(`${this.collabApiUrl}${apiPath}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: this._collabHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(data)
         });
+        if (!res.ok) console.warn(`Collab PATCH failed: ${res.status} ${path}`);
     }
     async _dbDelete(path = '') {
-        await fetch(`${this.dbUrl}${path}.json`, { method: 'DELETE' });
+        const apiPath = this._collabApiPath(path);
+        if (!apiPath) return;
+        const res = await fetch(`${this.collabApiUrl}${apiPath}`, {
+            method: 'DELETE',
+            headers: this._collabHeaders()
+        });
+        if (!res.ok) console.warn(`Collab DELETE failed: ${res.status} ${path}`);
     }
     loadCollaboratorInfo() {
         try {
@@ -940,14 +980,18 @@ class NotesApp {
         const sid = sessionId || this.collabSessionId;
         if (!sid) return;
         const existingSess = this.collabSessions.get(sid);
-        if (existingSess && existingSess.eventSource) {
-            try { existingSess.eventSource.close(); } catch (_) {}
+        if (existingSess && existingSess.socket) {
+            try { existingSess.socket.close(); } catch (_) {}
         }
         const isActive = () => this._activeCollabSessionId === sid;
         const getSess = () => this.collabSessions.get(sid);
-        const url = `${this.dbUrl}/sharednotes/${sid}.json`;
-        const es = new EventSource(url);
-        this._registerSession(sid, { eventSource: es });
+        // WebSocket to the session's Durable Object. Unlike EventSource it
+        // does not reconnect by itself, so onclose re-opens it below (the
+        // worker sends a full `put` snapshot on every connect, which also
+        // heals any updates missed while disconnected).
+        const wsBase = this.collabApiUrl.replace(/^https?:\/\//, (scheme) => scheme.startsWith('https') ? 'wss://' : 'ws://');
+        const ws = new WebSocket(`${wsBase}/api/collab/${encodeURIComponent(sid)}/ws`);
+        this._registerSession(sid, { socket: ws });
         const applyNoteUpdate = (note) => {
             if (!note) return;
             const sess = getSess();
@@ -1070,22 +1114,19 @@ class NotesApp {
                 this.renderCollabBar(activeUsers);
             }
         };
-        es.addEventListener('put', (event) => {
-            try {
-                const msg = JSON.parse(event.data);
+        const handleMessage = (msg) => {
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'put') {
                 const data = msg.data;
                 if (!data) return;
                 const users = data.activeUsers || {};
                 applyActiveUsers(users);
                 if (data.status === 'closed') { applyClose(); return; }
                 applyNoteUpdate(data.note);
-            } catch (e) { console.warn('SSE put parse error', e); }
-        });
-        es.addEventListener('patch', (event) => {
-            try {
-                const msg = JSON.parse(event.data);
+            } else if (msg.type === 'patch') {
                 const path = msg.path || '/';
                 const data = msg.data;
+                if ((path === '/' || path === '') && !data) return;
                 if (path === '/' || path === '') {
                     if (data.note) applyNoteUpdate(data.note);
                     if (data.permission) applyPermissionUpdate(data.permission);
@@ -1111,9 +1152,30 @@ class NotesApp {
                         applyActiveUsers(updated);
                     }
                 }
-            } catch (e) { console.warn('SSE patch parse error', e); }
-        });
-        es.onerror = () => { console.warn(`SSE connection lost for session ${sid}, will auto-reconnect`); };
+            }
+        };
+        ws.onopen = () => {
+            const sess = getSess();
+            if (sess) sess.socketReconnectAttempts = 0;
+        };
+        ws.onmessage = (event) => {
+            try { handleMessage(JSON.parse(event.data)); } catch (e) { console.warn('Collab message parse error', e); }
+        };
+        ws.onclose = () => {
+            const sess = getSess();
+            // Intentional close (session unregistered or socket replaced):
+            // the stored socket no longer refers to this one, so stay closed.
+            if (!sess || sess.socket !== ws) return;
+            const attempts = (sess.socketReconnectAttempts || 0) + 1;
+            sess.socketReconnectAttempts = attempts;
+            const delay = Math.min(1000 * 2 ** (attempts - 1), 15000);
+            console.warn(`Collab socket closed for session ${sid}, reconnecting in ${delay}ms`);
+            setTimeout(() => {
+                const current = this.collabSessions.get(sid);
+                if (current && current.socket === ws) this.setupSessionListener(sid);
+            }, delay);
+        };
+        ws.onerror = () => { console.warn(`Collab socket error for session ${sid}`); };
     }
     _safeUserName(user) {
         return (user.name && user.name !== 'undefined' && user.name.trim())
@@ -1616,10 +1678,6 @@ class NotesApp {
         if (this.collabSessionId && this.collabUser) {
             this._dbDelete(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`).catch(() => {});
         }
-        if (this._collabEventSource) {
-            this._collabEventSource.close();
-            this._collabEventSource = null;
-        }
         this._activeCollabSessionId = null;
         this.collabMode = false;
         this.collabIsOwner = false;
@@ -1654,10 +1712,6 @@ class NotesApp {
         this.showWelcomeScreenIfNeeded();
     }
     _resetCollabState() {
-        if (this._collabEventSource) {
-            this._collabEventSource.close();
-            this._collabEventSource = null;
-        }
         if (this.collabSessionId && this.collabUser) {
             this._dbDelete(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`).catch(() => {});
         }
@@ -1691,7 +1745,7 @@ class NotesApp {
         this.removeStoredValue('emeraldcore.storage.suite.notes.collab_non_owner');
         this.removeStoredValue('emeraldcore.storage.suite.notes.collab_sessions');
         for (const s of this.collabSessions.values()) {
-            if (s.eventSource) { try { s.eventSource.close(); } catch (_) {} }
+            if (s.socket) { try { s.socket.close(); } catch (_) {} }
         }
         this.collabSessions.clear();
         this._activeCollabSessionId = null;
