@@ -1533,17 +1533,31 @@
                         var entry = manifest[contentKey];
                         return !!(entry && Number(entry.deleted) > 0 && Number(entry.deleted) >= Number(entry.updated) && Number(entry.deleted) > localUpd(contentKey));
                     };
+                    // Drive file locations live in `emerald.drive.flags`,
+                    // not in the file index. Strip any stale `folder` field
+                    // while merging so one device's old index cannot revert
+                    // another device's move.
+                    var indexRecordForMerge = inspectKey === 'emerald.drive.files'
+                        ? function (rec) {
+                            if (!rec || typeof rec !== 'object') return rec;
+                            var copy = {};
+                            Object.keys(rec).forEach(function (field) {
+                                if (field !== 'folder') copy[field] = rec[field];
+                            });
+                            return copy;
+                        }
+                        : function (rec) { return rec; };
                     var mergedIndex = [];
                     var mergedIds = new Set();
                     localIndex.forEach(function (rec) {
                         if (!rec || !rec.id || inspectItemGone(rec.id)) return;
-                        mergedIndex.push(rec);
+                        mergedIndex.push(indexRecordForMerge(rec));
                         mergedIds.add(String(rec.id));
                     });
                     remoteIndex.forEach(function (rec) {
                         if (!rec || !rec.id) return;
                         if (mergedIds.has(String(rec.id)) || inspectItemGone(rec.id)) return;
-                        mergedIndex.push(rec);
+                        mergedIndex.push(indexRecordForMerge(rec));
                         mergedIds.add(String(rec.id));
                     });
                     if (JSON.stringify(mergedIndex) === JSON.stringify(localIndex) && JSON.stringify(mergedIndex) === JSON.stringify(remoteIndex)) continue;

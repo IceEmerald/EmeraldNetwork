@@ -316,6 +316,11 @@
         files.forEach(function (file) {
             var fileFlags = flagsMap[file.driveKey || file.id] || {};
             file.trashed = !!(file.trashed || trashMap[file.driveKey || file.id]);
+            // Folder membership is synced through `emerald.drive.flags` (a
+            // normal last-write-wins key), never through the file index. The
+            // index is union-merged across devices and would otherwise keep
+            // resurrecting the old folder.
+            if (Object.prototype.hasOwnProperty.call(fileFlags, 'folder')) file.folder = fileFlags.folder || null;
             file.lastOpenedAt = Math.max(Number(file.lastOpenedAt) || 0, Number(fileFlags.lastOpenedAt) || 0);
             if (!file.previewText && file.dataUrl && /\.(txt|md|markdown|json|csv|tsv|xml|yaml|yml|log|js|jsx|ts|tsx|css|html|htm|sql|py|sh)$/i.test(file.name || '')) file.previewText = previewTextFromDataUrl(file.dataUrl);
         });
@@ -473,7 +478,9 @@
             }
             var record = {};
             Object.keys(file).forEach(function (key) {
-                if (key !== 'dataUrl' && key !== '_needsDriveSplit') record[key] = file[key];
+                // `folder` is synced via FLAGS_KEY so device-local index
+                // merges cannot revert a move.
+                if (key !== 'dataUrl' && key !== '_needsDriveSplit' && key !== 'folder') record[key] = file[key];
             });
             indexFiles.push(record);
         });
@@ -4175,17 +4182,6 @@
         });
         window.addEventListener('emerald-sync-complete', async function () {
             try { await reloadDriveIfChanged(); } catch (_) {}
-        });
-        window.addEventListener('emerald-sync-progress', function (event) {
-            var detail = event && event.detail;
-            if (!detail || !detail.total) return;
-            var progressTitle = 'large file';
-            if (typeof detail.key === 'string' && detail.key.indexOf(FILES_CONTENT_PREFIX) === 0) {
-                var progressFileId = detail.key.slice(FILES_CONTENT_PREFIX.length);
-                var progressFile = files.find(function (f) { return String(f.id) === progressFileId; });
-                if (progressFile) progressTitle = progressFile.name;
-            }
-            toastUploadProgress(progressTitle, (detail.sent / detail.total) * 100, 'Syncing to your account…');
         });
         var store = storage();
         if (store && store.subscribe) store.subscribe(function (change) {
