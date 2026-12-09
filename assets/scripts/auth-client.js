@@ -32,8 +32,11 @@
 
     var HISTORY_KEY = 'emerald.activity.history.v1';
     var HISTORY_MAX_ENTRIES = 400;
-    var SYNC_POLL_MS = 15000;
-    var SYNC_POLL_MAX_MS = 5 * 60 * 1000;
+    // Idle remote-check interval. Local changes sync immediately
+    // (event-driven, see requestSyncFromLocalChange); this timer is only
+    // the "did another device change anything?" check, and the server
+    // answers it from a 1-row version check when nothing changed.
+    var SYNC_POLL_MS = 60000;
     var SYNC_DEBOUNCE_MS = 300;
     var SYNC_MAX_BACKOFF_MS = 60000;
     var SYNC_REQUEST_TIMEOUT_MS = 15000;
@@ -44,7 +47,6 @@
 
     var autoSyncTimer = null;
     var autoSyncRunning = false;
-    var idlePollDelayMs = SYNC_POLL_MS;
     var storageSyncTimer = null;
     var syncRetryTimer = null;
     var syncInFlight = null;
@@ -64,7 +66,6 @@
     var syncTooLargeKeys = [];
     var syncSkippedSignatures = {};
     var syncState = 'idle';
-    var realtimeDeviceTimer = null;
     var realtimeDeviceSyncRunning = false;
     var realtimeDeviceInFlight = null;
     var realtimeDeviceFailures = 0;
@@ -125,7 +126,6 @@
     function requestSyncFromLocalChange(options) {
         if (resettingAccountData) return;
         syncPendingLocal = true;
-        idlePollDelayMs = SYNC_POLL_MS;
         if (storageSyncTimer) {
             clearTimeout(storageSyncTimer);
         }
@@ -171,13 +171,21 @@
         }, syncBackoffDelay());
     }
 
-    // Adaptive polling: fast (15s) right after activity, backing off to
-    // 5 minutes while rounds keep finding nothing changed. Local writes,
-    // tab visibility returns, and network recovery reset the delay.
-    // Hidden tabs don't poll at all (visibilitychange syncs on return).
-    function scheduleAutoSyncPoll() {
+    // Idle polling: a fixed 60s remote check per visible tab. Local
+    // changes are pushed immediately by requestSyncFromLocalChange, so
+    // the poll never needs to run fast — and a completed round never
+    // shortens the next interval. (The previous adaptive version reset
+    // to 15s whenever a round reported "changed", which the hash/index
+    // re-checks below did on every round, pinning tabs at 15s forever.)
+    // Hidden tabs don't poll (visibilitychange syncs once on return).
+    function scheduleAutoSyncPoll(delayOverrideMs) {
         if (!autoSyncRunning) return;
         if (autoSyncTimer) clearTimeout(autoSyncTimer);
+        var delay = Math.floor(Number(delayOverrideMs) || 0);
+        if (!(delay > 0)) {
+            delay = SYNC_POLL_MS;
+            if (syncFailureCount > 0) delay = Math.max(delay, syncBackoffDelay());
+        }
         autoSyncTimer = window.setTimeout(function () {
             autoSyncTimer = null;
             if (!autoSyncRunning) return;
@@ -193,9 +201,12 @@
             // Respect failure/degraded backoff: without this the poll
             // would override the exponential retry delay and hammer the
             // manifest/keys endpoints whenever a key keeps failing.
-            if (syncFailureCount > 0 && lastSyncAttemptAt > 0 && Date.now() - lastSyncAttemptAt < syncBackoffDelay()) {
-                scheduleAutoSyncPoll();
-                return;
+            if (syncFailureCount > 0 && lastSyncAttemptAt > 0) {
+                var remaining = syncBackoffDelay() - (Date.now() - lastSyncAttemptAt);
+                if (remaining > 0) {
+                    scheduleAutoSyncPoll(remaining);
+                    return;
+                }
             }
             getSession().then(function (session) {
                 if (!session || !session.token) {
@@ -204,26 +215,17 @@
                     return null;
                 }
                 return syncCurrentData();
-            }).then(function (result) {
-                if (!autoSyncRunning) return;
-                if (result && (result.changed || result.pendingLocalChanges || result.degraded)) {
-                    idlePollDelayMs = SYNC_POLL_MS;
-                } else {
-                    idlePollDelayMs = Math.min(SYNC_POLL_MAX_MS, idlePollDelayMs * 2);
-                }
+            }).then(function () {
                 scheduleAutoSyncPoll();
             }).catch(function () {
-                if (!autoSyncRunning) return;
-                idlePollDelayMs = SYNC_POLL_MS;
                 scheduleAutoSyncPoll();
             });
-        }, idlePollDelayMs);
+        }, delay);
     }
 
     function startAutoSync() {
         if (autoSyncRunning) return;
         autoSyncRunning = true;
-        idlePollDelayMs = SYNC_POLL_MS;
 
         startRealtimeDeviceSync();
         setSyncState('idle');
@@ -329,47 +331,18 @@
         }
     }
 
-    function devicePollDelay() {
-        if (!realtimeDeviceFailures) return 60000;
-        var backoff = Math.min(60000, 5000 * Math.pow(2, realtimeDeviceFailures));
-        return Math.round(backoff * (0.75 + secureRandomInt(501) / 1000));
-    }
-
-    function scheduleRealtimeDevicePoll() {
-        if (!realtimeDeviceSyncRunning) return;
-        if (realtimeDeviceTimer) clearTimeout(realtimeDeviceTimer);
-        realtimeDeviceTimer = window.setTimeout(function () {
-            realtimeDeviceTimer = null;
-            if (document.visibilityState !== 'visible' || navigator.onLine === false) {
-                scheduleRealtimeDevicePoll();
-                return;
-            }
-            pollDeviceRegistry().catch(function () {}).finally(scheduleRealtimeDevicePoll);
-        }, devicePollDelay());
-    }
-
+    // The device registry rides along with normal sync rounds (its keys
+    // are fetched when their manifest stamps move, and every sync checks
+    // server-side sign-out), and pollDeviceRegistry is still called on
+    // login/logout/'online'. A separate 60s device timer — plus
+    // focus/visibility triggers firing on every tab switch — only
+    // duplicated those reads, so there is no standalone device poll.
     function startRealtimeDeviceSync() {
-        if (realtimeDeviceSyncRunning) return;
         realtimeDeviceSyncRunning = true;
-        pollDeviceRegistry().catch(function () {}).finally(scheduleRealtimeDevicePoll);
-        document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'visible') pollDeviceRegistry().catch(function () {});
-        });
-        window.addEventListener('focus', function () {
-            pollDeviceRegistry().catch(function () {});
-        });
-        window.addEventListener('online', function () {
-            realtimeDeviceFailures = 0;
-            pollDeviceRegistry().catch(function () {});
-        });
     }
 
     function stopRealtimeDeviceSync() {
         realtimeDeviceSyncRunning = false;
-        if (realtimeDeviceTimer) {
-            clearTimeout(realtimeDeviceTimer);
-            realtimeDeviceTimer = null;
-        }
         realtimeDeviceFailures = 0;
         lastDeviceRegistryHash = '';
     }
@@ -1320,7 +1293,11 @@
                 else pullKeys.push(key);
                 return;
             }
-            if (entry.hash && Number(entry.size) <= 1024 * 1024) hashCheckKeys.push(key);
+            // Hash checks only on a fresh manifest: on a reused (304)
+            // manifest the stamps already match by definition, and
+            // re-hashing + refetching mismatches every round is what
+            // kept idle rounds reporting "changed" forever.
+            if (!manifestReused && entry.hash && Number(entry.size) <= 1024 * 1024) hashCheckKeys.push(key);
         });
 
         var remoteRawByKey = {};
@@ -1508,7 +1485,10 @@
             Object.keys(INDEX_CONTENT_PREFIXES).forEach(function (indexKey) {
                 if (!manifest[indexKey]) return;
                 if (Number(manifest[indexKey].size) > 4 * 1024 * 1024) return;
-                if (pushKeys.indexOf(indexKey) === -1 && pullKeys.indexOf(indexKey) === -1 && !localKeySet[indexKey]) return;
+                // Skip indexes that are neither dirty nor missing locally.
+                // (The previous `!localKeySet` check was inverted: it made
+                // every idle round refetch and re-push every index.)
+                if (pushKeys.indexOf(indexKey) === -1 && pullKeys.indexOf(indexKey) === -1 && localKeySet[indexKey]) return;
                 indexInspectKeys.push(indexKey);
             });
             if (indexInspectKeys.length) {
