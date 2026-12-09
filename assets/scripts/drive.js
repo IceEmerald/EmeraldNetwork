@@ -325,6 +325,134 @@
         if (s && s.delete) return Promise.resolve(s.delete(FILES_CONTENT_PREFIX + id)).catch(function () {});
         return Promise.resolve();
     }
+
+    // Does this card still lack the content needed to render a real
+    // thumbnail (image/PDF/video/text/doc/note/sheet/slide preview)?
+    function driveThumbnailNeedsContent(item) {
+        if (!item) return false;
+        if (item.externalApp) {
+            if (item.appType === 'docs' || item.appType === 'notes') return !item.previewText;
+            if (item.appType === 'slides') return !(item.previewData && Array.isArray(item.previewData.slides) && item.previewData.slides.length);
+            if (item.appType === 'sheets') return !(item.previewData && Array.isArray(item.previewData.sheets) && item.previewData.sheets.length);
+            return false;
+        }
+        return !item.dataUrl;
+    }
+
+    // Pull one item's preview content. Native files live under
+    // `emerald.drive.files.<id>`; Suite items under their app content keys.
+    // Calling getJSON without `noFetch` lets the lazy sync fetcher download
+    // deferred content only for the cards the user can actually see.
+    async function hydrateDriveItemPreview(item) {
+        var s = storage();
+        if (!item || !s || !s.getJSON) return false;
+        if (item.externalApp) {
+            if (item.appType === 'docs' || item.appType === 'notes') {
+                var payload = null;
+                try { payload = await s.getJSON('emeraldcore.storage.suite.' + item.appType + '.' + item.id); } catch (_) {}
+                if (!payload || typeof payload !== 'object') return false;
+                item.previewData = payload;
+                item.previewText = suitePreviewText(item.appType, payload) || item.previewText || '';
+                return true;
+            }
+            if (item.appType === 'slides') {
+                var shell = null;
+                try { shell = await s.getJSON('emeraldcore.storage.suite.slides.' + item.id); } catch (_) {}
+                if (!shell || typeof shell !== 'object') return false;
+                if (!Array.isArray(shell.slides) && Array.isArray(shell.slideIds) && shell.slideIds.length) {
+                    var slides = [];
+                    var slideLimit = Math.min(shell.slideIds.length, 2);
+                    for (var slideIndex = 0; slideIndex < slideLimit; slideIndex++) {
+                        var slide = null;
+                        try { slide = await s.getJSON('emeraldcore.storage.suite.slides.' + item.id + '.slide.' + shell.slideIds[slideIndex]); } catch (_) {}
+                        if (slide && typeof slide === 'object') slides.push(slide);
+                    }
+                    if (slides.length) shell = Object.assign({}, shell, { slides: slides });
+                }
+                item.previewData = shell;
+                item.previewText = suitePreviewText('slides', shell) || item.previewText || '';
+                return true;
+            }
+            if (item.appType === 'sheets') {
+                var doc = null;
+                try { doc = await s.getJSON('emerald.sheets.workbook.' + item.id); } catch (_) {}
+                if (!doc || !doc.data) return false;
+                item.previewData = doc.data;
+                item.previewText = suitePreviewText('sheets', doc.data) || item.previewText || '';
+                return true;
+            }
+            return false;
+        }
+        await ensureDriveFileContent(item);
+        if (!item.dataUrl) return false;
+        if (!item.previewText && isTextLikeFile(item)) {
+            try { item.previewText = previewTextFromDataUrl(item.dataUrl); } catch (_) {}
+        }
+        return true;
+    }
+
+    function starBadgeHTML() {
+        return '<span class="dfile-star" title="Starred" aria-label="Starred"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.83 5.74 6.34.92-4.59 4.47 1.08 6.31L12 17.26l-5.66 2.98 1.08-6.31-4.59-4.47 6.34-.92L12 2.8z"/></svg></span>';
+    }
+
+    // Rebuild just one card's thumbnail after its content arrives, so a
+    // late fetch never tears down the grid or the current selection.
+    function refreshDriveThumbnail(item) {
+        var box = $('driveContent');
+        if (!box || !item) return;
+        var id = String(item.id);
+        var card = null;
+        Array.prototype.some.call(box.querySelectorAll('.dfile-card[data-file]'), function (node) {
+            if (node.getAttribute('data-file') === id) { card = node; return true; }
+            return false;
+        });
+        if (!card) return;
+        var thumb = card.querySelector('.dfile-thumb');
+        if (!thumb) return;
+        var html = filePreview(item) + typeBadge(item.type, item.name) + (item.starred ? starBadgeHTML() : '');
+        thumb.innerHTML = DOMPurify.sanitize(html);
+        renderPdfThumbnails(card);
+    }
+
+    // Fetch previews for every file card currently rendered (folder,
+    // Home suggestions, Recent, Starred, Shared, search results).
+    async function hydrateVisibleThumbnails() {
+        if (state.layout === 'list') return;
+        var box = $('driveContent');
+        if (!box) return;
+        var seen = {};
+        var queue = [];
+        Array.prototype.forEach.call(box.querySelectorAll('.dfile-card[data-file]'), function (node) {
+            var id = String(node.getAttribute('data-file') || '');
+            if (!id || seen[id] || id.indexOf(ZIP_FILE_PREFIX) === 0) return;
+            var item = files.find(function (file) { return String(file.id) === id; });
+            if (!item || !driveThumbnailNeedsContent(item)) return;
+            var key = item.driveKey || item.id;
+            if (thumbnailHydrationInFlight.has(key)) return;
+            if (Date.now() - (thumbnailHydrationAttempted.get(key) || 0) < THUMBNAIL_RETRY_MS) return;
+            seen[id] = true;
+            queue.push(item);
+        });
+        if (!queue.length) return;
+        var cursor = 0;
+        async function worker() {
+            while (cursor < queue.length) {
+                var item = queue[cursor++];
+                var key = item.driveKey || item.id;
+                if (thumbnailHydrationInFlight.has(key)) continue;
+                thumbnailHydrationInFlight.add(key);
+                thumbnailHydrationAttempted.set(key, Date.now());
+                try {
+                    if (await hydrateDriveItemPreview(item)) refreshDriveThumbnail(item);
+                } catch (_) {}
+                finally { thumbnailHydrationInFlight.delete(key); }
+            }
+        }
+        var workers = [];
+        var workerCount = Math.min(4, queue.length);
+        for (var workerIndex = 0; workerIndex < workerCount; workerIndex++) workers.push(worker());
+        await Promise.all(workers);
+    }
     var trashMap = {};
     var flagsMap = {};
     // Flags are merged into the freshest stored copy, so each local action
@@ -340,6 +468,11 @@
     // another device just restored, or keeps one it just trashed.
     var dirtyTrashKeys = {};
     var removedTrashKeys = {};
+    // Visible cards fetch their thumbnail content on demand. Keep one
+    // attempt per key in flight, and don't hammer keys that yielded nothing.
+    var thumbnailHydrationInFlight = new Set();
+    var thumbnailHydrationAttempted = new Map();
+    var THUMBNAIL_RETRY_MS = 60000;
     var loading = true;
     var syncStuckAt = null;
     var SYNC_STUCK_MS = 25000;
@@ -1260,7 +1393,7 @@
         var m = TYPE_META[item.type] || TYPE_META.other;
         return '<div class="dfile-card" data-file="' + item.id + '" draggable="true" role="button" tabindex="0" aria-label="Open ' + esc(item.name) + '">' +
             '<div class="dfile-thumb dfile-thumb--' + esc(item.type || 'other') + '">' + filePreview(item) + typeBadge(item.type, item.name) +
-                (item.starred ? '<span class="dfile-star" title="Starred" aria-label="Starred"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.83 5.74 6.34.92-4.59 4.47 1.08 6.31L12 17.26l-5.66 2.98 1.08-6.31-4.59-4.47 6.34-.92L12 2.8z"/></svg></span>' : '') +
+                (item.starred ? starBadgeHTML() : '') +
             '</div>' +
             '<div class="dfile-body"><div class="dfile-name">' + esc(item.name) + '</div>' +
             '<div class="dfile-meta">' + esc(m.label) + ' · ' + esc(item.size) + ' · ' + esc(item.modified) + '</div></div></div>';
@@ -1529,6 +1662,7 @@
         bindContent();
         renderCrumbs();
         applyLayout();
+        hydrateVisibleThumbnails().catch(function () {});
     }
 
     function bindContent() {
