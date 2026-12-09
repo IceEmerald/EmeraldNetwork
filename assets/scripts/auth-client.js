@@ -1699,6 +1699,49 @@
             throw error;
         }
 
+        // In-flight guard: a local write made after startMeta was captured
+        // (e.g. the user saves new settings/a profile picture while this
+        // round is still fetching) must never be overwritten by this
+        // round's pull decision. Keys whose local stamp moved since the
+        // snapshot are taken out of the pull lists and queued for upload
+        // instead, with their fresh stamps replacing the stale startMeta
+        // stamps so the upload carries the winning stamp.
+        try {
+            var freshMetaNow = await storage.getSyncMeta();
+            if (freshMetaNow && typeof freshMetaNow === 'object') {
+                var freshUpdatedNow = freshMetaNow.updated && typeof freshMetaNow.updated === 'object' ? freshMetaNow.updated : {};
+                var freshDeletedNow = freshMetaNow.deleted && typeof freshMetaNow.deleted === 'object' ? freshMetaNow.deleted : {};
+                function localMovedDuringSync(key) {
+                    var freshUp = Number(freshUpdatedNow[key]) || 0;
+                    var freshDel = Number(freshDeletedNow[key]) || 0;
+                    var movedUp = freshUp > (Number(startMeta.updated[key]) || 0);
+                    var movedDel = freshDel > (Number(startMeta.deleted[key]) || 0);
+                    if (!movedUp && !movedDel) return false;
+                    if (freshUp > 0) startMeta.updated[key] = freshUp;
+                    if (freshDel > 0) startMeta.deleted[key] = freshDel;
+                    return true;
+                }
+                var keptPullKeys = [];
+                pullKeys.forEach(function (key) {
+                    if (localMovedDuringSync(key)) {
+                        if (pushKeys.indexOf(key) === -1) pushKeys.push(key);
+                    } else {
+                        keptPullKeys.push(key);
+                    }
+                });
+                pullKeys = keptPullKeys;
+                var keptPullDeleteKeys = [];
+                pullDeleteKeys.forEach(function (key) {
+                    if (localMovedDuringSync(key)) {
+                        if (pushKeys.indexOf(key) === -1) pushKeys.push(key);
+                    } else {
+                        keptPullDeleteKeys.push(key);
+                    }
+                });
+                pullDeleteKeys = keptPullDeleteKeys;
+            }
+        } catch (_) {}
+
         // Apply pulls first so they survive any later upload failure.
         try {
             for (var deleteIndex = 0; deleteIndex < pullDeleteKeys.length; deleteIndex++) {
@@ -2384,6 +2427,23 @@
             var localValue = Object.prototype.hasOwnProperty.call(localSnapshot, key) ? localSnapshot[key] : undefined;
             if (JSON.stringify(localValue) !== JSON.stringify(mergedSnapshot[key])) pullSnapshot[key] = mergedSnapshot[key];
         });
+        // In-flight guard (same race as performSyncRaw): never import a
+        // merged winner over a key the user changed locally while this
+        // round was fetching. Dropped keys keep their newer local value
+        // and upload on a later round, when their fresh stamp wins.
+        try {
+            var freshSnapshotNow = await captureSnapshot();
+            var freshMetaNow = syncMetaFromSnapshot(freshSnapshotNow);
+            Object.keys(pullSnapshot).forEach(function (key) {
+                if (key === STORAGE_KEYS.syncMeta) return;
+                var freshValue = Object.prototype.hasOwnProperty.call(freshSnapshotNow, key) ? freshSnapshotNow[key] : null;
+                var freshUpdated = Math.max(Number(freshMetaNow.updated[key]) || 0, snapshotValueUpdatedAt(freshValue));
+                var freshDeleted = Number(freshMetaNow.deleted[key]) || 0;
+                if (freshUpdated > localUpdatedStamp(key) || freshDeleted > localDeletedStamp(key)) {
+                    delete pullSnapshot[key];
+                }
+            });
+        } catch (_) {}
         var pullKeys = Object.keys(pullSnapshot);
         if (pullKeys.length) {
             pullSnapshot[STORAGE_KEYS.syncMeta] = mergedSnapshot[STORAGE_KEYS.syncMeta];

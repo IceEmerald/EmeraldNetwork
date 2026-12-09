@@ -582,12 +582,18 @@ function refreshSidebarProfile() {
   if (safe && imgEl) {
     if (imgEl._sidebarAvatarBlobUrl) URL.revokeObjectURL(imgEl._sidebarAvatarBlobUrl);
     imgEl._sidebarAvatarBlobUrl = safe.startsWith("blob:") ? safe : null;
+    imgEl.onerror = function () {
+      imgEl.onerror = null;
+      imgEl.style.display = "none";
+      if (initEl) { initEl.textContent = getUserInitials(); initEl.style.display = "block"; }
+    };
     imgEl.src = safe;
     imgEl.style.display = "block";
     if (initEl) initEl.style.display = "none";
     return;
   }
   if (imgEl) {
+    imgEl.onerror = null;
     if (imgEl._sidebarAvatarBlobUrl) { URL.revokeObjectURL(imgEl._sidebarAvatarBlobUrl); imgEl._sidebarAvatarBlobUrl = null; }
     imgEl.src = "";
     imgEl.style.display = "none";
@@ -6108,6 +6114,11 @@ function _refreshSettAvatarUI(name, avatarData) {
           const _blob = new Blob([_bytes], { type: _m[1] });
           if (imgEl._avatarBlobUrl) URL.revokeObjectURL(imgEl._avatarBlobUrl);
           imgEl._avatarBlobUrl = URL.createObjectURL(_blob);
+          imgEl.onerror = function () {
+            imgEl.onerror = null;
+            imgEl.style.display = "none";
+            if (initEl) { initEl.textContent = getUserInitials(); initEl.style.display = "block"; }
+          };
           imgEl.src = imgEl._avatarBlobUrl;
           imgEl.style.display = "block";
         }
@@ -6117,6 +6128,7 @@ function _refreshSettAvatarUI(name, avatarData) {
     if (removeBtn) removeBtn.style.display = "inline-block";
   } else {
     if (imgEl) {
+      imgEl.onerror = null;
       if (imgEl._avatarBlobUrl) { URL.revokeObjectURL(imgEl._avatarBlobUrl); imgEl._avatarBlobUrl = null; }
       imgEl.src = "";
       imgEl.style.display = "none";
@@ -6445,7 +6457,7 @@ function _safeMediaSrc(u, kind) {
       try {
         const comma = v.indexOf(',');
         const bytes = Uint8Array.from(atob(v.slice(comma + 1)), (ch) => ch.charCodeAt(0));
-        return _codesToUrl(_urlToCodes(_uriClean(URL.createObjectURL(new Blob([bytes], { type: v.slice(5, comma) || 'image/png' })))));
+        return _codesToUrl(_urlToCodes(_uriClean(URL.createObjectURL(new Blob([bytes], { type: v.slice(5, comma).split(';')[0] || 'image/png' })))));
       } catch (e) { return ''; }
     }
     return _codesToUrl(_urlToCodes(_uriClean(v)));
@@ -6529,9 +6541,22 @@ function _obShowAvatarImg(src) {
   const init2 = $("obAvatarInitials");
   if (!img || !init2) return;
   const safe = _safeMediaSrc(src, "image");
+  if (!safe) {
+    if (img._obAvatarBlobUrl) { URL.revokeObjectURL(img._obAvatarBlobUrl); img._obAvatarBlobUrl = null; }
+    img.onerror = null;
+    img.src = "";
+    img.style.display = "none";
+    init2.style.display = "block";
+    return;
+  }
 
   if (img._obAvatarBlobUrl) URL.revokeObjectURL(img._obAvatarBlobUrl);
   img._obAvatarBlobUrl = safe.startsWith("blob:") ? safe : null;
+  img.onerror = function () {
+    img.onerror = null;
+    img.style.display = "none";
+    init2.style.display = "block";
+  };
   img.src = safe;
   img.style.display = "block";
   init2.style.display = "none";
