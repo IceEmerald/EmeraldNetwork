@@ -7,6 +7,12 @@
         'emerald.auth.session',
         'emerald.auth.return_url'
     ]);
+    // Bump this when the storage layout changes and every browser must
+    // drop its old local copy once. The old design wrote the whole app
+    // into one localStorage/IndexedDB blob; that data is not valid under
+    // the server-synced layout, so it is wiped before the first read.
+    const STORAGE_LAYOUT_VERSION = '2';
+    const STORAGE_LAYOUT_KEY = 'emerald.storage.layout';
     const cache = new Map();
     const subscribers = new Set();
     const localSubscribers = new Set();
@@ -263,9 +269,99 @@
         });
     }
 
+    function isLegacyLocalKey(key) {
+        return key.indexOf('acct:') === 0 ||
+            key.indexOf('__emerald_') === 0 ||
+            key.indexOf('emerald.') === 0 ||
+            key.indexOf('emeraldcore.') === 0 ||
+            key.indexOf('en_chat_') === 0;
+    }
+
+    function storageLayoutCurrent() {
+        try { return localStorage.getItem(STORAGE_LAYOUT_KEY) === STORAGE_LAYOUT_VERSION; } catch (_) {
+            return false;
+        }
+    }
+
+    // Synchronous part of the one-time wipe: removes every leftover
+    // localStorage key from the old all-local layout immediately, before
+    // any app script can read it back. The IndexedDB store is cleared
+    // asynchronously below (it needs the database connection).
+    function purgeLegacyLocalStorage() {
+        try {
+            Object.keys(localStorage).forEach(function (key) {
+                if (key === STORAGE_LAYOUT_KEY) return;
+                // Keep the device identity so the server's device list does
+                // not gain a duplicate entry after the wipe.
+                if (key === 'emerald.device.id') return;
+                if (!isLegacyLocalKey(key)) return;
+                try { localStorage.removeItem(key); } catch (_) {}
+            });
+        } catch (_) {}
+    }
+
+    function clearLegacySheetsDatabase() {
+        return new Promise(function (resolve) {
+            if (typeof indexedDB === 'undefined') { resolve(); return; }
+            try {
+                var request = indexedDB.open('emeraldcore.storage.suite.sheets', 1);
+                request.onupgradeneeded = function () {
+                    var database = request.result;
+                    if (!database.objectStoreNames.contains('workbooks')) database.createObjectStore('workbooks');
+                };
+                request.onsuccess = function () {
+                    var database = request.result;
+                    try {
+                        var tx = database.transaction('workbooks', 'readwrite');
+                        tx.objectStore('workbooks').clear();
+                        tx.oncomplete = function () { database.close(); resolve(); };
+                        tx.onerror = function () { database.close(); resolve(); };
+                        tx.onabort = function () { database.close(); resolve(); };
+                    } catch (_) {
+                        try { database.close(); } catch (e) {}
+                        resolve();
+                    }
+                };
+                request.onerror = function () { resolve(); };
+                // Another connection is upgrading/blocking: the shared
+                // storage remains the source of truth, so this is safe.
+                request.onblocked = function () { resolve(); };
+            } catch (_) {
+                resolve();
+            }
+        });
+    }
+
+    // One-time local wipe: clears the old IndexedDB copy and marks the
+    // layout as current so a re-login starts from a clean slate and never
+    // re-uploads ghost data to the server.
+    async function resetLegacyStorageIfNeeded() {
+        if (storageLayoutCurrent()) return;
+        if (db) {
+            try {
+                await new Promise(function (resolve) {
+                    var tx = db.transaction(STORE_NAME, 'readwrite');
+                    tx.objectStore(STORE_NAME).clear();
+                    tx.oncomplete = function () { resolve(); };
+                    tx.onerror = function () { resolve(); };
+                    tx.onabort = function () { resolve(); };
+                });
+            } catch (_) {}
+        }
+        // Legacy Sheets cache database: stale workbooks there are
+        // re-mirrored into shared storage on first access, so it has to
+        // be emptied too or the wipe would not stick.
+        await clearLegacySheetsDatabase();
+        cache.clear();
+        try { localStorage.setItem(STORAGE_LAYOUT_KEY, STORAGE_LAYOUT_VERSION); } catch (_) {}
+    }
+
+    if (!storageLayoutCurrent()) purgeLegacyLocalStorage();
+
     const readyPromise = openDatabase()
-        .then(function (database) {
+        .then(async function (database) {
             db = database;
+            await resetLegacyStorageIfNeeded();
             return loadCache();
         })
         .catch(function (error) {
@@ -601,6 +697,7 @@
         },
         setMissingKeyFetcher: function (fetcher) {
             missingKeyFetcher = typeof fetcher === 'function' ? fetcher : null;
-        }
+        },
+        clearLegacyCaches: clearLegacySheetsDatabase
     };
 }());

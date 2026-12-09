@@ -584,6 +584,9 @@
             if (email) {
                 try { await storage.delete(STORAGE_KEYS.syncMeta, email, { type: 'meta' }); } catch (_) {}
             }
+            if (typeof storage.clearLegacyCaches === 'function') {
+                try { await storage.clearLegacyCaches(); } catch (_) {}
+            }
         } else {
             Object.keys(snapshot).forEach(function (key) {
                 if (key === STORAGE_KEYS.syncMeta) return;
@@ -935,10 +938,6 @@
         });
     }
 
-    function loadStoredEtag() { return ''; }
-
-    function saveStoredEtag() {}
-
     function hashHistoryText(value) {
         var text = String(value || '');
         var hash = 2166136261;
@@ -1028,73 +1027,6 @@
             merged.entries.length ? merged.entries[0].t : 0
         );
         merged.updatedAt = updatedAt;
-        return merged;
-    }
-
-    function mergeSnapshots(localSnapshot, remoteSnapshot) {
-        var merged = {};
-        var localMeta = localSnapshot && localSnapshot[STORAGE_KEYS.syncMeta] || {};
-        var remoteMeta = remoteSnapshot && remoteSnapshot[STORAGE_KEYS.syncMeta] || {};
-        var mergedMeta = { updated: {}, deleted: {} };
-        var keys = new Set(Object.keys(localSnapshot || {}).filter(function (key) {
-            return key !== STORAGE_KEYS.syncMeta && !shouldExcludeFromSync(key);
-        }));
-        Object.keys(remoteSnapshot || {}).forEach(function (key) {
-            if (key !== STORAGE_KEYS.syncMeta && !shouldExcludeFromSync(key)) keys.add(key);
-        });
-
-        function updatedAt(value) {
-            return Date.parse(value && value.updatedAt) || Number(value && value.updatedAt) || 0;
-        }
-
-        keys.forEach(function (key) {
-            var localValue = localSnapshot && Object.prototype.hasOwnProperty.call(localSnapshot, key) ? localSnapshot[key] : null;
-            var remoteValue = remoteSnapshot && Object.prototype.hasOwnProperty.call(remoteSnapshot, key) ? remoteSnapshot[key] : null;
-            if (key === 'emerald.account.devices' && (Array.isArray(localValue) || Array.isArray(remoteValue))) {
-                merged[key] = mergeDeviceLists(Array.isArray(localValue) ? localValue : [], Array.isArray(remoteValue) ? remoteValue : []);
-                return;
-            }
-            var localUpdated = Math.max(Number(localMeta.updated && localMeta.updated[key]) || 0, updatedAt(localValue));
-            var remoteUpdated = Math.max(Number(remoteMeta.updated && remoteMeta.updated[key]) || 0, updatedAt(remoteValue));
-            var localDeleted = Number(localMeta.deleted && localMeta.deleted[key]) || 0;
-            var remoteDeleted = Number(remoteMeta.deleted && remoteMeta.deleted[key]) || 0;
-            var newestUpdate = Math.max(localValue == null ? 0 : localUpdated, remoteValue == null ? 0 : remoteUpdated);
-            var newestDelete = Math.max(localDeleted, remoteDeleted);
-
-            if (newestDelete >= newestUpdate && newestDelete > 0) {
-                merged[key] = null;
-                mergedMeta.deleted[key] = newestDelete;
-                return;
-            }
-
-            if (key === HISTORY_KEY) {
-                var history = mergeHistoryValues(localValue, remoteValue);
-                if (!history) return;
-                merged[key] = history;
-                mergedMeta.updated[key] = Math.max(newestUpdate, history.updatedAt) || Date.now();
-                return;
-            }
-
-            if (localValue == null && remoteValue == null) return;
-
-            var useLocal = remoteValue == null || (localValue != null && localUpdated > remoteUpdated);
-            merged[key] = useLocal ? localValue : remoteValue;
-            var winnerUpdated = useLocal ? localUpdated : remoteUpdated;
-            if (winnerUpdated > 0) mergedMeta.updated[key] = winnerUpdated;
-        });
-
-        Object.keys(localMeta.deleted || {}).forEach(function (key) {
-            if (mergedMeta.updated[key] == null && mergedMeta.deleted[key] == null) {
-                mergedMeta.deleted[key] = Number(localMeta.deleted[key]) || 0;
-            }
-        });
-        Object.keys(remoteMeta.deleted || {}).forEach(function (key) {
-            if (mergedMeta.updated[key] == null && mergedMeta.deleted[key] == null) {
-                mergedMeta.deleted[key] = Number(remoteMeta.deleted[key]) || 0;
-            }
-        });
-
-        merged[STORAGE_KEYS.syncMeta] = mergedMeta;
         return merged;
     }
 
@@ -1204,17 +1136,6 @@
         });
     }
 
-    function snapshotsMatch(first, second) {
-        var firstKeys = Object.keys(first || {}).sort();
-        var secondKeys = Object.keys(second || {}).sort();
-        if (firstKeys.length !== secondKeys.length) return false;
-        for (var index = 0; index < firstKeys.length; index++) {
-            var key = firstKeys[index];
-            if (key !== secondKeys[index] || JSON.stringify(first[key]) !== JSON.stringify(second[key])) return false;
-        }
-        return true;
-    }
-
     function snapshotValueUpdatedAt(value) {
         if (!value || typeof value !== 'object' || Array.isArray(value)) return 0;
         var raw = value.updatedAt;
@@ -1261,50 +1182,6 @@
         await Promise.all(tasks);
     }
 
-    function sortedSyncMeta(meta) {
-        function sortMap(value) {
-            var result = {};
-            Object.keys(value || {}).sort().forEach(function (key) { result[key] = value[key]; });
-            return result;
-        }
-        var source = meta && typeof meta === 'object' ? meta : {};
-        return { updated: sortMap(source.updated), deleted: sortMap(source.deleted) };
-    }
-
-    function syncMetaFromSnapshot(snapshot) {
-        var result = { updated: {}, deleted: {} };
-        var meta = snapshot && snapshot[STORAGE_KEYS.syncMeta];
-        if (!meta || typeof meta !== 'object') return result;
-        ['updated', 'deleted'].forEach(function (field) {
-            var source = meta[field] && typeof meta[field] === 'object' ? meta[field] : {};
-            Object.keys(source).forEach(function (key) {
-                var stamp = Number(source[key]) || 0;
-                if (stamp > 0) result[field][key] = stamp;
-            });
-        });
-        return result;
-    }
-
-    async function captureSnapshot() {
-        if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.exportAll === 'function') {
-            return await window.EmeraldIDBStorage.exportAll();
-        }
-
-        var snapshot = {};
-        try {
-            Object.keys(localStorage).forEach(function (key) {
-                if (shouldExcludeFromSync(key)) return;
-                try {
-                    var raw = localStorage.getItem(key);
-                    snapshot[key] = raw ? JSON.parse(raw) : raw;
-                } catch (_) {
-                    snapshot[key] = localStorage.getItem(key);
-                }
-            });
-        } catch (_) {}
-        return snapshot;
-    }
-
     async function performSync() {
         var session = await getSession();
         if (!session || !session.token) {
@@ -1316,20 +1193,18 @@
             return null;
         }
         var storage = window.EmeraldIDBStorage;
-        if (storage && typeof storage.getSyncMeta === 'function' && typeof storage.listKeys === 'function'
-            && typeof storage.getRaw === 'function' && typeof storage.setRaw === 'function'
-            && typeof storage.setSyncMeta === 'function') {
-            var rawResult = await performSyncRaw(session);
-            if (rawResult !== null) return rawResult;
+        if (!storage || typeof storage.getSyncMeta !== 'function' || typeof storage.listKeys !== 'function'
+            || typeof storage.getRaw !== 'function' || typeof storage.setRaw !== 'function'
+            || typeof storage.setSyncMeta !== 'function') {
+            return null;
         }
-        return performSyncLegacy(session);
+        return performSyncRaw(session);
     }
 
     // Raw/dirty-key sync: never parses the whole local database. It compares
     // per-key sync stamps (local meta vs server manifest), then reads,
     // uploads, downloads, or imports only the keys that actually changed.
-    // Returns null when the server does not speak the manifest protocol so
-    // the caller can fall back to the legacy full-snapshot flow.
+    // Returns null if the server does not speak the manifest protocol.
     async function performSyncRaw(session) {
         var storage = window.EmeraldIDBStorage;
         var email = session.user && session.user.email ? session.user.email : '';
@@ -2127,7 +2002,6 @@
         syncTooLargeKeys = [];
         if (pushState.etag) {
             lastSyncEtag = pushState.etag;
-            saveStoredEtag(email, pushState.etag);
         }
         lastManifest = finalManifest;
         lastProtocol2 = true;
@@ -2215,496 +2089,6 @@
         return syncKeyInFlight[key];
     }
 
-    async function performSyncLegacy(sessionHint) {
-        var session = sessionHint || await getSession();
-        if (!session || !session.token) {
-            setSyncState('signed-out');
-            return null;
-        }
-
-        if (navigator.onLine === false) {
-            setSyncState('offline');
-            return null;
-        }
-
-        setSyncState('syncing');
-
-        if (window.EmeraldHistory && typeof window.EmeraldHistory.flush === 'function') {
-            try { await window.EmeraldHistory.flush(); } catch (_) {}
-        }
-
-        var email = session.user && session.user.email ? session.user.email : '';
-
-        async function handleAuthSyncError(error) {
-            if (!error) return;
-            if (error.status === 401 || error.status === 404) await clearSession();
-            if (error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') await clearSession();
-            if (error.status === 403 && error.code === 'ACCOUNT_DATA_RESET') {
-                var resetSession = await getSession();
-                await clearAccountDataLocal(resetSession && resetSession.user && resetSession.user.email || email || '');
-                await clearSession();
-            }
-        }
-
-        var localSnapshot = await captureSnapshot();
-        var localMeta = syncMetaFromSnapshot(localSnapshot);
-
-        function localUpdatedStamp(key) {
-            var value = Object.prototype.hasOwnProperty.call(localSnapshot, key) ? localSnapshot[key] : null;
-            return Math.max(Number(localMeta.updated[key]) || 0, snapshotValueUpdatedAt(value));
-        }
-
-        function localDeletedStamp(key) {
-            return Number(localMeta.deleted[key]) || 0;
-        }
-
-        function authHeaders() {
-            return { Authorization: 'Bearer ' + session.token };
-        }
-
-        // Fetch the remote manifest (per-key stamps/sizes). Servers without
-        // manifest support answer with the legacy full snapshot instead.
-        var manifest = null;
-        var protocol2 = false;
-        var remoteSnapshot = {};
-        var fetchedKeys = {};
-        var remoteMeta = { updated: {}, deleted: {} };
-        var resultEtag = '';
-
-        var manifestHeaders = authHeaders();
-        if (lastManifest && lastSyncEtag) manifestHeaders['If-None-Match'] = lastSyncEtag;
-
-        var remote;
-        try {
-            remote = await fetchJson('/api/auth/sync?manifest=1', {
-                method: 'GET',
-                headers: manifestHeaders,
-                allowNotModified: true
-            });
-        } catch (error) {
-            await handleAuthSyncError(error);
-            throw error;
-        }
-
-        if (remote && remote.__notModified && lastManifest) {
-            manifest = lastManifest;
-            protocol2 = !!lastProtocol2;
-            resultEtag = remote.etag || lastSyncEtag;
-        } else if (remote && remote.keys && typeof remote.keys === 'object' && !Array.isArray(remote.keys)) {
-            manifest = remote.keys;
-            protocol2 = true;
-            resultEtag = typeof remote.etag === 'string' && remote.etag ? remote.etag : '';
-        } else if (remote && remote.snapshot && typeof remote.snapshot === 'object') {
-            remoteSnapshot = remote.snapshot;
-            remoteMeta = syncMetaFromSnapshot(remoteSnapshot);
-            Object.keys(remoteSnapshot).forEach(function (key) {
-                if (key !== STORAGE_KEYS.syncMeta) fetchedKeys[key] = true;
-            });
-            resultEtag = typeof remote.etag === 'string' && remote.etag ? remote.etag : '';
-        } else {
-            manifest = {};
-        }
-
-        if (protocol2) {
-            manifest = manifest || {};
-            Object.keys(manifest).forEach(function (key) {
-                var entry = manifest[key] || {};
-                if (Number(entry.updated) > 0) remoteMeta.updated[key] = Number(entry.updated);
-                if (Number(entry.deleted) > 0) remoteMeta.deleted[key] = Number(entry.deleted);
-            });
-
-            var fetchSet = [];
-            var fetchHashChecks = [];
-            Object.keys(manifest).forEach(function (key) {
-                if (key === STORAGE_KEYS.syncMeta) return;
-                var entry = manifest[key] || {};
-                var entryUpdated = Number(entry.updated) || 0;
-                var entryDeleted = Number(entry.deleted) || 0;
-                if (entryDeleted > 0 && entryDeleted >= entryUpdated) return;
-                var shouldFetch = false;
-                if (key === HISTORY_KEY) {
-                    shouldFetch = entryUpdated > 0;
-                } else if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') {
-                    shouldFetch = true;
-                } else if (entryUpdated > localUpdatedStamp(key) || entryDeleted > localDeletedStamp(key)) {
-                    shouldFetch = true;
-                } else if (entryUpdated === localUpdatedStamp(key) && entryDeleted === localDeletedStamp(key) && entry.hash
-                    && Object.prototype.hasOwnProperty.call(localSnapshot, key)) {
-                    fetchHashChecks.push(key);
-                }
-                if (shouldFetch) fetchSet.push(key);
-            });
-            for (var hashCheckIndex = 0; hashCheckIndex < fetchHashChecks.length; hashCheckIndex++) {
-                var hashCheckKey = fetchHashChecks[hashCheckIndex];
-                try {
-                    var localHash = await hashSyncValueText(JSON.stringify(localSnapshot[hashCheckKey]));
-                    if (localHash !== String(manifest[hashCheckKey].hash)) fetchSet.push(hashCheckKey);
-                } catch (_) {}
-            }
-            fetchSet = [...new Set(fetchSet)];
-            fetchSet.sort();
-
-            async function fetchKeyBySlices(key, entry) {
-                var total = Number(entry && entry.size) || 0;
-                if (total <= 0) {
-                    var single = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=0&limit=' + SYNC_SLICE_CHARS, {
-                        method: 'GET',
-                        headers: authHeaders()
-                    });
-                    if (single && typeof single.data === 'string') {
-                        remoteSnapshot[key] = JSON.parse(single.data);
-                        fetchedKeys[key] = true;
-                    }
-                    return;
-                }
-                var offsets = [];
-                for (var offset = 0; offset < total; offset += SYNC_SLICE_CHARS) offsets.push(offset);
-                var parts = new Array(offsets.length);
-                await runPool(offsets, async function (sliceOffset, sliceIndex) {
-                    var part = await fetchJson('/api/auth/sync?key=' + encodeURIComponent(key) + '&offset=' + sliceOffset + '&limit=' + SYNC_SLICE_CHARS, {
-                        method: 'GET',
-                        headers: authHeaders()
-                    });
-                    parts[sliceIndex] = part && typeof part.data === 'string' ? part.data : '';
-                }, 4);
-                remoteSnapshot[key] = JSON.parse(parts.join(''));
-                fetchedKeys[key] = true;
-            }
-
-            async function flushFetchBatch(batch) {
-                if (!batch.length) return;
-                var response = await fetchJson('/api/auth/sync?keys=' + batch.map(encodeURIComponent).join(','), {
-                    method: 'GET',
-                    headers: authHeaders()
-                });
-                var snap = response && response.snapshot && typeof response.snapshot === 'object' ? response.snapshot : {};
-                batch.forEach(function (key) {
-                    if (Object.prototype.hasOwnProperty.call(snap, key)) {
-                        remoteSnapshot[key] = snap[key];
-                        fetchedKeys[key] = true;
-                    }
-                });
-            }
-
-            try {
-                var fetchBatch = [];
-                var fetchBatchEstimate = 0;
-                for (var fetchIndex = 0; fetchIndex < fetchSet.length; fetchIndex++) {
-                    var fetchKey = fetchSet[fetchIndex];
-                    var estimate = (Number(manifest[fetchKey] && manifest[fetchKey].size) || 0) * 2 + 128;
-                    if (estimate > SYNC_BATCH_MAX_BYTES) {
-                        await flushFetchBatch(fetchBatch);
-                        fetchBatch = [];
-                        fetchBatchEstimate = 0;
-                        await fetchKeyBySlices(fetchKey, manifest[fetchKey]);
-                        continue;
-                    }
-                    if (fetchBatch.length && fetchBatchEstimate + estimate > SYNC_BATCH_MAX_BYTES) {
-                        await flushFetchBatch(fetchBatch);
-                        fetchBatch = [];
-                        fetchBatchEstimate = 0;
-                    }
-                    fetchBatch.push(fetchKey);
-                    fetchBatchEstimate += estimate;
-                }
-                await flushFetchBatch(fetchBatch);
-            } catch (error) {
-                await handleAuthSyncError(error);
-                throw error;
-            }
-        }
-
-        var remoteForMerge = Object.assign({}, remoteSnapshot);
-        remoteForMerge[STORAGE_KEYS.syncMeta] = remoteMeta;
-        var mergedSnapshot = mergeSnapshots(localSnapshot, remoteForMerge);
-        var mergedMeta = syncMetaFromSnapshot(mergedSnapshot);
-
-        // Pull first: apply remote winners locally even if uploading local
-        // changes later fails, so devices keep converging.
-        var pullSnapshot = {};
-        Object.keys(mergedSnapshot).forEach(function (key) {
-            if (key === STORAGE_KEYS.syncMeta) return;
-            var localValue = Object.prototype.hasOwnProperty.call(localSnapshot, key) ? localSnapshot[key] : undefined;
-            if (JSON.stringify(localValue) !== JSON.stringify(mergedSnapshot[key])) pullSnapshot[key] = mergedSnapshot[key];
-        });
-        // In-flight guard (same race as performSyncRaw): never import a
-        // merged winner over a key the user changed locally while this
-        // round was fetching. Dropped keys keep their newer local value
-        // and upload on a later round, when their fresh stamp wins.
-        try {
-            var freshSnapshotNow = await captureSnapshot();
-            var freshMetaNow = syncMetaFromSnapshot(freshSnapshotNow);
-            Object.keys(pullSnapshot).forEach(function (key) {
-                if (key === STORAGE_KEYS.syncMeta) return;
-                var freshValue = Object.prototype.hasOwnProperty.call(freshSnapshotNow, key) ? freshSnapshotNow[key] : null;
-                var freshUpdated = Math.max(Number(freshMetaNow.updated[key]) || 0, snapshotValueUpdatedAt(freshValue));
-                var freshDeleted = Number(freshMetaNow.deleted[key]) || 0;
-                if (freshUpdated > localUpdatedStamp(key) || freshDeleted > localDeletedStamp(key)) {
-                    delete pullSnapshot[key];
-                }
-            });
-        } catch (_) {}
-        var pullKeys = Object.keys(pullSnapshot);
-        if (pullKeys.length) {
-            pullSnapshot[STORAGE_KEYS.syncMeta] = mergedSnapshot[STORAGE_KEYS.syncMeta];
-            await importAccountData(pullSnapshot);
-            emitSyncComplete(mergedSnapshot);
-        }
-
-        var expectedSnapshot = Object.assign({}, localSnapshot);
-        pullKeys.forEach(function (key) {
-            if (pullSnapshot[key] == null) delete expectedSnapshot[key];
-            else expectedSnapshot[key] = pullSnapshot[key];
-        });
-        expectedSnapshot[STORAGE_KEYS.syncMeta] = sortedSyncMeta(mergedSnapshot[STORAGE_KEYS.syncMeta]);
-
-        // Work out which merged keys the server does not already have.
-        var pushEntries = [];
-        var candidateKeys = {};
-        Object.keys(mergedSnapshot).forEach(function (key) { candidateKeys[key] = true; });
-        Object.keys(mergedMeta.deleted).forEach(function (key) { candidateKeys[key] = true; });
-        var pushHashChecks = [];
-
-        function buildPushEntry(key) {
-            var hasMergedValue = Object.prototype.hasOwnProperty.call(mergedSnapshot, key);
-            var entryValue = hasMergedValue ? mergedSnapshot[key] : null;
-            var entryText = 'null';
-            try { entryText = JSON.stringify(entryValue); } catch (_) {}
-            return {
-                key: key,
-                value: entryValue,
-                text: entryText,
-                bytes: utf8ByteLength(entryText),
-                stampU: Number(mergedMeta.updated[key]) || 0,
-                stampD: Number(mergedMeta.deleted[key]) || 0
-            };
-        }
-
-        Object.keys(candidateKeys).forEach(function (key) {
-            if (key === STORAGE_KEYS.syncMeta || shouldExcludeFromSync(key)) return;
-            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests' || key === 'emerald.account.revoked_devices') return;
-            var hasMerged = Object.prototype.hasOwnProperty.call(mergedSnapshot, key);
-            var value = hasMerged ? mergedSnapshot[key] : null;
-            var shouldPush = false;
-            if (fetchedKeys[key]) {
-                shouldPush = JSON.stringify(value) !== JSON.stringify(remoteSnapshot[key]);
-            } else if (localUpdatedStamp(key) > (Number(remoteMeta.updated[key]) || 0)
-                || localDeletedStamp(key) > (Number(remoteMeta.deleted[key]) || 0)) {
-                shouldPush = true;
-            } else if (protocol2 && manifest && manifest[key] && hasMerged && value != null && manifest[key].hash) {
-                pushHashChecks.push(key);
-            }
-            if (!shouldPush) return;
-            pushEntries.push(buildPushEntry(key));
-        });
-        for (var pushHashIndex = 0; pushHashIndex < pushHashChecks.length; pushHashIndex++) {
-            var pushHashKey = pushHashChecks[pushHashIndex];
-            if (pushEntries.some(function (entry) { return entry.key === pushHashKey; })) continue;
-            try {
-                var pushLocalHash = await hashSyncValueText(JSON.stringify(mergedSnapshot[pushHashKey]));
-                if (pushLocalHash !== String(manifest[pushHashKey].hash)) pushEntries.push(buildPushEntry(pushHashKey));
-            } catch (_) {}
-        }
-        pushEntries.sort(function (first, second) { return first.key < second.key ? -1 : first.key > second.key ? 1 : 0; });
-
-        var pushState = { protocol2: protocol2, etag: resultEtag, manifest: manifest, applied: [], tooLarge: [] };
-
-        function notePushResult(result) {
-            if (!result || typeof result !== 'object') return;
-            if (result.keys && typeof result.keys === 'object') {
-                pushState.manifest = result.keys;
-                pushState.protocol2 = true;
-            }
-            if (result.protocol === 2) pushState.protocol2 = true;
-            if (typeof result.etag === 'string' && result.etag) pushState.etag = result.etag;
-        }
-
-        function markTooLarge(entry) {
-            syncSkippedSignatures[entry.key] = entry.key + '@' + entry.stampU + '/' + entry.stampD + '/' + entry.bytes;
-            if (!pushState.tooLarge.some(function (item) { return item.key === entry.key; })) {
-                pushState.tooLarge.push({ key: entry.key, size: entry.bytes });
-            }
-        }
-
-        async function postSyncBatch(entries) {
-            var snapshot = {};
-            var meta = { updated: {}, deleted: {} };
-            entries.forEach(function (entry) {
-                snapshot[entry.key] = entry.value;
-                if (entry.value == null && entry.stampD > 0) meta.deleted[entry.key] = entry.stampD;
-                else if (entry.stampU > 0) meta.updated[entry.key] = entry.stampU;
-                else if (entry.stampD > 0) meta.deleted[entry.key] = entry.stampD;
-            });
-            snapshot[STORAGE_KEYS.syncMeta] = meta;
-            var result = await fetchJson('/api/auth/sync', {
-                method: 'POST',
-                headers: authHeaders(),
-                body: JSON.stringify({
-                    snapshot: snapshot,
-                    partial: true,
-                    device: getCurrentDeviceInfo(),
-                    deviceId: getDeviceId()
-                })
-            });
-            notePushResult(result);
-        }
-
-        async function uploadKeyChunks(entry) {
-            var text = entry.text;
-            var stamp = entry.stampU || entry.stampD || Date.now();
-            var total = Math.max(1, Math.ceil(text.length / SYNC_SLICE_CHARS));
-            var groups = [];
-            for (var start = 0; start < total; start += 8) {
-                var group = [];
-                for (var index = start; index < Math.min(total, start + 8); index++) {
-                    group.push({
-                        key: entry.key,
-                        index: index,
-                        total: total,
-                        data: text.slice(index * SYNC_SLICE_CHARS, (index + 1) * SYNC_SLICE_CHARS),
-                        updatedAt: stamp
-                    });
-                }
-                groups.push(group);
-            }
-            var completedSlices = 0;
-            function emitChunkProgress() {
-                try {
-                    window.dispatchEvent(new CustomEvent('emerald-sync-progress', {
-                        detail: { key: entry.key, sent: Math.min(text.length, completedSlices * SYNC_SLICE_CHARS), total: text.length }
-                    }));
-                } catch (_) {}
-            }
-            emitChunkProgress();
-            var appliedSeen = false;
-            await runPool(groups, async function (group) {
-                var result = await fetchJson('/api/auth/sync', {
-                    method: 'POST',
-                    headers: authHeaders(),
-                    body: JSON.stringify({
-                        keyChunks: group,
-                        partial: true,
-                        device: getCurrentDeviceInfo(),
-                        deviceId: getDeviceId()
-                    })
-                });
-                notePushResult(result);
-                completedSlices += group.length;
-                emitChunkProgress();
-                if (result && Array.isArray(result.appliedKeys) && result.appliedKeys.indexOf(entry.key) >= 0) appliedSeen = true;
-            }, 4);
-            if (!appliedSeen) {
-                var chunkError = new Error('The chunked sync upload was not confirmed by the server.');
-                chunkError.code = 'CHUNK_UPLOAD_INCOMPLETE';
-                throw chunkError;
-            }
-            pushState.applied.push(entry.key);
-            delete syncSkippedSignatures[entry.key];
-        }
-
-        async function pushEntriesWithSplit(entries) {
-            if (!entries.length) return;
-            try {
-                await postSyncBatch(entries);
-                entries.forEach(function (entry) {
-                    pushState.applied.push(entry.key);
-                    delete syncSkippedSignatures[entry.key];
-                });
-                return;
-            } catch (error) {
-                if (!error || error.status !== 413) throw error;
-                if (entries.length > 1) {
-                    var splitAt = Math.ceil(entries.length / 2);
-                    await pushEntriesWithSplit(entries.slice(0, splitAt));
-                    await pushEntriesWithSplit(entries.slice(splitAt));
-                    return;
-                }
-                var single = entries[0];
-                if (pushState.protocol2) {
-                    await uploadKeyChunks(single);
-                    return;
-                }
-                markTooLarge(single);
-            }
-        }
-
-        try {
-            var batches = [];
-            var singles = [];
-            var currentBatch = [];
-            var currentBytes = 2048;
-            pushEntries.forEach(function (entry) {
-                if (entry.bytes > SYNC_SINGLE_KEY_MAX_BYTES) {
-                    singles.push(entry);
-                    return;
-                }
-                if (currentBatch.length && currentBytes + entry.bytes + 64 > SYNC_BATCH_MAX_BYTES) {
-                    batches.push(currentBatch);
-                    currentBatch = [];
-                    currentBytes = 2048;
-                }
-                currentBatch.push(entry);
-                currentBytes += entry.bytes + 64;
-            });
-            if (currentBatch.length) batches.push(currentBatch);
-
-            for (var batchIndex = 0; batchIndex < batches.length; batchIndex++) {
-                await pushEntriesWithSplit(batches[batchIndex]);
-            }
-            for (var singleIndex = 0; singleIndex < singles.length; singleIndex++) {
-                var singleEntry = singles[singleIndex];
-                var signature = singleEntry.key + '@' + singleEntry.stampU + '/' + singleEntry.stampD + '/' + singleEntry.bytes;
-                if (!pushState.protocol2 && syncSkippedSignatures[singleEntry.key] === signature) {
-                    markTooLarge(singleEntry);
-                    continue;
-                }
-                if (pushState.protocol2) await uploadKeyChunks(singleEntry);
-                else await pushEntriesWithSplit([singleEntry]);
-            }
-        } catch (error) {
-            await handleAuthSyncError(error);
-            throw error;
-        }
-
-        syncTooLargeKeys = pushState.tooLarge.slice();
-        if (syncTooLargeKeys.length) {
-            try {
-                console.warn('Emerald sync: the following items are too large to upload to this server version and remain only on this device:', syncTooLargeKeys);
-            } catch (_) {}
-        }
-
-        var latestSnapshot = await exportAccountData();
-        var pendingLocalChanges = !snapshotsMatch(expectedSnapshot, latestSnapshot);
-        if (pendingLocalChanges) syncRequestedAgain = true;
-
-        hasSyncedThisSession = true;
-        lastSyncAt = Date.now();
-        if (pushState.etag) {
-            lastSyncEtag = pushState.etag;
-            saveStoredEtag(email, pushState.etag);
-        }
-        if (pushState.protocol2 && pushState.manifest) {
-            lastManifest = pushState.manifest;
-            lastProtocol2 = true;
-        }
-
-        if (pushState.tooLarge.length) {
-            lastSyncError = new Error('Some data on this device is too large to upload in a single sync request. It stays on this device until the largest items are removed or reduced.');
-            lastSyncErrorCode = 'SYNC_TOO_LARGE';
-            setSyncState('error');
-        } else if (pendingLocalChanges) {
-            lastSyncError = null;
-            lastSyncErrorCode = '';
-            setSyncState('syncing');
-        } else {
-            lastSyncError = null;
-            lastSyncErrorCode = '';
-            setSyncState('synced');
-        }
-        emitSyncComplete(mergedSnapshot);
-
-        return { ok: true, snapshot: mergedSnapshot, pendingLocalChanges: pendingLocalChanges, changed: pullKeys.length > 0 || pushState.applied.length > 0, tooLargeKeys: pushState.tooLarge.slice() };
-    }
     async function importDeviceRegistry(snapshot) {
         if (!snapshot || typeof snapshot !== 'object') return;
         var serverDevices = snapshot && snapshot['emerald.account.devices'];

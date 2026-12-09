@@ -184,7 +184,7 @@
                         </tr>
                         <tr>
                             <td><code>localStorage</code> / <code>sessionStorage</code></td>
-                            <td>Auth session <code>emerald.auth.session</code>; return URL <code>emerald.auth.return_url</code>; device id <code>emerald.device.id</code>; sync ETag <code>emerald.auth.sync_etag</code>; profile <code>emerald.account.profile.*</code>; devices <code>emerald.account.devices</code>; theme/preferences; migrated app keys.</td>
+                            <td>Auth session <code>emerald.auth.session</code>; return URL <code>emerald.auth.return_url</code>; device id <code>emerald.device.id</code>; storage layout marker <code>emerald.storage.layout</code>; profile <code>emerald.account.profile.*</code>; devices <code>emerald.account.devices</code>; theme/preferences.</td>
                         </tr>
                         <tr>
                             <td>Service worker Cache Storage</td>
@@ -200,7 +200,7 @@
                 <h3>5.2 Representative key names</h3>
                 <p>Key names are implementation details, but current names include:</p>
                 <ul>
-                    <li><strong>Auth/account:</strong> <code>emerald.auth.session</code>, <code>emerald.auth.return_url</code>, <code>emerald.auth.sync_etag</code>, <code>emerald.device.id</code>, <code>emerald.account.profile</code>, <code>emerald.account.profile.&lt;email&gt;</code>, <code>emerald.account.devices</code>, <code>emerald.account.connections</code>, <code>emerald.account.signout_requests</code>.</li>
+                    <li><strong>Auth/account:</strong> <code>emerald.auth.session</code>, <code>emerald.auth.return_url</code>, <code>emerald.device.id</code>, <code>emerald.storage.layout</code>, <code>emerald.account.profile</code>, <code>emerald.account.profile.&lt;email&gt;</code>, <code>emerald.account.devices</code>, <code>emerald.account.connections</code>, <code>emerald.account.signout_requests</code>.</li>
                     <li><strong>Activity:</strong> <code>emerald.activity.history.v1</code>, synced copy <code>emerald.activity.history</code> in exports.</li>
                     <li><strong>Suite apps:</strong> <code>emeraldcore.storage.suite.notes</code>, <code>emeraldcore.storage.suite.docs</code>, <code>emeraldcore.storage.suite.docs.*</code>, <code>emeraldcore.storage.suite.docs.versions.*</code>, <code>emeraldcore.storage.suite.slides</code>, <code>emeraldcore.storage.suite.slides.*</code>, <code>emeraldcore.storage.suite.notes.collaborator</code>, <code>emeraldcore.storage.suite.notes.collab_*</code>.</li>
                     <li><strong>Drive:</strong> <code>emerald.drive.folders</code>, <code>emerald.drive.files</code>, <code>emerald.drive.flags</code>, <code>emerald.drive.trash</code>, <code>emerald.drive.columns.*</code>.</li>
@@ -218,13 +218,18 @@
                     <li><strong>email</strong> (account key);</li>
                     <li><strong>passwordHash</strong> for email/password accounts, or null;</li>
                     <li><strong>provider</strong>, such as <code>email</code> or <code>google</code>;</li>
-                    <li><strong>data</strong> JSON snapshot, including synced app data, profile data, device list, activity history, connection settings, sign-out requests, and sync metadata;</li>
                     <li><strong>createdAt</strong>, <strong>updatedAt</strong>, <strong>lastLoginAt</strong>, <strong>dataResetAt</strong>.</li>
                 </ul>
                 <p>
+                    Synced app content is stored separately, per key, in server-side key/value tables (with larger
+                    values split into chunks). It includes synced app data, profile data, device list, activity history,
+                    connection settings, sign-out requests, and sync metadata; it is not stored in a single account
+                    record field.
+                </p>
+                <p>
                     Signed session tokens are short-lived (currently 7 days) and sent as <code>Authorization: Bearer</code>.
                     Device sign-out removes presence from the device list and records a sign-out request. Resetting account
-                    data clears the synced <code>data</code> object and local matching shared-database keys; it does not
+                    data deletes the synced key/value entries and local matching shared-database keys; it does not
                     delete your account record.
                 </p>
                 <p>
