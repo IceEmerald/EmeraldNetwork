@@ -6,7 +6,9 @@
     var currentMode = 'login';
     var forms = {
         login: document.getElementById('login-form'),
-        register: document.getElementById('register-form')
+        register: document.getElementById('register-form'),
+        forgot: document.getElementById('forgot-form'),
+        reset: document.getElementById('reset-form')
     };
     var title = document.getElementById('formCardTitle');
     var subtitle = document.getElementById('formCardSubtitle');
@@ -28,6 +30,16 @@
         register: {
             title: 'Create your account.',
             subtitle: 'Create an account to get started with EmeraldNetwork.',
+            note: ''
+        },
+        forgot: {
+            title: 'Forgot your password?',
+            subtitle: 'Enter your account email and we\u2019ll send you a reset link.',
+            note: ''
+        },
+        reset: {
+            title: 'Set a new password',
+            subtitle: 'Choose a new password for your account.',
             note: ''
         }
     };
@@ -87,7 +99,9 @@
 
         var prefix = document.createElement('span');
         prefix.className = 'switch-prefix';
-        prefix.textContent = mode === 'login' ? 'New to EmeraldNetwork? ' : 'Already have an account? ';
+        prefix.textContent = mode === 'login'
+            ? 'New to EmeraldNetwork? '
+            : (mode === 'forgot' || mode === 'reset' ? 'Remembered it? ' : 'Already have an account? ');
 
         var link = document.createElement('a');
         link.id = 'modeSwitch';
@@ -107,6 +121,13 @@
             form.hidden = !isActive;
             if (!isActive) clearFormErrors(form);
         });
+
+        // Google sign-in only belongs on the login/register modes.
+        var showSocial = name === 'login' || name === 'register';
+        var divider = document.querySelector('.divider');
+        var socialButtons = document.querySelector('.social-buttons');
+        if (divider) { divider.hidden = !showSocial; divider.style.display = showSocial ? 'flex' : 'none'; }
+        if (socialButtons) { socialButtons.hidden = !showSocial; socialButtons.style.display = showSocial ? 'grid' : 'none'; }
 
         if (loggedInState && loggedInState.hidden === false) {
             return;
@@ -190,18 +211,19 @@
         var divider = document.querySelector('.divider');
         var socialButtons = document.querySelector('.social-buttons');
         var authFooter = document.getElementById('authFooter');
-        if (divider) { divider.hidden = false; divider.style.display = 'flex'; }
-        if (socialButtons) { socialButtons.hidden = false; socialButtons.style.display = 'grid'; }
+        var showSocial = currentModeName === 'login' || currentModeName === 'register';
+        if (divider) { divider.hidden = !showSocial; divider.style.display = showSocial ? 'flex' : 'none'; }
+        if (socialButtons) { socialButtons.hidden = !showSocial; socialButtons.style.display = showSocial ? 'grid' : 'none'; }
         if (authFooter) { authFooter.hidden = false; authFooter.style.display = 'block'; }
         if (loggedInState) { loggedInState.hidden = true; loggedInState.style.display = 'none'; }
-        if (forms.login && forms.register) {
-            forms.login.hidden = currentModeName !== 'login';
-            forms.login.style.display = currentModeName === 'login' ? '' : 'none';
-            forms.register.hidden = currentModeName !== 'register';
-            forms.register.style.display = currentModeName === 'register' ? '' : 'none';
-            forms.login.classList.toggle('active', currentModeName === 'login');
-            forms.register.classList.toggle('active', currentModeName === 'register');
-        }
+        Object.keys(forms).forEach(function (key) {
+            var form = forms[key];
+            if (!form) return;
+            var isActive = key === currentModeName;
+            form.hidden = !isActive;
+            form.style.display = isActive ? '' : 'none';
+            form.classList.toggle('active', isActive);
+        });
         if (switchNote) renderLoggedOutSwitchNote(currentModeName);
         title.textContent = COPY[currentModeName].title;
         subtitle.textContent = COPY[currentModeName].subtitle;
@@ -413,7 +435,7 @@
         return showModalDialog({
             title: 'Stay signed in only for this tab?',
             icon: 'session',
-            message: "You're about to sign in without Remember me. This will be a temporary session for this tab only \u2014 it won't follow you to other tabs, and it will end when you close this tab or your browser. You'll need to sign in again next time. Your account and saved work are unaffected.",
+            message: "This session applies only to this tab and won't carry over to other tabs. Closing this tab or your browser will sign you out.",
             buttons: [
                 { id: 'ephemeral', label: 'Stay ephemeral', className: 'cancel' },
                 { id: 'remember', label: 'Remember me', className: 'primary' }
@@ -685,10 +707,131 @@
         oauthStub('Google', currentMode === 'register' ? 'register' : 'login');
     });
 
-    document.getElementById('forgotLink').addEventListener('click', function (e) {
-        e.preventDefault();
-        showToast('Password reset will arrive with the account backend hookup.');
-    });
+    var passwordResetToken = null;
+    var forgotRequestPending = false;
+    var resetRequestPending = false;
+
+    var forgotLinkEl = document.getElementById('forgotLink');
+    if (forgotLinkEl) {
+        forgotLinkEl.addEventListener('click', function (e) {
+            e.preventDefault();
+            var loginEmail = document.getElementById('login-email');
+            var forgotEmail = document.getElementById('forgot-email');
+            if (loginEmail && forgotEmail && loginEmail.value.trim()) {
+                forgotEmail.value = loginEmail.value.trim();
+            }
+            activateMode('forgot', true);
+            setTimeout(function () { if (forgotEmail) forgotEmail.focus(); }, 180);
+        });
+    }
+
+    function validateForgotForm() {
+        var email = document.getElementById('forgot-email').value.trim();
+        if (!email) {
+            setError('forgot-email', 'Please enter your email.');
+            return false;
+        }
+        if (!EMAIL_RE.test(email)) {
+            setError('forgot-email', 'That doesn\u2019t look like a valid email address.');
+            return false;
+        }
+        setError('forgot-email', '');
+        return true;
+    }
+
+    if (forms.forgot) {
+        forms.forgot.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            if (forgotRequestPending || !validateForgotForm()) return;
+            if (!window.EmeraldAuth || typeof window.EmeraldAuth.requestPasswordReset !== 'function') {
+                showToast('Password reset is unavailable right now. Please try again later.');
+                return;
+            }
+            forgotRequestPending = true;
+            var submitBtn = document.getElementById('forgotSubmit');
+            var successEl = document.getElementById('forgotSuccess');
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                await window.EmeraldAuth.requestPasswordReset(document.getElementById('forgot-email').value.trim());
+                if (successEl) successEl.hidden = false;
+                if (submitBtn) {
+                    // Brief cooldown mirrors the server-side one; the
+                    // generic success message shows either way.
+                    setTimeout(function () {
+                        submitBtn.disabled = false;
+                        forgotRequestPending = false;
+                    }, 60000);
+                    return;
+                }
+            } catch (error) {
+                showToast(error && error.message ? error.message : 'Could not send the reset link. Please try again.');
+            }
+            forgotRequestPending = false;
+            if (submitBtn) submitBtn.disabled = false;
+        });
+    }
+
+    function validateResetForm() {
+        var password = document.getElementById('reset-password').value;
+        var confirm = document.getElementById('reset-confirm').value;
+        var ok = true;
+
+        if (!password) {
+            setError('reset-password', 'Please choose a password.');
+            ok = false;
+        } else if (password.length < 8) {
+            setError('reset-password', 'Password must be at least 8 characters.');
+            ok = false;
+        } else {
+            setError('reset-password', '');
+        }
+
+        if (!confirm) {
+            setError('reset-confirm', 'Please re-enter your password.');
+            ok = false;
+        } else if (confirm !== password) {
+            setError('reset-confirm', 'Passwords don\u2019t match.');
+            ok = false;
+        } else {
+            setError('reset-confirm', '');
+        }
+
+        return ok;
+    }
+
+    if (forms.reset) {
+        forms.reset.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            if (resetRequestPending || !validateResetForm()) return;
+            if (!passwordResetToken) {
+                showToast('This reset link is invalid or has already been used.');
+                return;
+            }
+            if (!window.EmeraldAuth || typeof window.EmeraldAuth.resetPassword !== 'function') {
+                showToast('Password reset is unavailable right now. Please try again later.');
+                return;
+            }
+            resetRequestPending = true;
+            var submitBtn = document.getElementById('resetSubmit');
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                var result = await window.EmeraldAuth.resetPassword(
+                    passwordResetToken,
+                    document.getElementById('reset-password').value
+                );
+                showToast('Password updated. Welcome back!');
+                var safeRedirect = sanitizeRedirectTarget(
+                    result && result.redirectUrl ? result.redirectUrl : window.EmeraldAuth.getReturnUrl(),
+                    '/'
+                );
+                window.location.assign(safeRedirect);
+            } catch (error) {
+                showToast(error && error.message ? error.message : 'Could not reset your password. Please try again.');
+                resetRequestPending = false;
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+    }
 
     Array.prototype.slice.call(document.querySelectorAll('.pw-toggle')).forEach(function (toggle) {
         var input = document.getElementById(toggle.dataset.target);
@@ -2734,7 +2877,21 @@
     var params = new URLSearchParams(window.location.search);
     initBirthdayPicker();
     initGenderPicker();
-    activateMode(params.get('tab') === 'register' ? 'register' : 'login', false);
+
+    var resetTokenFromUrl = params.get('reset_token');
+    if (resetTokenFromUrl) {
+        // Keep the token out of the address bar / history, then land on
+        // the reset form. It is only sent to the reset endpoint.
+        passwordResetToken = resetTokenFromUrl;
+        try {
+            var cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('reset_token');
+            window.history.replaceState({}, '', cleanUrl.toString());
+        } catch (_) {}
+        activateMode('reset', false);
+    } else {
+        activateMode(params.get('tab') === 'register' ? 'register' : 'login', false);
+    }
 
     refreshSessionView().catch(function () {});
     startSessionMonitor();

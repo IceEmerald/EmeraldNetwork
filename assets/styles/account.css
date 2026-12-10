@@ -601,6 +601,21 @@ body {
     animation: errorIn 0.18s ease;
 }
 
+.auth-success {
+    margin: 0 0 15px;
+    padding: 12px 14px;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    color: #1c6b3a;
+    background: rgba(35, 154, 77, 0.08);
+    border: 1px solid rgba(35, 154, 77, 0.22);
+    border-radius: 8px;
+}
+
+.auth-success[hidden] {
+    display: none;
+}
+
 @keyframes errorIn {
     from {
         opacity: 0;
@@ -3062,6 +3077,7 @@ body {
     color: var(--text-muted);
 }
 .emerald-modal-body {
+    margin-top: 8px;
     padding: 0 24px;
     color: rgba(44, 62, 80, 0.7);
     font-size: 0.875rem;
@@ -3074,7 +3090,7 @@ body {
     display: flex;
     justify-content: center;
     gap: 12px;
-    padding: 22px 24px 24px;
+    padding: 24px 24px 24px;
 }
 .emerald-modal-btn {
     appearance: none;
@@ -3082,7 +3098,7 @@ body {
     border: 1px solid rgba(108, 117, 125, 0.2);
     background: rgba(108, 117, 125, 0.1);
     color: #52635a;
-    font-weight: 600;
+    font-weight: 500;
     font-size: 0.875rem;
     line-height: 1.2;
     letter-spacing: 0;

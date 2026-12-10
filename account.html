@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/account.css?v=73" />
+    <link rel="stylesheet" href="/assets/styles/account.css?v=76" />
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
 </head>
 
@@ -112,6 +112,48 @@
                         </div>
                         <button type="submit" class="btn primary">
                             Create account
+                            <svg class="btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </button>
+                    </form>
+
+                    <form class="auth-form" id="forgot-form" hidden novalidate data-mode="forgot">
+                        <div class="input-group">
+                            <label for="forgot-email">Email address</label>
+                            <input type="email" id="forgot-email" name="email" autocomplete="email" placeholder="hello@emeraldnetwork.groups.id" spellcheck="false">
+                            <p class="error-message" id="forgot-email-error" aria-live="polite"></p>
+                        </div>
+                        <p class="auth-success" id="forgotSuccess" hidden>If an account exists for that email, a password reset link is on its way. Check your inbox — and your spam folder, just in case.</p>
+                        <button type="submit" class="btn primary" id="forgotSubmit">
+                            Send reset link
+                            <svg class="btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </button>
+                    </form>
+
+                    <form class="auth-form" id="reset-form" hidden novalidate data-mode="reset">
+                        <div class="input-group">
+                            <label for="reset-password">New password</label>
+                            <div class="input-wrap">
+                                <input type="password" id="reset-password" name="password" autocomplete="new-password" placeholder="Create a password (8+ characters)">
+                                <button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false" data-target="reset-password">
+                                    <svg class="pw-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="pw-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </button>
+                            </div>
+                            <p class="error-message" id="reset-password-error" aria-live="polite"></p>
+                        </div>
+                        <div class="input-group">
+                            <label for="reset-confirm">Confirm new password</label>
+                            <div class="input-wrap">
+                                <input type="password" id="reset-confirm" name="confirm" autocomplete="new-password" placeholder="Re-enter your password">
+                                <button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false" data-target="reset-confirm">
+                                    <svg class="pw-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="pw-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </button>
+                            </div>
+                            <p class="error-message" id="reset-confirm-error" aria-live="polite"></p>
+                        </div>
+                        <button type="submit" class="btn primary" id="resetSubmit">
+                            Set new password
                             <svg class="btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                         </button>
                     </form>
@@ -532,8 +574,8 @@
 
     <script src="/assets/scripts/activity-history.js?v=6"></script>
     <script src="/assets/scripts/idb-storage.js?v=8"></script>
-    <script src="/assets/scripts/auth-client.js?v=27"></script>
-    <script src="/assets/scripts/account.js?v=68"></script>
+    <script src="/assets/scripts/auth-client.js?v=28"></script>
+    <script src="/assets/scripts/account.js?v=72"></script>
     <script src="/assets/scripts/aboutgl.js?v=2"></script>
     <script src="/assets/scripts/scrollice.js"></script>
     <script src="/assets/scripts/rightclick.js"></script>

@@ -330,6 +330,9 @@
                 if (error && error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') {
                     await clearSession();
                 }
+                if (error && error.status === 403 && error.code === 'PASSWORD_CHANGED') {
+                    await clearSession();
+                }
                 if (error && error.status === 403 && error.code === 'ACCOUNT_DATA_RESET') {
                     var resetSession = await getSession();
                     await clearAccountDataLocal(resetSession && resetSession.user && resetSession.user.email || '');
@@ -964,6 +967,34 @@
         return result;
     }
 
+    async function requestPasswordReset(email) {
+        return fetchJson('/api/auth/forgot-password', {
+            method: 'POST',
+            body: JSON.stringify({ email: email })
+        });
+    }
+
+    async function resetPassword(token, password) {
+        var result = await fetchJson('/api/auth/reset-password', {
+            method: 'POST',
+            body: JSON.stringify({
+                token: token,
+                password: password,
+                deviceId: getDeviceId(),
+                device: getCurrentDeviceInfo()
+            })
+        });
+
+        if (result && result.session) {
+            await setSession(result.session, { persistent: true });
+            startAutoSync();
+            syncCurrentData().catch(function () {});
+            pollDeviceRegistry().catch(function () {});
+        }
+
+        return result;
+    }
+
     function mergeDeviceLists(localList, remoteList) {
         var merged = [];
         var byId = {};
@@ -1283,6 +1314,7 @@
             if (!error) return;
             if (error.status === 401 || error.status === 404) await clearSession();
             if (error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') await clearSession();
+            if (error.status === 403 && error.code === 'PASSWORD_CHANGED') await clearSession();
             if (error.status === 403 && error.code === 'ACCOUNT_DATA_RESET') {
                 var resetSession = await getSession();
                 await clearAccountDataLocal(resetSession && resetSession.user && resetSession.user.email || email || '');
@@ -2367,6 +2399,8 @@
         consumeAuthCallbackFromUrl: consumeAuthCallbackFromUrl,
         login: login,
         register: register,
+        requestPasswordReset: requestPasswordReset,
+        resetPassword: resetPassword,
         beginOAuth: beginOAuth,
         syncCurrentData: syncCurrentData,
         fetchSyncKeyNow: fetchSyncKeyNow,
