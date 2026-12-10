@@ -400,6 +400,10 @@ body {
     box-shadow: none;
 }
 
+.logged-in-state[hidden] {
+    display: none;
+}
+
 #logoutBtn {
     width: auto;
     min-width: 130px;
