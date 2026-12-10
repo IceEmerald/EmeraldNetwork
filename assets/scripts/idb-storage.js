@@ -56,6 +56,12 @@
         return !GLOBAL_KEYS.has(key);
     }
 
+    // The auth session is IndexedDB-only: never fall back to (or hydrate
+    // from) a localStorage/sessionStorage copy, even if one exists.
+    function isSessionKey(key) {
+        return key === 'emerald.auth.session';
+    }
+
     function getAccountScope(explicitScope) {
         if (explicitScope) return normalizeAccountScope(explicitScope);
 
@@ -365,6 +371,7 @@
     }
 
     async function hydrateKey(key, explicitScope) {
+        if (isSessionKey(key)) return;
         var qualifiedKey = qualifyKey(key, explicitScope);
         var raw = readLocalRaw(qualifiedKey);
         if (raw == null && shouldScopeKey(key)) {
@@ -388,12 +395,12 @@
         await readyPromise;
         var qualifiedKey = qualifyKey(key, explicitScope);
         var allowLegacy = options.allowLegacy !== false;
-        if (readLocalRaw(qualifiedKey) != null || readCache(qualifiedKey) != null) {
+        if (!isSessionKey(key) && (readLocalRaw(qualifiedKey) != null || readCache(qualifiedKey) != null)) {
             await hydrateKey(key, explicitScope);
         } else if (allowLegacy && shouldScopeKey(key) && (readLocalRaw(key) != null || readCache(key) != null)) {
             await hydrateKey(key, explicitScope);
         }
-        var raw = readCache(qualifiedKey) || readLocalRaw(qualifiedKey);
+        var raw = readCache(qualifiedKey) || (isSessionKey(key) ? null : readLocalRaw(qualifiedKey));
         if (!raw && allowLegacy && shouldScopeKey(key)) {
             raw = readCache(key) || readLocalRaw(key);
         }
@@ -403,7 +410,7 @@
         if (missingKeyFetcher && options.noFetch !== true) {
             try {
                 var fetchedSyncKey = await missingKeyFetcher(String(key));
-                if (fetchedSyncKey) raw = readCache(qualifiedKey) || readLocalRaw(qualifiedKey);
+                if (fetchedSyncKey) raw = readCache(qualifiedKey) || (isSessionKey(key) ? null : readLocalRaw(qualifiedKey));
             } catch (_) {}
         }
         if (!raw) return null;
@@ -466,7 +473,7 @@
 
     function getJSONSync(key, explicitScope) {
         var qualifiedKey = qualifyKey(key, explicitScope);
-        var raw = readCache(qualifiedKey) || readLocalRaw(qualifiedKey);
+        var raw = readCache(qualifiedKey) || (isSessionKey(key) ? null : readLocalRaw(qualifiedKey));
         if (!raw && shouldScopeKey(key)) {
             raw = readCache(key) || readLocalRaw(key);
         }

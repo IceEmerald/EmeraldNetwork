@@ -32,18 +32,14 @@
     }
 
     function readSession() {
-        var stores = [];
-        try { stores.push(localStorage); } catch (_) {}
-        try { stores.push(sessionStorage); } catch (_) {}
-
-        for (var i = 0; i < stores.length; i++) {
-            try {
-                var session = JSON.parse(stores[i].getItem('emerald.auth.session') || 'null');
-                if (!session) continue;
-                if (session.user && (session.user.email || session.user.id)) return session;
-                if (session.email) return session;
-            } catch (_) {}
-        }
+        var storage = window.EmeraldIDBStorage;
+        if (!storage || typeof storage.getJSONSync !== 'function') return null;
+        try {
+            var session = storage.getJSONSync('emerald.auth.session') || null;
+            if (!session) return null;
+            if (session.user && (session.user.email || session.user.id)) return session;
+            if (session.email) return session;
+        } catch (_) {}
         return null;
     }
 

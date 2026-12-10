@@ -416,60 +416,20 @@
         };
     }
 
-    function readStoredSession() {
-        var candidates = [];
-        try { candidates.push(localStorage.getItem(STORAGE_KEYS.session)); } catch (_) {}
-        try { candidates.push(sessionStorage.getItem(STORAGE_KEYS.session)); } catch (_) {}
-
-        var best = null;
-        var bestUpdatedAt = -1;
-        candidates.forEach(function (raw) {
-            if (!raw) return;
-            try {
-                var candidate = JSON.parse(raw);
-                if (!candidate || !candidate.user || !candidate.token) return;
-                var updatedAt = Number(candidate.updatedAt) || 0;
-                if (!best || updatedAt >= bestUpdatedAt) {
-                    best = candidate;
-                    bestUpdatedAt = updatedAt;
-                }
-            } catch (_) {}
-        });
-        return best;
-    }
-
-    function writeSessionRaw(value) {
-        try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
-        try { sessionStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
-    }
-
+    // The session lives only in IndexedDB (EmeraldIDBStorage). Any
+    // emerald.auth.session copy in localStorage/sessionStorage is
+    // legacy/unused and is never read or written.
     async function getSession() {
         await waitForStorage();
 
-        var storedSession = readStoredSession();
-        if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.getJSONSync === 'function') {
-            var idbSession = window.EmeraldIDBStorage.getJSONSync(STORAGE_KEYS.session) || null;
-            if (idbSession && idbSession.user && idbSession.token) {
-                var idbUpdatedAt = Number(idbSession.updatedAt) || 0;
-                var storedUpdatedAt = Number(storedSession && storedSession.updatedAt) || 0;
-                if (!storedSession || idbUpdatedAt > storedUpdatedAt) {
-                    writeSessionRaw();
-                    return idbSession;
-                }
-                if (idbSession.user.email !== storedSession.user.email || idbSession.token !== storedSession.token) {
-                    await window.EmeraldIDBStorage.setJSON(STORAGE_KEYS.session, storedSession);
-                }
-                writeSessionRaw();
-                return storedSession;
-            }
-            if (storedSession && window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setJSON === 'function') {
-                await window.EmeraldIDBStorage.setJSON(STORAGE_KEYS.session, storedSession);
-                writeSessionRaw();
-                return storedSession;
-            }
+        if (!window.EmeraldIDBStorage || typeof window.EmeraldIDBStorage.getJSONSync !== 'function') {
+            return null;
         }
 
-        return storedSession;
+        var session = null;
+        try { session = window.EmeraldIDBStorage.getJSONSync(STORAGE_KEYS.session) || null; } catch (_) { return null; }
+        if (!session || !session.user || !session.token) return null;
+        return session;
     }
 
     function emitSessionChanged() {
@@ -485,13 +445,6 @@
 
         if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setJSON === 'function') {
             await window.EmeraldIDBStorage.setJSON(STORAGE_KEYS.session, session || null);
-        }
-
-        if (session) {
-            writeSessionRaw(session);
-        } else {
-            try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
-            try { sessionStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
         }
 
         hasSyncedThisSession = false;
@@ -653,8 +606,6 @@
             try { await window.EmeraldIDBStorage.delete(STORAGE_KEYS.session); } catch (_) {}
         }
 
-        try { localStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
-        try { sessionStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
         try { localStorage.removeItem(STORAGE_KEYS.returnUrl); } catch (_) {}
         try { sessionStorage.removeItem(STORAGE_KEYS.returnUrl); } catch (_) {}
 

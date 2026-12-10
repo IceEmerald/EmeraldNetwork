@@ -118,23 +118,11 @@
     }
 
     function getStoredSessionDirect() {
-        var candidates = [
-            function () { try { return JSON.parse(localStorage.getItem('emerald.auth.session') || 'null'); } catch (_) { return null; } },
-            function () { try { return JSON.parse(sessionStorage.getItem('emerald.auth.session') || 'null'); } catch (_) { return null; } },
-            function () {
-                if (!window.EmeraldIDBStorage || typeof window.EmeraldIDBStorage.getJSONSync !== 'function') return null;
-                try { return window.EmeraldIDBStorage.getJSONSync('emerald.auth.session') || null; } catch (_) { return null; }
-            }
-        ];
-
-        for (var i = 0; i < candidates.length; i++) {
-            var value = candidates[i]();
-            if (hasValidSession(value)) {
-                return value;
-            }
-        }
-
-        return null;
+        if (!window.EmeraldIDBStorage || typeof window.EmeraldIDBStorage.getJSONSync !== 'function') return null;
+        try {
+            var value = window.EmeraldIDBStorage.getJSONSync('emerald.auth.session') || null;
+            return hasValidSession(value) ? value : null;
+        } catch (_) { return null; }
     }
 
     function resolveSessionEmail(session) {
@@ -661,8 +649,6 @@
             } catch (_) {}
 
             try {
-                localStorage.removeItem('emerald.auth.session');
-                sessionStorage.removeItem('emerald.auth.session');
                 localStorage.removeItem('emerald.auth.return_url');
                 sessionStorage.removeItem('emerald.auth.return_url');
                 if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.delete === 'function') {
