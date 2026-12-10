@@ -563,7 +563,7 @@ class SlidesApp {
     // (`emerald.drive.flags.<prefix><id>`) are authoritative (a restore
     // writes trashed:false there, hiding stale map entries).
     async _loadDriveTrashIds(prefix) {
-        const out = {};
+        const out = Object.create(null);
         const s = window.EmeraldIDBStorage;
         if (!s || !s.getJSON) return out;
         try {
@@ -603,7 +603,8 @@ class SlidesApp {
             const key = prefix + id;
             let map = null;
             try { map = await s.getJSON('emerald.drive.trash'); } catch (_) {}
-            if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+            if (!map || typeof map !== 'object' || Array.isArray(map)) map = Object.create(null);
+            else map = Object.assign(Object.create(null), map);
             map[key] = ts;
             await s.setJSON('emerald.drive.trash', map);
             const flagKey = 'emerald.drive.flags.' + key;

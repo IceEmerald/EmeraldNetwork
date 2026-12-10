@@ -1339,6 +1339,7 @@ function createDialogShell(shape) {
     '<div class="prop-dialog">' +
       '<div class="prop-header">' +
         '<div class="prop-shape-icon">' + renderShapeIcon(shape.type) + '</div>' +
+        '<h3 class="prop-title">' + escapeHtml(info.title) + '</h3>' +
         '<div class="prop-description">' + escapeHtml(info.desc) + '</div>' +
       '</div>' +
       '<div class="prop-body"></div>' +
@@ -2241,7 +2242,7 @@ function showErrorModal(title, message) {
     overlay.innerHTML =
       '<div class="prop-dialog" style="max-width:440px;">' +
         buildModalHeader('red', HELP_ICONS.error, title) +
-        '<div class="prop-body" style="font-size:13px;line-height:1.65;color:var(--fc-text-dim);">' +
+        '<div class="prop-body" style="font-size:14px;line-height:1.5;color:rgba(44,62,80,0.7);text-align:center;">' +
           '<p style="margin:0;">' + escapeHtml(message) + '</p>' +
         '</div>' +
         '<div class="prop-footer"><button class="prop-btn primary">OK</button></div>' +
@@ -2272,7 +2273,7 @@ function showConfirmModal(opts) {
     overlay.innerHTML =
       '<div class="prop-dialog" style="max-width:440px;">' +
         buildModalHeader(headerVariant, headerIcon, title) +
-        '<div class="prop-body" style="font-size:13px;line-height:1.65;color:var(--fc-text-dim);">' +
+        '<div class="prop-body" style="font-size:14px;line-height:1.5;color:rgba(44,62,80,0.7);text-align:center;">' +
           '<p style="margin:0;">' + escapeHtml(message) + '</p>' +
         '</div>' +
         '<div class="prop-footer">' +
@@ -2806,7 +2807,7 @@ function buildModalHeader(variant, iconSvg, title) {
   };
   const bg = colors[variant] || colors.green;
   return '<div class="prop-header">' +
-    '<div class="prop-shape-icon" style="background:' + bg + ';box-shadow:0 4px 12px ' + bg + '40;">' + iconSvg + '</div>' +
+    '<div class="prop-shape-icon" style="background:' + bg + ';">' + iconSvg + '</div>' +
     '<h3 class="prop-title">' + escapeHtml(title) + '</h3>' +
   '</div>';
 }

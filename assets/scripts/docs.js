@@ -1942,7 +1942,7 @@ function startAutosaveSnapshots() {
   // (`emerald.drive.flags.<prefix><id>`) are authoritative and override it
   // (a restore writes trashed:false there, hiding stale map entries).
   async function loadDriveTrashIds(prefix) {
-    var out = {};
+    var out = Object.create(null);
     var s = window.EmeraldIDBStorage;
     if (!s || !s.getJSON) return out;
     try {
@@ -1983,7 +1983,8 @@ function startAutosaveSnapshots() {
       var key = prefix + id;
       var map = null;
       try { map = await s.getJSON("emerald.drive.trash"); } catch (e) {}
-      if (!map || typeof map !== "object" || Array.isArray(map)) map = {};
+      if (!map || typeof map !== "object" || Array.isArray(map)) map = Object.create(null);
+      else map = Object.assign(Object.create(null), map);
       map[key] = ts;
       await s.setJSON("emerald.drive.trash", map);
       var flagKey = "emerald.drive.flags." + key;

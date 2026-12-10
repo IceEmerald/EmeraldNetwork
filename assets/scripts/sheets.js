@@ -293,7 +293,7 @@ const IO = (() => {
   // (`emerald.drive.flags.sheets:<id>`) are authoritative (a restore
   // writes trashed:false there, hiding stale map entries).
   async function driveTrashIds() {
-    const out = {};
+    const out = Object.create(null);
     const s = sharedStorage();
     if (!s || !s.getJSON) return out;
     try {
@@ -333,7 +333,8 @@ const IO = (() => {
       const key = 'sheets:' + id;
       let map = null;
       try { map = await s.getJSON('emerald.drive.trash'); } catch (_) {}
-      if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+      if (!map || typeof map !== 'object' || Array.isArray(map)) map = Object.create(null);
+      else map = Object.assign(Object.create(null), map);
       map[key] = ts;
       await s.setJSON('emerald.drive.trash', map);
       const flagKey = 'emerald.drive.flags.' + key;

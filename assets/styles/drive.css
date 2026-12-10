@@ -605,33 +605,41 @@ html[data-wiki-theme="dark"] .dpreview-content-title, html[data-wiki-theme="dark
 .dempty p { margin: 0; font: 400 13.5px 'DM Sans', sans-serif; color: #8a8886; }
 
 .drive-modal-overlay[hidden] { display: none; }
-.drive-modal-overlay { position: fixed; z-index: 12000; inset: 0; width: 100%; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 20px; background: rgba(12, 20, 15, .48); backdrop-filter: blur(5px); animation: drive-modal-fade .16s ease-out; }
-.drive-modal { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; width: min(520px, 100%); max-height: calc(100vh - 40px); margin: auto; overflow: auto; border: 1px solid rgba(31, 41, 35, .1); border-radius: 18px; background: #fff; color: #202923; box-shadow: 0 24px 70px rgba(0,0,0,.22); animation: drive-modal-pop .2s cubic-bezier(.2,.8,.2,1); }
+.drive-modal-overlay { position: fixed; z-index: 100000; inset: 0; width: 100%; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 20px; background: rgba(0, 0, 0, .5); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: drive-modal-fade .25s ease; }
+.drive-modal { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; width: min(480px, 100%); max-height: calc(100vh - 40px); margin: auto; overflow: auto; padding: 24px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px; background: rgba(255, 255, 255, .98); backdrop-filter: blur(3px); color: rgba(44, 62, 80, .9); box-shadow: 0 20px 60px rgba(0,0,0,.3); animation: fadeInModal .25s ease both; }
+@keyframes fadeInModal { from { opacity: 0; } to { opacity: 1; } }
 .drive-modal--preview { width: min(1040px, 100%); height: min(90vh, 900px); max-height: calc(100vh - 40px); overflow: hidden; }
 @media (max-width: 640px) {
     .drive-modal-overlay { padding: 10px; }
-    .drive-modal { max-height: calc(100vh - 20px); border-radius: 14px; }
+    .drive-modal { max-height: calc(100vh - 20px); border-radius: 12px; }
     .drive-modal--preview { width: 100%; height: calc(100vh - 20px); max-height: calc(100vh - 20px); }
 }
-.drive-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px 12px; }
-.drive-modal--preview .drive-modal-header { flex: none; }
-.drive-modal-header h2 { min-width: 0; margin: 0; font: 700 18px/1.3 'DM Sans', sans-serif; }
+.drive-modal-header { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; margin-bottom: 16px; flex: none; }
+.drive-modal-icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; background: #188346; color: #fff; flex-shrink: 0; }
+.drive-modal-icon[hidden] { display: none; }
+.drive-modal-icon svg { width: 22px; height: 22px; }
+.drive-modal-icon--danger { background: #ee5a52; }
+.drive-modal-header h2 { min-width: 0; max-width: 100%; margin: 0; padding: 0 36px; box-sizing: border-box; font: 600 18px/1.4 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9); text-align: center; }
 .drive-modal--preview .drive-modal-header h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drive-modal-header button { width: 32px; height: 32px; border: 0; border-radius: 9px; background: #f2f5f3; color: #56635a; font: 400 25px/1 'DM Sans', sans-serif; cursor: pointer; }
-.drive-modal-header button:hover { background: #e7eee9; color: #1b6f40; }
-.drive-modal-body { padding: 6px 22px 20px; color: #59635d; font: 400 14px/1.55 'DM Sans', sans-serif; }
-.drive-modal--preview .drive-modal-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; align-items: center; justify-content: center; overflow: hidden; padding: 4px 22px 18px; }
+.drive-modal-header button { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: rgba(108, 117, 125, .5); font: 400 20px/1 'DM Sans', sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; transition: background .15s, color .15s; z-index: 2; }
+.drive-modal-header button:hover { background: rgba(0, 0, 0, .06); color: rgba(44, 62, 80, .7); }
+.drive-modal-header button[hidden] { display: none; }
+.drive-modal-body { margin-bottom: 24px; color: rgba(44, 62, 80, .7); font: 400 14px/1.5 'DM Sans', sans-serif; }
+.drive-modal--preview .drive-modal-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 0; }
 .drive-modal--preview .drive-modal-body > * { margin-inline: auto; max-width: 100%; }
 .drive-modal-body p { margin: 0 0 14px; }
-.drive-modal-body input, .drive-modal-body select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #d6dfd9; border-radius: 10px; background: #fff; color: #202923; font: 500 14px 'DM Sans', sans-serif; outline: none; }
-.drive-modal-body input:focus, .drive-modal-body select:focus { border-color: #239a4d; box-shadow: 0 0 0 3px rgba(35,154,77,.14); }
-.drive-modal-actions { display: flex; justify-content: flex-end; gap: 9px; padding: 0 22px 20px; }
+.drive-modal--centered .drive-modal-body p { text-align: center; margin-bottom: 0; }
+.drive-modal-label { display: block; font: 500 14px 'DM Sans', sans-serif; color: rgba(44, 62, 80, .8); margin-bottom: 8px; text-align: left; }
+.drive-modal-body input, .drive-modal-body select { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; background: rgba(255,255,255,.8); color: rgba(44,62,80,.9); font: 400 14px 'DM Sans', sans-serif; outline: none; transition: all .2s ease; }
+.drive-modal-body input:focus, .drive-modal-body select:focus { border-color: rgba(35,154,77,.5); box-shadow: 0 0 0 3px rgba(35,154,77,.1); background: rgba(255,255,255,.95); }
+.drive-modal-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: nowrap; flex: none; }
 .drive-modal-actions[hidden] { display: none !important; }
-.drive-modal-actions button { min-height: 40px; padding: 0 17px; border: 1px solid #dce4df; border-radius: 10px; background: #fff; color: #435047; font: 650 13px 'DM Sans', sans-serif; cursor: pointer; }
-.drive-modal-actions button:hover { background: #f3f7f4; }
-.drive-modal-actions button.primary { border-color: #188346; background: #188346; color: #fff; box-shadow: 0 4px 11px rgba(24,131,70,.18); }
+.drive-modal-actions button { padding: 10px 24px; min-width: 100px; border: 1px solid rgba(108,117,125,.2); border-radius: 8px; background: rgba(108,117,125,.1); color: rgba(108,117,125,.8); font: 500 14px 'DM Sans', sans-serif; cursor: pointer; transition: all .2s ease; }
+.drive-modal-actions button:hover { background: rgba(108,117,125,.2); color: rgb(108,117,125); }
+.drive-modal-actions button.primary { border-color: rgba(24,131,70,.3); background: #188346; color: #fff; }
 .drive-modal-actions button.primary:hover { background: #126d39; }
-.drive-modal-actions button.danger { border-color: #c83f43; background: #c83f43; color: #fff; }
+.drive-modal-actions button.danger { border-color: rgba(238,90,82,.3); background: #ee5a52; color: #fff; }
+.drive-modal-actions button.danger:hover { background: #e53935; box-shadow: 0 4px 12px rgba(255,107,107,.4); }
 .drive-preview-image-wrap { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; min-width: 0; padding: 10px; box-sizing: border-box; }
 .drive-preview-image { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; margin: 0; object-fit: contain; object-position: center; border-radius: 8px; }
 .drive-pdf-document-preview { position: relative; display: block; width: min(100%, 900px); height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; border: 1px solid #e8ece9; border-radius: 11px; background: #fff; margin: 0 auto; }
@@ -673,9 +681,11 @@ html[data-wiki-theme="dark"] .dpreview-content-title, html[data-wiki-theme="dark
 .drive-preview-other strong { display: block; color: #202923; overflow-wrap: anywhere; }
 .drive-preview-other small { display: block; margin-top: 5px; color: #7b8780; }
 @keyframes drive-modal-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes drive-modal-pop { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 html[data-wiki-theme="dark"] .drive-modal { border-color: #343a36; background: #202522; color: #e9eee9; }
-html[data-wiki-theme="dark"] .drive-modal-header button { background: #303833; color: #d9e2db; }
+html[data-wiki-theme="dark"] .drive-modal-header h2 { color: #e9eee9; }
+html[data-wiki-theme="dark"] .drive-modal-header button { background: transparent; color: rgba(255,255,255,.5); }
+html[data-wiki-theme="dark"] .drive-modal-header button:hover { background: rgba(255,255,255,.08); color: #d9e2db; }
+html[data-wiki-theme="dark"] .drive-modal-label { color: #d9e2db; }
 html[data-wiki-theme="dark"] .drive-modal-body { color: #c4cdc6; }
 html[data-wiki-theme="dark"] .drive-modal-body input, html[data-wiki-theme="dark"] .drive-modal-body select { border-color: #424b45; background: #171b19; color: #eef3ef; }
 html[data-wiki-theme="dark"] .drive-modal-actions button { border-color: #424b45; background: #252c28; color: #e1e8e2; }

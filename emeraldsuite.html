@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/styles/style.css" />
-    <link rel="stylesheet" href="/assets/styles/emeraldsuite.css" />
+    <link rel="stylesheet" href="/assets/styles/emeraldsuite.css?v=4" />
     <link rel="stylesheet" href="/assets/styles/app-skeleton.css" />
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
 </head>
@@ -188,10 +188,9 @@
     <div class="modal-overlay" id="renameOverlay">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
             <div class="modal-head">
+                <div class="modal-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></div>
                 <h3 id="renameModalTitle">Rename file</h3>
-                <button class="modal-x" id="renameClose" aria-label="Close">&times;</button>
             </div>
-            <div class="modal-app" id="renameAppLabel"></div>
             <form id="renameForm">
                 <input class="modal-input" id="renameInput" type="text" maxlength="120" autocomplete="off" spellcheck="false">
                 <div class="modal-actions">
@@ -205,11 +204,10 @@
     <div class="modal-overlay" id="deleteOverlay">
         <div class="modal-dialog modal-danger-dialog" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
             <div class="modal-head">
+                <div class="modal-icon modal-icon--danger"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div>
                 <h3 id="deleteModalTitle">Delete file</h3>
-                <button class="modal-x" id="deleteClose" aria-label="Close">&times;</button>
             </div>
             <p class="modal-text" id="deleteText">This file will be permanently deleted from this device. This cannot be undone.</p>
-            <div class="modal-app" id="deleteAppLabel"></div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-ghost" id="deleteCancel">Cancel</button>
                 <button type="button" class="btn btn-danger" id="deleteConfirm">Delete</button>
@@ -231,7 +229,7 @@
     <script src="/assets/scripts/idb-storage.js?v=6"></script>
     <script src="/assets/scripts/auth-client.js?v=25"></script>
     <script src="/assets/scripts/auth-guard.js"></script>
-    <script src="/assets/scripts/emeraldsuite.js?v=9"></script>
+    <script src="/assets/scripts/emeraldsuite.js?v=11"></script>
     <script src="/assets/scripts/activity-history.js?v=5"></script>
 </body>
 

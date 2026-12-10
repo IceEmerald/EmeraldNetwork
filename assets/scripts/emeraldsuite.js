@@ -94,8 +94,8 @@
         const s = storage();
         const value = s && s.getJSON ? await s.getJSON('emerald.drive.trash') : {};
         const map = value && typeof value === 'object' && !Array.isArray(value)
-            ? Object.assign({}, value)
-            : {};
+            ? Object.assign(Object.create(null), value)
+            : Object.create(null);
         // Drive stores trash state per file, one last-write-wins key each.
         // Those flags are authoritative: a restore writes trashed:false and
         // must hide any stale entry left in the legacy shared map.
@@ -630,8 +630,6 @@
 
     function openRename(f) {
         renameTarget = f;
-        const app = APPS[f.type];
-        $('renameAppLabel').innerHTML = appIcon(f.type) + ' ' + esc(app.name);
         $('renameInput').value = f.title;
         openModal('renameOverlay');
         setTimeout(() => {
@@ -661,8 +659,6 @@
 
     function openDelete(f) {
         deleteTarget = f;
-        const app = APPS[f.type];
-        $('deleteAppLabel').innerHTML = appIcon(f.type) + ' ' + esc(app.name);
         $('deleteText').innerHTML = 'Move <b>' + esc(f.title) + '</b> to Drive Trash? You can restore it from Drive for 30 days.';
         openModal('deleteOverlay');
     }
@@ -848,10 +844,8 @@
             });
         }
 
-        $('renameClose').addEventListener('click', () => closeModal('renameOverlay'));
         $('renameCancel').addEventListener('click', () => { closeModal('renameOverlay'); renameTarget = null; });
         $('renameForm').addEventListener('submit', (e) => { e.preventDefault(); commitRename(); });
-        $('deleteClose').addEventListener('click', () => closeModal('deleteOverlay'));
         $('deleteCancel').addEventListener('click', () => { closeModal('deleteOverlay'); deleteTarget = null; });
         $('deleteConfirm').addEventListener('click', commitDelete);
 

@@ -204,7 +204,7 @@
             overlay.innerHTML =
                 '<div class="dc-modal" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
                     '<div class="dc-modal-header">' +
-                        '<div class="dc-modal-icon" style="background:' + accent + ';box-shadow:0 4px 12px ' + accent + '40">' + icon + '</div>' +
+                        '<div class="dc-modal-icon" style="background:' + accent + '">' + icon + '</div>' +
                         '<h3 class="dc-modal-title">' + esc(title) + '</h3>' +
                     '</div>' +
                     '<div class="dc-modal-body"><p>' + esc(message) + '</p></div>' +

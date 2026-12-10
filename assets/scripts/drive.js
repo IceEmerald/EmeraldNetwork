@@ -30,18 +30,40 @@
         if (activeModalResolver) { var resolve = activeModalResolver; activeModalResolver = null; resolve(result || { confirmed: false, value: null }); }
     }
 
+    var DRIVE_MODAL_ICONS = {
+        edit: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>',
+        folder: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+        link: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+        share: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+        trash: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+        restore: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>'
+    };
+
     function showDriveModal(options) {
         options = options || {};
         var modal = $('driveModal');
         var dialog = modal ? modal.querySelector('.drive-modal') : null;
         var title = $('driveModalTitle');
+        var icon = $('driveModalIcon');
         var body = $('driveModalBody');
         var actions = $('driveModalActions');
         if (!modal || !dialog || !title || !body || !actions) return Promise.resolve({ confirmed: false, value: null });
         if (activeModalResolver) closeDriveModal();
         modal.classList.remove('drive-modal--preview');
         dialog.classList.toggle('drive-modal--preview', !!options.preview);
+        dialog.classList.toggle('drive-modal--centered', !options.preview && !options.input && !options.select);
+        if (icon) {
+            var iconName = options.preview ? '' : (options.danger ? 'trash' : (options.icon || 'edit'));
+            icon.hidden = !iconName || !DRIVE_MODAL_ICONS[iconName];
+            icon.innerHTML = DRIVE_MODAL_ICONS[iconName] || '';
+            icon.classList.toggle('drive-modal-icon--danger', !!options.danger || iconName === 'trash');
+        }
         title.textContent = options.title || 'Drive';
+        // Non-preview dialogs always render a Cancel button, so the
+        // top-right × would be a duplicate close affordance. The ×
+        // only remains for previews, which have no actions row.
+        var closeBtn = $('driveModalClose');
+        if (closeBtn) closeBtn.hidden = !options.preview;
         body.innerHTML = '';
         if (options.message) { var message = document.createElement('p'); message.textContent = options.message; body.appendChild(message); }
         if (options.bodyHtml) {
@@ -51,6 +73,12 @@
         }
         var control = null;
         if (options.input) {
+            if (options.input.label) {
+                var inputLabel = document.createElement('label');
+                inputLabel.className = 'drive-modal-label';
+                inputLabel.textContent = options.input.label;
+                body.appendChild(inputLabel);
+            }
             control = document.createElement('input');
             control.type = options.input.type || 'text';
             control.value = options.input.value || '';
@@ -58,6 +86,12 @@
             control.setAttribute('aria-label', options.input.label || options.title || 'Value');
             body.appendChild(control);
         } else if (options.select) {
+            if (options.select.label) {
+                var selectLabel = document.createElement('label');
+                selectLabel.className = 'drive-modal-label';
+                selectLabel.textContent = options.select.label;
+                body.appendChild(selectLabel);
+            }
             control = document.createElement('select');
             control.setAttribute('aria-label', options.select.label || 'Choose a folder');
             options.select.options.forEach(function (option) {
@@ -120,8 +154,15 @@
     function markDriveFlag(file, field) {
         if (!file || !field) return;
         var key = file.driveKey || file.id;
-        if (!key) return;
-        if (!dirtyDriveFlags[key]) dirtyDriveFlags[key] = {};
+        // Keys come from synced records (user-controlled). Never let a
+        // prototype-mutating name become a dictionary key or field:
+        // dirtyDriveFlags['__proto__'][field] would write onto
+        // Object.prototype (CodeQL js/prototype-polluting-assignment).
+        // The dictionaries themselves are also Object.create(null), so
+        // this is defence in depth.
+        if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+        if (field === '__proto__' || field === 'constructor' || field === 'prototype') return;
+        if (!Object.prototype.hasOwnProperty.call(dirtyDriveFlags, key)) dirtyDriveFlags[key] = Object.create(null);
         dirtyDriveFlags[key][field] = true;
     }
 
@@ -425,7 +466,7 @@
         if (state.layout === 'list') return;
         var box = $('driveContent');
         if (!box) return;
-        var seen = {};
+        var seen = Object.create(null);
         var queue = [];
         Array.prototype.forEach.call(box.querySelectorAll('.dfile-card[data-file]'), function (node) {
             var id = String(node.getAttribute('data-file') || '');
@@ -458,21 +499,26 @@
         for (var workerIndex = 0; workerIndex < workerCount; workerIndex++) workers.push(worker());
         await Promise.all(workers);
     }
-    var trashMap = {};
-    var flagsMap = {};
+    // All id-keyed dictionaries below are null-prototype objects: their
+    // keys come from synced records, and a normal {} would let a key like
+    // '__proto__' reach Object.prototype on assignment (prototype
+    // pollution). Object.create(null) has no inherited setters, so such
+    // keys are stored as plain own properties.
+    var trashMap = Object.create(null);
+    var flagsMap = Object.create(null);
     // Flags are merged into the freshest stored copy, so each local action
     // only writes the fields it actually changed. Rewriting every file's
     // flags on every save let a stale device resurrect deletions/moves.
-    var dirtyDriveFlags = {};
-    var removedDriveFlagKeys = {};
+    var dirtyDriveFlags = Object.create(null);
+    var removedDriveFlagKeys = Object.create(null);
     var perFileFlagKeys = new Set();
-    var dirtyFolders = {};
-    var removedFolderIds = {};
+    var dirtyFolders = Object.create(null);
+    var removedFolderIds = Object.create(null);
     // The legacy `emerald.drive.trash` map is shared across devices. Track
     // only the entries this device changed so saving never re-adds a key
     // another device just restored, or keeps one it just trashed.
-    var dirtyTrashKeys = {};
-    var removedTrashKeys = {};
+    var dirtyTrashKeys = Object.create(null);
+    var removedTrashKeys = Object.create(null);
     // In-flight expired-trash purge, so init/sync-reload/store-subscribe
     // triggers cannot run two purges (and their saves) concurrently.
     var trashPurgeInFlight = null;
@@ -497,12 +543,16 @@
         if (s && s.ready) await s.ready();
         folders = s && s.getJSON ? await s.getJSON(FOLDERS_KEY) : [];
         files = s && s.getJSON ? await s.getJSON(FILES_KEY) : [];
-        trashMap = s && s.getJSON ? await s.getJSON(TRASH_KEY) : {};
-        flagsMap = s && s.getJSON ? await s.getJSON(FLAGS_KEY) : {};
+        trashMap = s && s.getJSON ? await s.getJSON(TRASH_KEY) : Object.create(null);
+        flagsMap = s && s.getJSON ? await s.getJSON(FLAGS_KEY) : Object.create(null);
         folders = Array.isArray(folders) ? folders : [];
         files = Array.isArray(files) ? files : [];
-        trashMap = trashMap && typeof trashMap === 'object' ? trashMap : {};
-        flagsMap = flagsMap && typeof flagsMap === 'object' ? flagsMap : {};
+        // Re-home loaded maps into null-prototype objects so later writes
+        // keyed by synced ids can never reach Object.prototype (assigning
+        // into a null-proto target turns even '__proto__' into a plain
+        // own property).
+        trashMap = trashMap && typeof trashMap === 'object' ? Object.assign(Object.create(null), trashMap) : Object.create(null);
+        flagsMap = flagsMap && typeof flagsMap === 'object' ? Object.assign(Object.create(null), flagsMap) : Object.create(null);
         // Merge per-file flags over the legacy single-map key. Each per-file
         // key is independent, so deleting/moving one file can never be
         // reverted by a save that touches a different file.
@@ -517,7 +567,7 @@
                     var perFileFlags = null;
                     try { perFileFlags = await s.getJSON(flagStorageKey); } catch (_) {}
                     if (!perFileFlags || typeof perFileFlags !== 'object' || Array.isArray(perFileFlags)) continue;
-                    flagsMap[flagKey] = Object.assign({}, flagsMap[flagKey] || {}, perFileFlags);
+                    flagsMap[flagKey] = Object.assign(Object.create(null), flagsMap[flagKey] || {}, perFileFlags);
                     perFileFlagKeys.add(flagKey);
                 }
             } catch (_) {}
@@ -691,7 +741,7 @@
                 var fileFlags = file.driveKey ? flagsMap[file.driveKey] : null;
                 if (fileFlags && Object.prototype.hasOwnProperty.call(fileFlags, 'folder')) return;
                 file.folder = folder.id;
-                if (file.driveKey) { flagsMap[file.driveKey] = Object.assign({}, flagsMap[file.driveKey], { folder: folder.id }); }
+                if (file.driveKey) { flagsMap[file.driveKey] = Object.assign(Object.create(null), flagsMap[file.driveKey], { folder: folder.id }); }
                 markDriveFlag(file, 'folder');
                 changed = true;
             });
@@ -706,7 +756,7 @@
             console.warn('[Drive] saveDriveData skipped: data not loaded yet, refusing to overwrite stored index.');
             return Promise.resolve();
         }
-        var handledFlagKeys = {};
+        var handledFlagKeys = Object.create(null);
         var flagTasks = files.map(function (file) {
             return (async function () {
                 var key = file.driveKey || file.id;
@@ -723,7 +773,7 @@
                     // flags untouched so another device's changes survive.
                     if (hasStored || hasLegacy) return;
                 }
-                var base = Object.assign({}, hasStored ? stored : (hasLegacy ? legacy : {}));
+                var base = Object.assign(Object.create(null), hasStored ? stored : (hasLegacy ? legacy : {}));
                 if (dirty) {
                     if (dirty.starred) base.starred = !!file.starred;
                     if (dirty.sharedWith) base.sharedWith = Array.isArray(file.sharedWith) ? file.sharedWith.slice() : [];
@@ -753,18 +803,18 @@
         // copy created moments ago) is written as-is.
         Object.keys(dirtyDriveFlags).forEach(function (key) {
             if (handledFlagKeys[key]) return;
-            var base = Object.assign({}, flagsMap[key] || {});
+            var base = Object.assign(Object.create(null), flagsMap[key] || {});
             flagsMap[key] = base;
             perFileFlagKeys.add(key);
             flagTasks.push(s.setJSON(FLAGS_PREFIX + key, base));
         });
-        dirtyDriveFlags = {};
+        dirtyDriveFlags = Object.create(null);
         Object.keys(removedDriveFlagKeys).forEach(function (key) {
             delete flagsMap[key];
             perFileFlagKeys.delete(key);
             if (s.delete) flagTasks.push(Promise.resolve(s.delete(FLAGS_PREFIX + key)).catch(function () {}));
         });
-        removedDriveFlagKeys = {};
+        removedDriveFlagKeys = Object.create(null);
         await Promise.all(flagTasks);
 
         // Merge folder changes into the freshest stored list. Only folders
@@ -782,23 +832,23 @@
         });
         Object.keys(removedFolderIds).forEach(function (id) { folderMap.delete(id); });
         folders = Array.from(folderMap.values());
-        dirtyFolders = {};
-        removedFolderIds = {};
+        dirtyFolders = Object.create(null);
+        removedFolderIds = Object.create(null);
 
         // Merge trash changes into the freshest stored map so a stale
         // device cannot re-add a key another device just restored.
         var freshTrash = null;
         try { freshTrash = await s.getJSON(TRASH_KEY); } catch (_) {}
-        var mergedTrash = Object.assign({}, (freshTrash && typeof freshTrash === 'object' && !Array.isArray(freshTrash)) ? freshTrash : {});
+        var mergedTrash = Object.assign(Object.create(null), (freshTrash && typeof freshTrash === 'object' && !Array.isArray(freshTrash)) ? freshTrash : {});
         Object.keys(dirtyTrashKeys).forEach(function (key) { if (trashMap[key]) mergedTrash[key] = trashMap[key]; });
         Object.keys(removedTrashKeys).forEach(function (key) { delete mergedTrash[key]; });
         trashMap = mergedTrash;
-        dirtyTrashKeys = {};
-        removedTrashKeys = {};
+        dirtyTrashKeys = Object.create(null);
+        removedTrashKeys = Object.create(null);
 
         var writes = [s.setJSON(FOLDERS_KEY, folders), s.setJSON(TRASH_KEY, trashMap)];
         var indexFiles = [];
-        var presentIds = {};
+        var presentIds = Object.create(null);
         files.filter(function (f) { return !f.externalApp; }).forEach(function (file) {
             presentIds[file.id] = true;
             if (typeof file.dataUrl === 'string' && file.dataUrl) {
@@ -1726,7 +1776,7 @@
     function syncSelectionClasses() {
         var box = $('driveContent');
         if (!box) return;
-        var selected = {};
+        var selected = Object.create(null);
         selectionState.items.forEach(function (entry) { selected[entry.key] = true; });
         box.querySelectorAll('[data-file],[data-folder]').forEach(function (node) {
             var isFolder = node.hasAttribute('data-folder');
@@ -1757,7 +1807,7 @@
 
     function toggleDriveSelection(kind, id, additive) {
         var key = driveItemKey(kind, id);
-        var map = {};
+        var map = Object.create(null);
         if (additive) selectionState.items.forEach(function (entry) { map[entry.key] = entry; });
         if (map[key]) delete map[key];
         else addSelectionEntry(map, kind, id);
@@ -1778,7 +1828,7 @@
             if (nodeKind === kind && String(nodeId) === String(id)) toIndex = index;
         });
         if (fromIndex === -1 || toIndex === -1) { toggleDriveSelection(kind, id, additive); return; }
-        var map = {};
+        var map = Object.create(null);
         if (additive) selectionState.items.forEach(function (entry) { map[entry.key] = entry; });
         var start = Math.min(fromIndex, toIndex), end = Math.max(fromIndex, toIndex);
         for (var i = start; i <= end; i++) {
@@ -1852,7 +1902,7 @@
             marqueeDrag.rect.style.top = top + 'px';
             marqueeDrag.rect.style.width = (right - left) + 'px';
             marqueeDrag.rect.style.height = (bottom - top) + 'px';
-            var map = {};
+            var map = Object.create(null);
             if (marqueeDrag.additive) selectionState.items.forEach(function (entry) { map[entry.key] = entry; });
             selectionEntriesInBox($('driveContent')).forEach(function (entry) {
                 var rect = entry.node.getBoundingClientRect();
@@ -1926,7 +1976,7 @@
     // be tombstoned even if their content was never downloaded locally,
     // otherwise the union-merged file index pulls them straight back.
     async function purgeDriveEntries(entries) {
-        var processed = {};
+        var processed = Object.create(null);
         for (var entryIndex = 0; entryIndex < entries.length; entryIndex++) {
             var entry = entries[entryIndex];
             var item = findDriveItemBySelection(entry.kind, entry.id);
@@ -1981,7 +2031,7 @@
                 if (!_driveDataLoaded) return 0;
                 var cutoff = Date.now() - TRASH_RETENTION_MS;
                 var entries = [];
-                var seen = {};
+                var seen = Object.create(null);
                 function consider(kind, item) {
                     if (!item || !item.trashed) return;
                     var at = resolvedTrashedAt(item);
@@ -2003,7 +2053,7 @@
                 // item exists but was restored (authoritative per-file flag
                 // says trashed:false) — those are handled above, and their
                 // contents must never be touched.
-                var liveKeys = {};
+                var liveKeys = Object.create(null);
                 folders.forEach(function (folder) { if (folder && folder.id) liveKeys[folder.id] = true; });
                 files.forEach(function (file) { var k = file && (file.driveKey || file.id); if (k) liveKeys[k] = true; });
                 var orphanKeys = [];
@@ -2086,7 +2136,7 @@
             }
         });
         if (!result.confirmed) return;
-        var processed = {};
+        var processed = Object.create(null);
         eligible.forEach(function (entry) {
             var item = findDriveItemBySelection(entry.kind, entry.id);
             if (!item) return;
@@ -2121,12 +2171,13 @@
         if (!toRestore.length) { if (window.showToast) window.showToast('These items are not in trash.'); return; }
         var confirmed = await showDriveModal({
             title: 'Restore ' + toRestore.length + (toRestore.length === 1 ? ' item' : ' items') + ' from trash?',
+            icon: 'restore',
             message: 'You can find them in Drive Trash.',
             primaryLabel: 'Restore',
             danger: false
         });
         if (!confirmed.confirmed) return;
-        var processed = {};
+        var processed = Object.create(null);
         toRestore.forEach(function (entry) {
             var item = findDriveItemBySelection(entry.kind, entry.id);
             if (!item) return;
@@ -3491,14 +3542,14 @@
                     ? new URL('/drive?folder=' + encodeURIComponent(item.id), location.origin).href
                     : new URL('/drive?file=' + encodeURIComponent(item.id), location.origin).href);
             try { await navigator.clipboard.writeText(link); if (window.showToast) window.showToast('Link copied'); }
-            catch (_) { await showDriveModal({ title: 'Copy link', message: 'Copy this link to open the file in EmeraldNetwork.', input: { value: link, label: 'File link' }, primaryLabel: 'Done' }); }
+            catch (_) { await showDriveModal({ title: 'Copy link', icon: 'link', message: 'Copy this link to open the file in EmeraldNetwork.', input: { value: link, label: 'File link' }, primaryLabel: 'Done' }); }
             return;
         }
         if (action === 'star') { item.starred = !item.starred; touchFileMeta(item); markDriveFlag(item, 'starred'); await saveDriveData(); render(); return; }
         if (action === 'folder-color') { item.color = color; markFolder(item); await saveDriveData(); render(); return; }
         if (action === 'rename') {
             var current = item.name || '';
-            var result = await showDriveModal({ title: 'Rename', message: 'Enter a new name.', input: { value: current, label: 'Name' }, primaryLabel: 'Rename', cancelLabel: 'Cancel' });
+            var result = await showDriveModal({ title: 'Rename', icon: 'edit', message: 'Enter a new name.', input: { value: current, label: 'Name' }, primaryLabel: 'Rename', cancelLabel: 'Cancel' });
             if (!result.confirmed) return;
             var value = String(result.value || '').trim();
             if (!value) { if (window.showToast) window.showToast('Name cannot be empty'); return; }
@@ -3513,7 +3564,7 @@
         }
         if (action === 'manage-access') {
             var current = (item.sharedWith || []).join(', ');
-            var result = await showDriveModal({ title: 'Manage access', message: 'Enter email addresses separated by commas.', input: { value: current, placeholder: 'name@example.com', label: 'People with access' }, primaryLabel: 'Save', cancelLabel: 'Cancel' });
+            var result = await showDriveModal({ title: 'Manage access', icon: 'share', message: 'Enter email addresses separated by commas.', input: { value: current, placeholder: 'name@example.com', label: 'People with access' }, primaryLabel: 'Save', cancelLabel: 'Cancel' });
             if (!result.confirmed) return;
             var value = result.value || '';
             item.sharedWith = value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
@@ -3533,7 +3584,7 @@
         }
         if (action === 'delete' || action === 'purge' || action === 'restore') {
             if (action !== 'restore') {
-                var confirm = await showDriveModal({ title: action === 'purge' ? 'Delete forever?' : 'Move to trash?', message: action === 'purge' ? 'This permanently removes this item and cannot be undone.' : 'You can restore this item from Drive Trash.', primaryLabel: action === 'purge' ? 'Delete forever' : 'Move to trash', danger: action === 'purge' });
+                var confirm = await showDriveModal({ title: action === 'purge' ? 'Delete forever?' : 'Move to trash?', icon: 'trash', message: action === 'purge' ? 'This permanently removes this item and cannot be undone.' : 'You can restore this item from Drive Trash.', primaryLabel: action === 'purge' ? 'Delete forever' : 'Move to trash', danger: action === 'purge' });
                 if (!confirm.confirmed) return;
             }
             var isDelete = action === 'delete';
@@ -4595,7 +4646,7 @@
         if (bd) bd.classList.remove('visible');
     }
     async function newFolder() {
-        var result = await showDriveModal({ title: 'Create a folder', message: 'Choose a name for your new folder.', input: { value: 'New folder', label: 'Folder name' }, primaryLabel: 'Create folder' });
+        var result = await showDriveModal({ title: 'Create a folder', icon: 'folder', message: 'Choose a name for your new folder.', input: { value: 'New folder', label: 'Folder name' }, primaryLabel: 'Create folder' });
         if (!result.confirmed) return;
         var name = String(result.value || '').trim();
         if (!name) { if (window.showToast) window.showToast('Folder name cannot be empty'); return; }

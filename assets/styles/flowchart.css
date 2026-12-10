@@ -1471,14 +1471,16 @@ select {
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 100000;
-    animation: fc-overlay-fade 0.22s var(--fc-ease);
+    padding: 20px;
+    box-sizing: border-box;
+    animation: fc-overlay-fade 0.25s ease;
 }
 
 @keyframes fc-overlay-fade {
@@ -1491,27 +1493,30 @@ select {
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
     border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 14px;
-    padding: 22px;
+    border-radius: 12px;
+    padding: 24px;
     width: 92%;
     max-width: 480px;
+    max-height: calc(100vh - 40px);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-    animation: fc-dialog-slide 0.28s var(--fc-ease);
+    animation: fadeInModal 0.25s ease both;
 }
 
-@keyframes fc-dialog-slide {
-    from { opacity: 0; transform: translateY(12px) scale(0.97); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes fadeInModal {
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
- 
 .prop-header {
     text-align: center;
-    margin-bottom: 18px;
+    margin-bottom: 20px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
+    flex-shrink: 0;
 }
 
 .prop-shape-icon {
@@ -1522,10 +1527,9 @@ select {
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 0 auto;
+    margin: 0 auto 12px;
     color: #fff;
     flex-shrink: 0;
-    box-shadow: 0 4px 12px rgba(35, 154, 77, 0.25);
 }
 
 .prop-shape-icon svg {
@@ -1553,7 +1557,7 @@ select {
 .prop-description {
     font-family: var(--fc-sans);
     color: rgba(44, 62, 80, 0.9);
-    margin: 0;
+    margin: 6px 0 0;
     line-height: 1.5;
 }
 
@@ -1580,9 +1584,11 @@ select {
 }
 
 .prop-body {
-    margin-bottom: 22px;
+    margin-bottom: 24px;
     background: transparent;
     padding: 0;
+    overflow-y: auto;
+    flex: 1;
 }
 
 .prop-field {
@@ -1595,10 +1601,10 @@ select {
 
 .prop-field label {
     display: block;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     color: rgba(44, 62, 80, 0.8);
-    margin-bottom: 7px;
+    margin-bottom: 8px;
     font-family: var(--fc-sans);
 }
 
@@ -1607,17 +1613,18 @@ select {
 .prop-field textarea,
 .prop-field select {
     width: 100%;
-    padding: 9px 12px;
+    padding: 10px 12px;
     border: 1px solid rgba(0, 0, 0, 0.15);
     border-radius: 6px;
     font-size: 14px;
-    background: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.8);
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
-    transition: all 0.18s var(--fc-ease);
+    transition: all 0.2s ease;
     font-family: var(--fc-mono);
     color: var(--fc-text-strong);
     outline: none;
+    box-sizing: border-box;
 }
 
 .prop-field input[type=text]:focus,
@@ -1786,22 +1793,23 @@ select {
  
 .prop-footer {
     display: flex;
-    gap: 10px;
+    gap: 12px;
     justify-content: center;
     padding: 0;
     background: transparent;
     border-top: none;
     flex-wrap: nowrap;
+    flex-shrink: 0;
 }
 
 .prop-btn {
-    padding: 9px 22px;
+    padding: 10px 24px;
     border: none;
     border-radius: 8px;
     font-size: 14px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.18s var(--fc-ease);
+    transition: all 0.2s ease;
     font-family: var(--fc-sans);
     min-width: 100px;
     background: rgba(108, 117, 125, 0.1);
@@ -1811,20 +1819,17 @@ select {
 
 .prop-btn:hover {
     background: rgba(108, 117, 125, 0.2);
-    color: rgba(108, 117, 125, 1);
+    color: rgb(108, 117, 125);
 }
 
 .prop-btn.primary {
     background: var(--fc-accent);
     color: #fff;
     border: 1px solid var(--fc-accent-border);
-    font-weight: 600;
 }
 
 .prop-btn.primary:hover {
     background: var(--fc-accent-hover);
-    box-shadow: 0 4px 12px rgba(35, 154, 77, 0.35);
-    transform: translateY(-1px);
 }
 
 .prop-btn.danger {
