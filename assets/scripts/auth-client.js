@@ -50,6 +50,8 @@
     var storageSyncTimer = null;
     var syncRetryTimer = null;
     var syncInFlight = null;
+    var performingSync = false;
+    var immediateSyncStreak = 0;
     var syncKeyInFlight = {};
     var syncRequestedAgain = false;
     var syncListenersInstalled = false;
@@ -125,6 +127,9 @@
 
     function requestSyncFromLocalChange(options) {
         if (resettingAccountData) return;
+        // A fresh external change breaks any immediate-rerun streak;
+        // reruns triggered by sync itself (internalRerun) must not.
+        if (!options || !options.internalRerun) immediateSyncStreak = 0;
         syncPendingLocal = true;
         if (storageSyncTimer) {
             clearTimeout(storageSyncTimer);
@@ -237,8 +242,17 @@
                 if (document.visibilityState === 'visible') requestSyncFromLocalChange();
             });
 
+            // Writes made BY a sync round in flight must not retrigger
+            // sync: the history flush at round start is captured in the
+            // round's sync-meta snapshot, index merges are pushed in the
+            // same round, and pulls/imports are already filtered above.
+            // App writes during a round are still picked up: the round
+            // re-reads sync meta at the end (pendingLocalChanges) and the
+            // next poll covers anything else. Without this guard, sync's
+            // own writes re-arm it forever at ~1 round/second.
             if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.subscribe === 'function') {
                 window.EmeraldIDBStorage.subscribe(function (change) {
+                    if (performingSync) return;
                     if (change && (change.key === STORAGE_KEYS.session || change.type === 'import' || change.type === 'meta')) return;
                     requestSyncFromLocalChange();
                 });
@@ -246,6 +260,7 @@
 
             if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.subscribeLocal === 'function') {
                 window.EmeraldIDBStorage.subscribeLocal(function (change) {
+                    if (performingSync) return;
                     if (change && (change.key === STORAGE_KEYS.session || change.type === 'import' || change.type === 'meta')) return;
                     requestSyncFromLocalChange();
                 });
@@ -1104,7 +1119,21 @@
             syncInFlight = null;
             if (syncRequestedAgain) {
                 syncRequestedAgain = false;
-                requestSyncFromLocalChange();
+                // Safety net against self-retriggering rounds: at most 2
+                // consecutive immediate reruns, then stop and let the
+                // next scheduled poll / retry pick the changes up. A
+                // round that keeps asking to rerun itself forever (its
+                // own writes re-arming it) must never spin at ~1/sec.
+                if (immediateSyncStreak < 2) {
+                    immediateSyncStreak++;
+                    requestSyncFromLocalChange({ internalRerun: true });
+                } else {
+                    immediateSyncStreak = 0;
+                    syncPendingLocal = true;
+                    if (autoSyncRunning && !autoSyncTimer) scheduleAutoSyncPoll();
+                }
+            } else {
+                immediateSyncStreak = 0;
             }
         });
     }
@@ -1171,7 +1200,12 @@
             || typeof storage.setSyncMeta !== 'function') {
             return null;
         }
-        return performSyncRaw(session);
+        performingSync = true;
+        try {
+            return await performSyncRaw(session);
+        } finally {
+            performingSync = false;
+        }
     }
 
     // Raw/dirty-key sync: never parses the whole local database. It compares
@@ -1824,7 +1858,7 @@
         }
         pushEntries.sort(function (first, second) { return first.key < second.key ? -1 : first.key > second.key ? 1 : 0; });
 
-        var pushState = { etag: resultEtag, manifest: manifest, applied: [] };
+        var pushState = { etag: resultEtag, manifest: manifest, applied: [], appliedStampU: {}, appliedStampD: {} };
 
         function notePushResult(result) {
             if (!result || typeof result !== 'object') return;
@@ -1859,6 +1893,10 @@
                 })
             });
             notePushResult(result);
+            entries.forEach(function (entry) {
+                if (entry.kind === 'delete') pushState.appliedStampD[entry.key] = entry.stampD;
+                else if (entry.stampU > 0) pushState.appliedStampU[entry.key] = entry.stampU;
+            });
         }
 
         async function uploadRawChunks(entry) {
@@ -1917,6 +1955,7 @@
                 throw chunkError;
             }
             pushState.applied.push(entry.key);
+            pushState.appliedStampU[entry.key] = stamp;
         }
 
         async function pushEntriesWithSplit(entries) {
@@ -2031,12 +2070,20 @@
                 upd = Number(endMeta.updated[key]) || 0;
                 del = Number(endMeta.deleted[key]) || 0;
             }
-            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') {
+            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests' || key === 'emerald.account.revoked_devices') {
                 upd = mU;
                 del = mD;
             }
             if (key === HISTORY_KEY) {
                 del = mD;
+                // Adopt the server stamp unless history was actually
+                // pushed this round (or the round degraded, in which
+                // case keep the local stamp for the backoff retry).
+                // Keeping a stale local stamp here made
+                // pendingLocalChanges true forever -> immediate rerun
+                // loop with nothing to push.
+                if (pushState.appliedStampU[key] > 0) upd = Math.max(mU, pushState.appliedStampU[key]);
+                else if (!syncDegraded) upd = mU;
                 if (del > 0 && del >= upd) finalMeta.deleted[key] = del;
                 else if (upd > 0) finalMeta.updated[key] = upd;
                 return;
@@ -2049,11 +2096,17 @@
 
         var pendingLocalChanges = false;
         Object.keys(finalMeta.updated).forEach(function (key) {
-            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests') return;
-            if (finalMeta.updated[key] > (Number(finalManifest[key] && finalManifest[key].updated) || 0)) pendingLocalChanges = true;
+            if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests' || key === 'emerald.account.revoked_devices' || key === HISTORY_KEY) return;
+            // Only counts if this round did not already push this stamp:
+            // a stale push-response manifest must not report "pending"
+            // for keys whose upload was just applied.
+            if (finalMeta.updated[key] > (Number(finalManifest[key] && finalManifest[key].updated) || 0)
+                && finalMeta.updated[key] > (Number(pushState.appliedStampU[key]) || 0)) pendingLocalChanges = true;
         });
         Object.keys(finalMeta.deleted).forEach(function (key) {
-            if (finalMeta.deleted[key] > (Number(finalManifest[key] && finalManifest[key].deleted) || 0)) pendingLocalChanges = true;
+            if (key === 'emerald.account.revoked_devices' || key === HISTORY_KEY) return;
+            if (finalMeta.deleted[key] > (Number(finalManifest[key] && finalManifest[key].deleted) || 0)
+                && finalMeta.deleted[key] > (Number(pushState.appliedStampD[key]) || 0)) pendingLocalChanges = true;
         });
         // Degraded rounds (isolated key failures) must NOT set
         // syncRequestedAgain: that retries immediately in a tight loop.
