@@ -1497,7 +1497,7 @@ img {
 
 .fc-toast {
     position: fixed;
-    bottom: 72px;
+    bottom: 24px;
     left: 50%;
     transform: translateX(-50%);
     background: rgba(255, 255, 255, 0.95);
