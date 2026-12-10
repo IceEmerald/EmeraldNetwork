@@ -297,10 +297,15 @@
 
     var MODAL_ICONS = {
         devices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>',
-        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>'
+        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
+        session: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
     };
 
-    function showConfirmModal(options) {
+    // Shared dialog builder: resolves the clicked button id, or null on
+    // Esc/backdrop. No global Enter-to-confirm: Enter activating the
+    // focused button natively is intentional (the password field's
+    // Enter is what opens the ephemeral-session modal).
+    function showModalDialog(options) {
         return new Promise(function (resolve) {
             var opts = options || {};
             var overlay = document.createElement('div');
@@ -310,7 +315,7 @@
             dialog.className = 'emerald-modal' + (opts.danger ? ' danger' : '');
             dialog.setAttribute('role', 'dialog');
             dialog.setAttribute('aria-modal', 'true');
-            dialog.setAttribute('aria-label', opts.title || 'Confirm action');
+            dialog.setAttribute('aria-label', opts.title || 'Dialog');
 
             var head = document.createElement('div');
             head.className = 'emerald-modal-head';
@@ -347,18 +352,19 @@
             var foot = document.createElement('div');
             foot.className = 'emerald-modal-foot';
 
-            var cancelBtn = document.createElement('button');
-            cancelBtn.type = 'button';
-            cancelBtn.className = 'emerald-modal-btn cancel';
-            cancelBtn.textContent = opts.cancelLabel || 'Cancel';
+            var buttonsById = {};
+            var buttonDefs = opts.buttons || [];
+            buttonDefs.forEach(function (def) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'emerald-modal-btn ' + (def.className || 'cancel');
+                btn.textContent = def.label || '';
+                btn.setAttribute('data-modal-button', def.id);
+                btn.addEventListener('click', function () { close(def.id); });
+                buttonsById[def.id] = btn;
+                foot.appendChild(btn);
+            });
 
-            var confirmBtn = document.createElement('button');
-            confirmBtn.type = 'button';
-            confirmBtn.className = 'emerald-modal-btn ' + (opts.danger ? 'danger' : 'primary');
-            confirmBtn.textContent = opts.confirmLabel || 'Confirm';
-
-            foot.appendChild(cancelBtn);
-            foot.appendChild(confirmBtn);
             dialog.appendChild(foot);
             overlay.appendChild(dialog);
             document.body.appendChild(overlay);
@@ -369,18 +375,50 @@
                 done = true;
                 document.removeEventListener('keydown', escHandler);
                 overlay.remove();
-                resolve(result === true);
+                resolve(result || null);
             }
             function escHandler(e) {
-                if (e.key === 'Escape') close(false);
+                if (e.key === 'Escape') close(null);
             }
 
-            cancelBtn.addEventListener('click', function () { close(false); });
-            confirmBtn.addEventListener('click', function () { close(true); });
-            overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) close(false); });
+            overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) close(null); });
             document.addEventListener('keydown', escHandler);
 
-            (opts.focusCancel ? cancelBtn : confirmBtn).focus();
+            var focusTarget = buttonsById[opts.focusId] || foot.querySelector('button');
+            if (focusTarget) focusTarget.focus();
+        });
+    }
+
+    function showConfirmModal(options) {
+        var opts = options || {};
+        return showModalDialog({
+            title: opts.title,
+            subtitle: opts.subtitle,
+            message: opts.message,
+            icon: opts.icon,
+            danger: opts.danger,
+            buttons: [
+                { id: 'cancel', label: opts.cancelLabel || 'Cancel', className: 'cancel' },
+                { id: 'confirm', label: opts.confirmLabel || 'Confirm', className: opts.danger ? 'danger' : 'primary' }
+            ],
+            focusId: opts.focusCancel ? 'cancel' : 'confirm'
+        }).then(function (result) {
+            return result === 'confirm';
+        });
+    }
+
+    // Shown before an email/password login with Remember me unchecked.
+    // Resolves 'remember', 'ephemeral', or null (Esc/backdrop = abort).
+    function showEphemeralSessionModal() {
+        return showModalDialog({
+            title: 'Stay signed in only for this tab?',
+            icon: 'session',
+            message: "You're about to sign in without Remember me. This will be a temporary session for this tab only \u2014 it won't follow you to other tabs, and it will end when you close this tab or your browser. You'll need to sign in again next time. Your account and saved work are unaffected.",
+            buttons: [
+                { id: 'ephemeral', label: 'Stay ephemeral', className: 'cancel' },
+                { id: 'remember', label: 'Remember me', className: 'primary' }
+            ],
+            focusId: 'remember'
         });
     }
 
@@ -450,6 +488,35 @@
         if (authRequestPending) return;
         authRequestPending = true;
         var submitButtons = Array.prototype.slice.call(document.querySelectorAll('#login-form button[type="submit"], #register-form button[type="submit"]'));
+
+        // Email/password login only: an unchecked Remember me asks first.
+        // Register (and Google, elsewhere) are always remembered and
+        // never show this modal.
+        var rememberMe = true;
+        if (mode === 'login') {
+            var rememberCheckbox = document.getElementById('rememberMe');
+            var rememberChecked = rememberCheckbox ? rememberCheckbox.checked : true;
+            if (!rememberChecked) {
+                var choice = await showEphemeralSessionModal();
+                if (choice === 'remember') {
+                    rememberMe = true;
+                    if (rememberCheckbox) {
+                        rememberCheckbox.checked = true;
+                        rememberCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                } else if (choice === 'ephemeral') {
+                    rememberMe = false;
+                } else {
+                    // Esc/backdrop: abort before any API call, keep the
+                    // typed inputs, and return focus to the password field.
+                    authRequestPending = false;
+                    var passwordField = document.getElementById('login-password');
+                    if (passwordField) passwordField.focus();
+                    return;
+                }
+            }
+        }
+
         submitButtons.forEach(function (button) { button.disabled = true; });
         var email = mode === 'login'
             ? document.getElementById('login-email').value.trim()
@@ -461,7 +528,7 @@
         try {
             showToast(mode === 'login' ? 'Signing in…' : 'Creating your account…');
             var result = mode === 'login'
-                ? await window.EmeraldAuth.login(email, password)
+                ? await window.EmeraldAuth.login(email, password, { remember: rememberMe })
                 : await window.EmeraldAuth.register(email, password);
 
             var safeRedirect = sanitizeRedirectTarget(
@@ -651,6 +718,7 @@
             try {
                 localStorage.removeItem('emerald.auth.return_url');
                 sessionStorage.removeItem('emerald.auth.return_url');
+                sessionStorage.removeItem('emerald.auth.session');
                 if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.delete === 'function') {
                     await window.EmeraldIDBStorage.delete('emerald.auth.session');
                     await window.EmeraldIDBStorage.delete('emerald.auth.return_url');

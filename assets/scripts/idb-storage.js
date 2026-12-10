@@ -56,8 +56,10 @@
         return !GLOBAL_KEYS.has(key);
     }
 
-    // The auth session is IndexedDB-only: never fall back to (or hydrate
-    // from) a localStorage/sessionStorage copy, even if one exists.
+    // The auth session never uses localStorage: it lives in IndexedDB
+    // (persistent mode) or in sessionStorage owned by auth-client.js
+    // (ephemeral mode). This layer must never fall back to (or hydrate
+    // from) a localStorage copy, and session reads here are cache-only.
     function isSessionKey(key) {
         return key === 'emerald.auth.session';
     }
@@ -460,6 +462,11 @@
             markSyncMetaSync(String(key), scope, false, Date.now());
         }
         notifyLocal({ key: qualifiedKey, type: 'set' });
+
+        // Memory-only writes (ephemeral sessions) stay in this tab's
+        // cache: no IndexedDB write and no broadcast, so other tabs
+        // never refresh this key from an IDB copy that must not exist.
+        if (options.memoryOnly) return;
 
         readyPromise.then(function () {
             var write = db ? putRaw(qualifiedKey, raw) : Promise.resolve();

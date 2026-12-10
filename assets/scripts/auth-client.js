@@ -416,20 +416,97 @@
         };
     }
 
-    // The session lives only in IndexedDB (EmeraldIDBStorage). Any
-    // emerald.auth.session copy in localStorage/sessionStorage is
-    // legacy/unused and is never read or written.
+    // Sessions live in IndexedDB (persistent / Remember me) or in
+    // sessionStorage (ephemeral: unchecked Remember me). localStorage
+    // is never used for the session. Ephemeral sessions are also seeded
+    // into the IndexedDB in-memory cache only (memoryOnly), so account
+    // scoping in idb-storage.js keeps working in this tab without any
+    // persistent copy being written.
+    function isValidSession(session) {
+        return !!(session && session.user && session.token);
+    }
+
+    function readEphemeralSession() {
+        try {
+            var raw = sessionStorage.getItem(STORAGE_KEYS.session);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            return isValidSession(parsed) ? parsed : null;
+        } catch (_) { return null; }
+    }
+
+    function writeEphemeralSession(session) {
+        try {
+            sessionStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
+            var readBack = readEphemeralSession();
+            return !!(readBack && readBack.token === session.token);
+        } catch (_) { return false; }
+    }
+
+    function removeEphemeralSession() {
+        try { sessionStorage.removeItem(STORAGE_KEYS.session); } catch (_) {}
+    }
+
+    function seedSessionCache(session) {
+        try {
+            if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setJSONSync === 'function') {
+                window.EmeraldIDBStorage.setJSONSync(STORAGE_KEYS.session, session, { memoryOnly: true });
+            }
+        } catch (_) {}
+    }
+
+    function decodeJwtPayload(token) {
+        try {
+            var parts = String(token || '').split('.');
+            if (parts.length !== 3) return null;
+            var decoded = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
+            return JSON.parse(decoded);
+        } catch (_) { return null; }
+    }
+
     async function getSession() {
         await waitForStorage();
 
-        if (!window.EmeraldIDBStorage || typeof window.EmeraldIDBStorage.getJSONSync !== 'function') {
-            return null;
+        var ephemeral = readEphemeralSession();
+        var stored = null;
+        if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.getJSONSync === 'function') {
+            try { stored = window.EmeraldIDBStorage.getJSONSync(STORAGE_KEYS.session) || null; } catch (_) { stored = null; }
+        }
+        if (!isValidSession(stored)) stored = null;
+
+        if (!ephemeral && !stored) return null;
+        if (!ephemeral) return stored;
+        if (!stored) {
+            seedSessionCache(ephemeral);
+            return ephemeral;
         }
 
-        var session = null;
-        try { session = window.EmeraldIDBStorage.getJSONSync(STORAGE_KEYS.session) || null; } catch (_) { return null; }
-        if (!session || !session.user || !session.token) return null;
-        return session;
+        // Both copies exist (crash mid-switch, or the memory-only cache
+        // seeded from this tab's ephemeral session). Newest wins.
+        var ephemeralUpdatedAt = Number(ephemeral.updatedAt) || 0;
+        var storedUpdatedAt = Number(stored.updatedAt) || 0;
+        var sameSession = ephemeral.token === stored.token;
+
+        if (ephemeralUpdatedAt >= storedUpdatedAt) {
+            if (!sameSession) {
+                // Self-heal: an ephemeral login must never leave a
+                // persistent copy behind in IndexedDB.
+                try {
+                    if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.delete === 'function') {
+                        await window.EmeraldIDBStorage.delete(STORAGE_KEYS.session);
+                    }
+                } catch (_) {}
+                seedSessionCache(ephemeral);
+            }
+            return ephemeral;
+        }
+
+        // Persistent copy is newer: drop the stale ephemeral one so it
+        // cannot resurrect later if the persistent copy is removed.
+        // (This branch only runs when the ephemeral copy is strictly
+        // older, so it is always safe to remove here.)
+        removeEphemeralSession();
+        return stored;
     }
 
     function emitSessionChanged() {
@@ -440,11 +517,32 @@
         } catch (_) {}
     }
 
-    async function setSession(session) {
+    // options.persistent defaults to true (only explicit false is
+    // ephemeral), which keeps exported-API callers and Google
+    // callbacks persistent by default. Write the new store first,
+    // then clear the opposite one, so a crash mid-switch can leave
+    // both copies but getSession() tiebreaks by updatedAt.
+    async function setSession(session, options) {
         await waitForStorage();
 
-        if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setJSON === 'function') {
-            await window.EmeraldIDBStorage.setJSON(STORAGE_KEYS.session, session || null);
+        var persistent = !options || options.persistent !== false;
+
+        if (session && !persistent) {
+            writeEphemeralSession(session);
+            try {
+                if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.delete === 'function') {
+                    await window.EmeraldIDBStorage.delete(STORAGE_KEYS.session);
+                }
+            } catch (_) {}
+            // If sessionStorage was unavailable, this memory-only seed
+            // is the fallback: the session lives until navigation and
+            // is never silently persisted to IndexedDB.
+            seedSessionCache(session);
+        } else {
+            if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setJSON === 'function') {
+                await window.EmeraldIDBStorage.setJSON(STORAGE_KEYS.session, session || null);
+            }
+            removeEphemeralSession();
         }
 
         hasSyncedThisSession = false;
@@ -550,6 +648,17 @@
         var session = await getSession();
         if (!session || !session.token) throw new Error('Sign in again to delete account data.');
 
+        // Preserve the current persistence mode across the token refresh:
+        // ephemeral when this tab's sessionStorage session is the current
+        // one (or the token claim says remember:false, covering the
+        // memory-only fallback). Absent claim => persistent.
+        var ephemeralSession = readEphemeralSession();
+        var tokenPayload = decodeJwtPayload(session.token);
+        var preservePersistent = !(
+            (ephemeralSession && ephemeralSession.token === session.token) ||
+            (tokenPayload && tokenPayload.remember === false)
+        );
+
         resettingAccountData = true;
         stopAutoSync();
         if (syncInFlight) {
@@ -569,7 +678,7 @@
                 throw new Error('The account data reset could not be confirmed.');
             }
 
-            await setSession(result.session);
+            await setSession(result.session, { persistent: preservePersistent });
             await clearAccountDataLocal(session.user && session.user.email || '');
             syncPendingLocal = false;
             hasSyncedThisSession = false;
@@ -608,6 +717,7 @@
 
         try { localStorage.removeItem(STORAGE_KEYS.returnUrl); } catch (_) {}
         try { sessionStorage.removeItem(STORAGE_KEYS.returnUrl); } catch (_) {}
+        removeEphemeralSession();
 
         try {
             if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.getJSONSync === 'function') {
@@ -808,12 +918,14 @@
         return true;
     }
 
-    async function login(email, password) {
+    async function login(email, password, options) {
+        var remember = !options || options.remember !== false;
         var result = await fetchJson('/api/auth/login', {
             method: 'POST',
             body: JSON.stringify({
                 email: email,
                 password: password,
+                remember: remember,
                 redirect: getReturnUrl(),
                 deviceId: getDeviceId(),
                 device: getCurrentDeviceInfo()
@@ -821,7 +933,7 @@
         });
 
         if (result && result.session) {
-            await setSession(result.session);
+            await setSession(result.session, { persistent: remember });
             startAutoSync();
             syncCurrentData().catch(function () {});
             pollDeviceRegistry().catch(function () {});
@@ -843,7 +955,7 @@
         });
 
         if (result && result.session) {
-            await setSession(result.session);
+            await setSession(result.session, { persistent: true });
             startAutoSync();
             syncCurrentData().catch(function () {});
             pollDeviceRegistry().catch(function () {});
