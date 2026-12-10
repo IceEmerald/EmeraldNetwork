@@ -48,6 +48,11 @@
   var canRedo = false;
 
   var documents = [];
+  // Docs trashed via Drive (or trashed here): kept out of `documents` so
+  // they never render in lists, but still written back by saveIndex() so
+  // the stored index record survives for Drive Trash/restore. Content keys
+  // are never touched by trashing.
+  var trashedDocuments = [];
   var currentDocId = null;
   var currentTitle = "Untitled Document";
   var _welcomeRenderToken = 0;
@@ -1897,16 +1902,22 @@ function startAutosaveSnapshots() {
         cleaned.push(m);
       }
       cleaned.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
-      documents = cleaned;
+      var trashIds = await loadDriveTrashIds("docs:");
+      trashedDocuments = [];
+      documents = cleaned.filter(function (m) {
+        if (trashIds[String(m.id)]) { trashedDocuments.push(m); return false; }
+        return true;
+      });
     } catch (e) {
       documents = [];
+      trashedDocuments = [];
     }
   }
 
   async function saveIndex() {
     try {
 
-      if (window.EmeraldIDBStorage) await window.EmeraldIDBStorage.setJSON(DOC_INDEX_KEY, documents);
+      if (window.EmeraldIDBStorage) await window.EmeraldIDBStorage.setJSON(DOC_INDEX_KEY, documents.concat(trashedDocuments));
     } catch (e) {}
   }
 
@@ -1924,6 +1935,66 @@ function startAutosaveSnapshots() {
     try {
       if (window.EmeraldIDBStorage) await window.EmeraldIDBStorage.setJSON(docDataKey(data.id), data);
     } catch (e) {}
+  }
+
+  // Drive trash state for one Suite app type, as a map of bare id -> true.
+  // The legacy shared trash map is the base; per-file Drive flags
+  // (`emerald.drive.flags.<prefix><id>`) are authoritative and override it
+  // (a restore writes trashed:false there, hiding stale map entries).
+  async function loadDriveTrashIds(prefix) {
+    var out = {};
+    var s = window.EmeraldIDBStorage;
+    if (!s || !s.getJSON) return out;
+    try {
+      var map = await s.getJSON("emerald.drive.trash");
+      if (map && typeof map === "object" && !Array.isArray(map)) {
+        Object.keys(map).forEach(function (k) {
+          if (k.indexOf(prefix) === 0) out[k.slice(prefix.length)] = true;
+        });
+      }
+    } catch (e) {}
+    if (typeof s.listKeys === "function") {
+      try {
+        var flagPrefix = "emerald.drive.flags." + prefix;
+        var keys = await s.listKeys();
+        for (var i = 0; i < keys.length; i++) {
+          if (keys[i].indexOf(flagPrefix) !== 0) continue;
+          var flagId = keys[i].slice(flagPrefix.length);
+          if (!flagId) continue;
+          var flags = null;
+          try { flags = await s.getJSON(keys[i]); } catch (e) { continue; }
+          if (!flags || typeof flags !== "object" || !Object.prototype.hasOwnProperty.call(flags, "trashed")) continue;
+          if (flags.trashed) out[flagId] = true; else delete out[flagId];
+        }
+      } catch (e) {}
+    }
+    return out;
+  }
+
+  // Move a Suite item to Drive Trash: write the legacy trash map entry and
+  // the authoritative per-file Drive flag. The item's own record/content
+  // stay untouched so Drive can preview and restore it. Returns false when
+  // sync storage is unavailable (callers then fall back to permanent delete).
+  async function moveToDriveTrash(prefix, id) {
+    var s = window.EmeraldIDBStorage;
+    if (!s || !s.setJSON || !id) return false;
+    try {
+      var ts = Date.now();
+      var key = prefix + id;
+      var map = null;
+      try { map = await s.getJSON("emerald.drive.trash"); } catch (e) {}
+      if (!map || typeof map !== "object" || Array.isArray(map)) map = {};
+      map[key] = ts;
+      await s.setJSON("emerald.drive.trash", map);
+      var flagKey = "emerald.drive.flags." + key;
+      var flags = null;
+      try { flags = await s.getJSON(flagKey); } catch (e) {}
+      if (!flags || typeof flags !== "object" || Array.isArray(flags)) flags = {};
+      flags.trashed = true;
+      flags.trashedAt = ts;
+      await s.setJSON(flagKey, flags);
+      return true;
+    } catch (e) { return false; }
   }
 
   async function deleteDocData(id) {
@@ -2327,20 +2398,29 @@ function startAutosaveSnapshots() {
   async function deleteDocument(id) {
     var wasCurrent = (currentDocId === id);
     var deletedTitle = "";
+    var deletedDoc = null;
     for (var di = 0; di < documents.length; di++) {
-      if (documents[di] && documents[di].id === id) { deletedTitle = documents[di].title; break; }
+      if (documents[di] && documents[di].id === id) { deletedTitle = documents[di].title; deletedDoc = documents[di]; break; }
     }
     if (wasCurrent) {
-
+      // Flush pending edits so the trashed copy has the latest content.
+      try { saveDocument(false); } catch (e) {}
       currentDocId = null;
       if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
     }
     documents = documents.filter(function (d) { return d.id !== id; });
+    if (deletedDoc) trashedDocuments.push(deletedDoc);
+    var trashedOk = await moveToDriveTrash("docs:", id);
+    if (!trashedOk && deletedDoc) {
+      // No sync storage to hold the trash state: fall back to the old
+      // permanent delete rather than leaving a zombie active doc.
+      trashedDocuments = trashedDocuments.filter(function (d) { return d.id !== id; });
+      await deleteDocData(id);
+    }
     await saveIndex();
-    await deleteDocData(id);
     if (wasCurrent) closeDocument();
     renderWelcomeCards();
-    toast("Document deleted", "success");
+    toast(trashedOk ? "Document moved to Drive Trash" : "Document deleted", "success");
     try { window.EmeraldHistory.action("Deleted document \u201C" + (deletedTitle || "Untitled Document") + "\u201D"); } catch (_) {}
   }
 
@@ -8890,6 +8970,19 @@ function startAutosaveSnapshots() {
       for (var mi = 0; mi < documents.length; mi++) {
         if (documents[mi].id === ownedParam) { meta = documents[mi]; break; }
       }
+      if (!meta) {
+        // Trashed docs can still be opened by id (e.g. Drive Trash preview):
+        // promote the stash entry back to the in-memory active list for
+        // this session only. Its Drive trash flag is left untouched.
+        for (var ti = 0; ti < trashedDocuments.length; ti++) {
+          if (trashedDocuments[ti].id === ownedParam) {
+            meta = trashedDocuments[ti];
+            trashedDocuments.splice(ti, 1);
+            documents.push(meta);
+            break;
+          }
+        }
+      }
       if (meta) {
 
         await openDocument(ownedParam, false);
@@ -9572,7 +9665,13 @@ function startAutosaveSnapshots() {
 
       if (change.at && change.at < crossTabIgnoreUntil) return;
 
-      if (change.key === DOC_INDEX_KEY) {
+      if (change.key === "emerald.drive.trash" || (typeof change.key === "string" && change.key.indexOf("emerald.drive.flags.docs:") === 0)) {
+        // Trashed/restored from Drive (maybe another tab): reclassify the
+        // index so welcome cards match without a manual reload.
+        loadIndex().then(function () {
+          if (!currentDocId) renderWelcomeCards();
+        });
+      } else if (change.key === DOC_INDEX_KEY) {
 
         loadIndex().then(function () {
           if (!currentDocId) renderWelcomeCards();

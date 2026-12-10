@@ -288,6 +288,64 @@ const IO = (() => {
     if (await sharedTombstoned(id)) return null;
     return loadSharedDoc(id);
   }
+  // Drive trash state for workbooks, as a map of bare id -> true. Legacy
+  // shared trash map is the base; per-file Drive flags
+  // (`emerald.drive.flags.sheets:<id>`) are authoritative (a restore
+  // writes trashed:false there, hiding stale map entries).
+  async function driveTrashIds() {
+    const out = {};
+    const s = sharedStorage();
+    if (!s || !s.getJSON) return out;
+    try {
+      const map = await s.getJSON('emerald.drive.trash');
+      if (map && typeof map === 'object' && !Array.isArray(map)) {
+        Object.keys(map).forEach(k => {
+          if (k.indexOf('sheets:') === 0) out[k.slice('sheets:'.length)] = true;
+        });
+      }
+    } catch (_) {}
+    if (typeof s.listKeys === 'function') {
+      try {
+        const flagPrefix = 'emerald.drive.flags.sheets:';
+        const keys = await s.listKeys();
+        for (const key of keys) {
+          if (key.indexOf(flagPrefix) !== 0) continue;
+          const flagId = key.slice(flagPrefix.length);
+          if (!flagId) continue;
+          let flags = null;
+          try { flags = await s.getJSON(key); } catch (_) { continue; }
+          if (!flags || typeof flags !== 'object' || !Object.prototype.hasOwnProperty.call(flags, 'trashed')) continue;
+          if (flags.trashed) out[flagId] = true; else delete out[flagId];
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+  // Move a workbook to Drive Trash (legacy map + per-file flag). The
+  // workbook record and its index entry stay untouched for Drive
+  // preview/restore. Returns false when sync storage is unavailable
+  // (callers then fall back to deleteDoc's permanent delete).
+  async function trashDoc(id) {
+    const s = sharedStorage();
+    if (!s || !s.setJSON || !id) return false;
+    try {
+      const ts = Date.now();
+      const key = 'sheets:' + id;
+      let map = null;
+      try { map = await s.getJSON('emerald.drive.trash'); } catch (_) {}
+      if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+      map[key] = ts;
+      await s.setJSON('emerald.drive.trash', map);
+      const flagKey = 'emerald.drive.flags.' + key;
+      let flags = null;
+      try { flags = await s.getJSON(flagKey); } catch (_) {}
+      if (!flags || typeof flags !== 'object' || Array.isArray(flags)) flags = {};
+      flags.trashed = true;
+      flags.trashedAt = ts;
+      await s.setJSON(flagKey, flags);
+      return true;
+    } catch (_) { return false; }
+  }
   async function deleteDoc(id) {
     const s = sharedStorage();
     if (s && typeof s.delete === 'function') {
@@ -318,7 +376,9 @@ const IO = (() => {
     });
     const result = [];
     const indexIds = new Set(indexRecords.map(r => String(r && r.id)));
+    const trashIds = await driveTrashIds();
     for (const x of byId.values()) {
+      if (trashIds[String(x.id)]) continue;
       if (await sharedTombstoned(x.id)) continue;
       result.push(x);
       // Backfill the index for workbooks that predate it.
@@ -342,7 +402,7 @@ const IO = (() => {
       return typeof val === 'string' && val ? val : null;
     } catch (_) { return null; }
   }
-  return { saveDoc, loadDoc, deleteDoc, allDocs, saveRecent, loadRecent };
+  return { saveDoc, loadDoc, deleteDoc, trashDoc, driveTrashIds, allDocs, saveRecent, loadRecent };
 })();
 
 const DATE_EPOCH = Date.UTC(1899, 11, 30);
@@ -2695,6 +2755,12 @@ function newWorkbookData(title) {
 async function loadLastOrNew() {
   let lastId = null;
   try { lastId = await IO.loadRecent(); } catch (e) {}
+  if (lastId) {
+    try {
+      const trashIds = await IO.driveTrashIds();
+      if (trashIds[String(lastId)]) lastId = null;
+    } catch (e) {}
+  }
   if (lastId) {
     try {
       const doc = await IO.loadDoc(lastId);
@@ -9424,8 +9490,11 @@ function returnToHomeTab() {
 }
 function deleteCurrentWorkbook() {
   const deletedTitle = WB.title || 'Untitled workbook';
-  confirmDialog('Delete Workbook', 'Delete "' + deletedTitle + '" from browser storage? This cannot be undone.', async () => {
-    try { await IO.deleteDoc(WB.id); } catch (e) {}
+  confirmDialog('Delete Workbook', 'Delete "' + deletedTitle + '"? It will move to Drive Trash and be deleted forever after 30 days.', async () => {
+    try { await Persistence.flush(); } catch (e) {}
+    let trashedOk = false;
+    try { trashedOk = await IO.trashDoc(WB.id); } catch (e) {}
+    if (!trashedOk) { try { await IO.deleteDoc(WB.id); } catch (e) {} }
 
     clearTimeout(Persistence.timer); Persistence.timer = 0;
     Persistence.state = 'saved';
@@ -9437,7 +9506,7 @@ function deleteCurrentWorkbook() {
     updateUndoRedoUI();
     showWelcomeScreen(true);
     updateOwnedUrl();
-    toast('Workbook deleted', 'success');
+    toast(trashedOk ? 'Workbook moved to Drive Trash' : 'Workbook deleted', 'success');
     try { window.EmeraldHistory.action('Deleted spreadsheet \u201C' + deletedTitle + '\u201D'); } catch (_) {}
   });
 }
@@ -9475,8 +9544,10 @@ async function openDocumentsDialog() {
       } catch (e) { toast('Could not open document', 'error'); }
     });
     row.querySelector('[data-del]').addEventListener('click', async () => {
-      confirmDialog('Delete Document', 'Delete "' + escapeHtml(data.title || 'Untitled') + '" from browser storage? This cannot be undone.', async () => {
-        await IO.deleteDoc(d.id);
+      confirmDialog('Delete Document', 'Delete "' + escapeHtml(data.title || 'Untitled') + '"? It will move to Drive Trash and be deleted forever after 30 days.', async () => {
+        if (d.id === WB.id) { try { await Persistence.flush(); } catch (e) {} }
+        const trashedOk = await IO.trashDoc(d.id).catch(() => false);
+        if (!trashedOk) await IO.deleteDoc(d.id);
         try { window.EmeraldHistory.action('Deleted spreadsheet \u201C' + (data.title || 'Untitled workbook') + '\u201D'); } catch (_) {}
         if (d.id === WB.id) {
           clearTimeout(Persistence.timer); Persistence.timer = 0;
@@ -11714,7 +11785,7 @@ async function boot() {
 
   if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
     window.EmeraldIDBStorage.subscribe(({ key }) => {
-      if (typeof key === 'string' && (key.indexOf('emerald.sheets.workbook.') === 0 || key === 'emerald.sheets.index')) {
+      if (typeof key === 'string' && (key.indexOf('emerald.sheets.workbook.') === 0 || key === 'emerald.sheets.index' || key === 'emerald.drive.trash' || key.indexOf('emerald.drive.flags.sheets:') === 0)) {
         renderWelcomeCards();
       }
     });

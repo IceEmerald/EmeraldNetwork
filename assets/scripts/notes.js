@@ -26,6 +26,10 @@ async function decompressFromUrl(token) {
 class NotesApp {
     constructor() {
         this.notes = [];
+        // Notes currently in Drive Trash: excluded from this.notes (lists/
+        // cards) but still written by saveNotesToStorage() so their index
+        // record and per-note content key survive for Drive restore.
+        this._trashedNotes = [];
         this.currentNoteId = null;
         this.saveTimeout = null;
         this.isInitialized = false;
@@ -103,6 +107,18 @@ class NotesApp {
             }
             if (storedNotes) {
                 this.notes = storedNotes;
+                try {
+                    const trashIds = await this._loadDriveTrashIds('notes:');
+                    this._trashedNotes = [];
+                    if (Object.keys(trashIds).length) {
+                        const activeNotes = [];
+                        this.notes.forEach(n => {
+                            if (n && n.id && trashIds[String(n.id)] && !n._isCollabNote) this._trashedNotes.push(n);
+                            else activeNotes.push(n);
+                        });
+                        this.notes = activeNotes;
+                    }
+                } catch (_) {}
                 this.notes.forEach(note => {
                     if (note.content && typeof note.content === 'string') {
                         if (note.content.trim() === '<p>Start typing your note here...</p>' ||
@@ -131,6 +147,64 @@ class NotesApp {
             console.error('Error loading notes from storage:', error);
             this.notes = [];
         }
+    }
+    // Drive trash state for one Suite app type, as a map of bare id -> true.
+    // Legacy shared trash map is the base; per-file Drive flags
+    // (`emerald.drive.flags.<prefix><id>`) are authoritative (a restore
+    // writes trashed:false there, hiding stale map entries).
+    async _loadDriveTrashIds(prefix) {
+        const out = {};
+        const s = window.EmeraldIDBStorage;
+        if (!s || !s.getJSON) return out;
+        try {
+            const map = await s.getJSON('emerald.drive.trash');
+            if (map && typeof map === 'object' && !Array.isArray(map)) {
+                Object.keys(map).forEach(k => {
+                    if (k.indexOf(prefix) === 0) out[k.slice(prefix.length)] = true;
+                });
+            }
+        } catch (_) {}
+        if (typeof s.listKeys === 'function') {
+            try {
+                const flagPrefix = 'emerald.drive.flags.' + prefix;
+                const keys = await s.listKeys();
+                for (const key of keys) {
+                    if (key.indexOf(flagPrefix) !== 0) continue;
+                    const flagId = key.slice(flagPrefix.length);
+                    if (!flagId) continue;
+                    let flags = null;
+                    try { flags = await s.getJSON(key); } catch (_) { continue; }
+                    if (!flags || typeof flags !== 'object' || !Object.prototype.hasOwnProperty.call(flags, 'trashed')) continue;
+                    if (flags.trashed) out[flagId] = true; else delete out[flagId];
+                }
+            } catch (_) {}
+        }
+        return out;
+    }
+    // Move a Suite item to Drive Trash (legacy map + per-file flag). The
+    // item's own record/content stay untouched for Drive preview/restore.
+    // Returns false when sync storage is unavailable (caller falls back to
+    // the old permanent delete).
+    async _moveToDriveTrash(prefix, id) {
+        const s = window.EmeraldIDBStorage;
+        if (!s || !s.setJSON || !id) return false;
+        try {
+            const ts = Date.now();
+            const key = prefix + id;
+            let map = null;
+            try { map = await s.getJSON('emerald.drive.trash'); } catch (_) {}
+            if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+            map[key] = ts;
+            await s.setJSON('emerald.drive.trash', map);
+            const flagKey = 'emerald.drive.flags.' + key;
+            let flags = null;
+            try { flags = await s.getJSON(flagKey); } catch (_) {}
+            if (!flags || typeof flags !== 'object' || Array.isArray(flags)) flags = {};
+            flags.trashed = true;
+            flags.trashedAt = ts;
+            await s.setJSON(flagKey, flags);
+            return true;
+        } catch (_) { return false; }
     }
     _noteWordCount(content) {
         try {
@@ -172,14 +246,21 @@ class NotesApp {
         }
         try {
             const toSave = this.notes.filter(n => !n._isCollabNote);
+            // Trashed notes are not in this.notes, but their index record
+            // and content key must survive every save (Drive Trash/restore
+            // reads them). Writing them here also keeps them in `seen`, so
+            // the missing-id sweep below never deletes their content key.
+            const trashedToSave = (this._trashedNotes || []).filter(n => !n._isCollabNote);
+            const allToSave = toSave.concat(trashedToSave);
             const storage = window.EmeraldIDBStorage;
             if (storage) {
                 if (!this._savedNoteRaw) this._savedNoteRaw = new Map();
                 if (!this._savedNoteIds) this._savedNoteIds = new Set();
                 const seen = new Set();
                 const index = [];
-                toSave.forEach(note => {
+                allToSave.forEach(note => {
                     if (!note || !note.id) return;
+                    if (seen.has(note.id)) return;
                     seen.add(note.id);
                     index.push({
                         id: note.id,
@@ -243,6 +324,11 @@ class NotesApp {
         window.EmeraldIDBStorage.subscribe(({ key }) => {
             if (key === 'emeraldcore.storage.suite.notes' || (typeof key === 'string' && key.startsWith('emeraldcore.storage.suite.notes.'))) {
                 this.handleExternalNotesChange();
+            } else if (key === 'emerald.drive.trash' || (typeof key === 'string' && key.startsWith('emerald.drive.flags.notes:'))) {
+                // Trashed/restored from Drive (maybe another tab): reload
+                // so the note leaves/returns to the lists. An actively
+                // edited note is preserved as a draft by the handler.
+                this.handleExternalNotesChange();
             }
         });
     }
@@ -269,6 +355,10 @@ class NotesApp {
                 } else {
                     this.notes.unshift(activeDraft);
                 }
+                // The draft is back in the active list for this session;
+                // don't also keep the stored copy in the trash stash
+                // (saveNotesToStorage would write the id twice).
+                this._trashedNotes = (this._trashedNotes || []).filter(note => note.id !== activeDraft.id);
             }
 
             const activeStillExists = previousId && this.notes.some(note => note.id === previousId);
@@ -3017,13 +3107,39 @@ class NotesApp {
         if (!currentNote) return;
         if (currentNote._isCollabNote) return;
         const title = currentNote.title || 'Untitled Note';
-        this.showDeleteModal(title, () => {
+        this.showDeleteModal(title, async () => {
             if (this.collabMode && this.collabIsOwner && this.currentNoteId === this.collabNoteId) {
                 this._dbPatch(`/sharednotes/${this.collabSessionId}`, { status: 'closed', closedAt: new Date().toISOString() }).catch(() => {});
                 this._resetCollabState();
             }
+            const deletedNoteId = this.currentNoteId;
+            const deletedNote = this.notes.find(n => n.id === deletedNoteId) || null;
+            if (deletedNote) {
+                // Flush unsaved editor state into the note object so the
+                // trashed copy (Drive preview/restore) has the latest edits.
+                try {
+                    const titleEl = document.getElementById('noteTitle');
+                    if (titleEl) deletedNote.title = titleEl.value || deletedNote.title;
+                    const textEditor = document.getElementById('textEditor');
+                    if (textEditor && !(this.collabMode && this.collabNoteVisible)) {
+                        deletedNote.content = this.isEditorEmpty(textEditor) ? '' : textEditor.innerHTML.trim();
+                    }
+                    deletedNote.modifiedAt = new Date().toISOString();
+                } catch (_) {}
+            }
             const currentIndex = this.notes.findIndex(n => n.id === this.currentNoteId);
             this.notes = this.notes.filter(note => note.id !== this.currentNoteId);
+            if (deletedNote) {
+                if (!Array.isArray(this._trashedNotes)) this._trashedNotes = [];
+                this._trashedNotes.push(deletedNote);
+            }
+            const trashedOk = await this._moveToDriveTrash('notes:', deletedNoteId);
+            if (!trashedOk && deletedNote) {
+                // No sync storage to hold the trash state: fall back to the
+                // old permanent delete (saveNotesToStorage then removes the
+                // record and its content key as before).
+                this._trashedNotes = (this._trashedNotes || []).filter(note => note.id !== deletedNoteId);
+            }
             if (this.notes.length > 0) {
                 const nextIndex = currentIndex < this.notes.length ? currentIndex : this.notes.length - 1;
                 this.selectNote(this.notes[nextIndex].id);
@@ -4486,7 +4602,7 @@ class NotesApp {
         const message = document.getElementById('deleteModalMessage');
         const cancelBtn = document.getElementById('deleteModalCancel');
         const confirmBtn = document.getElementById('deleteModalConfirm');
-        message.textContent = `Are you sure you want to delete "${noteTitle}"? This action cannot be undone.`;
+        message.textContent = `Are you sure you want to delete "${noteTitle}"? It will move to Drive Trash and be deleted forever after 30 days.`;
         modal.classList.add('show');
         const cleanup = () => {
             modal.classList.remove('show');
@@ -5162,7 +5278,18 @@ class NotesApp {
         const ownedId = params.get('owned');
         if (!ownedId) return false;
 
-        const note = this.notes.find(n => n.id === ownedId && !n._isCollabNote);
+        let note = this.notes.find(n => n.id === ownedId && !n._isCollabNote);
+        if (!note && Array.isArray(this._trashedNotes)) {
+            // Trashed notes can still be opened by id (e.g. Drive Trash
+            // preview): promote the stash entry back to the in-memory
+            // active list for this session. Its Drive flag stays trashed.
+            const stashIndex = this._trashedNotes.findIndex(n => n.id === ownedId && !n._isCollabNote);
+            if (stashIndex >= 0) {
+                note = this._trashedNotes[stashIndex];
+                this._trashedNotes.splice(stashIndex, 1);
+                this.notes.push(note);
+            }
+        }
         if (note) {
             this.selectNote(ownedId);
 

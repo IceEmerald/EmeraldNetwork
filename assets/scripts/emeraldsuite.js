@@ -894,7 +894,10 @@
         const s = storage();
         if (s && s.subscribe) {
             s.subscribe((change) => {
-                if (change && change.key && KEY_TO_TYPE[change.key]) {
+                if (change && change.key && (KEY_TO_TYPE[change.key] || change.key === 'emerald.sheets.index' || change.key === 'emerald.drive.trash' || (typeof change.key === 'string' && change.key.indexOf('emerald.drive.flags.') === 0))) {
+                    // List-key changes come from the apps; Drive trash/flag
+                    // changes come from Drive trashing/restoring/purging.
+                    // The loaders already hide trashed items, so refresh.
                     refresh({ silent: true });
                 }
             });

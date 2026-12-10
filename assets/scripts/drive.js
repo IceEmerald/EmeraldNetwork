@@ -289,6 +289,11 @@
     var folders = [];
     var files = [];
     var TRASH_KEY = 'emerald.drive.trash';
+    // Trash retention: trashed items are permanently purged once they are
+    // this old. Enforced lazily by purgeExpiredTrash() on Drive load (and
+    // after sync reloads) — there is no server cron, the client owns trash
+    // semantics and the sync store treats these keys as opaque.
+    var TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
     var FLAGS_KEY = 'emerald.drive.flags';
     // Per-file flags: one last-write-wins key per file. A single shared map
     // let one device's save clobber another device's delete/move.
@@ -468,6 +473,9 @@
     // another device just restored, or keeps one it just trashed.
     var dirtyTrashKeys = {};
     var removedTrashKeys = {};
+    // In-flight expired-trash purge, so init/sync-reload/store-subscribe
+    // triggers cannot run two purges (and their saves) concurrently.
+    var trashPurgeInFlight = null;
     // Visible cards fetch their thumbnail content on demand. Keep one
     // attempt per key in flight, and don't hammer keys that yielded nothing.
     var thumbnailHydrationInFlight = new Set();
@@ -650,6 +658,7 @@
         if (sig !== null && sig === lastDriveSignature) return;
         lastDriveSignature = sig;
         await loadDriveData();
+        await purgeExpiredTrash();
         render();
         updateDriveStorage();
     }
@@ -1931,7 +1940,7 @@
                 processed[key] = true;
                 delete trashMap[key];
                 removedTrashKeys[key] = true;
-                if (target.type === undefined) { folderIds.push(target.id); removedFolderIds[target.id] = true; continue; }
+                if (target.type === undefined) { folderIds.push(target.id); removedFolderIds[target.id] = true; removedDriveFlagKeys[key] = true; delete dirtyDriveFlags[key]; continue; }
                 if (target.externalApp) await hardDeleteSuiteFile(target);
                 else await deleteDriveContentKey(target.id);
                 removedDriveFlagKeys[key] = true;
@@ -1941,6 +1950,107 @@
             if (folderIds.length) folders = folders.filter(function (folder) { return folderIds.indexOf(folder.id) === -1; });
         }
         await saveDriveData();
+    }
+
+    // Newest known trash timestamp for an item. The same instant is kept in
+    // up to three places (inline record, per-file flags key, legacy shared
+    // trash map) and they can disagree across devices/legacy data, so take
+    // the max: purging a little late is safe, purging early is not. Returns
+    // 0 when no source has a timestamp (legacy items) — those are left
+    // alone rather than deleted at an unknown age.
+    function resolvedTrashedAt(item) {
+        if (!item) return 0;
+        var key = item.driveKey || item.id;
+        if (!key) return 0;
+        var flags = flagsMap[key] || {};
+        return Math.max(Number(item.trashedAt) || 0, Number(flags.trashedAt) || 0, Number(trashMap[key]) || 0);
+    }
+
+    // Permanently purge every trashed item older than TRASH_RETENTION_MS.
+    // Runs after Drive data loads (init and sync-triggered reloads), so an
+    // item trashed on another device 30+ days ago is deleted on the next
+    // Drive visit here. Reuses purgeDriveEntries so folder cascades and
+    // content/flag tombstones behave exactly like manual "Delete forever"
+    // (including Suite items via hardDeleteSuiteFile). Also sweeps expired
+    // trash-map keys whose item record no longer exists, so their content
+    // keys do not leak forever. Returns the number of top-level items purged.
+    async function purgeExpiredTrash() {
+        if (trashPurgeInFlight) return trashPurgeInFlight;
+        trashPurgeInFlight = (async function () {
+            try {
+                if (!_driveDataLoaded) return 0;
+                var cutoff = Date.now() - TRASH_RETENTION_MS;
+                var entries = [];
+                var seen = {};
+                function consider(kind, item) {
+                    if (!item || !item.trashed) return;
+                    var at = resolvedTrashedAt(item);
+                    if (!at || at > cutoff) return;
+                    var dedupeKey = kind + ':' + item.id;
+                    if (seen[dedupeKey]) return;
+                    seen[dedupeKey] = true;
+                    entries.push({ kind: kind, id: String(item.id) });
+                }
+                // Folders first: purging a folder cascades to its contents.
+                folders.forEach(function (folder) {
+                    if (isSuiteFolder(folder)) return;
+                    consider('folder', folder);
+                });
+                files.forEach(function (file) { consider('file', file); });
+
+                // Orphaned trash entries: expired timestamp in the legacy
+                // map but no file/folder record anymore. Skip keys whose
+                // item exists but was restored (authoritative per-file flag
+                // says trashed:false) — those are handled above, and their
+                // contents must never be touched.
+                var liveKeys = {};
+                folders.forEach(function (folder) { if (folder && folder.id) liveKeys[folder.id] = true; });
+                files.forEach(function (file) { var k = file && (file.driveKey || file.id); if (k) liveKeys[k] = true; });
+                var orphanKeys = [];
+                Object.keys(trashMap).forEach(function (key) {
+                    var at = Number(trashMap[key]) || 0;
+                    if (!at || at > cutoff || liveKeys[key]) return;
+                    var flags = flagsMap[key];
+                    if (flags && Object.prototype.hasOwnProperty.call(flags, 'trashed') && !flags.trashed) return;
+                    orphanKeys.push(key);
+                });
+
+                if (!entries.length && !orphanKeys.length) return 0;
+
+                if (entries.length) await purgeDriveEntries(entries);
+
+                if (orphanKeys.length) {
+                    for (var oi = 0; oi < orphanKeys.length; oi++) {
+                        var orphanKey = orphanKeys[oi];
+                        delete trashMap[orphanKey];
+                        removedTrashKeys[orphanKey] = true;
+                        removedDriveFlagKeys[orphanKey] = true;
+                        delete dirtyDriveFlags[orphanKey];
+                        var colon = orphanKey.indexOf(':');
+                        var appType = colon > 0 ? orphanKey.slice(0, colon) : '';
+                        if (appType === 'docs' || appType === 'notes' || appType === 'slides' || appType === 'sheets') {
+                            await hardDeleteSuiteFile({ id: orphanKey.slice(colon + 1), appType: appType, externalApp: true });
+                        } else {
+                            // Native file id (or a folder id, whose content
+                            // key never existed — deleting it is a no-op).
+                            await deleteDriveContentKey(orphanKey);
+                        }
+                    }
+                    await saveDriveData();
+                }
+
+                if (entries.length && window.showToast) {
+                    window.showToast('Permanently deleted ' + entries.length + (entries.length === 1 ? ' expired item' : ' expired items') + ' from Trash.');
+                }
+                return entries.length;
+            } catch (error) {
+                console.warn('[Drive] Expired trash purge failed', error);
+                return 0;
+            } finally {
+                trashPurgeInFlight = null;
+            }
+        })();
+        return trashPurgeInFlight;
     }
 
     async function trashDriveSelection() {
@@ -1960,7 +2070,7 @@
             secondaryCallback: async function () {
                 var toPurge = selected.filter(function (entry) {
                     var item = findDriveItemBySelection(entry.kind, entry.id);
-                    return item && item.trashed && !item.externalApp;
+                    return item && item.trashed;
                 });
                 if (!toPurge.length) { if (window.showToast) window.showToast('These items cannot be deleted forever.'); return; }
                 var confirmed = await showDriveModal({
@@ -2044,7 +2154,7 @@
         if (!selected.length) return;
         var toPurge = selected.filter(function (entry) {
             var item = findDriveItemBySelection(entry.kind, entry.id);
-            return item && item.trashed && !item.externalApp;
+            return item && item.trashed;
         });
         if (!toPurge.length) { if (window.showToast) window.showToast('These items cannot be deleted forever.'); return; }
         var confirmed = await showDriveModal({
@@ -4522,6 +4632,7 @@
         bindDragAndDrop();
         bindMarqueeSelection();
         try { await loadDriveData(); } catch (error) { console.warn('[Drive] Could not load synced files', error); loading = false; }
+        try { await purgeExpiredTrash(); } catch (_) {}
         var skeletonRemaining = 520 - (Date.now() - skeletonStartedAt);
         if (skeletonRemaining > 0) await new Promise(function (resolve) { setTimeout(resolve, skeletonRemaining); });
         render();

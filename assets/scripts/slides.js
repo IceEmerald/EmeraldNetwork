@@ -400,7 +400,11 @@ function makePresentation(title = 'Untitled Presentation') {
 class SlidesApp {
     constructor() {
         
-        this.presentations = [];   
+        this.presentations = [];
+        // Presentations in Drive Trash: kept out of `presentations` so
+        // they never render in lists, but still written back by saveIndex()
+        // so the stored index record survives for Drive Trash/restore.
+        this._trashedPresentations = [];
         this.pres = null;          
             this.slideIdx = 0;         
         this.selectedId = null;    
@@ -478,8 +482,20 @@ class SlidesApp {
         const legacyPresId = params.get('pres');
         const openId = ownedId || legacyPresId;
         if (openId) {
-            const meta = this.presentations.find(p => p.id === openId);
-            
+            let meta = this.presentations.find(p => p.id === openId);
+            if (!meta && Array.isArray(this._trashedPresentations)) {
+                // Trashed presentations can still be opened by id (e.g.
+                // Drive Trash preview): promote the stash entry back to
+                // the in-memory active list for this session only. Its
+                // Drive trash flag is left untouched.
+                const stashIndex = this._trashedPresentations.findIndex(p => p.id === openId);
+                if (stashIndex >= 0) {
+                    meta = this._trashedPresentations[stashIndex];
+                    this._trashedPresentations.splice(stashIndex, 1);
+                    this.presentations.push(meta);
+                }
+            }
+
             if (meta) { await this.openPresentation(openId, false); return; }
             
             history.replaceState(null, '', location.pathname);
@@ -513,6 +529,16 @@ class SlidesApp {
             this.presentations = Array.from(seen.values()).sort((a, b) =>
                 (b.updatedAt || 0) - (a.updatedAt || 0)
             );
+            const trashIds = await this._loadDriveTrashIds('slides:');
+            this._trashedPresentations = [];
+            if (Object.keys(trashIds).length) {
+                const activePresentations = [];
+                this.presentations.forEach(p => {
+                    if (p && p.id && trashIds[String(p.id)]) this._trashedPresentations.push(p);
+                    else activePresentations.push(p);
+                });
+                this.presentations = activePresentations;
+            }
             if (this.presentations.length !== beforeLen) {
                 
                 console.warn('[Slides] Collapsed duplicate index entries:', beforeLen, '→', this.presentations.length);
@@ -520,15 +546,75 @@ class SlidesApp {
             }
         } catch (e) {
             this.presentations = [];
+            this._trashedPresentations = [];
         }
     }
 
     async saveIndex() {
         try {
             const storage = window.EmeraldIDBStorage;
-            const meta = this.presentations;
+            const meta = this.presentations.concat(this._trashedPresentations || []);
             if (storage) await storage.setJSON(this.PRES_INDEX_KEY, meta);
         } catch (e) { console.warn('saveIndex', e); }
+    }
+
+    // Drive trash state for one Suite app type, as a map of bare id -> true.
+    // Legacy shared trash map is the base; per-file Drive flags
+    // (`emerald.drive.flags.<prefix><id>`) are authoritative (a restore
+    // writes trashed:false there, hiding stale map entries).
+    async _loadDriveTrashIds(prefix) {
+        const out = {};
+        const s = window.EmeraldIDBStorage;
+        if (!s || !s.getJSON) return out;
+        try {
+            const map = await s.getJSON('emerald.drive.trash');
+            if (map && typeof map === 'object' && !Array.isArray(map)) {
+                Object.keys(map).forEach(k => {
+                    if (k.indexOf(prefix) === 0) out[k.slice(prefix.length)] = true;
+                });
+            }
+        } catch (_) {}
+        if (typeof s.listKeys === 'function') {
+            try {
+                const flagPrefix = 'emerald.drive.flags.' + prefix;
+                const keys = await s.listKeys();
+                for (const key of keys) {
+                    if (key.indexOf(flagPrefix) !== 0) continue;
+                    const flagId = key.slice(flagPrefix.length);
+                    if (!flagId) continue;
+                    let flags = null;
+                    try { flags = await s.getJSON(key); } catch (_) { continue; }
+                    if (!flags || typeof flags !== 'object' || !Object.prototype.hasOwnProperty.call(flags, 'trashed')) continue;
+                    if (flags.trashed) out[flagId] = true; else delete out[flagId];
+                }
+            } catch (_) {}
+        }
+        return out;
+    }
+    // Move a Suite item to Drive Trash (legacy map + per-file flag). The
+    // item's own record/content stay untouched for Drive preview/restore.
+    // Returns false when sync storage is unavailable (caller falls back to
+    // the old permanent delete).
+    async _moveToDriveTrash(prefix, id) {
+        const s = window.EmeraldIDBStorage;
+        if (!s || !s.setJSON || !id) return false;
+        try {
+            const ts = Date.now();
+            const key = prefix + id;
+            let map = null;
+            try { map = await s.getJSON('emerald.drive.trash'); } catch (_) {}
+            if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+            map[key] = ts;
+            await s.setJSON('emerald.drive.trash', map);
+            const flagKey = 'emerald.drive.flags.' + key;
+            let flags = null;
+            try { flags = await s.getJSON(flagKey); } catch (_) {}
+            if (!flags || typeof flags !== 'object' || Array.isArray(flags)) flags = {};
+            flags.trashed = true;
+            flags.trashedAt = ts;
+            await s.setJSON(flagKey, flags);
+            return true;
+        } catch (_) { return false; }
     }
 
     slideDataKey(presId, slideKey) {
@@ -972,9 +1058,22 @@ class SlidesApp {
     }
 
     async deletePresentation(id) {
+        // Flush pending edits so the trashed copy has the latest content.
+        if (this.pres && this.pres.id === id) { try { await this.commitSave(); } catch (_) {} }
         const deleted = this.presentations.find(p => p.id === id);
         this.presentations = this.presentations.filter(p => p.id !== id);
-        await Promise.all([this.saveIndex(), this.deletePresData(id)]);
+        if (deleted) {
+            if (!Array.isArray(this._trashedPresentations)) this._trashedPresentations = [];
+            this._trashedPresentations.push(deleted);
+        }
+        const trashedOk = await this._moveToDriveTrash('slides:', id);
+        if (!trashedOk && deleted) {
+            // No sync storage to hold the trash state: fall back to the old
+            // permanent delete rather than leaving a zombie active pres.
+            this._trashedPresentations = (this._trashedPresentations || []).filter(p => p.id !== id);
+            await this.deletePresData(id);
+        }
+        await this.saveIndex();
         if (this.pres && this.pres.id === id) {
             this.pres = null;
             this.selectedId = null;
@@ -986,7 +1085,7 @@ class SlidesApp {
             this.showWelcomeScreen(true);
             }
         this.renderWelcomeCards();
-        this.showToast('Presentation deleted.');
+        this.showToast(trashedOk ? 'Presentation moved to Drive Trash.' : 'Presentation deleted.');
         try { window.EmeraldHistory.action(`Deleted presentation \u201C${(deleted && deleted.title) || 'Untitled Presentation'}\u201D`); } catch (_) {}
     }
 
@@ -7202,7 +7301,7 @@ class SlidesApp {
     confirmDeletePresentation(id) {
         this._deleteTarget = { type: 'pres', id };
         document.getElementById('deleteModalTitle').textContent = 'Delete Presentation';
-        document.getElementById('deleteModalMessage').textContent = 'Are you sure you want to delete this presentation? This cannot be undone.';
+        document.getElementById('deleteModalMessage').textContent = 'Are you sure you want to delete this presentation? It will move to Drive Trash and be deleted forever after 30 days.';
         document.getElementById('deleteModal')?.classList.add('show');
     }
 
@@ -9150,9 +9249,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
         window.EmeraldIDBStorage.subscribe(({ key }) => {
             const app = window.slidesApp;
-            if (!app || !app.pres || !app.pres.id || !key) return;
+            if (!app || !key) return;
+            if (key === 'emerald.drive.trash' || (typeof key === 'string' && key.startsWith('emerald.drive.flags.slides:'))) {
+                // Trashed/restored from Drive (maybe another tab):
+                // reclassify the index so welcome cards match.
+                app.loadIndex().then(() => app.renderWelcomeCards()).catch(() => {});
+                return;
+            }
+            if (!app.pres || !app.pres.id) return;
             if (key !== app.PRES_DATA_KEY(app.pres.id) && !(typeof key === 'string' && key.startsWith(app.PRES_DATA_KEY(app.pres.id) + '.slide.'))) return;
-            
+
             app.openPresentation(app.pres.id, false);
         });
     }
