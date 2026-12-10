@@ -2024,6 +2024,17 @@ class NotesApp {
             this.buildMobileRibbon();
         });
     }
+    getDropdownMenuHtmlForClone(id) {
+        const source = document.getElementById(id);
+        const menu = source ? (source.querySelector('.ms-dropdown-menu') || source._portalMenu) : null;
+        if (!menu) return '';
+        const clone = menu.cloneNode(true);
+        clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        clone.querySelectorAll('.ms-dropdown-category, .ms-dropdown-item').forEach(el => {
+            el.style.display = '';
+        });
+        return clone.innerHTML;
+    }
     buildMobileRibbon() {
         const ribbonContent = document.querySelector('.ribbon-content');
         if (!ribbonContent) return;
@@ -2080,7 +2091,11 @@ class NotesApp {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
                 if (btn.disabled) return;
-                this.executeCommand(command);
+                if (command === 'insertUnorderedList' || command === 'insertOrderedList') {
+                    this.cycleList(command === 'insertUnorderedList' ? 'ul' : 'ol');
+                } else {
+                    this.executeCommand(command);
+                }
                 this.updateButtonStates();
             });
             return btn;
@@ -2121,33 +2136,10 @@ class NotesApp {
         fontFamilyWrapper.style.cssText = 'flex-shrink:0;';
         fontFamilyWrapper.innerHTML = `
             <button class="ms-dropdown-btn" type="button" style="min-width:80px;max-width:100px;">
-                <span class="dropdown-value">Arial</span>
+                <span class="dropdown-value">DM Sans</span>
             </button>
             <div class="ms-dropdown-menu">
-                <div class="ms-dropdown-item" style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">Sans-Serif</div>
-                <div class="ms-dropdown-item" data-value="Arial" style="font-family:Arial,sans-serif;">Arial</div>
-                <div class="ms-dropdown-item" data-value="Helvetica" style="font-family:Helvetica,sans-serif;">Helvetica</div>
-                <div class="ms-dropdown-item" data-value="Verdana" style="font-family:Verdana,sans-serif;">Verdana</div>
-                <div class="ms-dropdown-item" data-value="Roboto" style="font-family:Roboto,sans-serif;">Roboto</div>
-                <div class="ms-dropdown-item" data-value="Open Sans" style="font-family:'Open Sans',sans-serif;">Open Sans</div>
-                <div class="ms-dropdown-item" data-value="Lato" style="font-family:Lato,sans-serif;">Lato</div>
-                <div class="ms-dropdown-item" data-value="Montserrat" style="font-family:Montserrat,sans-serif;">Montserrat</div>
-                <div class="ms-dropdown-item" data-value="Poppins" style="font-family:Poppins,sans-serif;">Poppins</div>
-                <div class="ms-dropdown-item" data-value="Raleway" style="font-family:Raleway,sans-serif;">Raleway</div>
-                <div class="ms-dropdown-item" data-value="Nunito" style="font-family:Nunito,sans-serif;">Nunito</div>
-                <div class="ms-dropdown-item" data-value="Ubuntu" style="font-family:Ubuntu,sans-serif;">Ubuntu</div>
-                <div class="ms-dropdown-item" data-value="Quicksand" style="font-family:Quicksand,sans-serif;">Quicksand</div>
-                <div class="ms-dropdown-item" style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">Serif</div>
-                <div class="ms-dropdown-item" data-value="Georgia" style="font-family:Georgia,serif;">Georgia</div>
-                <div class="ms-dropdown-item" data-value="Merriweather" style="font-family:Merriweather,serif;">Merriweather</div>
-                <div class="ms-dropdown-item" data-value="Lora" style="font-family:Lora,serif;">Lora</div>
-                <div class="ms-dropdown-item" style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">Monospace</div>
-                <div class="ms-dropdown-item" data-value="Courier New" style="font-family:'Courier New',monospace;">Courier New</div>
-                <div class="ms-dropdown-item" data-value="Fira Code" style="font-family:'Fira Code',monospace;">Fira Code</div>
-                <div class="ms-dropdown-item" style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">Handwriting</div>
-                <div class="ms-dropdown-item" data-value="Dancing Script" style="font-family:'Dancing Script',cursive;">Dancing Script</div>
-                <div class="ms-dropdown-item" data-value="Pacifico" style="font-family:Pacifico,cursive;">Pacifico</div>
-                <div class="ms-dropdown-item" data-value="Caveat" style="font-family:Caveat,cursive;">Caveat</div>
+                ${this.getDropdownMenuHtmlForClone('fontFamilyDropdown')}
             </div>
         `;
         row.appendChild(fontFamilyWrapper);
@@ -2157,20 +2149,10 @@ class NotesApp {
         fontSizeWrapper.style.cssText = 'flex-shrink:0;';
         fontSizeWrapper.innerHTML = `
             <button class="ms-dropdown-btn" type="button" style="min-width:54px;">
-                <span class="dropdown-value">10</span>
+                <span class="dropdown-value">12</span>
             </button>
             <div class="ms-dropdown-menu">
-                <div class="ms-dropdown-item" data-value="10">10</div>
-                <div class="ms-dropdown-item" data-value="12">12</div>
-                <div class="ms-dropdown-item" data-value="14">14</div>
-                <div class="ms-dropdown-item" data-value="16">16</div>
-                <div class="ms-dropdown-item" data-value="18">18</div>
-                <div class="ms-dropdown-item" data-value="20">20</div>
-                <div class="ms-dropdown-item" data-value="24">24</div>
-                <div class="ms-dropdown-item" data-value="28">28</div>
-                <div class="ms-dropdown-item" data-value="32">32</div>
-                <div class="ms-dropdown-item" data-value="36">36</div>
-                <div class="ms-dropdown-item" data-value="48">48</div>
+                ${this.getDropdownMenuHtmlForClone('fontSizeDropdown')}
             </div>
         `;
         row.appendChild(fontSizeWrapper);
@@ -2184,15 +2166,7 @@ class NotesApp {
                 <span class="dropdown-value">Color</span>
             </button>
             <div class="ms-dropdown-menu">
-                <div class="ms-dropdown-item" data-value="#000000" data-label="Black"><span class="color-preview" style="background:#000000;width:12px;height:12px;border-radius:2px;"></span> Black</div>
-                <div class="ms-dropdown-item" data-value="#DC143C" data-label="Red"><span class="color-preview" style="background:#DC143C;width:12px;height:12px;border-radius:2px;"></span> Red</div>
-                <div class="ms-dropdown-item" data-value="#FF8C00" data-label="Orange"><span class="color-preview" style="background:#FF8C00;width:12px;height:12px;border-radius:2px;"></span> Orange</div>
-                <div class="ms-dropdown-item" data-value="#FFD700" data-label="Yellow"><span class="color-preview" style="background:#FFD700;width:12px;height:12px;border-radius:2px;"></span> Yellow</div>
-                <div class="ms-dropdown-item" data-value="#008000" data-label="Green"><span class="color-preview" style="background:#008000;width:12px;height:12px;border-radius:2px;"></span> Green</div>
-                <div class="ms-dropdown-item" data-value="#0000FF" data-label="Blue"><span class="color-preview" style="background:#0000FF;width:12px;height:12px;border-radius:2px;"></span> Blue</div>
-                <div class="ms-dropdown-item" data-value="#800080" data-label="Purple"><span class="color-preview" style="background:#800080;width:12px;height:12px;border-radius:2px;"></span> Purple</div>
-                <div class="ms-dropdown-item" data-value="#FF1493" data-label="Pink"><span class="color-preview" style="background:#FF1493;width:12px;height:12px;border-radius:2px;"></span> Pink</div>
-                <div class="ms-dropdown-item" data-value="#ffffff" data-label="White"><span class="color-preview" style="background:#ffffff;width:12px;height:12px;border-radius:2px;border:1px solid #ccc;"></span> White</div>
+                ${this.getDropdownMenuHtmlForClone('fontColorDropdown')}
             </div>
         `;
         row.appendChild(fontColorWrapper);
@@ -2206,11 +2180,7 @@ class NotesApp {
                 <span class="dropdown-value">Highlight</span>
             </button>
             <div class="ms-dropdown-menu">
-                <div class="ms-dropdown-item" data-value="#FFFF00" data-label="Yellow"><span class="color-preview" style="background:#FFFF00;width:12px;height:12px;border-radius:2px;"></span> Yellow</div>
-                <div class="ms-dropdown-item" data-value="#90EE90" data-label="Light Green"><span class="color-preview" style="background:#90EE90;width:12px;height:12px;border-radius:2px;"></span> Light Green</div>
-                <div class="ms-dropdown-item" data-value="#FFB6C1" data-label="Light Pink"><span class="color-preview" style="background:#FFB6C1;width:12px;height:12px;border-radius:2px;"></span> Light Pink</div>
-                <div class="ms-dropdown-item" data-value="#ADD8E6" data-label="Light Blue"><span class="color-preview" style="background:#ADD8E6;width:12px;height:12px;border-radius:2px;"></span> Light Blue</div>
-                <div class="ms-dropdown-item" data-value="transparent" data-label="None"><span class="color-preview" style="background:transparent;width:12px;height:12px;border:1px solid #ccc;border-radius:2px;"></span> None</div>
+                ${this.getDropdownMenuHtmlForClone('highlightColorDropdown')}
             </div>
         `;
         row.appendChild(highlightWrapper);
@@ -2229,6 +2199,9 @@ class NotesApp {
         this.wireMobileDropdown(highlightWrapper, (value) => {
             this.restoreSelection();
             this.executeCommand('hiliteColor', value);
+        });
+        [fontFamilyWrapper, fontSizeWrapper, fontColorWrapper, highlightWrapper].forEach(dropdown => {
+            this.setupDropdownExtras(dropdown);
         });
         const mobileInsertTableBtn = row.querySelector('#mobileInsertTableBtn');
         const mobileInsertImageBtn = row.querySelector('#mobileInsertImageBtn');
@@ -2290,6 +2263,9 @@ class NotesApp {
             menu.style.visibility = '';
             menu.style.animation = 'dropdownFadeIn 0.2s ease';
             dropdownEl.classList.add('active');
+            dropdownEl._portalMenu = menu;
+            this.focusDropdownOnOpen(dropdownEl, btn, menu);
+            this.updateRibbonAvailability();
         };
         const closePortal = () => {
             dropdownEl.classList.remove('active');
@@ -2313,6 +2289,7 @@ class NotesApp {
                 menu.style.animation = '';
             }, 150);
         };
+        dropdownEl._closePortal = closePortal;
         btn.addEventListener('mousedown', (e) => e.preventDefault());
         btn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
         btn.addEventListener('click', (e) => {
@@ -2389,6 +2366,10 @@ class NotesApp {
                 e.preventDefault();
                 if (btn.disabled) return;
                 const command = btn.dataset.command;
+                if (command === 'insertUnorderedList' || command === 'insertOrderedList') {
+                    this.cycleList(command === 'insertUnorderedList' ? 'ul' : 'ol');
+                    return;
+                }
                 this.executeCommand(command);
                 this.updateButtonStates();
                 this.updateRibbonAvailability();
@@ -2543,6 +2524,12 @@ class NotesApp {
                 if (!sel || sel.rangeCount === 0) return;
                 const node = sel.getRangeAt(0).commonAncestorContainer;
                 const label = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+                const list = label && label.closest ? label.closest('ul, ol') : null;
+                if (list && editor.contains(list)) {
+                    e.preventDefault();
+                    this.indentListSelection(e.shiftKey);
+                    return;
+                }
                 const todoLabel = label && label.closest ? label.closest('.todo-label') : null;
                 if (todoLabel) {
                     e.preventDefault();
@@ -2699,6 +2686,170 @@ class NotesApp {
         if (this.collabMode) this.updateCollabNoteContent();
         this.updateRibbonAvailability();
     }
+    getSelectedLists(tagName) {
+        const editor = document.getElementById('textEditor');
+        const selection = window.getSelection();
+        if (!editor || !selection || selection.rangeCount === 0) return [];
+        const range = selection.getRangeAt(0);
+        if (!editor.contains(range.commonAncestorContainer)) return [];
+        const tag = tagName.toUpperCase();
+        const lists = new Set();
+        editor.querySelectorAll(tag.toLowerCase()).forEach(list => {
+            try {
+                if (range.intersectsNode(list)) lists.add(list);
+            } catch (_) {}
+        });
+        if (!lists.size) {
+            let node = range.startContainer;
+            if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+            const list = node && node.closest ? node.closest(tag.toLowerCase()) : null;
+            if (list && editor.contains(list)) lists.add(list);
+        }
+        return Array.from(lists);
+    }
+    getListStyleValue(list, styles) {
+        if (!list) return '';
+        let value = (list.style && list.style.listStyleType ? list.style.listStyleType : '').trim().toLowerCase();
+        if (!value) {
+            try { value = (window.getComputedStyle(list).listStyleType || '').trim().toLowerCase(); } catch (_) {}
+        }
+        const aliases = { 'lower-latin': 'lower-alpha', 'upper-latin': 'upper-alpha' };
+        value = aliases[value] || value;
+        return styles.includes(value) ? value : '';
+    }
+    getListDepth(list) {
+        const editor = document.getElementById('textEditor');
+        let depth = 0;
+        let parent = list ? list.parentElement : null;
+        while (parent && parent !== editor) {
+            if (parent.tagName === 'UL' || parent.tagName === 'OL') depth++;
+            parent = parent.parentElement;
+        }
+        return depth;
+    }
+    getDeepestList(lists) {
+        if (!lists || !lists.length) return null;
+        return lists.reduce((deepest, list) => (
+            this.getListDepth(list) > this.getListDepth(deepest) ? list : deepest
+        ), lists[0]);
+    }
+    getRootList(list) {
+        const editor = document.getElementById('textEditor');
+        let root = list;
+        let parent = root ? root.parentElement : null;
+        while (parent && parent !== editor) {
+            if (parent.tagName === 'UL' || parent.tagName === 'OL') root = parent;
+            parent = parent.parentElement;
+        }
+        return root;
+    }
+    applyListStylesByDepth(rootList, styles) {
+        if (!rootList || !styles || !styles.length) return;
+        const rootDepth = this.getListDepth(rootList);
+        const lists = [rootList, ...rootList.querySelectorAll('ul, ol')];
+        lists.forEach(list => {
+            const depth = Math.max(0, this.getListDepth(list) - rootDepth);
+            list.style.listStyleType = styles[depth % styles.length];
+        });
+    }
+    getListStylesForTag(tagName) {
+        return String(tagName).toUpperCase() === 'UL'
+            ? ['disc', 'circle', 'square']
+            : ['decimal', 'lower-roman', 'upper-roman', 'lower-alpha', 'upper-alpha'];
+    }
+    indentListSelection(outdent) {
+        const editor = document.getElementById('textEditor');
+        if (!editor || this.isViewOnly) return;
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        let node = selection.getRangeAt(0).commonAncestorContainer;
+        if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+        const list = node && node.closest ? node.closest('ul, ol') : null;
+        if (!list || !editor.contains(list)) return;
+        if (outdent && this.getListDepth(list) === 0) return;
+
+        document.execCommand(outdent ? 'outdent' : 'indent', false, null);
+
+        const afterSelection = window.getSelection();
+        if (afterSelection && afterSelection.rangeCount > 0) {
+            let afterNode = afterSelection.getRangeAt(0).commonAncestorContainer;
+            if (afterNode.nodeType === Node.TEXT_NODE) afterNode = afterNode.parentElement;
+            const afterList = afterNode && afterNode.closest ? afterNode.closest('ul, ol') : null;
+            if (afterList && editor.contains(afterList)) {
+                const root = this.getRootList(afterList);
+                this.applyListStylesByDepth(root, this.getListStylesForTag(root.tagName));
+            }
+        }
+
+        this.updateNoteContent();
+        if (this.collabMode) this.updateCollabNoteContent();
+        this.updateButtonStates();
+    }
+    cycleList(kind) {
+        if (this.isViewOnly) return;
+        const editor = document.getElementById('textEditor');
+        if (!editor) return;
+        const isBullet = kind === 'ul';
+        const command = isBullet ? 'insertUnorderedList' : 'insertOrderedList';
+        const tag = isBullet ? 'UL' : 'OL';
+        const styles = this.getListStylesForTag(tag);
+        this.restoreSelection();
+        editor.focus();
+        let lists = this.getSelectedLists(tag);
+        if (!lists.length) {
+            const otherLists = this.getSelectedLists(isBullet ? 'OL' : 'UL');
+            if (otherLists.length) {
+                document.execCommand(isBullet ? 'insertOrderedList' : 'insertUnorderedList', false, null);
+            }
+            document.execCommand(command, false, null);
+            lists = this.getSelectedLists(tag);
+            if (lists.length) {
+                const root = this.getRootList(this.getDeepestList(lists));
+                this.applyListStylesByDepth(root, styles);
+            }
+        } else {
+            const target = this.getDeepestList(lists);
+            const currentIndex = styles.indexOf(this.getListStyleValue(target, styles));
+            if (currentIndex === styles.length - 1) {
+                document.execCommand(command, false, null);
+            } else if (target) {
+                target.style.listStyleType = styles[currentIndex + 1] || styles[0];
+            }
+        }
+        this.updateNoteContent();
+        if (this.collabMode) this.updateCollabNoteContent();
+        this.updateButtonStates();
+        this.updateRibbonAvailability();
+    }
+    updateListRollStates() {
+        const configs = [
+            { command: 'insertUnorderedList', tag: 'UL', title: 'Bullet List', labels: ['●', '○', '■'] },
+            { command: 'insertOrderedList', tag: 'OL', title: 'Numbered List', labels: ['1.', 'i.', 'I.', 'a.', 'A.'] },
+        ];
+        configs.forEach(config => {
+            const btns = document.querySelectorAll(`[data-command="${config.command}"]`);
+            if (!btns.length) return;
+            const styles = this.getListStylesForTag(config.tag);
+            const target = this.getDeepestList(this.getSelectedLists(config.tag));
+            let stage = 0;
+            if (target) {
+                const index = styles.indexOf(this.getListStyleValue(target, styles));
+                stage = index >= 0 ? index + 1 : 1;
+            }
+            btns.forEach(btn => {
+                btn.classList.toggle('active', stage > 0);
+                if (stage > 0) {
+                    btn.dataset.rollStage = String(stage);
+                    btn.style.setProperty('--roll-fill', `${stage / styles.length * 100}%`);
+                } else {
+                    delete btn.dataset.rollStage;
+                    btn.style.removeProperty('--roll-fill');
+                }
+                btn.setAttribute('aria-pressed', stage > 0 ? 'true' : 'false');
+                btn.title = stage > 0 ? `${config.title} (${config.labels[stage - 1]})` : config.title;
+            });
+        });
+    }
     getRibbonSelectionState() {
         const editor = document.getElementById('textEditor');
         const selection = window.getSelection();
@@ -2746,7 +2897,8 @@ class NotesApp {
     }
     updateRibbonAvailability() {
         const state = this.getRibbonSelectionState();
-        const editableContext = state.canEdit && state.selectionInEditor;
+        const dropdownOpen = !!document.querySelector('.ms-dropdown.active') || !!this._portalMenu;
+        const editableContext = state.canEdit && (state.selectionInEditor || dropdownOpen);
         const editableSelection = state.canEdit && state.hasSelectedText;
         const readableSelection = state.hasActiveNote && state.hasSelectedText;
 
@@ -2779,6 +2931,7 @@ class NotesApp {
             this.setRibbonControlDisabled(document.getElementById(id), !state.canEdit);
         });
 
+        this.updateListRollStates();
         document.body.classList.toggle('ribbon-has-unavailable-actions', true);
     }
     queryEditingCommandEnabled(command) {
@@ -2807,6 +2960,24 @@ class NotesApp {
         this.updateFontStateFromDOM();
         this.updateRibbonAvailability();
     }
+    fontSizeToPoints(value) {
+        const match = String(value || '').trim().toLowerCase().match(/^([\d]*\.?[\d]+)\s*(px|pt|em|rem|%)?$/);
+        if (!match) return '';
+        const amount = parseFloat(match[1]);
+        if (!isFinite(amount)) return '';
+        const unit = match[2] || 'px';
+        let points = amount;
+        if (unit === 'px') points = amount * 0.75;
+        else if (unit === 'em' || unit === 'rem') points = amount * 12;
+        else if (unit === '%') points = amount * 0.12;
+        const rounded = Math.round(points * 10) / 10;
+        return String(rounded);
+    }
+    fontPointsToPx(size) {
+        const points = parseFloat(String(size).replace(',', '.'));
+        if (!isFinite(points) || points <= 0) return '';
+        return `${Math.round(points * 4 / 3 * 100) / 100}px`;
+    }
     updateFontStateFromDOM() {
         const selection = window.getSelection();
         if (selection.rangeCount === 0) return;
@@ -2822,7 +2993,7 @@ class NotesApp {
                 fontFamily = raw;
             }
             if (!fontSize && element.style && element.style.fontSize)
-                fontSize = element.style.fontSize.replace('px', '');
+                fontSize = this.fontSizeToPoints(element.style.fontSize);
             if (!textColor && element.style && element.style.color)
                 textColor = element.style.color;
             if (!backgroundColor) {
@@ -2837,6 +3008,16 @@ class NotesApp {
                 textColor = element.getAttribute('color');
             element = element.parentElement;
         }
+        const editor = document.getElementById('textEditor');
+        if (editor) {
+            const editorStyles = window.getComputedStyle(editor);
+            if (!fontFamily && editorStyles.fontFamily)
+                fontFamily = editorStyles.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+            if (!fontSize && editorStyles.fontSize)
+                fontSize = this.fontSizeToPoints(editorStyles.fontSize);
+            if (!textColor && editorStyles.color)
+                textColor = editorStyles.color;
+        }
         const fontFamilyDropdown = document.getElementById('fontFamilyDropdown');
         if (fontFamilyDropdown && fontFamily) {
             const valueSpan = fontFamilyDropdown.querySelector('.dropdown-value');
@@ -2846,7 +3027,7 @@ class NotesApp {
                 if (!matchingItem) {
                     const lower = fontFamily.toLowerCase();
                     matchingItem = Array.from(fontFamilyDropdown.querySelectorAll('.ms-dropdown-item'))
-                        .find(el => el.dataset.value.toLowerCase() === lower);
+                        .find(el => el.dataset.value && el.dataset.value.toLowerCase() === lower);
                 }
                 if (matchingItem) valueSpan.textContent = matchingItem.textContent.trim();
             }
@@ -4336,6 +4517,8 @@ class NotesApp {
     _openPortal(dropdown, btn, menu) {
         this._closePortal(false);
         document.body.appendChild(menu);
+        dropdown._portalMenu = menu;
+        dropdown._closePortal = () => this._closePortal();
         this._portalMenu = menu;
         this._portalDropdown = dropdown;
         this._portalBtn = btn;
@@ -4355,6 +4538,7 @@ class NotesApp {
         if (left + mW > vW - 8) left = vW - mW - 8;
         if (left < 8) left = 8;
         menu.style.cssText = `position:fixed;display:block;visibility:visible;z-index:999999;margin:0;left:${left}px;top:${top}px;max-height:${maxH}px;overflow-y:auto;animation:dropdownFadeIn 0.18s ease;`;
+        this.updateRibbonAvailability();
     }
     setupMSDropdowns() {
         document.querySelectorAll('.ms-dropdown').forEach(dropdown => {
@@ -4369,6 +4553,7 @@ class NotesApp {
                 item.setAttribute('tabindex', '-1');
                 item.id = `dropdown-item-${dropdown.id}-${index}`;
             });
+            this.setupDropdownExtras(dropdown);
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (btn.disabled) return;
@@ -4378,17 +4563,25 @@ class NotesApp {
                     return;
                 }
                 this._openPortal(dropdown, btn, menu);
-                if (items[0]) items[0].focus();
+                this.focusDropdownOnOpen(dropdown, btn, menu);
             });
             btn.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); }
                 else if (e.key === 'ArrowDown') { e.preventDefault(); btn.click(); }
             });
-            items.forEach((item, index) => {
+            items.forEach(item => {
                 item.addEventListener('keydown', (e) => {
-                    if (e.key === 'ArrowDown') { e.preventDefault(); (items[index + 1] || items[0]).focus(); }
-                    else if (e.key === 'ArrowUp') { e.preventDefault(); (items[index - 1] || items[items.length - 1]).focus(); }
-                    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); }
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        const visible = Array.from(items).filter(el => el.style.display !== 'none' && !el.classList.contains('ms-dropdown-category'));
+                        const pos = visible.indexOf(item);
+                        (visible[pos + 1] || visible[0] || item).focus();
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        const visible = Array.from(items).filter(el => el.style.display !== 'none' && !el.classList.contains('ms-dropdown-category'));
+                        const pos = visible.indexOf(item);
+                        (visible[pos - 1] || visible[visible.length - 1] || item).focus();
+                    } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); }
                     else if (e.key === 'Escape') { e.preventDefault(); this._closePortal(); btn.focus(); }
                 });
             });
@@ -4435,6 +4628,122 @@ class NotesApp {
                 this._closePortal();
             }
         });
+    }
+    focusDropdownOnOpen(dropdown, btn, menu) {
+        const sizeInput = menu.querySelector('.ms-size-input');
+        if (sizeInput) {
+            const valueSpan = btn.querySelector('.dropdown-value');
+            sizeInput.value = valueSpan ? valueSpan.textContent.trim() : '';
+        }
+        const filter = menu.querySelector('.ms-dropdown-filter-input');
+        if (filter) {
+            filter.value = '';
+            this.filterDropdownItems(dropdown, '');
+        }
+        const primary = filter || sizeInput;
+        if (primary) {
+            primary.focus();
+            try {
+                if (typeof primary.select === 'function') primary.select();
+            } catch (_) {}
+        } else {
+            const firstItem = this.getFirstVisibleDropdownItem(dropdown);
+            if (firstItem) firstItem.focus();
+        }
+    }
+    setupDropdownExtras(dropdown) {
+        if (!dropdown || dropdown.dataset.extrasReady === 'true') return;
+        dropdown.dataset.extrasReady = 'true';
+        const menu = dropdown.querySelector('.ms-dropdown-menu');
+        if (!menu) return;
+        const filter = menu.querySelector('.ms-dropdown-filter-input');
+        if (filter) {
+            filter.addEventListener('mousedown', (e) => e.stopPropagation());
+            filter.addEventListener('click', (e) => e.stopPropagation());
+            filter.addEventListener('input', () => this.filterDropdownItems(dropdown, filter.value));
+            filter.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const first = this.getFirstVisibleDropdownItem(dropdown);
+                    if (first) first.click();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeDropdown(dropdown);
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const first = this.getFirstVisibleDropdownItem(dropdown);
+                    if (first) first.focus();
+                }
+            });
+        }
+        const sizeInput = menu.querySelector('.ms-size-input');
+        if (sizeInput) {
+            sizeInput.addEventListener('mousedown', (e) => e.stopPropagation());
+            sizeInput.addEventListener('click', (e) => e.stopPropagation());
+            sizeInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.applyCustomFontSize(dropdown);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeDropdown(dropdown);
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const first = this.getFirstVisibleDropdownItem(dropdown);
+                    if (first) first.focus();
+                }
+            });
+        }
+    }
+    filterDropdownItems(dropdown, query) {
+        const menu = dropdown.querySelector('.ms-dropdown-menu') || dropdown._portalMenu;
+        if (!menu) return;
+        const q = String(query || '').trim().toLowerCase();
+        menu.querySelectorAll('.ms-dropdown-category').forEach(el => {
+            el.style.display = q ? 'none' : '';
+        });
+        menu.querySelectorAll('.ms-dropdown-item[data-value]').forEach(item => {
+            if (!q) {
+                item.style.display = '';
+                return;
+            }
+            const haystack = `${item.dataset.value || ''} ${item.textContent || ''}`.toLowerCase();
+            item.style.display = haystack.includes(q) ? '' : 'none';
+        });
+    }
+    getFirstVisibleDropdownItem(dropdown) {
+        const menu = dropdown.querySelector('.ms-dropdown-menu') || dropdown._portalMenu;
+        if (!menu) return null;
+        return Array.from(menu.querySelectorAll('.ms-dropdown-item[data-value]'))
+            .find(item => item.style.display !== 'none') || null;
+    }
+    closeDropdown(dropdown) {
+        if (typeof dropdown._closePortal === 'function') {
+            dropdown._closePortal();
+            return;
+        }
+        const btn = dropdown.querySelector('.ms-dropdown-btn');
+        if (dropdown.classList.contains('active') && btn) btn.click();
+        else if (this._portalDropdown === dropdown) this._closePortal();
+    }
+    applyCustomFontSize(dropdown) {
+        const menu = dropdown.querySelector('.ms-dropdown-menu') || dropdown._portalMenu;
+        const sizeInput = menu ? menu.querySelector('.ms-size-input') : null;
+        if (!sizeInput) return;
+        const parsed = parseFloat(String(sizeInput.value).replace(',', '.'));
+        if (!isFinite(parsed) || parsed <= 0) return;
+        const size = Math.max(1, Math.min(400, Math.round(parsed * 10) / 10));
+        const sizeValue = String(size);
+        const valueSpan = dropdown.querySelector('.ms-dropdown-btn .dropdown-value');
+        if (valueSpan) valueSpan.textContent = sizeValue;
+        this.closeDropdown(dropdown);
+        setTimeout(() => {
+            const editor = document.getElementById('textEditor');
+            if (editor) editor.focus();
+            this.restoreSelection();
+            this.executeCommand('fontSize', sizeValue);
+            this.updateButtonStates();
+        }, 10);
     }
     setupCustomContextMenu() {
         const contextMenu = document.getElementById('customContextMenu');
@@ -4881,10 +5190,12 @@ class NotesApp {
         this.restoreSelection();
         const selection = window.getSelection();
         if (selection.rangeCount === 0) return;
+        const fontSizePx = this.fontPointsToPx(size);
+        if (!fontSizePx) return;
         const range = selection.getRangeAt(0);
         if (range.collapsed) {
             const span = document.createElement('span');
-            span.style.fontSize = size + 'px';
+            span.style.fontSize = fontSizePx;
             span.className = 'temp-formatting';
             span.innerHTML = '&#8203;';
             range.insertNode(span);
@@ -4892,10 +5203,10 @@ class NotesApp {
             range.collapse(true);
             selection.removeAllRanges();
             selection.addRange(range);
-            this.setupTempFormatting(span, { fontSize: size + 'px' });
+            this.setupTempFormatting(span, { fontSize: fontSizePx });
         } else {
             const span = document.createElement('span');
-            span.style.fontSize = size + 'px';
+            span.style.fontSize = fontSizePx;
             try {
                 span.appendChild(range.extractContents());
                 range.insertNode(span);

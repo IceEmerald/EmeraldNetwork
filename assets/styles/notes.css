@@ -276,6 +276,10 @@
         color: var(--ui-accent);
         box-shadow: 0 2px 8px rgba(162, 28, 175, 0.2);
     }
+    .ribbon-btn[data-command="insertUnorderedList"][data-roll-stage],
+    .ribbon-btn[data-command="insertOrderedList"][data-roll-stage] {
+        background: linear-gradient(to right, var(--ui-accent-selected) 0 var(--roll-fill, 100%), rgba(255, 255, 255, 0.6) var(--roll-fill, 100%) 100%);
+    }
     .ribbon-btn svg {
         width: 16px;
         height: 16px;
@@ -715,9 +719,9 @@
         flex: 1;
         padding: 24px;
         outline: none;
-        font-size: 15px;
+        font-size: 12pt;
         line-height: 1.6;
-        color: rgb(0 0 0 / 85%);
+        color: #000000;
         overflow-y: auto;
         overflow-x: hidden;
         font-family: 'DM Sans', sans-serif;
@@ -1587,7 +1591,7 @@
         }
         .text-editor {
             padding: 16px;
-            font-size: 15px;
+            font-size: 12pt;
         }
         .text-editor:empty:before,
         .text-editor[data-empty="true"]:before {
@@ -1906,6 +1910,61 @@
     .ms-dropdown-item:hover {
         background: var(--ui-accent-soft);
         color: rgba(44, 62, 80, 1);
+    }
+    .ms-dropdown-category {
+        font-size: 10px;
+        color: #9ca3af;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        cursor: default;
+        pointer-events: none;
+        padding: 4px 8px 2px 12px;
+    }
+    .ms-dropdown-filter {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px;
+        background: rgba(255, 255, 255, 0.98);
+        border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .ms-dropdown-filter svg {
+        flex-shrink: 0;
+        color: rgba(44, 62, 80, 0.45);
+    }
+    .ms-dropdown-filter-input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        padding: 0;
+        font-family: 'DM Sans', sans-serif;
+        font-size: 13px;
+        color: rgba(44, 62, 80, 0.9);
+    }
+    .ms-dropdown-size-custom {
+        padding: 8px 12px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .ms-size-input {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.8);
+        padding: 6px 8px;
+        font-family: 'DM Sans', sans-serif;
+        font-size: 13px;
+        color: rgba(44, 62, 80, 0.9);
+        outline: none;
+    }
+    .ms-size-input:focus {
+        border-color: var(--ui-accent-border, #a21caf);
     }
     @keyframes dropdownFadeIn {
         from { opacity: 0; transform: translateY(-8px); }

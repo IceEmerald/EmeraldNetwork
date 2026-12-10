@@ -15,7 +15,7 @@
         rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/styles/style.css" />
-    <link rel="stylesheet" href="/assets/styles/notes.css?v=2" />
+    <link rel="stylesheet" href="/assets/styles/notes.css?v=7" />
     <link rel="stylesheet" href="/assets/styles/tablekit.css" />
     <link rel="stylesheet" href="/assets/styles/suite-rail.css" />
     <link rel="stylesheet" href="/assets/styles/app-skeleton.css" />
@@ -118,10 +118,19 @@
                         <div class="ribbon-controls">
                             <div class="ms-dropdown" id="fontFamilyDropdown">
                                 <button class="ms-dropdown-btn" type="button">
-                                    <span class="dropdown-value">Arial</span>
+                                    <span class="dropdown-value">DM Sans</span>
                                 </button>
                                 <div class="ms-dropdown-menu">
-                                    <div class="ms-dropdown-item"
+                                    <div class="ms-dropdown-filter">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                            <circle cx="11" cy="11" r="7" />
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                                        </svg>
+                                        <input class="ms-dropdown-filter-input" type="text" autocomplete="off"
+                                            spellcheck="false" aria-label="Search fonts">
+                                    </div>
+                                    <div class="ms-dropdown-item ms-dropdown-category"
                                         style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">
                                         Sans-Serif</div>
                                     <div class="ms-dropdown-item" data-value="Arial"
@@ -174,7 +183,41 @@
                                         style="font-family:Teko, sans-serif;">Teko</div>
                                     <div class="ms-dropdown-item" data-value="Yanone Kaffeesatz"
                                         style="font-family:Yanone Kaffeesatz, sans-serif;">Yanone Kaffeesatz</div>
-                                    <div class="ms-dropdown-item"
+                                    <div class="ms-dropdown-item" data-value="Trebuchet MS"
+                                        style="font-family:'Trebuchet MS', sans-serif;">Trebuchet MS</div>
+                                    <div class="ms-dropdown-item" data-value="Tahoma"
+                                        style="font-family:Tahoma, sans-serif;">Tahoma</div>
+                                    <div class="ms-dropdown-item" data-value="Segoe UI"
+                                        style="font-family:'Segoe UI', sans-serif;">Segoe UI</div>
+                                    <div class="ms-dropdown-item" data-value="Calibri"
+                                        style="font-family:Calibri, sans-serif;">Calibri</div>
+                                    <div class="ms-dropdown-item" data-value="DM Sans"
+                                        style="font-family:'DM Sans', sans-serif;">DM Sans</div>
+                                    <div class="ms-dropdown-item" data-value="Helvetica Neue"
+                                        style="font-family:'Helvetica Neue', sans-serif;">Helvetica Neue</div>
+                                    <div class="ms-dropdown-item" data-value="Avenir Next"
+                                        style="font-family:'Avenir Next', sans-serif;">Avenir Next</div>
+                                    <div class="ms-dropdown-item" data-value="Gill Sans"
+                                        style="font-family:'Gill Sans', sans-serif;">Gill Sans</div>
+                                    <div class="ms-dropdown-item" data-value="Futura"
+                                        style="font-family:Futura, sans-serif;">Futura</div>
+                                    <div class="ms-dropdown-item" data-value="Arial Black"
+                                        style="font-family:'Arial Black', sans-serif;">Arial Black</div>
+                                    <div class="ms-dropdown-item" data-value="Impact"
+                                        style="font-family:Impact, sans-serif;">Impact</div>
+                                    <div class="ms-dropdown-item" data-value="Source Sans 3"
+                                        style="font-family:'Source Sans 3', sans-serif;">Source Sans 3</div>
+                                    <div class="ms-dropdown-item" data-value="Titillium Web"
+                                        style="font-family:'Titillium Web', sans-serif;">Titillium Web</div>
+                                    <div class="ms-dropdown-item" data-value="Varela Round"
+                                        style="font-family:'Varela Round', sans-serif;">Varela Round</div>
+                                    <div class="ms-dropdown-item" data-value="Dosis"
+                                        style="font-family:Dosis, sans-serif;">Dosis</div>
+                                    <div class="ms-dropdown-item" data-value="Oxygen"
+                                        style="font-family:Oxygen, sans-serif;">Oxygen</div>
+                                    <div class="ms-dropdown-item" data-value="Fredoka One"
+                                        style="font-family:'Fredoka One', sans-serif;">Fredoka One</div>
+                                    <div class="ms-dropdown-item ms-dropdown-category"
                                         style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">
                                         Serif</div>
                                     <div class="ms-dropdown-item" data-value="Georgia"
@@ -201,7 +244,17 @@
                                         style="font-family:DM Serif Display, serif;">DM Serif Display</div>
                                     <div class="ms-dropdown-item" data-value="Abril Fatface"
                                         style="font-family:Abril Fatface, serif;">Abril Fatface</div>
-                                    <div class="ms-dropdown-item"
+                                    <div class="ms-dropdown-item" data-value="Cambria"
+                                        style="font-family:Cambria, serif;">Cambria</div>
+                                    <div class="ms-dropdown-item" data-value="Garamond"
+                                        style="font-family:Garamond, serif;">Garamond</div>
+                                    <div class="ms-dropdown-item" data-value="Palatino Linotype"
+                                        style="font-family:'Palatino Linotype', serif;">Palatino Linotype</div>
+                                    <div class="ms-dropdown-item" data-value="Book Antiqua"
+                                        style="font-family:'Book Antiqua', serif;">Book Antiqua</div>
+                                    <div class="ms-dropdown-item" data-value="Josefin Slab"
+                                        style="font-family:'Josefin Slab', serif;">Josefin Slab</div>
+                                    <div class="ms-dropdown-item ms-dropdown-category"
                                         style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">
                                         Monospace</div>
                                     <div class="ms-dropdown-item" data-value="Courier New"
@@ -216,7 +269,15 @@
                                         style="font-family:DM Mono, monospace;">DM Mono</div>
                                     <div class="ms-dropdown-item" data-value="Source Code Pro"
                                         style="font-family:Source Code Pro, monospace;">Source Code Pro</div>
-                                    <div class="ms-dropdown-item"
+                                    <div class="ms-dropdown-item" data-value="Consolas"
+                                        style="font-family:Consolas, monospace;">Consolas</div>
+                                    <div class="ms-dropdown-item" data-value="Lucida Console"
+                                        style="font-family:'Lucida Console', monospace;">Lucida Console</div>
+                                    <div class="ms-dropdown-item" data-value="Menlo"
+                                        style="font-family:Menlo, monospace;">Menlo</div>
+                                    <div class="ms-dropdown-item" data-value="Monaco"
+                                        style="font-family:Monaco, monospace;">Monaco</div>
+                                    <div class="ms-dropdown-item ms-dropdown-category"
                                         style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">
                                         Handwriting</div>
                                     <div class="ms-dropdown-item" data-value="Dancing Script"
@@ -245,6 +306,12 @@
                                         style="font-family:Kaushan Script, cursive;">Kaushan Script</div>
                                     <div class="ms-dropdown-item" data-value="Sacramento"
                                         style="font-family:Sacramento, cursive;">Sacramento</div>
+                                    <div class="ms-dropdown-item" data-value="Brush Script MT"
+                                        style="font-family:'Brush Script MT', cursive;">Brush Script MT</div>
+                                    <div class="ms-dropdown-item" data-value="Comic Sans MS"
+                                        style="font-family:'Comic Sans MS', cursive;">Comic Sans MS</div>
+                                    <div class="ms-dropdown-item" data-value="Courgette"
+                                        style="font-family:Courgette, cursive;">Courgette</div>
                                 </div>
                             </div>
                             <div class="ms-dropdown" id="fontSizeDropdown">
@@ -252,6 +319,10 @@
                                     <span class="dropdown-value">12</span>
                                 </button>
                                 <div class="ms-dropdown-menu">
+                                    <div class="ms-dropdown-size-custom">
+                                        <input class="ms-size-input" type="text" inputmode="numeric"
+                                            autocomplete="off" spellcheck="false" aria-label="Custom font size">
+                                    </div>
                                     <div class="ms-dropdown-item" data-value="8">8</div>
                                     <div class="ms-dropdown-item" data-value="9">9</div>
                                     <div class="ms-dropdown-item" data-value="10">10</div>
@@ -326,58 +397,80 @@
                                         <span class="dropdown-value">Text</span>
                                     </button>
                                     <div class="ms-dropdown-menu">
-                                        <div class="ms-dropdown-item" data-value="#000000" data-label="Black"><span
-                                                class="color-preview"
-                                                style="background:#000000;width:12px;height:12px;border-radius:2px;"></span>
-                                            Black</div>
-                                        <div class="ms-dropdown-item" data-value="#333333" data-label="Dark Gray"><span
-                                                class="color-preview"
-                                                style="background:#333333;width:12px;height:12px;border-radius:2px;"></span>
-                                            Dark Gray</div>
-                                        <div class="ms-dropdown-item" data-value="#888888" data-label="Gray"><span
-                                                class="color-preview"
-                                                style="background:#888888;width:12px;height:12px;border-radius:2px;"></span>
-                                            Gray</div>
-                                        <div class="ms-dropdown-item" data-value="#FF0000" data-label="Red"><span
-                                                class="color-preview"
-                                                style="background:#FF0000;width:12px;height:12px;border-radius:2px;"></span>
-                                            Red</div>
-                                        <div class="ms-dropdown-item" data-value="#FF6600" data-label="Orange"><span
-                                                class="color-preview"
-                                                style="background:#FF6600;width:12px;height:12px;border-radius:2px;"></span>
-                                            Orange</div>
-                                        <div class="ms-dropdown-item" data-value="#FFD700" data-label="Gold"><span
-                                                class="color-preview"
-                                                style="background:#FFD700;width:12px;height:12px;border-radius:2px;"></span>
-                                            Gold</div>
-                                        <div class="ms-dropdown-item" data-value="#008000" data-label="Green"><span
-                                                class="color-preview"
-                                                style="background:#008000;width:12px;height:12px;border-radius:2px;"></span>
-                                            Green</div>
-                                        <div class="ms-dropdown-item" data-value="#2ecc71" data-label="Lime"><span
-                                                class="color-preview"
-                                                style="background:#BFFF00;width:12px;height:12px;border-radius:2px;"></span>
-                                            Lime</div>
-                                        <div class="ms-dropdown-item" data-value="#0000FF" data-label="Blue"><span
-                                                class="color-preview"
-                                                style="background:#0000FF;width:12px;height:12px;border-radius:2px;"></span>
-                                            Blue</div>
-                                        <div class="ms-dropdown-item" data-value="#1E90FF" data-label="Cyan"><span
-                                                class="color-preview"
-                                                style="background:#00FFFF;width:12px;height:12px;border-radius:2px;"></span>
-                                            Cyan</div>
-                                        <div class="ms-dropdown-item" data-value="#800080" data-label="Purple"><span
-                                                class="color-preview"
-                                                style="background:#800080;width:12px;height:12px;border-radius:2px;"></span>
-                                            Purple</div>
-                                        <div class="ms-dropdown-item" data-value="#FF1493" data-label="Pink"><span
-                                                class="color-preview"
-                                                style="background:#FF1493;width:12px;height:12px;border-radius:2px;"></span>
-                                            Pink</div>
-                                        <div class="ms-dropdown-item" data-value="#8B4513" data-label="Brown"><span
-                                                class="color-preview"
-                                                style="background:#8B4513;width:12px;height:12px;border-radius:2px;"></span>
-                                            Brown</div>
+                                        <div class="ms-dropdown-item" data-value="#000000" data-label="Automatic"><span class="color-preview" style="background:#000000;width:12px;height:12px;border-radius:2px;"></span> Automatic</div>
+                                        <div class="ms-dropdown-item ms-dropdown-category">Theme Colors</div>
+                                        <div class="ms-dropdown-item" data-value="#FFFFFF" data-label="White"><span class="color-preview" style="background:#FFFFFF;width:12px;height:12px;border-radius:2px;border:1px solid #ccc;"></span> White</div>
+                                        <div class="ms-dropdown-item" data-value="#000000" data-label="Black"><span class="color-preview" style="background:#000000;width:12px;height:12px;border-radius:2px;"></span> Black</div>
+                                        <div class="ms-dropdown-item" data-value="#E7D8C9" data-label="Beige"><span class="color-preview" style="background:#E7D8C9;width:12px;height:12px;border-radius:2px;"></span> Beige</div>
+                                        <div class="ms-dropdown-item" data-value="#1F3864" data-label="Dark Blue"><span class="color-preview" style="background:#1F3864;width:12px;height:12px;border-radius:2px;"></span> Dark Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#2E75B6" data-label="Blue"><span class="color-preview" style="background:#2E75B6;width:12px;height:12px;border-radius:2px;"></span> Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#C0504D" data-label="Brick Red"><span class="color-preview" style="background:#C0504D;width:12px;height:12px;border-radius:2px;"></span> Brick Red</div>
+                                        <div class="ms-dropdown-item" data-value="#77933C" data-label="Olive Green"><span class="color-preview" style="background:#77933C;width:12px;height:12px;border-radius:2px;"></span> Olive Green</div>
+                                        <div class="ms-dropdown-item" data-value="#8064A2" data-label="Purple"><span class="color-preview" style="background:#8064A2;width:12px;height:12px;border-radius:2px;"></span> Purple</div>
+                                        <div class="ms-dropdown-item" data-value="#4BACC6" data-label="Teal"><span class="color-preview" style="background:#4BACC6;width:12px;height:12px;border-radius:2px;"></span> Teal</div>
+                                        <div class="ms-dropdown-item" data-value="#F79646" data-label="Orange"><span class="color-preview" style="background:#F79646;width:12px;height:12px;border-radius:2px;"></span> Orange</div>
+                                        <div class="ms-dropdown-item ms-dropdown-category">Shades</div>
+                                        <div class="ms-dropdown-item" data-value="#F2F2F2" data-label="Gray 1"><span class="color-preview" style="background:#F2F2F2;width:12px;height:12px;border-radius:2px;border:1px solid #ddd;"></span> Gray 1</div>
+                                        <div class="ms-dropdown-item" data-value="#000000" data-label="Black 1"><span class="color-preview" style="background:#000000;width:12px;height:12px;border-radius:2px;"></span> Black 1</div>
+                                        <div class="ms-dropdown-item" data-value="#E7D8C9" data-label="Beige 1"><span class="color-preview" style="background:#E7D8C9;width:12px;height:12px;border-radius:2px;"></span> Beige 1</div>
+                                        <div class="ms-dropdown-item" data-value="#B4C7E7" data-label="Blue 1"><span class="color-preview" style="background:#B4C7E7;width:12px;height:12px;border-radius:2px;"></span> Blue 1</div>
+                                        <div class="ms-dropdown-item" data-value="#D6E4F0" data-label="Blue 2"><span class="color-preview" style="background:#D6E4F0;width:12px;height:12px;border-radius:2px;"></span> Blue 2</div>
+                                        <div class="ms-dropdown-item" data-value="#F4CCCC" data-label="Red 1"><span class="color-preview" style="background:#F4CCCC;width:12px;height:12px;border-radius:2px;"></span> Red 1</div>
+                                        <div class="ms-dropdown-item" data-value="#E2EFDA" data-label="Green 1"><span class="color-preview" style="background:#E2EFDA;width:12px;height:12px;border-radius:2px;"></span> Green 1</div>
+                                        <div class="ms-dropdown-item" data-value="#E5DFEC" data-label="Purple 1"><span class="color-preview" style="background:#E5DFEC;width:12px;height:12px;border-radius:2px;"></span> Purple 1</div>
+                                        <div class="ms-dropdown-item" data-value="#DAEEF3" data-label="Teal 1"><span class="color-preview" style="background:#DAEEF3;width:12px;height:12px;border-radius:2px;"></span> Teal 1</div>
+                                        <div class="ms-dropdown-item" data-value="#FCE4D6" data-label="Orange 1"><span class="color-preview" style="background:#FCE4D6;width:12px;height:12px;border-radius:2px;"></span> Orange 1</div>
+                                        <div class="ms-dropdown-item" data-value="#D9D9D9" data-label="Gray 2"><span class="color-preview" style="background:#D9D9D9;width:12px;height:12px;border-radius:2px;"></span> Gray 2</div>
+                                        <div class="ms-dropdown-item" data-value="#262626" data-label="Black 2"><span class="color-preview" style="background:#262626;width:12px;height:12px;border-radius:2px;"></span> Black 2</div>
+                                        <div class="ms-dropdown-item" data-value="#D0BFA5" data-label="Beige 2"><span class="color-preview" style="background:#D0BFA5;width:12px;height:12px;border-radius:2px;"></span> Beige 2</div>
+                                        <div class="ms-dropdown-item" data-value="#8FAADC" data-label="Blue 3"><span class="color-preview" style="background:#8FAADC;width:12px;height:12px;border-radius:2px;"></span> Blue 3</div>
+                                        <div class="ms-dropdown-item" data-value="#BDD7EE" data-label="Blue 4"><span class="color-preview" style="background:#BDD7EE;width:12px;height:12px;border-radius:2px;"></span> Blue 4</div>
+                                        <div class="ms-dropdown-item" data-value="#E6B8B7" data-label="Red 2"><span class="color-preview" style="background:#E6B8B7;width:12px;height:12px;border-radius:2px;"></span> Red 2</div>
+                                        <div class="ms-dropdown-item" data-value="#C6E0B4" data-label="Green 2"><span class="color-preview" style="background:#C6E0B4;width:12px;height:12px;border-radius:2px;"></span> Green 2</div>
+                                        <div class="ms-dropdown-item" data-value="#CCC0DA" data-label="Purple 2"><span class="color-preview" style="background:#CCC0DA;width:12px;height:12px;border-radius:2px;"></span> Purple 2</div>
+                                        <div class="ms-dropdown-item" data-value="#B7DDE8" data-label="Teal 2"><span class="color-preview" style="background:#B7DDE8;width:12px;height:12px;border-radius:2px;"></span> Teal 2</div>
+                                        <div class="ms-dropdown-item" data-value="#F8CBAD" data-label="Orange 2"><span class="color-preview" style="background:#F8CBAD;width:12px;height:12px;border-radius:2px;"></span> Orange 2</div>
+                                        <div class="ms-dropdown-item" data-value="#BFBFBF" data-label="Gray 3"><span class="color-preview" style="background:#BFBFBF;width:12px;height:12px;border-radius:2px;"></span> Gray 3</div>
+                                        <div class="ms-dropdown-item" data-value="#404040" data-label="Black 3"><span class="color-preview" style="background:#404040;width:12px;height:12px;border-radius:2px;"></span> Black 3</div>
+                                        <div class="ms-dropdown-item" data-value="#B8A37F" data-label="Beige 3"><span class="color-preview" style="background:#B8A37F;width:12px;height:12px;border-radius:2px;"></span> Beige 3</div>
+                                        <div class="ms-dropdown-item" data-value="#4472C4" data-label="Blue 5"><span class="color-preview" style="background:#4472C4;width:12px;height:12px;border-radius:2px;"></span> Blue 5</div>
+                                        <div class="ms-dropdown-item" data-value="#9DC3E6" data-label="Blue 6"><span class="color-preview" style="background:#9DC3E6;width:12px;height:12px;border-radius:2px;"></span> Blue 6</div>
+                                        <div class="ms-dropdown-item" data-value="#C97C7C" data-label="Red 3"><span class="color-preview" style="background:#C97C7C;width:12px;height:12px;border-radius:2px;"></span> Red 3</div>
+                                        <div class="ms-dropdown-item" data-value="#A9D08E" data-label="Green 3"><span class="color-preview" style="background:#A9D08E;width:12px;height:12px;border-radius:2px;"></span> Green 3</div>
+                                        <div class="ms-dropdown-item" data-value="#B4A7D6" data-label="Purple 3"><span class="color-preview" style="background:#B4A7D6;width:12px;height:12px;border-radius:2px;"></span> Purple 3</div>
+                                        <div class="ms-dropdown-item" data-value="#7FC6D9" data-label="Teal 3"><span class="color-preview" style="background:#7FC6D9;width:12px;height:12px;border-radius:2px;"></span> Teal 3</div>
+                                        <div class="ms-dropdown-item" data-value="#F4B183" data-label="Orange 3"><span class="color-preview" style="background:#F4B183;width:12px;height:12px;border-radius:2px;"></span> Orange 3</div>
+                                        <div class="ms-dropdown-item" data-value="#A6A6A6" data-label="Gray 4"><span class="color-preview" style="background:#A6A6A6;width:12px;height:12px;border-radius:2px;"></span> Gray 4</div>
+                                        <div class="ms-dropdown-item" data-value="#595959" data-label="Black 4"><span class="color-preview" style="background:#595959;width:12px;height:12px;border-radius:2px;"></span> Black 4</div>
+                                        <div class="ms-dropdown-item" data-value="#9C855E" data-label="Beige 4"><span class="color-preview" style="background:#9C855E;width:12px;height:12px;border-radius:2px;"></span> Beige 4</div>
+                                        <div class="ms-dropdown-item" data-value="#2F5597" data-label="Blue 7"><span class="color-preview" style="background:#2F5597;width:12px;height:12px;border-radius:2px;"></span> Blue 7</div>
+                                        <div class="ms-dropdown-item" data-value="#2E75B6" data-label="Blue 8"><span class="color-preview" style="background:#2E75B6;width:12px;height:12px;border-radius:2px;"></span> Blue 8</div>
+                                        <div class="ms-dropdown-item" data-value="#A64D4D" data-label="Red 4"><span class="color-preview" style="background:#A64D4D;width:12px;height:12px;border-radius:2px;"></span> Red 4</div>
+                                        <div class="ms-dropdown-item" data-value="#70AD47" data-label="Green 4"><span class="color-preview" style="background:#70AD47;width:12px;height:12px;border-radius:2px;"></span> Green 4</div>
+                                        <div class="ms-dropdown-item" data-value="#8064A2" data-label="Purple 4"><span class="color-preview" style="background:#8064A2;width:12px;height:12px;border-radius:2px;"></span> Purple 4</div>
+                                        <div class="ms-dropdown-item" data-value="#31859B" data-label="Teal 4"><span class="color-preview" style="background:#31859B;width:12px;height:12px;border-radius:2px;"></span> Teal 4</div>
+                                        <div class="ms-dropdown-item" data-value="#C55A11" data-label="Orange 4"><span class="color-preview" style="background:#C55A11;width:12px;height:12px;border-radius:2px;"></span> Orange 4</div>
+                                        <div class="ms-dropdown-item" data-value="#808080" data-label="Gray 5"><span class="color-preview" style="background:#808080;width:12px;height:12px;border-radius:2px;"></span> Gray 5</div>
+                                        <div class="ms-dropdown-item" data-value="#000000" data-label="Black 5"><span class="color-preview" style="background:#000000;width:12px;height:12px;border-radius:2px;"></span> Black 5</div>
+                                        <div class="ms-dropdown-item" data-value="#6F5B3E" data-label="Beige 5"><span class="color-preview" style="background:#6F5B3E;width:12px;height:12px;border-radius:2px;"></span> Beige 5</div>
+                                        <div class="ms-dropdown-item" data-value="#1F3864" data-label="Blue 9"><span class="color-preview" style="background:#1F3864;width:12px;height:12px;border-radius:2px;"></span> Blue 9</div>
+                                        <div class="ms-dropdown-item" data-value="#1F4E79" data-label="Blue 10"><span class="color-preview" style="background:#1F4E79;width:12px;height:12px;border-radius:2px;"></span> Blue 10</div>
+                                        <div class="ms-dropdown-item" data-value="#7E2A2A" data-label="Red 5"><span class="color-preview" style="background:#7E2A2A;width:12px;height:12px;border-radius:2px;"></span> Red 5</div>
+                                        <div class="ms-dropdown-item" data-value="#385723" data-label="Green 5"><span class="color-preview" style="background:#385723;width:12px;height:12px;border-radius:2px;"></span> Green 5</div>
+                                        <div class="ms-dropdown-item" data-value="#5E3C58" data-label="Purple 5"><span class="color-preview" style="background:#5E3C58;width:12px;height:12px;border-radius:2px;"></span> Purple 5</div>
+                                        <div class="ms-dropdown-item" data-value="#1F4E5F" data-label="Teal 5"><span class="color-preview" style="background:#1F4E5F;width:12px;height:12px;border-radius:2px;"></span> Teal 5</div>
+                                        <div class="ms-dropdown-item" data-value="#843C0C" data-label="Orange 5"><span class="color-preview" style="background:#843C0C;width:12px;height:12px;border-radius:2px;"></span> Orange 5</div>
+                                        <div class="ms-dropdown-item ms-dropdown-category">Standard Colors</div>
+                                        <div class="ms-dropdown-item" data-value="#C00000" data-label="Dark Red"><span class="color-preview" style="background:#C00000;width:12px;height:12px;border-radius:2px;"></span> Dark Red</div>
+                                        <div class="ms-dropdown-item" data-value="#FF0000" data-label="Red"><span class="color-preview" style="background:#FF0000;width:12px;height:12px;border-radius:2px;"></span> Red</div>
+                                        <div class="ms-dropdown-item" data-value="#FFC000" data-label="Gold"><span class="color-preview" style="background:#FFC000;width:12px;height:12px;border-radius:2px;"></span> Gold</div>
+                                        <div class="ms-dropdown-item" data-value="#FFFF00" data-label="Yellow"><span class="color-preview" style="background:#FFFF00;width:12px;height:12px;border-radius:2px;"></span> Yellow</div>
+                                        <div class="ms-dropdown-item" data-value="#92D050" data-label="Light Green"><span class="color-preview" style="background:#92D050;width:12px;height:12px;border-radius:2px;"></span> Light Green</div>
+                                        <div class="ms-dropdown-item" data-value="#00B050" data-label="Green"><span class="color-preview" style="background:#00B050;width:12px;height:12px;border-radius:2px;"></span> Green</div>
+                                        <div class="ms-dropdown-item" data-value="#00B0F0" data-label="Light Blue"><span class="color-preview" style="background:#00B0F0;width:12px;height:12px;border-radius:2px;"></span> Light Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#0070C0" data-label="Blue"><span class="color-preview" style="background:#0070C0;width:12px;height:12px;border-radius:2px;"></span> Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#002060" data-label="Dark Blue"><span class="color-preview" style="background:#002060;width:12px;height:12px;border-radius:2px;"></span> Dark Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#7030A0" data-label="Purple"><span class="color-preview" style="background:#7030A0;width:12px;height:12px;border-radius:2px;"></span> Purple</div>
                                     </div>
                                 </div>
                                 <div class="ms-dropdown" id="highlightColorDropdown">
@@ -387,51 +480,22 @@
                                         <span class="dropdown-value">Highlight</span>
                                     </button>
                                     <div class="ms-dropdown-menu">
-                                        <div class="ms-dropdown-item" data-value="#FFFF00" data-label="Yellow"><span
-                                                class="color-preview"
-                                                style="background:#FFFF00;width:12px;height:12px;border-radius:2px;"></span>
-                                            Yellow</div>
-                                        <div class="ms-dropdown-item" data-value="#FFD700" data-label="Gold"><span
-                                                class="color-preview"
-                                                style="background:#FFD700;width:12px;height:12px;border-radius:2px;"></span>
-                                            Gold</div>
-                                        <div class="ms-dropdown-item" data-value="#90EE90" data-label="Light Green">
-                                            <span class="color-preview"
-                                                style="background:#90EE90;width:12px;height:12px;border-radius:2px;"></span>
-                                            Light Green
-                                        </div>
-                                        <div class="ms-dropdown-item" data-value="#98FB98" data-label="Pale Green"><span
-                                                class="color-preview"
-                                                style="background:#98FB98;width:12px;height:12px;border-radius:2px;"></span>
-                                            Pale Green</div>
-                                        <div class="ms-dropdown-item" data-value="#FFB6C1" data-label="Light Pink"><span
-                                                class="color-preview"
-                                                style="background:#FFB6C1;width:12px;height:12px;border-radius:2px;"></span>
-                                            Light Pink</div>
-                                        <div class="ms-dropdown-item" data-value="#FF8C69" data-label="Salmon"><span
-                                                class="color-preview"
-                                                style="background:#FF8C69;width:12px;height:12px;border-radius:2px;"></span>
-                                            Salmon</div>
-                                        <div class="ms-dropdown-item" data-value="#ADD8E6" data-label="Light Blue"><span
-                                                class="color-preview"
-                                                style="background:#ADD8E6;width:12px;height:12px;border-radius:2px;"></span>
-                                            Light Blue</div>
-                                        <div class="ms-dropdown-item" data-value="#87CEFA" data-label="Sky Blue"><span
-                                                class="color-preview"
-                                                style="background:#87CEFA;width:12px;height:12px;border-radius:2px;"></span>
-                                            Sky Blue</div>
-                                        <div class="ms-dropdown-item" data-value="#DDA0DD" data-label="Plum"><span
-                                                class="color-preview"
-                                                style="background:#DDA0DD;width:12px;height:12px;border-radius:2px;"></span>
-                                            Plum</div>
-                                        <div class="ms-dropdown-item" data-value="#FFDAB9" data-label="Peach"><span
-                                                class="color-preview"
-                                                style="background:#FFDAB9;width:12px;height:12px;border-radius:2px;"></span>
-                                            Peach</div>
-                                        <div class="ms-dropdown-item" data-value="transparent" data-label="Clear"><span
-                                                class="color-preview"
-                                                style="background:transparent;width:12px;height:12px;border:1px solid #ccc;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#888;">✕</span>
-                                            Clear</div>
+                                        <div class="ms-dropdown-item" data-value="#FFFF00" data-label="Yellow"><span class="color-preview" style="background:#FFFF00;width:12px;height:12px;border-radius:2px;"></span> Yellow</div>
+                                        <div class="ms-dropdown-item" data-value="#00FF00" data-label="Bright Green"><span class="color-preview" style="background:#00FF00;width:12px;height:12px;border-radius:2px;"></span> Bright Green</div>
+                                        <div class="ms-dropdown-item" data-value="#00FFFF" data-label="Turquoise"><span class="color-preview" style="background:#00FFFF;width:12px;height:12px;border-radius:2px;"></span> Turquoise</div>
+                                        <div class="ms-dropdown-item" data-value="#FF00FF" data-label="Pink"><span class="color-preview" style="background:#FF00FF;width:12px;height:12px;border-radius:2px;"></span> Pink</div>
+                                        <div class="ms-dropdown-item" data-value="#0000FF" data-label="Blue"><span class="color-preview" style="background:#0000FF;width:12px;height:12px;border-radius:2px;"></span> Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#FF0000" data-label="Red"><span class="color-preview" style="background:#FF0000;width:12px;height:12px;border-radius:2px;"></span> Red</div>
+                                        <div class="ms-dropdown-item" data-value="#000080" data-label="Dark Blue"><span class="color-preview" style="background:#000080;width:12px;height:12px;border-radius:2px;"></span> Dark Blue</div>
+                                        <div class="ms-dropdown-item" data-value="#008080" data-label="Teal"><span class="color-preview" style="background:#008080;width:12px;height:12px;border-radius:2px;"></span> Teal</div>
+                                        <div class="ms-dropdown-item" data-value="#008000" data-label="Green"><span class="color-preview" style="background:#008000;width:12px;height:12px;border-radius:2px;"></span> Green</div>
+                                        <div class="ms-dropdown-item" data-value="#800080" data-label="Purple"><span class="color-preview" style="background:#800080;width:12px;height:12px;border-radius:2px;"></span> Purple</div>
+                                        <div class="ms-dropdown-item" data-value="#800000" data-label="Dark Red"><span class="color-preview" style="background:#800000;width:12px;height:12px;border-radius:2px;"></span> Dark Red</div>
+                                        <div class="ms-dropdown-item" data-value="#808000" data-label="Olive"><span class="color-preview" style="background:#808000;width:12px;height:12px;border-radius:2px;"></span> Olive</div>
+                                        <div class="ms-dropdown-item" data-value="#808080" data-label="Gray"><span class="color-preview" style="background:#808080;width:12px;height:12px;border-radius:2px;"></span> Gray</div>
+                                        <div class="ms-dropdown-item" data-value="#C0C0C0" data-label="Light Gray"><span class="color-preview" style="background:#C0C0C0;width:12px;height:12px;border-radius:2px;"></span> Light Gray</div>
+                                        <div class="ms-dropdown-item" data-value="#000000" data-label="Black"><span class="color-preview" style="background:#000000;width:12px;height:12px;border-radius:2px;"></span> Black</div>
+                                        <div class="ms-dropdown-item" data-value="transparent" data-label="No Color"><span class="color-preview" style="background:transparent;width:12px;height:12px;border:1px solid #ccc;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#888;">✕</span> No Color</div>
                                     </div>
                                 </div>
                             </div>
@@ -1023,7 +1087,7 @@
     <script src="/assets/scripts/tablekit.js"></script>
 
     <script src="/assets/scripts/tablestyles.js"></script>
-    <script src="/assets/scripts/notes.js?v=7"></script>
+    <script src="/assets/scripts/notes.js?v=13"></script>
     <script src="/assets/scripts/dropdown.js"></script>
     <script src="/assets/scripts/rightclick.js"></script>
     <script src="/assets/scripts/animationvisible.js"></script>
