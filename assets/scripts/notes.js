@@ -2268,6 +2268,7 @@ class NotesApp {
             this.updateRibbonAvailability();
         };
         const closePortal = () => {
+            this.clearSavedSelectionHighlight();
             dropdownEl.classList.remove('active');
             menu.style.animation = '';
             menu.classList.add('ms-portal-closing');
@@ -2499,7 +2500,10 @@ class NotesApp {
             this.updateButtonStates();
             this.updateRibbonAvailability();
         });
-        editor.addEventListener('blur', () => this.saveSelection());
+        editor.addEventListener('blur', () => {
+            if (this._suppressSelectionSave) return;
+            this.saveSelection();
+        });
         document.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
                 e.preventDefault();
@@ -2630,11 +2634,33 @@ class NotesApp {
     }
     saveSelection() {
         const selection = window.getSelection();
+        const editor = document.getElementById('textEditor');
         if (selection.rangeCount > 0) {
-            this.savedSelection = selection.getRangeAt(0).cloneRange();
+            const range = selection.getRangeAt(0);
+            // Never let a toolbar/search-input selection overwrite the canvas one.
+            if (editor && editor.contains(range.startContainer) && editor.contains(range.endContainer)) {
+                this.savedSelection = range.cloneRange();
+            }
         }
     }
+    // Paint the preserved canvas range via CSS Custom Highlight while a
+    // dropdown input owns focus; re-adding the native selection would move
+    // focus back to the editor and break typing/search.
+    clearSavedSelectionHighlight() {
+        try {
+            if (window.CSS && CSS.highlights) CSS.highlights.delete('notes-preserved-selection');
+        } catch (_) {}
+    }
+    paintSavedSelection() {
+        this.clearSavedSelectionHighlight();
+        if (!this.savedSelection || this.savedSelection.collapsed) return;
+        try {
+            if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return;
+            CSS.highlights.set('notes-preserved-selection', new Highlight(this.savedSelection.cloneRange()));
+        } catch (_) {}
+    }
     restoreSelection() {
+        this.clearSavedSelectionHighlight();
         if (this.savedSelection) {
             const editor = document.getElementById('textEditor');
             if (!editor) return;
@@ -4488,6 +4514,7 @@ class NotesApp {
         } catch (_) { el.textContent = html || ''; }
     }
     _closePortal(animate = true) {
+        this.clearSavedSelectionHighlight();
         if (!this._portalMenu) return;
         const menu = this._portalMenu;
         const dropdown = this._portalDropdown;
@@ -4554,6 +4581,11 @@ class NotesApp {
                 item.id = `dropdown-item-${dropdown.id}-${index}`;
             });
             this.setupDropdownExtras(dropdown);
+            btn.addEventListener('mousedown', (e) => {
+                // Keep focus and the painted text selection on the canvas while
+                // the dropdown menu opens.
+                e.preventDefault();
+            });
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (btn.disabled) return;
@@ -4650,6 +4682,8 @@ class NotesApp {
             const firstItem = this.getFirstVisibleDropdownItem(dropdown);
             if (firstItem) firstItem.focus();
         }
+        // Keep the canvas selection visible while the menu/search owns focus.
+        this.paintSavedSelection();
     }
     setupDropdownExtras(dropdown) {
         if (!dropdown || dropdown.dataset.extrasReady === 'true') return;
@@ -4658,8 +4692,14 @@ class NotesApp {
         if (!menu) return;
         const filter = menu.querySelector('.ms-dropdown-filter-input');
         if (filter) {
-            filter.addEventListener('mousedown', (e) => e.stopPropagation());
+            filter.addEventListener('mousedown', (e) => {
+                this._suppressSelectionSave = true;
+                setTimeout(() => { this._suppressSelectionSave = false; }, 0);
+                e.stopPropagation();
+            });
             filter.addEventListener('click', (e) => e.stopPropagation());
+            filter.addEventListener('focus', () => this.paintSavedSelection());
+            filter.addEventListener('mouseup', () => this.paintSavedSelection());
             filter.addEventListener('input', () => this.filterDropdownItems(dropdown, filter.value));
             filter.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
@@ -4678,8 +4718,14 @@ class NotesApp {
         }
         const sizeInput = menu.querySelector('.ms-size-input');
         if (sizeInput) {
-            sizeInput.addEventListener('mousedown', (e) => e.stopPropagation());
+            sizeInput.addEventListener('mousedown', (e) => {
+                this._suppressSelectionSave = true;
+                setTimeout(() => { this._suppressSelectionSave = false; }, 0);
+                e.stopPropagation();
+            });
             sizeInput.addEventListener('click', (e) => e.stopPropagation());
+            sizeInput.addEventListener('focus', () => this.paintSavedSelection());
+            sizeInput.addEventListener('mouseup', () => this.paintSavedSelection());
             sizeInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();

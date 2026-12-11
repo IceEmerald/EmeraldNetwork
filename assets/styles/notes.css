@@ -6,6 +6,10 @@
         --ui-accent-border: rgba(162, 28, 175, 0.3);
         --ui-accent-ring: rgba(162, 28, 175, 0.3);
     }
+    ::highlight(notes-preserved-selection) {
+        background-color: rgba(162, 28, 175, 0.22);
+        color: inherit;
+    }
     @keyframes fadeInOverlay {
         from { opacity: 0; }
         to   { opacity: 1; }
