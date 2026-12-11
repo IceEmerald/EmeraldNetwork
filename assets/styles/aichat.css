@@ -388,6 +388,7 @@ body.light-mode .sidebar-time-group {
 
 .sidebar.collapsed .sidebar-profile-btn {
     justify-content: center;
+    gap: 0px;
     padding: 6px 0px;
 }
 
