@@ -21,6 +21,92 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+function cssColorToHex(value) {
+    var v = String(value == null ? '' : value).trim().toLowerCase();
+    if (!v || v === 'transparent' || v === 'none' || v === 'currentcolor' || v === 'inherit') return '';
+    if (v.charAt(0) === '#') {
+        if (v.length === 7) return v;
+        if (v.length === 4) return '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+        return '';
+    }
+    var m = /^rgba?\(([^)]*)\)$/.exec(v);
+    if (!m) return '';
+    var parts = m[1].split(/[,\s\/]+/).filter(Boolean);
+    if (parts.length < 3) return '';
+    if (parts.length > 3 && parseFloat(parts[3]) === 0) return '';
+    var hex = '#';
+    for (var i = 0; i < 3; i++) {
+        var n = Math.round(parseFloat(parts[i]));
+        if (isNaN(n)) return '';
+        hex += ('0' + Math.max(0, Math.min(255, n)).toString(16)).slice(-2);
+    }
+    return hex;
+}
+
+function hexToRgbColor(hex) {
+    var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return null;
+    var h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return {
+        r: parseInt(h.slice(0, 2), 16),
+        g: parseInt(h.slice(2, 4), 16),
+        b: parseInt(h.slice(4, 6), 16)
+    };
+}
+
+function rgbToHexColor(r, g, b) {
+    var to = function (n) {
+        var v = Math.max(0, Math.min(255, Math.round(n)));
+        return v.toString(16).padStart(2, '0');
+    };
+    return '#' + to(r) + to(g) + to(b);
+}
+
+function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var d = max - min;
+    var h = 0;
+    if (d) {
+        if (max === r) h = ((g - b) / d) % 6;
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h *= 60;
+        if (h < 0) h += 360;
+    }
+    return { h: h, s: max ? d / max : 0, v: max };
+}
+
+function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    var c = v * s;
+    var x = c * (1 - Math.abs((h / 60) % 2 - 1));
+    var m = v - c;
+    var r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+}
+
+function normalizeHexInput(value) {
+    var v = String(value || '').trim();
+    if (!v) return '';
+    if (v[0] !== '#') v = '#' + v;
+    var rgb = hexToRgbColor(v);
+    return rgb ? rgbToHexColor(rgb.r, rgb.g, rgb.b) : '';
+}
+
+function normalizeCssColor(value) {
+    var v = String(value || '').trim();
+    if (!v) return '';
+    return cssColorToHex(v) || normalizeHexInput(v);
+}
+
 
 
 
@@ -464,6 +550,7 @@ class SlidesApp {
         this.setupKeyboard();
         this.setupResizeObserver();
         this.setupDropdownMenus();
+        this.setupCustomColorPicker();
         this.setupPresenterNotes();
         this._setupConnectionMonitor();
         
@@ -1836,6 +1923,8 @@ class SlidesApp {
                 const execCmd = value === 'left' ? 'justifyLeft' : value === 'center' ? 'justifyCenter' : 'justifyRight';
                 document.execCommand(execCmd, false, null);
                 el.textAlign = value;
+            } else if (cmd === 'fontSize') {
+                this._applyFontSizeToSelection(parseFloat(String(value).replace(',', '.')));
             } else if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
                 
                 const listTag = cmd === 'insertUnorderedList' ? 'ul' : 'ol';
@@ -1859,7 +1948,21 @@ class SlidesApp {
                     else el.listType = '';
                 }
             } else {
-                document.execCommand(cmd, false, value);
+                let execCmd = cmd;
+                let execVal = value;
+                if (cmd === 'fontFamily') {
+                    execCmd = 'fontName';
+                    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                } else if (cmd === 'color') {
+                    execCmd = 'foreColor';
+                    execVal = value ? value : 'inherit';
+                    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                } else if (cmd === 'highlight') {
+                    execCmd = 'hiliteColor';
+                    execVal = value === 'transparent' || !value ? 'transparent' : value;
+                    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                }
+                document.execCommand(execCmd, false, execVal);
             }
             el.html = content.innerHTML;
         } else {
@@ -1869,8 +1972,8 @@ class SlidesApp {
                 case 'italic':    this.updateElement(targetId, { italic: !el.italic }); break;
                 case 'underline': this.updateElement(targetId, { underline: !el.underline }); break;
                 case 'fontFamily': this.updateElement(targetId, { fontFamily: value }); break;
-                case 'fontSize':  this.updateElement(targetId, { fontSize: parseInt(value) }); break;
-                case 'color':     this.updateElement(targetId, { color: value }); break;
+                case 'fontSize':  this.updateElement(targetId, { fontSize: parseFloat(value) || 24 }); break;
+                case 'color':     this.updateElement(targetId, { color: value === 'transparent' ? '' : value }); break;
                 case 'highlight': this.updateElement(targetId, { highlight: value === 'transparent' ? '' : value }); break;
                 case 'textAlign': this.updateElement(targetId, { textAlign: value }); break;
                 case 'insertUnorderedList':
@@ -3278,9 +3381,12 @@ class SlidesApp {
         fontFamilyDd?.querySelectorAll('.ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
                 const val = item.dataset.value;
-                fontFamilyDd.querySelector('.dropdown-value').textContent = val;
+                const lbl = item.dataset.label || val;
+                const label = fontFamilyDd.querySelector('.dropdown-value');
+                if (label) label.textContent = lbl;
                 this.applyTextFormat('fontFamily', val);
-                fontFamilyDd.classList.remove('active');
+                this._closePortal(false);
+                this.updateRibbonState();
             });
         });
 
@@ -3291,7 +3397,8 @@ class SlidesApp {
                 const val = item.dataset.value;
                 fontSizeDd.querySelector('.dropdown-value').textContent = val;
                 this.applyTextFormat('fontSize', val);
-                fontSizeDd.classList.remove('active');
+                this._closePortal(false);
+                this.updateRibbonState();
             });
         });
 
@@ -3303,41 +3410,36 @@ class SlidesApp {
         
         document.querySelectorAll('#fontColorDropdown .ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
+                const dd = document.getElementById('fontColorDropdown');
                 const color = item.dataset.value;
-                const btn = document.querySelector('#fontColorDropdown .ms-dropdown-btn');
-                const swatch = btn?.querySelector('.color-preview');
-                const label = btn?.querySelector('.dropdown-value');
-                if (swatch) {
-                    swatch.style.background = color === 'transparent' ? 'transparent' : color;
-                    swatch.style.border = (color === 'transparent') ? '1px solid #ccc' : '';
+                const clear = color === 'transparent' || this._ddIsCurrent(dd, color);
+                this._closePortal(false);
+                this.applyTextFormat('color', clear ? '' : color);
+                if (dd) {
+                    dd.classList.remove('active');
+                    this._syncColorDropdown(dd, clear ? '' : color);
                 }
-                if (label) label.textContent = item.dataset.label || 'Text';
-                this.applyTextFormat('color', color);
-                document.getElementById('fontColorDropdown')?.classList.remove('active');
+                this.updateRibbonState();
             });
         });
+        this._wireCustomColorItem(document.getElementById('fontColorDropdown'), 'color');
 
         
         document.querySelectorAll('#highlightColorDropdown .ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
+                const dd = document.getElementById('highlightColorDropdown');
                 const color = item.dataset.value;
-                const btn = document.querySelector('#highlightColorDropdown .ms-dropdown-btn');
-                const swatch = btn?.querySelector('.color-preview');
-                const label = btn?.querySelector('.dropdown-value');
-                if (swatch) {
-                    if (color === 'transparent') {
-                        swatch.style.background = 'transparent';
-                        swatch.style.border = '1px solid #ccc';
-                    } else {
-                        swatch.style.background = color;
-                        swatch.style.border = '';
-                    }
+                const clear = color === 'transparent' || this._ddIsCurrent(dd, color);
+                this._closePortal(false);
+                this.applyTextFormat('highlight', clear ? 'transparent' : color);
+                if (dd) {
+                    dd.classList.remove('active');
+                    this._syncColorDropdown(dd, clear ? '' : color);
                 }
-                if (label) label.textContent = item.dataset.label || 'Highlight';
-                this.applyTextFormat('highlight', color);
-                document.getElementById('highlightColorDropdown')?.classList.remove('active');
+                this.updateRibbonState();
             });
         });
+        this._wireCustomColorItem(document.getElementById('highlightColorDropdown'), 'highlight');
 
         
         document.getElementById('alignLeftBtn')?.addEventListener('click', () => this.applyTextFormat('textAlign', 'left'));
@@ -3496,6 +3598,8 @@ class SlidesApp {
             const menu = dropdown.querySelector(':scope > .ms-dropdown-menu');
             if (!btn || !menu) return;
 
+            this._setupDropdownExtras(dropdown);
+
             btn.setAttribute('aria-expanded', 'false');
             btn.setAttribute('aria-haspopup', 'listbox');
 
@@ -3506,6 +3610,7 @@ class SlidesApp {
                     return;
                 }
                 this._openPortal(dropdown, btn, menu);
+                this._focusDdOnOpen(dropdown, btn, menu);
             });
 
             btn.addEventListener('keydown', (e) => {
@@ -3592,6 +3697,467 @@ class SlidesApp {
         } else {
             cleanup();
         }
+    }
+
+    
+    _ddMenu(dropdown) {
+        if (!dropdown) return null;
+        return dropdown.querySelector(':scope > .ms-dropdown-menu') ||
+            (this._portalDropdown === dropdown ? this._portalMenu : null);
+    }
+
+    _filterDdItems(dropdown, query) {
+        const menu = this._ddMenu(dropdown);
+        if (!menu) return;
+        const q = String(query || '').trim().toLowerCase();
+        menu.querySelectorAll('.ms-dropdown-category').forEach(c => { c.style.display = q ? 'none' : ''; });
+        menu.querySelectorAll('.ms-dropdown-item[data-value]').forEach(item => {
+            if (!q) { item.style.display = ''; return; }
+            const hay = ((item.dataset.label || '') + ' ' + (item.dataset.value || '') + ' ' + (item.textContent || '')).toLowerCase();
+            item.style.display = hay.indexOf(q) !== -1 ? '' : 'none';
+        });
+    }
+
+    _firstVisibleDdItem(dropdown) {
+        const menu = this._ddMenu(dropdown);
+        if (!menu) return null;
+        const items = menu.querySelectorAll('.ms-dropdown-item[data-value]');
+        for (const item of items) {
+            if (item.style.display !== 'none') return item;
+        }
+        return null;
+    }
+
+    _applyFontSizeToSelection(value) {
+        const size = parseFloat(String(value).replace(',', '.'));
+        if (!isFinite(size) || size <= 0) return;
+        const px = Math.max(1, Math.min(400, Math.round(size * 10) / 10)) + 'px';
+        const sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        const range = sel.getRangeAt(0);
+
+        if (range.collapsed) {
+            const caretSpan = document.createElement('span');
+            caretSpan.style.fontSize = px;
+            caretSpan.innerHTML = '&#8203;';
+            range.insertNode(caretSpan);
+            const caret = document.createRange();
+            caret.setStart(caretSpan.firstChild, caretSpan.firstChild.length);
+            caret.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(caret);
+            const host = caretSpan.closest ? caretSpan.closest('.text-content') : null;
+            if (host) {
+                const cleanup = () => {
+                    host.removeEventListener('input', cleanup);
+                    if (!caretSpan.parentNode) return;
+                    caretSpan.textContent = (caretSpan.textContent || '').replace(/\u200b/g, '');
+                };
+                host.addEventListener('input', cleanup);
+            }
+            return;
+        }
+
+        const span = document.createElement('span');
+        span.style.fontSize = px;
+        try {
+            const fragment = range.extractContents();
+            span.appendChild(fragment);
+            range.insertNode(span);
+            const after = document.createRange();
+            after.selectNodeContents(span);
+            sel.removeAllRanges();
+            sel.addRange(after);
+        } catch (e) {
+            document.execCommand('styleWithCSS', false, true);
+            document.execCommand('fontSize', false, '7');
+        }
+    }
+
+    _applyCustomFontSize(dropdown) {
+        const menu = this._ddMenu(dropdown);
+        const input = menu ? menu.querySelector('.ms-size-input') : null;
+        if (!input) return;
+        const parsed = parseFloat(String(input.value).replace(',', '.'));
+        if (!isFinite(parsed) || parsed <= 0) return;
+        const size = Math.max(1, Math.min(400, Math.round(parsed * 10) / 10));
+        const sizeValue = String(size);
+        const label = dropdown.querySelector('.ms-dropdown-btn .dropdown-value');
+        if (label) label.textContent = sizeValue;
+        this._closePortal(false);
+        this.applyTextFormat('fontSize', sizeValue);
+        this.updateRibbonState();
+    }
+
+    _setupDropdownExtras(dropdown) {
+        if (!dropdown || dropdown.dataset.extrasReady === 'true') return;
+        dropdown.dataset.extrasReady = 'true';
+        const menu = dropdown.querySelector('.ms-dropdown-menu');
+        if (!menu) return;
+
+        const filter = menu.querySelector('.ms-dropdown-filter-input');
+        if (filter) {
+            filter.addEventListener('mousedown', e => e.stopPropagation());
+            filter.addEventListener('click', e => e.stopPropagation());
+            filter.addEventListener('input', () => this._filterDdItems(dropdown, filter.value));
+            filter.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const first = this._firstVisibleDdItem(dropdown);
+                    if (first) first.click();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this._closePortal();
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const item = this._firstVisibleDdItem(dropdown);
+                    if (item) item.focus();
+                }
+            });
+        }
+
+        const sizeInput = menu.querySelector('.ms-size-input');
+        if (sizeInput) {
+            sizeInput.addEventListener('mousedown', e => e.stopPropagation());
+            sizeInput.addEventListener('click', e => e.stopPropagation());
+            sizeInput.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this._applyCustomFontSize(dropdown);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this._closePortal();
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const item = this._firstVisibleDdItem(dropdown);
+                    if (item) item.focus();
+                }
+            });
+        }
+    }
+
+    _focusDdOnOpen(dropdown, btn, menu) {
+        const sizeInput = menu.querySelector('.ms-size-input');
+        if (sizeInput) {
+            const valueLabel = btn.querySelector('.dropdown-value');
+            sizeInput.value = valueLabel ? valueLabel.textContent.trim() : '';
+        }
+        const filter = menu.querySelector('.ms-dropdown-filter-input');
+        if (filter) {
+            filter.value = '';
+            this._filterDdItems(dropdown, '');
+        }
+        const primary = filter || sizeInput;
+        if (primary) {
+            primary.focus();
+            try { if (typeof primary.select === 'function') primary.select(); } catch (e) {}
+        }
+    }
+
+    _ddIsCurrent(dd, value) {
+        if (!dd) return false;
+        const v = normalizeCssColor(value);
+        const cur = String(dd.getAttribute('data-current') || '').toLowerCase();
+        return !!(v && cur && v.toLowerCase() === cur);
+    }
+
+    _selectionComputed(prop) {
+        if (!this.editingId) return '';
+        const content = document.getElementById(`el-${this.editingId}`)?.querySelector('.text-content');
+        if (!content) return '';
+        let node = null;
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount && content.contains(sel.anchorNode)) {
+            node = sel.anchorNode;
+        } else if (this.savedSelection && content.contains(this.savedSelection.startContainer)) {
+            node = this.savedSelection.startContainer;
+        }
+        if (!node) return '';
+        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        if (!el) return '';
+        return String(window.getComputedStyle(el)[prop] || '');
+    }
+
+    _normFontStack(value) {
+        return String(value || '').toLowerCase().replace(/["']/g, '').replace(/\s*,\s*/g, ',').trim();
+    }
+
+    _fontLabelFor(dropdown, stack) {
+        const menu = this._ddMenu(dropdown) || dropdown;
+        const target = this._normFontStack(stack);
+        if (menu && target) {
+            for (const item of menu.querySelectorAll('.ms-dropdown-item[data-value]')) {
+                if (this._normFontStack(item.dataset.value) === target) {
+                    return item.dataset.label || item.dataset.value;
+                }
+            }
+        }
+        return stack;
+    }
+
+    _selectionTint(prop) {
+        if (!this.editingId) return '';
+        const content = document.getElementById(`el-${this.editingId}`)?.querySelector('.text-content');
+        if (!content) return '';
+        let range = null;
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount && content.contains(sel.anchorNode)) {
+            range = sel.getRangeAt(0);
+        } else if (this.savedSelection && content.contains(this.savedSelection.startContainer)) {
+            range = this.savedSelection;
+        }
+        if (!range) return '';
+
+        let nodes = [];
+        const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, null);
+        let n;
+        while ((n = walker.nextNode())) {
+            if (!n.nodeValue || !n.nodeValue.length) continue;
+            if (range.intersectsNode ? range.intersectsNode(n) : true) nodes.push(n);
+            if (nodes.length >= 60) break;
+        }
+        if (!nodes.length) nodes = [range.startContainer];
+
+        let first = '';
+        for (const node of nodes) {
+            const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+            if (!el) continue;
+            const raw = String(window.getComputedStyle(el)[prop] || '').trim().toLowerCase();
+            if (!first) first = raw;
+            else if (raw !== first) return '';
+        }
+        if (!first || first === 'rgba(0, 0, 0, 0)' || first === 'transparent') return '';
+        return normalizeCssColor(first) || first;
+    }
+
+    _syncColorDropdown(dd, current) {
+        if (!dd) return;
+        const btn = dd.querySelector('.ms-dropdown-btn');
+        if (!btn) return;
+        const swatch = btn.querySelector('.color-preview');
+        const label = btn.querySelector('.dropdown-value');
+
+        if (!dd.hasAttribute('data-rest-label')) {
+            dd.setAttribute('data-rest-label', label ? label.textContent : '');
+            dd.setAttribute('data-rest-bg', swatch ? swatch.style.background : '');
+            dd.setAttribute('data-rest-border', swatch ? swatch.style.border : '');
+        }
+        const menu = this._ddMenu(dd) || dd;
+        const items = menu.querySelectorAll('.ms-dropdown-item[data-value]');
+        const cur = normalizeCssColor(current);
+        let match = null;
+        for (const item of items) {
+            const v = normalizeCssColor(item.dataset.value);
+            if (v && cur && v.toLowerCase() === cur.toLowerCase()) { match = item; break; }
+        }
+        dd.setAttribute('data-current', match ? cur : '');
+        if (match) {
+            const raw = match.dataset.value;
+            if (swatch) { swatch.style.background = raw === 'transparent' ? 'transparent' : raw; swatch.style.border = ''; }
+            if (label) label.textContent = match.dataset.label || '';
+            return;
+        }
+        if (current) {
+            if (swatch) { swatch.style.background = cur || current; swatch.style.border = ''; }
+            if (label) label.textContent = dd.getAttribute('data-rest-label') || label.textContent;
+            return;
+        }
+        if (swatch) {
+            swatch.style.background = dd.getAttribute('data-rest-bg') || '';
+            swatch.style.border = dd.getAttribute('data-rest-border') || '';
+        }
+        if (label) label.textContent = dd.getAttribute('data-rest-label') || label.textContent;
+    }
+
+    _wireCustomColorItem(dd, prop) {
+        if (!dd) return;
+        const item = dd.querySelector('[data-action="custom-color"]');
+        if (!item) return;
+        item.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
+        item.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            this._closePortal(false);
+            const el = this.getElement(this.editingId || this.selectedId);
+            let initial = prop === 'color' ? (el && el.color) : (el && el.highlight);
+            initial = normalizeHexInput(initial) || (prop === 'color' ? '#000000' : '#FFFF00');
+            this.openCustomColorPicker(initial, hex => {
+                this.applyTextFormat(prop, hex);
+                const target = document.getElementById(prop === 'color' ? 'fontColorDropdown' : 'highlightColorDropdown');
+                if (target) this._syncColorDropdown(target, hex);
+                this.updateRibbonState();
+            });
+        });
+    }
+
+    
+    setupCustomColorPicker() {
+        if (this._ccState) return;
+        const state = this._ccState = { h: 0, s: 0, v: 0, oldHex: '#000000', apply: null };
+        const $ = id => document.getElementById(id);
+        const sv = $('ccSaturationValue'), hue = $('ccHue'), modal = $('customColorModal');
+        if (!sv || !hue || !modal) { this._ccState = null; return; }
+        const clamp01 = n => Math.max(0, Math.min(1, n));
+
+        const currentHex = () => {
+            const rgb = hsvToRgb(state.h, state.s, state.v);
+            return rgbToHexColor(rgb.r, rgb.g, rgb.b);
+        };
+
+        const render = (source) => {
+            const svThumb = $('ccSvThumb'), hueThumb = $('ccHueThumb');
+            const previewNew = $('ccPreviewNew'), previewOld = $('ccPreviewOld');
+            if (!svThumb || !hueThumb || !previewNew || !previewOld) return;
+            const hex = currentHex();
+            sv.style.backgroundColor = 'hsl(' + Math.round(state.h) + ', 100%, 50%)';
+            svThumb.style.left = 'calc(9px + ' + state.s + ' * (100% - 18px))';
+            svThumb.style.top = 'calc(9px + ' + (1 - state.v) + ' * (100% - 18px))';
+            hueThumb.style.left = 'calc(8px + ' + (state.h / 360) + ' * (100% - 16px))';
+            hueThumb.style.top = '50%';
+            previewNew.style.background = hex;
+            previewOld.style.background = state.oldHex;
+            sv.setAttribute('aria-valuetext', hex);
+            hue.setAttribute('aria-valuetext', Math.round(state.h) + ' degrees');
+            if (source !== 'hex') { const hexEl = $('ccHex'); if (hexEl) hexEl.value = hex; }
+            if (source !== 'rgb') {
+                const rgb = hsvToRgb(state.h, state.s, state.v);
+                const rEl = $('ccR'), gEl = $('ccG'), bEl = $('ccB');
+                if (rEl) rEl.value = rgb.r;
+                if (gEl) gEl.value = rgb.g;
+                if (bEl) bEl.value = rgb.b;
+            }
+        };
+        this._ccRender = render;
+
+        const drag = (area, onMove) => {
+            area.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                try { area.setPointerCapture(e.pointerId); } catch (err) {}
+                onMove(e);
+                const move = ev => onMove(ev);
+                const up = () => {
+                    area.removeEventListener('pointermove', move);
+                    area.removeEventListener('pointerup', up);
+                    area.removeEventListener('pointercancel', up);
+                };
+                area.addEventListener('pointermove', move);
+                area.addEventListener('pointerup', up);
+                area.addEventListener('pointercancel', up);
+            });
+        };
+
+        drag(sv, e => {
+            const rect = sv.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            state.s = clamp01((e.clientX - rect.left) / rect.width);
+            state.v = clamp01(1 - (e.clientY - rect.top) / rect.height);
+            render('');
+        });
+        drag(hue, e => {
+            const rect = hue.getBoundingClientRect();
+            if (!rect.width) return;
+            state.h = clamp01((e.clientX - rect.left) / rect.width) * 360;
+            render('');
+        });
+
+        sv.addEventListener('keydown', e => {
+            const step = e.shiftKey ? 0.1 : 0.01;
+            if (e.key === 'ArrowLeft') state.s = clamp01(state.s - step);
+            else if (e.key === 'ArrowRight') state.s = clamp01(state.s + step);
+            else if (e.key === 'ArrowUp') state.v = clamp01(state.v + step);
+            else if (e.key === 'ArrowDown') state.v = clamp01(state.v - step);
+            else return;
+            e.preventDefault();
+            render('');
+        });
+        hue.addEventListener('keydown', e => {
+            const step = e.shiftKey ? 10 : 1;
+            if (e.key === 'ArrowLeft') state.h = (state.h - step + 360) % 360;
+            else if (e.key === 'ArrowRight') state.h = (state.h + step) % 360;
+            else return;
+            e.preventDefault();
+            render('');
+        });
+
+        const hexEl = $('ccHex');
+        if (hexEl) {
+            hexEl.addEventListener('input', () => {
+                const hex = normalizeHexInput(hexEl.value);
+                if (!hex) return;
+                const rgb = hexToRgbColor(hex);
+                const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+                state.h = hsv.h; state.s = hsv.s; state.v = hsv.v;
+                render('hex');
+            });
+            hexEl.addEventListener('blur', () => {
+                const hex = normalizeHexInput(hexEl.value);
+                hexEl.value = hex || currentHex();
+            });
+        }
+
+        ['ccR', 'ccG', 'ccB'].forEach(id => {
+            const el = $(id);
+            if (!el) return;
+            el.addEventListener('input', () => {
+                const channel = cid => {
+                    const n = parseInt($(cid) ? $(cid).value : '0', 10);
+                    if (isNaN(n)) return 0;
+                    return Math.max(0, Math.min(255, n));
+                };
+                const hsv = rgbToHsv(channel('ccR'), channel('ccG'), channel('ccB'));
+                state.h = hsv.h; state.s = hsv.s; state.v = hsv.v;
+                render('rgb');
+            });
+            el.addEventListener('blur', () => render(''));
+        });
+
+        $('ccApply')?.addEventListener('click', () => this.applyCustomColor());
+        $('ccCancel')?.addEventListener('click', () => this.closeCustomColorPicker());
+
+        modal.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.closeCustomColorPicker();
+            } else if (e.key === 'Enter' && e.target && e.target.classList && e.target.classList.contains('cc-input')) {
+                e.preventDefault();
+                this.applyCustomColor();
+            }
+        });
+    }
+
+    openCustomColorPicker(initialHex, applyFn) {
+        this.setupCustomColorPicker();
+        if (!this._ccState) return;
+        const rgb = hexToRgbColor(initialHex) || { r: 0, g: 0, b: 0 };
+        const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+        this._ccState.h = hsv.h;
+        this._ccState.s = hsv.s;
+        this._ccState.v = hsv.v;
+        this._ccState.oldHex = rgbToHexColor(rgb.r, rgb.g, rgb.b);
+        this._ccState.apply = applyFn;
+        this._ccRender('');
+        document.getElementById('customColorModal')?.classList.add('show');
+        setTimeout(() => {
+            const hexEl = document.getElementById('ccHex');
+            if (hexEl) { hexEl.focus(); hexEl.select(); }
+        }, 90);
+    }
+
+    closeCustomColorPicker() {
+        const modal = document.getElementById('customColorModal');
+        if (modal) {
+            modal.classList.add('closing');
+            setTimeout(() => { modal.classList.remove('show'); modal.classList.remove('closing'); }, 230);
+        }
+    }
+
+    applyCustomColor() {
+        if (!this._ccState) return;
+        const rgb = hsvToRgb(this._ccState.h, this._ccState.s, this._ccState.v);
+        const hex = rgbToHexColor(rgb.r, rgb.g, rgb.b);
+        const fn = this._ccState.apply;
+        this.closeCustomColorPicker();
+        if (fn) { try { fn(hex); } catch (e) {} }
     }
 
     
@@ -7122,30 +7688,27 @@ class SlidesApp {
             document.getElementById('bulletListBtn')?.classList.toggle('active', effectiveListType === 'ul');
             document.getElementById('numberListBtn')?.classList.toggle('active', effectiveListType === 'ol');
             
-            const ffVal = document.getElementById('fontFamilyDropdown')?.querySelector('.dropdown-value');
-            if (ffVal) ffVal.textContent = el.fontFamily || 'DM Sans';
+            const ffDd = document.getElementById('fontFamilyDropdown');
+            const ffVal = ffDd?.querySelector('.dropdown-value');
+            if (ffVal) {
+                const ff = (this.editingId && this._selectionComputed('fontFamily')) || el.fontFamily || 'DM Sans';
+                ffVal.textContent = this._fontLabelFor(ffDd, ff);
+            }
             
             const fsVal = document.getElementById('fontSizeDropdown')?.querySelector('.dropdown-value');
-            if (fsVal) fsVal.textContent = el.fontSize || 24;
-            
-            const fcBtn = document.querySelector('#fontColorDropdown .ms-dropdown-btn');
-            const fcSwatch = fcBtn?.querySelector('.color-preview');
-            if (fcSwatch) {
-                fcSwatch.style.background = el.color || '#000000';
-                fcSwatch.style.border = '';
-            }
-            
-            const hlBtn = document.querySelector('#highlightColorDropdown .ms-dropdown-btn');
-            const hlSwatch = hlBtn?.querySelector('.color-preview');
-            if (hlSwatch) {
-                if (el.highlight) {
-                    hlSwatch.style.background = el.highlight;
-                    hlSwatch.style.border = '';
-                } else {
-                    hlSwatch.style.background = 'transparent';
-                    hlSwatch.style.border = '1px solid #ccc';
+            if (fsVal) {
+                let fs = el.fontSize || 24;
+                if (this.editingId) {
+                    const live = parseFloat(this._selectionComputed('fontSize'));
+                    if (isFinite(live) && live > 0) fs = Math.round(live * 10) / 10;
                 }
+                fsVal.textContent = fs;
             }
+            
+            const textTint = this.editingId ? this._selectionTint('color') : (el.color || '');
+            const highlightTint = this.editingId ? this._selectionTint('backgroundColor') : (el.highlight || '');
+            this._syncColorDropdown(document.getElementById('fontColorDropdown'), textTint);
+            this._syncColorDropdown(document.getElementById('highlightColorDropdown'), highlightTint);
         }
 
         

@@ -506,6 +506,7 @@ function fmtDateTokens(toks, serial) {
       }
       case 'sec': out += String(d.getUTCSeconds()).padStart(Math.max(2, n), '0'); break;
       case 'ampm': out += (ampm || (d.getUTCHours() >= 12 ? 'PM' : 'AM')); break;
+      case 'slash': out += '/'; break;
       default: break;
     }
   }
@@ -3570,10 +3571,12 @@ function drawCellContent(sh, ctx, r, c, rect, L, clip) {
       if (!sh.cols.visible(cc)) continue;
       extW += colScreenW(sh, cc);
     }
-    const startX = align === 'right' ? edge - (tw) : edge;
+    const spill = Math.max(0, extW - rect.w);
+    const clipX = align === 'right' ? rect.x - spill : rect.x;
+    const clipW = rect.w + spill;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(align === 'right' ? Math.min(startX, rect.x) : rect.x, rect.y, Math.max(extW, tw + pad), rect.h);
+    ctx.rect(clipX, rect.y, clipW, rect.h);
     ctx.clip();
     ctx.textAlign = align;
     ctx.fillText(info.text, tx, textY);
@@ -4325,6 +4328,12 @@ R.canvas.addEventListener('wheel', e => {
 
 R.canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
+  e.stopPropagation();
+  const p = gridPos(e);
+  const hit = hitTest(p.x, p.y);
+  closePopups();
+  hideGlobalContextMenu();
+  handleRightClick(e, hit);
 });
 }
 
@@ -9150,6 +9159,61 @@ function importFileDialog() {
   });
   input.click();
 }
+function typeFromText(txt) {
+  const t = String(txt).trim();
+  if (t === '') return { v: null };
+  if (/^-?(\d{1,3}(,\d{3})*|\d+)(\.\d+)?([eE][+-]?\d+)?$/.test(t) && /\d/.test(t)) return { v: Number(t.replace(/,/g, '')) };
+  const d = tryParseDateStr(t);
+  if (d != null) return { v: d, s: { numberFormat: NUMCAT.shortDate, numFmtCat: 'shortDate' } };
+  return { v: txt };
+}
+function parseDelimited(text, delim) {
+  const rows = [];
+  let row = [], field = '', inQ = false;
+  text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === delim) { row.push(field); field = ''; }
+    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+async function importCsv(file) {
+  const text = (await file.text()).replace(/^\uFEFF/, '');
+  const sample = text.slice(0, 5000);
+  const counts = { ',': 0, ';': 0, '\t': 0, '|': 0 };
+  let inQ = false;
+  for (const ch of sample) { if (ch === '"') inQ = !inQ; else if (!inQ && counts[ch] != null) counts[ch]++; }
+  let delim = ',';
+  let best = 0;
+  for (const d in counts) if (counts[d] > best) { best = counts[d]; delim = d; }
+  const rows = parseDelimited(text, delim);
+  if (!rows.length) { toast('The file appears to be empty', 'warn'); return; }
+  const base = file.name.replace(/\.[^.]+$/, '') || 'Imported';
+  const sh = makeSheet(uniqueSheetName(base.slice(0, 24)));
+  const maxCols = Math.min(1000, Math.max(...rows.map(r => r.length)));
+  const rowLimit = Math.min(rows.length, MAX_ROWS);
+  for (let r = 0; r < rowLimit; r++) {
+    for (let c = 0; c < Math.min(rows[r].length, maxCols); c++) {
+      const tv = typeFromText(rows[r][c]);
+      if (tv.v != null) writeCell(sh, r, c, tv);
+    }
+  }
+  sh.usedMax = { r: Math.max(0, rowLimit - 1), c: Math.max(0, maxCols - 1) };
+  WB.sheets.push(sh);
+  setActiveSheet(sh.id);
+  updateSheetTabBar();
+  rebuildAllDeps();
+  Persistence.markDirty();
+  toast('Imported "' + file.name + '" — ' + rowLimit + ' rows into sheet "' + sh.name + '"', 'success', 4200);
+  try { window.EmeraldHistory.action('Imported spreadsheet'); } catch (_) {}
+}
 async function importXlsx(file) {
   const buf = await file.arrayBuffer();
 
@@ -9783,6 +9847,7 @@ function buildMenuItems(items) {
 }
 function showPopupMenu(items, x, y) {
   closePopups();
+  closeSheetTabContextMenu();
   const pop = el('<div class="popup" role="menu"></div>');
   pop.appendChild(buildMenuItems(items));
   const root = $('#popup-root');
@@ -9797,38 +9862,67 @@ function showPopupMenu(items, x, y) {
   return pop;
 }
 
-function showSheetTabContextMenu(x, y, sh, tab) {
+const CTX_TITLE_ICON = {
+  sheet: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/>',
+  col: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16"/>',
+  row: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16"/>',
+  cell: '<rect x="4" y="4" width="16" height="16" rx="1"/><rect x="9" y="9" width="6" height="6" rx=".6" fill="currentColor" stroke="none" opacity=".32"/>'
+};
+function hideGlobalContextMenu() {
+  try { if (typeof hideContextMenu === 'function') hideContextMenu(); } catch (_) {}
+}
+function rangeLabel(r1, c1, r2, c2) {
+  const a = colName(c1) + (r1 + 1), b = colName(c2) + (r2 + 1);
+  return a === b ? a : a + ':' + b;
+}
+function showContextMenuPanel(opts) {
   closePopups();
-  const menu = el('<div class="rightclick-menu" role="menu" style="display:block;pointer-events:auto;"></div>');
+  closeSheetTabContextMenu();
+  hideGlobalContextMenu();
+  const menu = el('<div class="rightclick-menu sheet-context-menu" role="menu" style="display:block;pointer-events:auto;"></div>');
   const section = el('<div class="context-section"></div>');
   const title = el('<span class="context-title"></span>');
-  title.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;display:inline-block"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/></svg> Sheet';
+  const shapes = CTX_TITLE_ICON[opts.icon] || CTX_TITLE_ICON.sheet;
+  title.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' + shapes + '</svg><span></span>';
+  title.lastChild.textContent = opts.title;
   section.appendChild(title);
-  const makeItem = (label, action, danger) => {
+  for (const it of opts.items) {
+    if (!it || it.sep) continue;
     const a = el('<a></a>');
-    a.textContent = label;
-    if (danger) a.classList.add('ctx-danger');
-    a.addEventListener('click', (ev) => { ev.stopPropagation(); closeSheetTabContextMenu(); if (action) action(); });
-    return a;
-  };
-
-  section.appendChild(makeItem('Insert Sheet', () => addSheet(sh.id)));
-  section.appendChild(makeItem('Delete Sheet', () => deleteSheetById(sh.id), true));
-  section.appendChild(makeItem('Rename', () => beginTabRename(sh, tab)));
-  section.appendChild(makeItem('Duplicate', () => duplicateSheetById(sh.id)));
-  section.appendChild(makeItem('Move Left', () => moveSheetDelta(sh.id, -1)));
-  section.appendChild(makeItem('Move Right', () => moveSheetDelta(sh.id, 1)));
+    const label = el('<span class="ctx-label"></span>');
+    label.textContent = it.label;
+    a.appendChild(label);
+    if (it.danger) a.classList.add('ctx-danger');
+    if (it.disabled) a.classList.add('ctx-disabled');
+    a.setAttribute('role', 'menuitem');
+    if (it.disabled) a.setAttribute('aria-disabled', 'true');
+    else a.addEventListener('click', ev => { ev.stopPropagation(); closeSheetTabContextMenu(); if (it.action) it.action(); });
+    section.appendChild(a);
+  }
   menu.appendChild(section);
   document.body.appendChild(menu);
-  menu.style.left = clamp(x, 4, window.innerWidth - menu.offsetWidth - 6) + 'px';
-  menu.style.top = clamp(y, 4, window.innerHeight - menu.offsetHeight - 6) + 'px';
+  menu.style.left = clamp(opts.x, 4, window.innerWidth - menu.offsetWidth - 6) + 'px';
+  menu.style.top = clamp(opts.y, 4, window.innerHeight - menu.offsetHeight - 6) + 'px';
   activeSheetTabContextMenu = menu;
   setTimeout(() => {
     const closer = ev => { if (activeSheetTabContextMenu && !activeSheetTabContextMenu.contains(ev.target)) closeSheetTabContextMenu(); };
     document.addEventListener('mousedown', closer, true);
-    activeSheetTabContextMenu._closer = closer;
+    menu._closer = closer;
   }, 0);
   return menu;
+}
+function showSheetTabContextMenu(x, y, sh, tab) {
+  showContextMenuPanel({
+    x, y, icon: 'sheet', title: 'Sheet',
+    items: [
+      { label: 'Insert Sheet', action: () => addSheet(sh.id) },
+      { label: 'Delete Sheet', danger: true, action: () => deleteSheetById(sh.id) },
+      { label: 'Rename', action: () => beginTabRename(sh, tab) },
+      { label: 'Duplicate', action: () => duplicateSheetById(sh.id) },
+      { label: 'Move Left', action: () => moveSheetDelta(sh.id, -1) },
+      { label: 'Move Right', action: () => moveSheetDelta(sh.id, 1) }
+    ]
+  });
 }
 function closeSheetTabContextMenu() {
   if (activeSheetTabContextMenu) {
@@ -9840,63 +9934,67 @@ function closeSheetTabContextMenu() {
 }
 function showCellContextMenu(x, y) {
   const shCtx = activeSheet();
+  const rg = activeSelRange();
   const hasNote = !!noteAt(shCtx, SEL.active.r, SEL.active.c);
   const cell = shCtx.cells.get(key(SEL.active.r, SEL.active.c));
   const isFormula = !!(cell && cell.f);
-  const valTxt = displayValue(shCtx, SEL.active.r, SEL.active.c).text;
-  showPopupMenu([
-    { label: 'Cut', icon: 'cut', shortcut: 'Ctrl+X', action: () => doCopy(true) },
-    { label: 'Copy', icon: 'copy', shortcut: 'Ctrl+C', action: () => doCopy(false) },
-    { label: 'Paste', icon: 'paste', shortcut: 'Ctrl+V', action: () => { armPaste(); toast('Press Ctrl+V to paste', 'info', 1600); } },
-    { sep: true },
-    { label: 'Insert Row Above', icon: 'rowInsert', action: () => insertRowsAt('above') },
-    { label: 'Insert Row Below', icon: 'rowInsert', action: () => insertRowsAt('below') },
-    { label: 'Insert Column Before', icon: 'colInsert', action: () => insertColsAt('left') },
-    { label: 'Insert Column After', icon: 'colInsert', action: () => insertColsAt('right') },
-    { sep: true },
-    { label: 'Delete Rows', icon: 'rowDelete', action: () => { const rows = selRows(); deleteRows(rows[0], rows.length); } },
-    { label: 'Delete Columns', icon: 'colDelete', action: () => { const cols = selCols(); deleteCols(cols[0], cols.length); } },
-    { sep: true },
-    { label: 'New Comment', icon: 'comment', shortcut: 'Shift+F2', action: () => openCommentDialog(SEL.active.r, SEL.active.c) },
-    hasNote ? { label: 'Reply to Comment…', icon: 'comment', action: () => { showNoteThreadPopover(shCtx, SEL.active.r, SEL.active.c, cellScreenRect(shCtx, SEL.active.r, SEL.active.c), true); } } : null,
-    hasNote ? { label: 'Delete Note', icon: 'clear', action: () => { setNote(shCtx, SEL.active.r, SEL.active.c, ''); toast('Note deleted', 'info', 1200); } } : null,
-    { label: 'Merge Across', icon: 'merge', action: () => mergeSelection('across') },
-    { label: 'Unmerge', icon: 'unmerge', action: () => mergeSelection('unmerge') },
-    { sep: true },
-    { sep: true },
-    { label: 'Trace Precedents', icon: 'auditPrec', disabled: !isFormula, action: () => { Audit.mode = 'prec'; requestPaint(); } },
-    { label: 'Trace Dependents', icon: 'auditDep', action: () => { Audit.mode = Audit.mode === 'dep' ? null : 'dep'; requestPaint(); } }
-  ], x, y);
+  const multi = rg.r1 !== rg.r2 || rg.c1 !== rg.c2;
+  showContextMenuPanel({
+    x, y, icon: 'cell',
+    title: (multi ? 'Cells ' : 'Cell ') + rangeLabel(rg.r1, rg.c1, rg.r2, rg.c2),
+    items: [
+      { label: 'Cut', action: () => doCopy(true) },
+      { label: 'Copy', action: () => doCopy(false) },
+      { label: 'Paste', action: () => { armPaste(); toast('Press Ctrl+V to paste', 'info', 1600); } },
+      { label: 'Insert Row Above', action: () => insertRowsAt('above') },
+      { label: 'Insert Row Below', action: () => insertRowsAt('below') },
+      { label: 'Insert Column Before', action: () => insertColsAt('left') },
+      { label: 'Insert Column After', action: () => insertColsAt('right') },
+      { label: 'Delete Rows', danger: true, action: () => { const rows = selRows(); deleteRows(rows[0], rows.length); } },
+      { label: 'Delete Columns', danger: true, action: () => { const cols = selCols(); deleteCols(cols[0], cols.length); } },
+      { label: 'New Comment', action: () => openCommentDialog(SEL.active.r, SEL.active.c) },
+      hasNote ? { label: 'Reply to Comment…', action: () => { showNoteThreadPopover(shCtx, SEL.active.r, SEL.active.c, cellScreenRect(shCtx, SEL.active.r, SEL.active.c), true); } } : null,
+      hasNote ? { label: 'Delete Note', action: () => { setNote(shCtx, SEL.active.r, SEL.active.c, ''); toast('Note deleted', 'info', 1200); } } : null,
+      { label: 'Merge Across', action: () => mergeSelection('across') },
+      { label: 'Unmerge', action: () => mergeSelection('unmerge') },
+      { label: 'Trace Precedents', disabled: !isFormula, action: () => { Audit.mode = 'prec'; requestPaint(); } },
+      { label: 'Trace Dependents', action: () => { Audit.mode = Audit.mode === 'dep' ? null : 'dep'; requestPaint(); } }
+    ]
+  });
 }
 function showRowContextMenu(x, y) {
   const rows = selRows();
-  showPopupMenu([
-    { label: 'Insert Rows Above', icon: 'rowInsert', action: () => insertRowsAt('above') },
-    { label: 'Insert Rows Below', icon: 'rowInsert', action: () => insertRowsAt('below') },
-    { label: 'Delete Rows', icon: 'rowDelete', action: () => deleteRows(rows[0], rows.length) },
-    { sep: true },
-    { sep: true },
-    { label: 'Row Height…', icon: 'grid', action: () => promptRowHeight() },
-    { label: 'AutoFit Row Height', icon: 'grid', action: () => { rows.forEach(r => autoFitSize('row', r)); } },
-    { sep: true },
-    { label: 'Hide Rows', icon: 'eyeOff', action: () => setRowsHidden(rows, true) },
-    { label: 'Unhide Rows', icon: 'eye', action: () => unhideRowsMenu(x, y) }
-  ], x, y);
+  const multi = rows.length > 1;
+  showContextMenuPanel({
+    x, y, icon: 'row',
+    title: (multi ? 'Rows ' : 'Row ') + (multi ? (rows[0] + 1) + ':' + (rows[rows.length - 1] + 1) : (rows[0] + 1)),
+    items: [
+      { label: 'Insert Rows Above', action: () => insertRowsAt('above') },
+      { label: 'Insert Rows Below', action: () => insertRowsAt('below') },
+      { label: 'Delete Rows', danger: true, action: () => deleteRows(rows[0], rows.length) },
+      { label: 'Row Height…', action: () => promptRowHeight() },
+      { label: 'AutoFit Row Height', action: () => { rows.forEach(r => autoFitSize('row', r)); } },
+      { label: 'Hide Rows', action: () => setRowsHidden(rows, true) },
+      { label: 'Unhide Rows', action: () => unhideRowsMenu(x, y) }
+    ]
+  });
 }
 function showColContextMenu(x, y) {
   const cols = selCols();
-  showPopupMenu([
-    { label: 'Insert Columns Left', icon: 'colInsert', action: () => insertColsAt('left') },
-    { label: 'Insert Columns Right', icon: 'colInsert', action: () => insertColsAt('right') },
-    { label: 'Delete Columns', icon: 'colDelete', action: () => deleteCols(cols[0], cols.length) },
-    { sep: true },
-    { sep: true },
-    { label: 'Column Width…', icon: 'grid', action: () => promptColWidth() },
-    { label: 'AutoFit Column Width', icon: 'grid', action: () => { cols.forEach(c => autoFitSize('col', c)); } },
-    { sep: true },
-    { label: 'Hide Columns', icon: 'eyeOff', action: () => setColsHidden(cols, true) },
-    { label: 'Unhide Columns', icon: 'eye', action: () => unhideColsMenu(x, y) }
-  ], x, y);
+  const multi = cols.length > 1;
+  showContextMenuPanel({
+    x, y, icon: 'col',
+    title: (multi ? 'Columns ' : 'Column ') + (multi ? colName(cols[0]) + ':' + colName(cols[cols.length - 1]) : colName(cols[0])),
+    items: [
+      { label: 'Insert Columns Left', action: () => insertColsAt('left') },
+      { label: 'Insert Columns Right', action: () => insertColsAt('right') },
+      { label: 'Delete Columns', danger: true, action: () => deleteCols(cols[0], cols.length) },
+      { label: 'Column Width…', action: () => promptColWidth() },
+      { label: 'AutoFit Column Width', action: () => { cols.forEach(c => autoFitSize('col', c)); } },
+      { label: 'Hide Columns', action: () => setColsHidden(cols, true) },
+      { label: 'Unhide Columns', action: () => unhideColsMenu(x, y) }
+    ]
+  });
 }
 function unhideRowsMenu(x, y) {
   const sh = activeSheet();

@@ -3164,3 +3164,24 @@ body.no-active-wb #app {
   }
   #sheet-tabs::-webkit-scrollbar { display: none; }
 }
+
+/* Grid / sheet context menus — same design language as the sheet-tab menu */
+.sheet-context-menu {
+  min-width: 240px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet-context-menu .context-title {
+  gap: 8px;
+  padding: 8px 16px 6px;
+}
+.sheet-context-menu .context-title svg {
+  width: 13px;
+  height: 13px;
+  opacity: .8;
+}
+.sheet-context-menu a.ctx-disabled {
+  opacity: .45;
+  pointer-events: none;
+}
