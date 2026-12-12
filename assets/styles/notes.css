@@ -2848,6 +2848,8 @@
         pointer-events: none;
         z-index: 10;
         cursor: crosshair;
+        touch-action: none;
+        background: transparent;
     }
     #drawingCanvas.eraser-active {
         cursor: crosshair;
@@ -3016,29 +3018,6 @@
     table.em-floating .table-drag-handle {
         display: flex;
     }
-    #canvasDragHandle {
-        display: none;
-        position: absolute;
-        z-index: 20;
-        background: rgba(162, 28, 175, 0.9);
-        color: #fff;
-        border-radius: 6px;
-        padding: 4px 10px;
-        font-size: 11px;
-        font-family: 'DM Sans', sans-serif;
-        font-weight: 500;
-        cursor: move;
-        align-items: center;
-        gap: 5px;
-        user-select: none;
-        white-space: nowrap;
-        top: 8px;
-        right: 8px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-    }
-    #canvasDragHandle.visible {
-        display: flex;
-    }
     #fontFamilyDropdown .ms-dropdown-menu {
         max-height: 320px;
         overflow-y: auto;
@@ -3127,19 +3106,6 @@
         transition: opacity 0s !important;
         opacity: 0 !important;
     }
-    #canvasResizeHandle {
-        display: none;
-        position: absolute;
-        z-index: 21;
-        width: 14px;
-        height: 14px;
-        background: var(--ui-accent);
-        border: 2px solid #fff;
-        border-radius: 3px;
-        cursor: se-resize;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.18);
-    }
-    #canvasResizeHandle.visible { display: block; }
     #drawingCanvas { background: transparent; }
     .img-resize-wrapper.selected {
         outline: 2px solid var(--ui-accent);

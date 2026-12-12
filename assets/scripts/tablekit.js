@@ -255,6 +255,9 @@
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
       e.stopPropagation();
+      try {
+        if (e.pointerId != null && self.$grab.setPointerCapture) self.$grab.setPointerCapture(e.pointerId);
+      } catch (err) {}
       self._beginGrab(e);
     });
 
@@ -263,6 +266,9 @@
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
       e.stopPropagation();
+      try {
+        if (e.pointerId != null && self.$corner.setPointerCapture) self.$corner.setPointerCapture(e.pointerId);
+      } catch (err) {}
       self._beginCorner(e);
     });
 
@@ -299,6 +305,10 @@
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && self.drag && self.drag.mode === 'grab' && self.drag.moved) {
+        self._cancelGrab();
+        return;
+      }
       if (e.key === 'Escape' && (self.selected || self.focused)) {
         self._deselect();
         self.focused = null;
@@ -500,6 +510,139 @@
     this._setHover(null);
   };
 
+  // Object-drag mode (Word/Google Docs style): from pointerdown until
+  // pointerup, text selection is suppressed everywhere and the caret is
+  // left untouched, so dragging a table can never sweep a text selection
+  // across the document.
+  Kit.prototype._setDragUi = function (on, cursor) {
+    if (on) {
+      if (!document.body.classList.contains('emtk-dragging')) {
+        this._prevBodyUserSelect = document.body.style.userSelect;
+        this._prevBodyWebkitUserSelect = document.body.style.webkitUserSelect;
+      }
+      document.body.classList.add('emtk-dragging');
+      document.body.style.userSelect = 'none';
+      document.body.style.webkitUserSelect = 'none';
+      this.root.style.cursor = cursor || '';
+    } else {
+      document.body.classList.remove('emtk-dragging');
+      document.body.style.userSelect = this._prevBodyUserSelect || '';
+      document.body.style.webkitUserSelect = this._prevBodyWebkitUserSelect || '';
+      this.root.style.cursor = '';
+      this._lastCur = '';
+    }
+  };
+
+  Kit.prototype._releaseCapture = function (el, pointerId) {
+    try {
+      if (el && pointerId != null && el.hasPointerCapture && el.hasPointerCapture(pointerId)) {
+        el.releasePointerCapture(pointerId);
+      }
+    } catch (err) {}
+  };
+
+  Kit.prototype._saveSelection = function () {
+    try {
+      var sel = window.getSelection();
+      if (sel && sel.rangeCount) return sel.getRangeAt(0).cloneRange();
+    } catch (err) {}
+    return null;
+  };
+
+  Kit.prototype._restoreSelection = function (rng) {
+    if (!rng) return;
+    try {
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(rng);
+    } catch (err) {}
+  };
+
+  // Put a table back in normal flow: undo the absolute "floating" styles
+  // _detach() applied (or a legacy persisted float), keeping its explicit
+  // width / fixed layout from ensureFixed().
+  Kit.prototype._clearFloatStyles = function (t) {
+    var prev = t.__emtkPrev || {};
+    t.style.position = prev.position || '';
+    t.style.left = prev.left || '';
+    t.style.top = prev.top || '';
+    t.style.margin = prev.margin || '';
+    t.style.zIndex = prev.zIndex || '';
+    t.style.maxWidth = prev.maxWidth || '';
+    delete t.__emtkPrev;
+  };
+
+  // Reserve the table's in-flow footprint while it is dragged as a ghost.
+  // Without this, position:absolute takes the table out of flow and the
+  // text below jumps up and merges with the text above it.
+  Kit.prototype._makePlaceholder = function (t) {
+    var ph = document.createElement('div');
+    ph.className = 'emtk-placeholder';
+    ph.setAttribute('aria-hidden', 'true');
+    ph.setAttribute('contenteditable', 'false');
+    var cs = window.getComputedStyle(t);
+    ph.style.height = px(Math.max(0, t.offsetHeight));
+    // Carry the table's own vertical margins so neighbours collapse
+    // around the hole exactly as they did around the table.
+    ph.style.marginTop = px(parseFloat(cs.marginTop) || 0);
+    ph.style.marginBottom = px(parseFloat(cs.marginBottom) || 0);
+    return ph;
+  };
+
+  // Insertion slot (before/after a flow block) for a pointer position.
+  // The dragged table itself never participates: it is the ghost, and the
+  // placeholder only marks where it came from.
+  Kit.prototype._slotForPoint = function (table, placeholder, x, y) {
+    var container = table.parentElement;
+    if (!container) return null;
+    function excluded(el) { return el === table || el === placeholder; }
+
+    var caretNode = null;
+    try {
+      if (document.caretRangeFromPoint) {
+        var r = document.caretRangeFromPoint(x, y);
+        if (r) caretNode = r.startContainer;
+      } else if (document.caretPositionFromPoint) {
+        var p = document.caretPositionFromPoint(x, y);
+        if (p) caretNode = p.offsetNode;
+      }
+    } catch (err) {}
+
+    if (caretNode && container.contains(caretNode)) {
+      var el = caretNode.nodeType === 1 ? caretNode : caretNode.parentElement;
+      while (el && el !== container && el.parentElement !== container) el = el.parentElement;
+      if (el && el !== container && el.parentElement === container &&
+          !excluded(el) && !el.contains(table)) {
+        var rect = el.getBoundingClientRect();
+        if (rect.height > 0 || rect.width > 0) {
+          return {
+            container: container, ref: el,
+            before: y < rect.top + rect.height / 2
+          };
+        }
+      }
+    }
+
+    var kids = [];
+    for (var i = 0; i < container.children.length; i++) {
+      var c = container.children[i];
+      if (!excluded(c)) kids.push(c);
+    }
+    if (!kids.length) return { container: container, ref: null, before: true };
+    for (var j = 0; j < kids.length; j++) {
+      var cr = kids[j].getBoundingClientRect();
+      if (cr.width === 0 && cr.height === 0) continue;
+      if (y < cr.top + cr.height / 2) return { container: container, ref: kids[j], before: true };
+    }
+    return { container: container, ref: kids[kids.length - 1], before: false };
+  };
+
+  Kit.prototype._updateDropSlot = function (e) {
+    var d = this.drag, t = this.table;
+    if (!d || !d.moved || !t || !e) return;
+    d.slot = this._slotForPoint(t, d.placeholder || null, e.clientX, e.clientY);
+  };
+
   Kit.prototype._beginBorderDrag = function (e) {
     var h = this.hover;
     if (!h) return;
@@ -527,15 +670,15 @@
 
     this.drag = d;
     this._setHover(null);
-    this.root.style.cursor = d.mode === 'col' ? 'col-resize' : 'row-resize';
     this._sync();
-    document.body.style.userSelect = 'none';
+    this._setDragUi(true, d.mode === 'col' ? 'col-resize' : 'row-resize');
     this._hookWindow(this._onBorderMove.bind(this), this._onDragUp.bind(this));
   };
 
   Kit.prototype._onBorderMove = function (e) {
     var d = this.drag, t = this.table;
     if (!d) return;
+    if (e.cancelable) e.preventDefault();
     if (d.mode === 'col') {
       var dx = (e.clientX - d.startX) / d.zoom;
       if (d.edge) {
@@ -565,10 +708,10 @@
 
   Kit.prototype._onDragUp = function () {
     var mode = this.drag && this.drag.mode;
+    var pointerId = this.drag && this.drag.pointerId;
     this.drag = null;
-    document.body.style.userSelect = '';
-    this.root.style.cursor = '';
-    this._lastCur = '';
+    this._setDragUi(false);
+    if (mode === 'corner') this._releaseCapture(this.$corner, pointerId);
     this._setHover(null);
     this._unhookWindow();
     this._sync();
@@ -585,6 +728,7 @@
     }
     this.drag = {
       mode: 'corner',
+      pointerId: e.pointerId,
       zoom: zoomOf(t),
       cols: cols,
       baseW: t.offsetWidth,
@@ -592,14 +736,14 @@
       startX: e.clientX,
       startY: e.clientY
     };
-    this.root.style.cursor = 'nwse-resize';
-    document.body.style.userSelect = 'none';
+    this._setDragUi(true, 'nwse-resize');
     this._hookWindow(this._onCornerMove.bind(this), this._onDragUp.bind(this));
   };
 
   Kit.prototype._onCornerMove = function (e) {
     var d = this.drag, t = this.table;
     if (!d) return;
+    if (e.cancelable) e.preventDefault();
     var dx = (e.clientX - d.startX) / d.zoom;
     var f = d.baseW > 0 ? (d.baseW + dx) / d.baseW : 1;
 
@@ -678,27 +822,66 @@
   };
 
   Kit.prototype._beginGrab = function (e) {
-    this.drag = {
+    var t = this.table;
+    var d = {
       mode: 'grab',
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      moved: false
+      moved: false,
+      wasSelected: this.selected,
+      savedSelection: this._saveSelection(),
+      wasFloating: isFloating(t),
+      placeholder: null,
+      slot: null
     };
-    this._hookWindow(this._onGrabMove.bind(this), this._onGrabUp.bind(this));
+    if (d.wasFloating && t) {
+      d.floatSnapshot = {
+        position: t.style.position,
+        left: t.style.left,
+        top: t.style.top,
+        margin: t.style.margin,
+        zIndex: t.style.zIndex,
+        maxWidth: t.style.maxWidth
+      };
+    }
+    this.drag = d;
+    // Suppress text selection from the first pixel of the drag, not only
+    // once the move threshold is crossed (see _setDragUi).
+    this._setDragUi(true, 'grabbing');
+    this._hookWindow(
+      this._onGrabMove.bind(this),
+      this._onGrabUp.bind(this),
+      this._cancelGrab.bind(this)
+    );
   };
 
   Kit.prototype._onGrabMove = function (e) {
     var d = this.drag, t = this.table;
     if (!d || !t) return;
+    if (e.cancelable) e.preventDefault();
 
     if (!d.moved) {
       if (Math.abs(e.clientX - d.startX) <= CLICK_TOL &&
           Math.abs(e.clientY - d.startY) <= CLICK_TOL) return;
       d.moved = true;
-      document.body.style.userSelect = 'none';
 
       if (!isFloating(t)) {
+        // Hold the table's place in the flow while the ghost moves, so
+        // the text below does not jump up and merge with the text above.
+        // Order matters: measure the placeholder and detach (which reads
+        // the table's rect as the ghost's base position) BEFORE inserting
+        // the placeholder — inserting it first would push the table down
+        // by the placeholder's height and offset the whole drag by that
+        // much, making the ghost trail far below the pointer and snap
+        // back up on drop. All of this is synchronous, so the text below
+        // never repaints into the vacated space.
+        var ph = this._makePlaceholder(t);
         var info = this._detach(t);
+        if (t.parentNode) {
+          t.parentNode.insertBefore(ph, t);
+          d.placeholder = ph;
+        }
         d.cb = info.cb;
         d.zoom = info.zoom;
         d.baseLeft = info.left;
@@ -713,6 +896,10 @@
         d.w = t.offsetWidth;
         d.h = t.offsetHeight;
       }
+      // The real table now follows the pointer as a ghost (see
+      // .emtk-ghost in tablekit.css); pointer-events are off so hit
+      // testing for the drop slot sees the text underneath it.
+      t.classList.add('emtk-ghost');
     }
 
     var dx = (e.clientX - d.startX) / d.zoom;
@@ -733,56 +920,124 @@
     t.style.left = px(left);
     t.style.top = px(top);
     this._sync();
+    this._updateDropSlot(e);
   };
 
-  Kit.prototype._onGrabUp = function () {
+  Kit.prototype._onGrabUp = function (e) {
     var d = this.drag;
-    this._unhookWindow();
-    this.drag = null;
-    document.body.style.userSelect = '';
+    if (!d) { this._unhookWindow(); return; }
 
-    if (!d) return;
-    if (!d.moved) {
-      var t = this.table;
-      var now = Date.now();
-      var isDouble = this._lastGrab && this._lastGrab.table === t &&
-        (now - this._lastGrab.time) < 350;
-      this._lastGrab = { table: t, time: now };
-
-      if (isDouble && t && isFloating(t)) {
-        this._unfloat(t);
-        return;
-      }
-
-      if (t && this._editable(t)) {
-        try {
-          var rng = document.createRange();
-          rng.selectNode(t);
-          var sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(rng);
-        } catch (err) {  }
-        this.selected = true;
-        this._sync();
-      }
+    if (d.moved) {
+      if (e && typeof e.clientX === 'number') this._updateDropSlot(e);
+      this._finishGrabMove(d, this.table);
       return;
     }
 
+    this._unhookWindow();
+    this.drag = null;
+    this._setDragUi(false);
+    this._releaseCapture(this.$grab, d.pointerId);
+    var t = this.table;
+    var now = Date.now();
+    var isDouble = this._lastGrab && this._lastGrab.table === t &&
+      (now - this._lastGrab.time) < 350;
+    this._lastGrab = { table: t, time: now };
+
+    if (isDouble && t && isFloating(t)) {
+      this._unfloat(t);
+      return;
+    }
+
+    if (t && this._editable(t)) {
+      try {
+        var rng = document.createRange();
+        rng.selectNode(t);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(rng);
+      } catch (err) {  }
+      this.selected = true;
+      this._sync();
+    }
+  };
+
+  // Drop: the ghost becomes a normal in-flow table at the indicated
+  // insertion slot (Google Docs / Word inline-table behaviour). The text
+  // above and below the slot stays above and below the table; nothing
+  // flows underneath it and the placeholder hole is closed.
+  Kit.prototype._finishGrabMove = function (d, t) {
+    this._unhookWindow();
+    this.drag = null;
+    this._setDragUi(false);
+    this._releaseCapture(this.$grab, d && d.pointerId);
+    if (!t || !t.isConnected) return;
+
+    t.classList.remove('emtk-ghost');
+    var ph = d.placeholder;
+    var slot = d.slot;
+    this._clearFloatStyles(t);
+
+    if (slot && slot.container && slot.container.isConnected && t.parentNode) {
+      if (slot.ref && slot.ref.parentElement === slot.container) {
+        slot.container.insertBefore(t, slot.before ? slot.ref : slot.ref.nextSibling);
+      } else if (!slot.ref) {
+        slot.container.appendChild(t);
+      } else if (ph && ph.parentNode) {
+        ph.parentNode.insertBefore(t, ph);
+      }
+    } else if (ph && ph.parentNode) {
+      ph.parentNode.insertBefore(t, ph);
+    }
+    if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+
+    this._refreshFloatHosts();
     this.selected = true;
+    try {
+      var rng = document.createRange();
+      rng.selectNode(t);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(rng);
+    } catch (err) {}
     this._sync();
     this._emit('move');
   };
 
+  // Cancel (pointercancel / Escape mid-drag): put the table exactly back
+  // where it was and restore the selection the drag interrupted.
+  Kit.prototype._cancelGrab = function () {
+    var d = this.drag, t = this.table;
+    if (!d || d.mode !== 'grab') return false;
+    this._unhookWindow();
+    this.drag = null;
+    this._setDragUi(false);
+    this._releaseCapture(this.$grab, d.pointerId);
+    if (!t || !t.isConnected) return true;
+
+    t.classList.remove('emtk-ghost');
+    if (d.placeholder && d.placeholder.parentNode) {
+      this._clearFloatStyles(t);
+      d.placeholder.parentNode.insertBefore(t, d.placeholder);
+      d.placeholder.parentNode.removeChild(d.placeholder);
+    } else if (d.wasFloating && d.floatSnapshot) {
+      var s = d.floatSnapshot;
+      t.style.position = s.position;
+      t.style.left = s.left;
+      t.style.top = s.top;
+      t.style.margin = s.margin;
+      t.style.zIndex = s.zIndex;
+      t.style.maxWidth = s.maxWidth;
+    }
+    this.selected = !!d.wasSelected;
+    this._restoreSelection(d.savedSelection);
+    this._refreshFloatHosts();
+    this._sync();
+    return true;
+  };
+
   Kit.prototype._unfloat = function (t) {
     if (!t || !isFloating(t)) return false;
-    var prev = t.__emtkPrev || {};
-    t.style.position = prev.position || '';
-    t.style.left = prev.left || '';
-    t.style.top = prev.top || '';
-    t.style.margin = prev.margin || '';
-    t.style.zIndex = prev.zIndex || '';
-    t.style.maxWidth = prev.maxWidth || '';
-    delete t.__emtkPrev;
+    this._clearFloatStyles(t);
     this._refreshFloatHosts();
     this.selected = true;
     this._sync();
@@ -796,20 +1051,21 @@
     }
   };
 
-  Kit.prototype._hookWindow = function (onMove, onUp) {
+  Kit.prototype._hookWindow = function (onMove, onUp, onCancel) {
     this._wMove = onMove;
     this._wUp = onUp;
-    window.addEventListener('pointermove', onMove, { passive: true });
+    this._wCancel = onCancel || onUp;
+    // Non-passive so drags can preventDefault (stop native text
+    // selection / scrolling from taking over the drag).
+    window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', this._wCancel);
   };
   Kit.prototype._unhookWindow = function () {
     if (this._wMove) window.removeEventListener('pointermove', this._wMove);
-    if (this._wUp) {
-      window.removeEventListener('pointerup', this._wUp);
-      window.removeEventListener('pointercancel', this._wUp);
-    }
-    this._wMove = this._wUp = null;
+    if (this._wUp) window.removeEventListener('pointerup', this._wUp);
+    if (this._wCancel) window.removeEventListener('pointercancel', this._wCancel);
+    this._wMove = this._wUp = this._wCancel = null;
   };
 
   window.EMTableKit = {

@@ -129,3 +129,31 @@
 .page-content.emtk-has-float {
   overflow: visible;
 }
+
+/* While a table is being dragged it becomes a ghost following the
+   pointer. Its in-flow place is held by .emtk-placeholder (sized and
+   margined like the table), so the text below does not jump up and
+   merge with the text above. On drop the table lands inline at the
+   insertion slot and the placeholder is removed. */
+.emtk-placeholder {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+table.emtk-ghost {
+  pointer-events: none !important;
+  opacity: 0.9;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+  cursor: grabbing;
+}
+
+/* Object-drag mode: no text selection anywhere while dragging. */
+body.emtk-dragging,
+body.emtk-dragging * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}

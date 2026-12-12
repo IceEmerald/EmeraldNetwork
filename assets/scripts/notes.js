@@ -73,7 +73,6 @@ class NotesApp {
         this.setupImageDragDrop();
         this.initTableKit();
         this.setupImageInteractions();
-        this.setupCanvasDragHandle();
         this.setupStatusBar();
         this.setupFindReplace();
         this.renderNotesList();
@@ -3262,7 +3261,7 @@ class NotesApp {
             }
         }
         if (this.isMobile()) this.closeMobileSidebar();
-        if (this.isDrawMode) { this.isDrawMode = false; const tb = document.getElementById('drawToolbar'); if (tb) tb.classList.remove('visible'); const db = document.getElementById('drawBtn'); if (db) db.classList.remove('active'); const te = document.getElementById('textEditor'); if (te) te.contentEditable = 'true'; }
+        if (this.isDrawMode) this.finishDrawing();
         this.loadDrawing();
         this.updateStatusBar();
         this._setOwnerOnlyButtonsVisible(!this.collabMode || this.collabIsOwner || !this.collabNoteVisible || this.currentNoteId !== this.collabNoteId);
@@ -3777,120 +3776,6 @@ class NotesApp {
         }
         return wrapper;
     }
-    setupCanvasDragHandle() {
-        const canvas = document.getElementById('drawingCanvas');
-        const editorContent = canvas ? canvas.parentElement : null;
-        if (!canvas || !editorContent) return;
-        const handle = document.createElement('div');
-        handle.id = 'canvasDragHandle';
-        handle.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5H10V7H8V5ZM14 5H16V7H14V5ZM8 11H10V13H8V11ZM14 11H16V13H14V11ZM8 17H10V19H8V17ZM14 17H16V19H14V17Z"/></svg> Move`;
-        editorContent.appendChild(handle);
-        const resizeHandle = document.createElement('div');
-        resizeHandle.id = 'canvasResizeHandle';
-        editorContent.appendChild(resizeHandle);
-        const positionOverlays = () => {
-            const top = parseInt(canvas.style.top || '0') || 0;
-            const left = parseInt(canvas.style.left || '0') || 0;
-            const w = canvas.offsetWidth || parseInt(canvas.style.width || '0') || 0;
-            const h = canvas.offsetHeight || parseInt(canvas.style.height || '0') || 0;
-            handle.style.top = (top - 24) + 'px';
-            handle.style.left = left + 'px';
-            handle.style.right = '';
-            resizeHandle.style.top = (top + h - 8) + 'px';
-            resizeHandle.style.left = (left + w - 8) + 'px';
-        };
-        let dragging = false;
-        let startX, startY, initTop = 0, initLeft = 0;
-        handle.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            dragging = true;
-            startX = e.clientX;
-            startY = e.clientY;
-            initTop = parseInt(canvas.style.top || '0') || 0;
-            initLeft = parseInt(canvas.style.left || '0') || 0;
-            document.body.style.userSelect = 'none';
-        });
-        document.addEventListener('mousemove', (e) => {
-            if (!dragging) return;
-            const dx = e.clientX - startX;
-            const dy = e.clientY - startY;
-            canvas.style.top = (initTop + dy) + 'px';
-            canvas.style.left = (initLeft + dx) + 'px';
-            positionOverlays();
-        });
-        document.addEventListener('mouseup', () => {
-            if (!dragging) return;
-            dragging = false;
-            document.body.style.userSelect = '';
-            this._persistDrawingMeta();
-            this.debouncedSave();
-        });
-        let resizing = false;
-        let rStartX, rStartY, rStartW = 0, rStartH = 0;
-        resizeHandle.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            resizing = true;
-            rStartX = e.clientX;
-            rStartY = e.clientY;
-            rStartW = canvas.offsetWidth;
-            rStartH = canvas.offsetHeight;
-            document.body.style.userSelect = '';
-            document.body.style.cursor = 'se-resize';
-        });
-        document.addEventListener('mousemove', (e) => {
-            if (!resizing) return;
-            const dw = e.clientX - rStartX;
-            const dh = e.clientY - rStartY;
-            const newW = Math.max(40, rStartW + dw);
-            const newH = Math.max(40, rStartH + dh);
-            canvas.style.width = newW + 'px';
-            canvas.style.height = newH + 'px';
-            positionOverlays();
-        });
-        document.addEventListener('mouseup', () => {
-            if (!resizing) return;
-            resizing = false;
-            document.body.style.cursor = '';
-            this._rebakeCanvasToCSSSize();
-            this._persistDrawingMeta();
-            this.debouncedSave();
-        });
-        const update = () => {
-            const isVisible = canvas.style.display !== 'none' && !this.isDrawMode;
-            if (isVisible) {
-                handle.classList.add('visible');
-                resizeHandle.classList.add('visible');
-                positionOverlays();
-            } else {
-                handle.classList.remove('visible');
-                resizeHandle.classList.remove('visible');
-            }
-        };
-        const observer = new MutationObserver(update);
-        observer.observe(canvas, { attributes: true, attributeFilter: ['style'] });
-        this._updateCanvasOverlays = update;
-    }
-    _rebakeCanvasToCSSSize() {
-        const canvas = document.getElementById('drawingCanvas');
-        if (!canvas || !this.drawCtx) return;
-        const dpr = window.devicePixelRatio || 1;
-        const cssW = canvas.offsetWidth || parseInt(canvas.style.width || '0') || canvas.width;
-        const cssH = canvas.offsetHeight || parseInt(canvas.style.height || '0') || canvas.height;
-        const off = document.createElement('canvas');
-        off.width = canvas.width;
-        off.height = canvas.height;
-        off.getContext('2d').drawImage(canvas, 0, 0);
-        canvas.width = Math.max(1, Math.round(cssW * dpr));
-        canvas.height = Math.max(1, Math.round(cssH * dpr));
-        this.drawCtx.setTransform(1, 0, 0, 1, 0, 0);
-        this.drawCtx.scale(dpr, dpr);
-        this.drawCtx.imageSmoothingEnabled = true;
-        this.drawCtx.imageSmoothingQuality = 'high';
-        this.drawCtx.lineCap = 'round';
-        this.drawCtx.lineJoin = 'round';
-        this.drawCtx.clearRect(0, 0, cssW, cssH);
-        this.drawCtx.drawImage(off, 0, 0, cssW, cssH);
-    }
     showTableModal() {
         const modal = document.getElementById('tableModal');
         const cancelBtn = document.getElementById('tableModalCancel');
@@ -3974,20 +3859,45 @@ class NotesApp {
         this.drawTool = 'pen';
         this.drawColor = '#000000';
         this.drawSize = 2;
-        this._drawPoints = [];
         this._drawingMeta = null;
-        canvas.addEventListener('mousedown', (e) => this.startDraw(e));
-        canvas.addEventListener('mousemove', (e) => this.drawLine(e));
-        canvas.addEventListener('mouseup', () => this.endDraw());
-        canvas.addEventListener('mouseleave', () => this.endDraw());
-        canvas.addEventListener('touchstart', (e) => {
-            this.startDraw(e.touches[0]);
-        }, { passive: true });
-        canvas.addEventListener('touchmove', (e) => {
-            if (this.isDrawing) e.preventDefault();
-            this.drawLine(e.touches[0]);
+        // Drawing is an overlay of vector strokes in editor content-box
+        // coordinates (see _eventToContentXY), persisted per note as
+        // note.drawingStrokes — never baked into the note content as an
+        // image. The overlay canvas covers the editor viewport and is
+        // re-rendered offset by the editor's scroll position, so ink
+        // stays anchored to the text it was drawn over while the whole
+        // (scrollable) note remains drawable.
+        this.drawStrokes = [];
+        this._currentStroke = null;
+        this._drawRenderQueued = false;
+        canvas.addEventListener('pointerdown', (e) => this.startDraw(e));
+        canvas.addEventListener('pointermove', (e) => this.drawLine(e));
+        canvas.addEventListener('pointerup', () => this.endDraw());
+        canvas.addEventListener('pointercancel', () => this.endDraw());
+        canvas.addEventListener('wheel', (e) => {
+            if (!this.isDrawMode) return;
+            e.preventDefault();
+            const scroller = this._drawScroller();
+            if (!scroller) return;
+            const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? (scroller.clientHeight || 400) : 1;
+            scroller.scrollTop += e.deltaY * unit;
+            scroller.scrollLeft += e.deltaX * unit;
         }, { passive: false });
-        canvas.addEventListener('touchend', () => this.endDraw());
+        const drawEditor = document.getElementById('textEditor');
+        if (drawEditor) {
+            drawEditor.addEventListener('scroll', () => this._queueDrawRender(), { passive: true });
+            // Zen mode scrolls .editor-area instead of the editor.
+            const drawArea = drawEditor.closest ? drawEditor.closest('.editor-area') : null;
+            if (drawArea) drawArea.addEventListener('scroll', () => this._queueDrawRender(), { passive: true });
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => {
+                    if (this.isDrawMode || (this.drawStrokes && this.drawStrokes.length)) this._sizeDrawCanvas();
+                }).observe(drawEditor);
+            }
+        }
+        window.addEventListener('resize', () => {
+            if (this.isDrawMode || (this.drawStrokes && this.drawStrokes.length)) this._sizeDrawCanvas();
+        });
         const penBtn = document.getElementById('drawPenBtn');
         const eraserBtn = document.getElementById('drawEraserBtn');
         const clearBtn = document.getElementById('drawClearBtn');
@@ -4011,8 +3921,16 @@ class NotesApp {
             if (canvas) canvas.classList.add('eraser-active');
         });
         if (clearBtn) clearBtn.addEventListener('click', () => {
-            const c = document.getElementById('drawingCanvas');
-            if (c && this.drawCtx) this.drawCtx.clearRect(0, 0, c.width, c.height);
+            // Clear only the current mode's layer (editor doodles vs Zen
+            // doodles are independent).
+            const layer = this._drawLayer();
+            this.drawStrokes = (this.drawStrokes || []).filter(s =>
+                ((s && s.mode === 'zen') ? 'zen' : 'editor') !== layer);
+            this._currentStroke = null;
+            this.isDrawing = false;
+            this._renderDrawStrokes();
+            this._persistDrawingStrokes();
+            this._syncDrawCanvasVisibility();
         });
         if (doneBtn) doneBtn.addEventListener('click', () => this.finishDrawing());
         const colorPresets = document.getElementById('drawColorPresets');
@@ -4047,38 +3965,160 @@ class NotesApp {
             });
         }
     }
-    _configureCanvasForCss(cssW, cssH) {
-        const canvas = document.getElementById('drawingCanvas');
-        if (!canvas || !this.drawCtx) return;
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.max(1, Math.round(cssW * dpr));
-        canvas.height = Math.max(1, Math.round(cssH * dpr));
-        canvas.style.width = cssW + 'px';
-        canvas.style.height = cssH + 'px';
-        this.drawCtx.setTransform(1, 0, 0, 1, 0, 0);
-        this.drawCtx.scale(dpr, dpr);
-        this.drawCtx.imageSmoothingEnabled = true;
-        this.drawCtx.imageSmoothingQuality = 'high';
-        this.drawCtx.lineCap = 'round';
-        this.drawCtx.lineJoin = 'round';
+    _drawEditor() {
+        return document.getElementById('textEditor');
     }
-    resizeCanvas() {
+    // Which element actually scrolls the note: the editor itself in
+    // normal mode; .editor-area in Zen mode, where the editor becomes
+    // overflow:visible / height:auto and its padding centers the column.
+    _drawScroller() {
+        const editor = this._drawEditor();
+        if (!editor) return null;
+        if (document.body.classList.contains('notes-zen')) {
+            const area = editor.closest ? editor.closest('.editor-area') : null;
+            if (area) return area;
+        }
+        return editor;
+    }
+    // Drawings are layered by view mode: strokes drawn in the normal
+    // editor ("cute" doodles) only show in the normal editor, and
+    // strokes drawn in Zen ("scary" doodles) only show in Zen. Strokes
+    // saved before layers existed have no mode and count as editor.
+    _drawLayer() {
+        return document.body.classList.contains('notes-zen') ? 'zen' : 'editor';
+    }
+    _visibleDrawStrokes() {
+        const layer = this._drawLayer();
+        return (this.drawStrokes || []).filter(s =>
+            s === this._currentStroke || ((s && s.mode === 'zen') ? 'zen' : 'editor') === layer);
+    }
+    _syncDrawCanvasVisibility() {
         const canvas = document.getElementById('drawingCanvas');
         if (!canvas) return;
-        const container = canvas.parentElement || document.querySelector('.editor-content');
-        if (!container) return;
-        const cssW = container.offsetWidth || container.clientWidth || 800;
-        const cssH = Math.max(container.offsetHeight || container.clientHeight || 600, 600);
-        let snapshot = null;
-        try { snapshot = canvas.width > 0 ? canvas.toDataURL() : null; } catch (_) {}
-        this._configureCanvasForCss(cssW, cssH);
-        if (snapshot && this.drawCtx) {
-            const img = new Image();
-            img.onload = () => {
-                if (this.drawCtx) this.drawCtx.drawImage(img, 0, 0, cssW, cssH);
-            };
-            img.src = snapshot;
+        const show = this.isDrawMode || this._visibleDrawStrokes().length > 0;
+        canvas.style.display = show ? 'block' : 'none';
+        if (show) this._sizeDrawCanvas();
+    }
+    _sizeDrawCanvas() {
+        const canvas = document.getElementById('drawingCanvas');
+        const editor = this._drawEditor();
+        if (!canvas || !editor || !this.drawCtx) return;
+        const dprCap = window.devicePixelRatio || 1;
+        const maxDev = 15000;
+        const cssW = Math.min(editor.clientWidth, Math.floor(maxDev / dprCap));
+        const cssH = Math.min(editor.clientHeight, Math.floor(maxDev / dprCap));
+        if (!cssW || !cssH) return;
+        canvas.style.left = (editor.offsetLeft + editor.clientLeft) + 'px';
+        canvas.style.top = (editor.offsetTop + editor.clientTop) + 'px';
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(cssW * dpr));
+        const h = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== w || canvas.height !== h || canvas.style.width !== cssW + 'px' || canvas.style.height !== cssH + 'px') {
+            canvas.width = w;
+            canvas.height = h;
+            canvas.style.width = cssW + 'px';
+            canvas.style.height = cssH + 'px';
+            this._drawCssW = cssW;
+            this._drawCssH = cssH;
+            this._drawDpr = dpr;
         }
+        this._renderDrawStrokes();
+    }
+    _queueDrawRender() {
+        if (this._drawRenderQueued) return;
+        this._drawRenderQueued = true;
+        requestAnimationFrame(() => {
+            this._drawRenderQueued = false;
+            this._renderDrawStrokes();
+        });
+    }
+    _applyStrokeStyle(ctx, stroke) {
+        const eraser = stroke.tool === 'eraser';
+        ctx.globalCompositeOperation = eraser ? 'destination-out' : 'source-over';
+        ctx.strokeStyle = stroke.color || '#000000';
+        ctx.fillStyle = eraser ? '#000000' : (stroke.color || '#000000');
+        ctx.lineWidth = eraser ? (stroke.size || 2) * 5 : (stroke.size || 2);
+    }
+    _drawStrokePath(ctx, stroke) {
+        const pts = stroke.pts;
+        if (!pts || !pts.length) return;
+        this._applyStrokeStyle(ctx, stroke);
+        if (pts.length === 1) {
+            ctx.beginPath();
+            ctx.arc(pts[0][0], pts[0][1], Math.max(0.5, ctx.lineWidth / 2), 0, Math.PI * 2);
+            ctx.fill();
+            return;
+        }
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        if (pts.length === 2) {
+            ctx.lineTo(pts[1][0], pts[1][1]);
+        } else {
+            for (let i = 1; i < pts.length - 1; i++) {
+                const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+                const my = (pts[i][1] + pts[i + 1][1]) / 2;
+                ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+            }
+            const last = pts[pts.length - 1];
+            ctx.lineTo(last[0], last[1]);
+        }
+        ctx.stroke();
+    }
+    _renderDrawStrokes() {
+        const canvas = document.getElementById('drawingCanvas');
+        const editor = this._drawEditor();
+        if (!canvas || !editor || !this.drawCtx) return;
+        const cssW = this._drawCssW || canvas.clientWidth;
+        const cssH = this._drawCssH || canvas.clientHeight;
+        if (!cssW || !cssH) return;
+        // Hidden canvas has no layout rect; skip rendering (showing it
+        // via _syncDrawCanvasVisibility re-renders with valid rects).
+        const preRect = canvas.getBoundingClientRect();
+        if (!preRect.width && !preRect.height) return;
+        const dpr = this._drawDpr || window.devicePixelRatio || 1;
+        const ctx = this.drawCtx;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+        const visibleStrokes = this._visibleDrawStrokes();
+        if (!visibleStrokes.length) return;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        // Strokes live in editor content-box coordinates (origin at the
+        // text area, NOT the padding box), so they stay over the same
+        // text when padding/layout changes (e.g. Zen mode's centered
+        // column). Map content-box -> canvas pixels with live rects:
+        // - normal mode: canvas is a viewport layer, editor scrolls
+        //   internally (editor.scroll* shifts the mapping);
+        // - Zen mode: canvas scrolls together with the editor inside
+        //   .editor-area (editor.scroll* stays 0, rects move together,
+        //   so the rect delta term stays ~0 at any scroll position).
+        const edRect = editor.getBoundingClientRect();
+        const cRect = canvas.getBoundingClientRect();
+        const cs = window.getComputedStyle(editor);
+        const padL = parseFloat(cs.paddingLeft) || 0;
+        const padT = parseFloat(cs.paddingTop) || 0;
+        const baseX = (edRect.left + editor.clientLeft - cRect.left) + padL - editor.scrollLeft;
+        const baseY = (edRect.top + editor.clientTop - cRect.top) + padT - editor.scrollTop;
+        ctx.setTransform(dpr, 0, 0, dpr, baseX * dpr, baseY * dpr);
+        // In Zen the text column is centered with wide padding; keep ink
+        // confined to the column itself instead of spilling into the
+        // side margins. (Normal mode keeps the old margin behaviour.)
+        const isZen = this._drawLayer() === 'zen';
+        if (isZen) {
+            const padR = parseFloat(cs.paddingRight) || 0;
+            const padB = parseFloat(cs.paddingBottom) || 0;
+            const contentW = Math.max(0, editor.clientWidth - padL - padR);
+            const contentH = Math.max(0, editor.clientHeight - padT - padB);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, contentW, contentH);
+            ctx.clip();
+        }
+        for (const stroke of visibleStrokes) this._drawStrokePath(ctx, stroke);
+        if (isZen) ctx.restore();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     toggleDrawMode() {
         this.isDrawMode = !this.isDrawMode;
@@ -4087,207 +4127,90 @@ class NotesApp {
         const textEditor = document.getElementById('textEditor');
         const drawBtn = document.getElementById('drawBtn');
         if (this.isDrawMode) {
-            if (canvas) {
-                canvas.style.pointerEvents = 'all';
-                canvas.style.display = 'block';
-                canvas.style.top = '0px';
-                canvas.style.left = '0px';
-            }
-            const note = this.notes.find(n => n.id === this.currentNoteId);
-            const meta = note ? this._getDrawingMeta(note) : null;
-            this.resizeCanvas();
-            if (meta && meta.dataUrl && this.drawCtx) {
-                const img = new Image();
-                img.onload = () => {
-                    if (!this.drawCtx) return;
-                    this.drawCtx.drawImage(img, meta.x || 0, meta.y || 0, meta.w || img.width, meta.h || img.height);
-                };
-                img.src = meta.dataUrl;
-            }
+            if (canvas) { canvas.style.touchAction = 'none'; }
+            this._syncDrawCanvasVisibility();
+            if (canvas) { canvas.style.pointerEvents = 'all'; }
             if (textEditor) { textEditor.contentEditable = 'false'; }
             if (toolbar) toolbar.classList.add('visible');
             if (drawBtn) drawBtn.classList.add('active');
         } else {
-            this._cropAndPersistDrawing();
-            if (canvas) { canvas.style.pointerEvents = 'none'; }
+            if (this.isDrawing) this.endDraw();
+            this._persistDrawingStrokes();
+            if (canvas) {
+                canvas.style.pointerEvents = 'none';
+                canvas.style.touchAction = '';
+            }
             if (textEditor) { textEditor.contentEditable = 'true'; }
             if (toolbar) toolbar.classList.remove('visible');
             if (drawBtn) drawBtn.classList.remove('active');
-            if (this._updateCanvasOverlays) this._updateCanvasOverlays();
+            this._syncDrawCanvasVisibility();
         }
     }
     finishDrawing() { if (this.isDrawMode) this.toggleDrawMode(); }
-    _eventToCssXY(e) {
-        const canvas = document.getElementById('drawingCanvas');
-        const rect = canvas.getBoundingClientRect();
-        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    _eventToContentXY(e) {
+        // Inverse of _renderDrawStrokes' mapping: returns coordinates in
+        // the editor's content box (origin inside the padding), using
+        // live rects so it is correct in normal mode (editor scrolls)
+        // and Zen mode (editor-area scrolls, editor rect moves).
+        const editor = this._drawEditor();
+        const edRect = editor.getBoundingClientRect();
+        const cs = window.getComputedStyle(editor);
+        const padL = parseFloat(cs.paddingLeft) || 0;
+        const padT = parseFloat(cs.paddingTop) || 0;
+        let x = e.clientX - edRect.left - editor.clientLeft - padL + editor.scrollLeft;
+        let y = e.clientY - edRect.top - editor.clientTop - padT + editor.scrollTop;
+        if (this._drawLayer() === 'zen') {
+            // Confine Zen ink to the centered text column (mirrors the
+            // render clip in _renderDrawStrokes).
+            const padR = parseFloat(cs.paddingRight) || 0;
+            const padB = parseFloat(cs.paddingBottom) || 0;
+            const contentW = Math.max(0, editor.clientWidth - padL - padR);
+            const contentH = Math.max(0, editor.clientHeight - padT - padB);
+            x = Math.min(Math.max(x, 0), contentW);
+            y = Math.min(Math.max(y, 0), contentH);
+        } else {
+            x = Math.min(Math.max(x, -padL), Math.max(0, editor.scrollWidth - padL));
+            y = Math.min(Math.max(y, -padT), Math.max(0, editor.scrollHeight - padT));
+        }
+        return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
     }
     startDraw(e) {
         if (!this.isDrawMode || !this.drawCtx) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.cancelable) e.preventDefault();
+        const canvas = document.getElementById('drawingCanvas');
+        try {
+            if (canvas && e.pointerId != null && canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        const { x, y } = this._eventToContentXY(e);
+        if (!this.drawStrokes) this.drawStrokes = [];
+        const stroke = {
+            tool: this.drawTool === 'eraser' ? 'eraser' : 'pen',
+            mode: this._drawLayer(),
+            color: this.drawColor || '#000000',
+            size: this.drawSize || 2,
+            pts: [[x, y]]
+        };
+        this.drawStrokes.push(stroke);
+        this._currentStroke = stroke;
         this.isDrawing = true;
-        const { x, y } = this._eventToCssXY(e);
-        this._drawPoints = [{ x, y }];
-        const thickness = this.drawSize || 2;
-        if (this.drawTool === 'eraser') {
-            this.drawCtx.globalCompositeOperation = 'destination-out';
-            this.drawCtx.lineWidth = thickness * 5;
-        } else {
-            this.drawCtx.globalCompositeOperation = 'source-over';
-            this.drawCtx.strokeStyle = this.drawColor || '#000000';
-            this.drawCtx.lineWidth = thickness;
-        }
-        this.drawCtx.beginPath();
-        this.drawCtx.arc(x, y, Math.max(0.5, this.drawCtx.lineWidth / 2), 0, Math.PI * 2);
-        this.drawCtx.fillStyle = this.drawTool === 'eraser' ? '#000' : (this.drawColor || '#000000');
-        this.drawCtx.fill();
-        this.drawCtx.beginPath();
-        this.drawCtx.moveTo(x, y);
+        this._queueDrawRender();
     }
     drawLine(e) {
-        if (!this.isDrawMode || !this.isDrawing || !this.drawCtx) return;
-        const { x, y } = this._eventToCssXY(e);
-        const pts = this._drawPoints;
-        pts.push({ x, y });
-        if (pts.length >= 3) {
-            const p0 = pts[pts.length - 3];
-            const p1 = pts[pts.length - 2];
-            const p2 = pts[pts.length - 1];
-            const mid1x = (p0.x + p1.x) / 2;
-            const mid1y = (p0.y + p1.y) / 2;
-            const mid2x = (p1.x + p2.x) / 2;
-            const mid2y = (p1.y + p2.y) / 2;
-            this.drawCtx.beginPath();
-            this.drawCtx.moveTo(mid1x, mid1y);
-            this.drawCtx.quadraticCurveTo(p1.x, p1.y, mid2x, mid2y);
-            this.drawCtx.stroke();
-        } else {
-            const p0 = pts[0];
-            const p1 = pts[1];
-            this.drawCtx.beginPath();
-            this.drawCtx.moveTo(p0.x, p0.y);
-            this.drawCtx.lineTo(p1.x, p1.y);
-            this.drawCtx.stroke();
-        }
+        if (!this.isDrawMode || !this.isDrawing || !this._currentStroke) return;
+        const { x, y } = this._eventToContentXY(e);
+        const pts = this._currentStroke.pts;
+        const last = pts[pts.length - 1];
+        if (Math.hypot(x - last[0], y - last[1]) < 1) return;
+        pts.push([x, y]);
+        this._queueDrawRender();
     }
     endDraw() {
         if (!this.isDrawing) return;
         this.isDrawing = false;
-        const pts = this._drawPoints;
-        if (pts.length >= 2 && this.drawCtx) {
-            const p1 = pts[pts.length - 2];
-            const p2 = pts[pts.length - 1];
-            const mx = (p1.x + p2.x) / 2;
-            const my = (p1.y + p2.y) / 2;
-            this.drawCtx.beginPath();
-            this.drawCtx.moveTo(mx, my);
-            this.drawCtx.lineTo(p2.x, p2.y);
-            this.drawCtx.stroke();
-        }
-        this._drawPoints = [];
-    }
-    _computeDrawingBBox() {
-        const canvas = document.getElementById('drawingCanvas');
-        if (!canvas || !this.drawCtx) return null;
-        const W = canvas.width;
-        const H = canvas.height;
-        if (W === 0 || H === 0) return null;
-        let data;
-        try { data = this.drawCtx.getImageData(0, 0, W, H).data; }
-        catch (_) { return null; }
-        let minX = W, minY = H, maxX = -1, maxY = -1;
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
-                const a = data[(y * W + x) * 4 + 3];
-                if (a > 0) {
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
-                }
-            }
-        }
-        if (maxX < 0) return null;
-        const dpr = window.devicePixelRatio || 1;
-        const padCss = 4;
-        const padDev = Math.round(padCss * dpr);
-        const x0 = Math.max(0, minX - padDev);
-        const y0 = Math.max(0, minY - padDev);
-        const x1 = Math.min(W - 1, maxX + padDev);
-        const y1 = Math.min(H - 1, maxY + padDev);
-        const wDev = x1 - x0 + 1;
-        const hDev = y1 - y0 + 1;
-        const off = document.createElement('canvas');
-        off.width = wDev;
-        off.height = hDev;
-        off.getContext('2d').drawImage(canvas, x0, y0, wDev, hDev, 0, 0, wDev, hDev);
-        return {
-            x: x0 / dpr,
-            y: y0 / dpr,
-            w: wDev / dpr,
-            h: hDev / dpr,
-            dataUrl: off.toDataURL('image/png')
-        };
-    }
-    _cropAndPersistDrawing() {
-        const canvas = document.getElementById('drawingCanvas');
-        if (!canvas || !this.drawCtx) return;
-        if (!this.currentNoteId) return;
-        const note = this.notes.find(n => n.id === this.currentNoteId);
-        if (!note) return;
-        const bbox = this._computeDrawingBBox();
-        canvas.style.display = 'none';
-        if (this.drawCtx) this.drawCtx.clearRect(0, 0, canvas.width, canvas.height);
-        note.drawing = null;
-        this._drawingMeta = null;
-        if (!bbox) {
-            this.debouncedSave();
-            return;
-        }
-        const editor = document.getElementById('textEditor');
-        if (editor) {
-            const img = document.createElement('img');
-            img.src = bbox.dataUrl;
-            img.alt = 'drawing';
-            img.style.maxWidth = '100%';
-            img.style.height = 'auto';
-            img.style.borderRadius = '6px';
-            img.setAttribute('data-drawing', '1');
-            let placed = false;
-            if (this.savedSelection && editor.contains(this.savedSelection.commonAncestorContainer)) {
-                try {
-                    const range = this.savedSelection.cloneRange();
-                    range.collapse(false);
-                    range.insertNode(img);
-                    placed = true;
-                } catch (_) {}
-            }
-            if (!placed) {
-                editor.appendChild(img);
-            }
-            this.updateNoteContent();
-            if (this.collabMode) this.updateCollabNoteContent();
-        }
-    }
-    _persistDrawingMeta() {
-        if (!this.currentNoteId) return;
-        const note = this.notes.find(n => n.id === this.currentNoteId);
-        if (!note) return;
-        const canvas = document.getElementById('drawingCanvas');
-        if (!canvas) return;
-        const meta = this._getDrawingMeta(note);
-        if (!meta) return;
-        const x = parseInt(canvas.style.left || '0') || 0;
-        const y = parseInt(canvas.style.top || '0') || 0;
-        const w = canvas.offsetWidth || meta.w;
-        const h = canvas.offsetHeight || meta.h;
-        try {
-            const dataUrl = canvas.toDataURL('image/png');
-            note.drawing = { dataUrl, x, y, w, h };
-            this._drawingMeta = note.drawing;
-        } catch (_) {
-            note.drawing = { dataUrl: meta.dataUrl, x, y, w, h };
-            this._drawingMeta = note.drawing;
-        }
+        this._currentStroke = null;
+        this._queueDrawRender();
+        this._persistDrawingStrokes();
     }
     _getDrawingMeta(note) {
         if (!note || !note.drawing) return null;
@@ -4296,8 +4219,63 @@ class NotesApp {
         }
         return note.drawing;
     }
+    _persistDrawingStrokes() {
+        if (!this.currentNoteId) return;
+        const note = this.notes.find(n => n.id === this.currentNoteId);
+        if (this.collabMode && this.collabNoteVisible) {
+            this.collabNoteData = this.collabNoteData || {};
+            this.collabNoteData.drawingStrokes = this.drawStrokes;
+            this.collabNoteData.drawingStrokesV = 2;
+            this.collabNoteData.modifiedAt = new Date().toISOString();
+            if (note) {
+                note.drawingStrokes = this.drawStrokes;
+                note.drawingStrokesV = 2;
+                note.modifiedAt = this.collabNoteData.modifiedAt;
+            }
+            this._debouncedCollabPush();
+            return;
+        }
+        if (!note) return;
+        note.drawingStrokes = this.drawStrokes;
+        note.drawingStrokesV = 2;
+        note.modifiedAt = new Date().toISOString();
+        this.debouncedSave();
+    }
+    _sanitizeDrawStrokes(v) {
+        if (!Array.isArray(v)) return [];
+        const out = [];
+        for (const s of v) {
+            if (!s || !Array.isArray(s.pts) || !s.pts.length) continue;
+            const pts = [];
+            for (const p of s.pts) {
+                if (!Array.isArray(p) || p.length < 2) continue;
+                const x = Number(p[0]);
+                const y = Number(p[1]);
+                if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+                pts.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+            }
+            if (!pts.length) continue;
+            out.push({
+                tool: s.tool === 'eraser' ? 'eraser' : 'pen',
+                mode: s.mode === 'zen' ? 'zen' : 'editor',
+                color: (typeof s.color === 'string' && s.color) ? s.color : '#000000',
+                size: Math.min(50, Math.max(1, Number(s.size) || 2)),
+                pts
+            });
+        }
+        return out;
+    }
+    // Strokes saved before content-box anchoring were stored in
+    // padding-box coordinates (normal-mode padding was 24px); shift
+    // them into content-box coordinates once.
+    _migrateDrawStrokes(strokes) {
+        for (const s of strokes) {
+            s.pts = s.pts.map(p => [Math.round((p[0] - 24) * 10) / 10, Math.round((p[1] - 24) * 10) / 10]);
+        }
+        return strokes;
+    }
     saveDrawing() {
-        this._cropAndPersistDrawing();
+        this._persistDrawingStrokes();
     }
     _uriClean(v) {
         try {
@@ -4331,13 +4309,23 @@ class NotesApp {
         return '';
     }
     loadDrawing() {
-        const canvas = document.getElementById('drawingCanvas');
-        if (!canvas) return;
-        canvas.style.display = 'none';
+        const note = this.currentNoteId ? this.notes.find(n => n.id === this.currentNoteId) : null;
+        this.drawStrokes = note ? this._sanitizeDrawStrokes(note.drawingStrokes) : [];
+        if (note && note.drawingStrokes && note.drawingStrokes.length && note.drawingStrokesV !== 2) {
+            this.drawStrokes = this._migrateDrawStrokes(this.drawStrokes);
+            note.drawingStrokes = this.drawStrokes;
+            note.drawingStrokesV = 2;
+            this.debouncedSave();
+        }
+        this._currentStroke = null;
+        this.isDrawing = false;
         this._drawingMeta = null;
-        if (this._updateCanvasOverlays) this._updateCanvasOverlays();
-        if (!this.currentNoteId) return;
-        const note = this.notes.find(n => n.id === this.currentNoteId);
+        this._syncDrawCanvasVisibility();
+        if (!note) return;
+        // Legacy: drawings saved by the old boxed-canvas code as an image
+        // (note.drawing) are migrated into the note content once, as
+        // before. New drawings are overlay strokes (note.drawingStrokes)
+        // and are never baked into the content as an image.
         const meta = this._getDrawingMeta(note);
         if (meta && meta.dataUrl) {
             const editor = document.getElementById('textEditor');
@@ -5014,6 +5002,14 @@ class NotesApp {
             const zen = mode === 'zen';
             document.body.classList.toggle('notes-zen', zen);
             if (this._resizeTitle) requestAnimationFrame(this._resizeTitle);
+            // Editor layout/scroller/padding change with Zen: re-fit the
+            // drawing overlay and switch its visible layer (its
+            // ResizeObserver also fires, this makes the first
+            // post-toggle frame correct immediately).
+            requestAnimationFrame(() => {
+                if (this._syncDrawCanvasVisibility) this._syncDrawCanvasVisibility();
+                else if (this._sizeDrawCanvas) this._sizeDrawCanvas();
+            });
             groups.forEach((g) => {
                 g.querySelectorAll('.mode-pill').forEach((p) => {
                     p.setAttribute('aria-pressed', (p.dataset.notesMode === 'zen') === zen ? 'true' : 'false');
@@ -5572,10 +5568,12 @@ class NotesApp {
 
             const baseUrl = `${window.location.origin}${window.location.pathname}?share=`;
 
+            if (this.isDrawing) this.endDraw();
             const token = await compressToUrl(JSON.stringify({
                 t: note.title,
                 c: note.content,
-                cl: note.color || '#ffffff'
+                cl: note.color || '#ffffff',
+                ...(note.drawingStrokes && note.drawingStrokes.length ? { s: note.drawingStrokes, sv: 2 } : {})
             }));
             const fullUrl = baseUrl + token;
             if (fullUrl.length > MAX_URL_LENGTH) {
@@ -5688,6 +5686,8 @@ class NotesApp {
                 id: this.generateId(),
                 title: data.t || 'Untitled',
                 content: data.c || '',
+                drawingStrokes: data.sv === 2 ? this._sanitizeDrawStrokes(data.s) : this._migrateDrawStrokes(this._sanitizeDrawStrokes(data.s)),
+                drawingStrokesV: 2,
 
                 color: (typeof data.cl === 'string' && data.cl) ? data.cl : '#ffffff',
                 createdAt: new Date().toISOString(),
