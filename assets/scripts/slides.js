@@ -271,6 +271,24 @@ function stripComments(text) {
 }
 
 
+// Expand Office font names into stacks with close web fallbacks so imported
+// decks do not drop to the browser's serif default when Calibri is absent.
+function fontStack(name) {
+    const raw = String(name || '').trim();
+    if (!raw) return "'DM Sans',sans-serif";
+    const lower = raw.toLowerCase();
+    if (lower === 'calibri' || lower === 'calibri light') return "'Calibri','Carlito','DM Sans',sans-serif";
+    if (lower === 'arial') return "Arial,Helvetica,sans-serif";
+    if (lower === 'times new roman') return "'Times New Roman',Times,serif";
+    if (lower === 'cambria') return "Cambria,Georgia,serif";
+    if (lower === 'courier new') return "'Courier New',Courier,monospace";
+    if (lower === 'segoe ui') return "'Segoe UI','DM Sans',sans-serif";
+    const generic = /mono|code|courier|consolas/.test(lower) ? 'monospace'
+        : /serif|times|georgia|cambria|garamond|book|baskerville/.test(lower) ? 'serif'
+        : 'sans-serif';
+    return `'${raw.replace(/'/g, '')}',${generic}`;
+}
+
 function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     const sw = Math.max(0, Math.min(40, Number((stroke === 'none' || !stroke) ? 0 : (strokeWidth || 2)) || 0));
     const f = fill === 'none' ? 'none' : svgPaint(fill, '#f97316');
@@ -2317,7 +2335,7 @@ class SlidesApp {
         `;
 
         if (el.type === 'text') {
-            div.style.fontFamily = el.fontFamily || 'DM Sans';
+            div.style.fontFamily = fontStack(el.fontFamily || 'DM Sans');
             div.style.fontSize = (el.fontSize || 24) + 'px';
             div.style.color = el.color || '#1a1a1a';
             div.style.textAlign = el.textAlign || 'left';
@@ -2611,7 +2629,7 @@ class SlidesApp {
         domEl.style.opacity = el.opacity !== undefined ? el.opacity : 1;
 
         if (el.type === 'text') {
-            domEl.style.fontFamily = el.fontFamily || 'DM Sans';
+            domEl.style.fontFamily = fontStack(el.fontFamily || 'DM Sans');
             domEl.style.fontSize = (el.fontSize || 24) + 'px';
             domEl.style.color = el.color || '#1a1a1a';
             domEl.style.textAlign = el.textAlign || 'left';
@@ -3141,7 +3159,7 @@ class SlidesApp {
             const d = document.createElement('div');
             d.style.cssText = `position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.r || 0}deg);z-index:${el.z || 1};overflow:hidden;pointer-events:none;`;
             if (el.type === 'text') {
-                d.style.fontFamily = el.fontFamily || 'DM Sans';
+                d.style.fontFamily = fontStack(el.fontFamily || 'DM Sans');
                 d.style.fontSize = (el.fontSize || 24) + 'px';
                 d.style.color = el.color || '#1a1a1a';
                 d.style.fontWeight = el.bold ? '700' : '400';
@@ -8013,7 +8031,7 @@ class SlidesApp {
             (slide.elements || []).forEach(el => {
                 if (el.type === 'text' && el.html) {
                     const fontSize = el.fontSize || 24;
-                    const fontFamily = el.fontFamily || 'DM Sans, sans-serif';
+                    const fontFamily = fontStack(el.fontFamily || 'DM Sans');
                     const fill = el.fill || '#1a1a1a';
                     const anchor = el.textAlign === 'center' ? 'middle' : (el.textAlign === 'right' ? 'end' : 'start');
                     const x = el.textAlign === 'center' ? el.x + el.w / 2 : (el.textAlign === 'right' ? el.x + el.w : el.x + 4);
@@ -8543,7 +8561,7 @@ class SlidesApp {
             const d = document.createElement('div');
             d.style.cssText = `position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.r || 0}deg);z-index:${el.z || 1};overflow:hidden;`;
             if (el.type === 'text') {
-                d.style.fontFamily = el.fontFamily || 'DM Sans';
+                d.style.fontFamily = fontStack(el.fontFamily || 'DM Sans');
                 d.style.fontSize = (el.fontSize || 24) + 'px';
                 d.style.color = el.color || '#1a1a1a';
                 d.style.fontWeight = el.bold ? '700' : '400';
@@ -9534,6 +9552,18 @@ let slideIndex = 0;
                     return map.get(`${type}|${idx}`) || map.get(`${type}|`) || (idx ? map.get(`|${idx}`) : null) || null;
                 }
 
+                // Layout placeholders often omit xfrm entirely and rely on the
+                // master, so merge positions from layout then master per axis.
+                function placeholderXfrm(type, idx) {
+                    const out = { off: null, ext: null };
+                    for (const src of [lookupPlaceholder(layoutPhMap, type, idx), lookupPlaceholder(masterPhMap, type, idx)]) {
+                        if (!src) continue;
+                        if (!out.off && src.off) out.off = src.off;
+                        if (!out.ext && src.ext) out.ext = src.ext;
+                    }
+                    return out;
+                }
+
                 const layoutPhMap = buildPlaceholderMap(layoutDoc);
                 const masterPhMap = buildPlaceholderMap(masterDoc);
 
@@ -9552,13 +9582,15 @@ let slideIndex = 0;
                 function collectTextDefaults(pPr) {
                     const d = {
                         align: null, sizePx: null, bold: null, italic: null, color: null,
-                        font: null, lineHeight: null, bullet: null, bulletSpecified: false, marL: null,
+                        font: null, lineHeight: null, bullet: null, bulletSpecified: false, marL: null, indent: null,
                     };
                     if (!pPr) return d;
                     const algn = pPr.getAttribute('algn');
                     if (algn) d.align = algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : (algn.startsWith('just') ? 'justify' : 'left');
                     const marL = pPr.getAttribute('marL');
                     if (marL !== null && marL !== '') d.marL = parseInt(marL, 10) / 914400 * 96 * scale;
+                    const indent = pPr.getAttribute('indent');
+                    if (indent !== null && indent !== '') d.indent = parseInt(indent, 10) / 914400 * 96 * scale;
 
                     const lnSpc = directChild(pPr, 'lnSpc');
                     if (lnSpc) {
@@ -9880,13 +9912,9 @@ let slideIndex = 0;
                         let ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
                         const ph = node.getElementsByTagNameNS('*', 'ph')[0];
                         if (ph && (!off || !ext)) {
-                            const type = ph.getAttribute('type') || '';
-                            const idx = ph.getAttribute('idx') || '';
-                            const src = lookupPlaceholder(layoutPhMap, type, idx) || lookupPlaceholder(masterPhMap, type, idx);
-                            if (src) {
-                                if (!off) off = src.off;
-                                if (!ext) ext = src.ext;
-                            }
+                            const src = placeholderXfrm(ph.getAttribute('type') || '', ph.getAttribute('idx') || '');
+                            if (!off) off = src.off;
+                            if (!ext) ext = src.ext;
                         }
                         const rot = xfrm ? (parseInt(xfrm.getAttribute('rot') || '0', 10) / 60000) : 0;
                         const flipH = xfrm ? xfrm.getAttribute('flipH') === '1' : false;
@@ -9982,6 +10010,7 @@ let slideIndex = 0;
                                 const pAlign = paraDefaults.align || 'left';
                                 const bullet = paraDefaults.bullet || '';
                                 const indentPx = paraDefaults.marL || 0;
+                                const firstIndent = paraDefaults.indent || 0;
                                 const lineHeight = paraDefaults.lineHeight || 1.1;
                                 if (html === '') {
                                     baseAlign = pAlign;
@@ -9992,11 +10021,20 @@ let slideIndex = 0;
                                     if (paraDefaults.italic !== null) baseItalic = paraDefaults.italic;
                                 }
 
+                                // Paragraph-level defRPr (common for slide bodies) must
+                                // style runs that carry no explicit rPr of their own.
+                                let paraStyle = '';
+                                if (paraDefaults.sizePx) paraStyle += `font-size:${Math.round(paraDefaults.sizePx * 100) / 100}px;`;
+                                if (paraDefaults.bold === true) paraStyle += 'font-weight:700;';
+                                if (paraDefaults.italic === true) paraStyle += 'font-style:italic;';
+                                if (paraDefaults.color) paraStyle += `color:${paraDefaults.color};`;
+                                if (paraDefaults.font) paraStyle += `font-family:${fontStack(paraDefaults.font)};`;
+
                                 const runs = p.getElementsByTagNameNS('*', 'r');
                                 let runHtml = '';
                                 for (const r of Array.from(runs)) {
                                     const rPr = r.getElementsByTagNameNS('*', 'rPr')[0];
-                                    let style = '';
+                                    let style = paraStyle;
                                     if (rPr) {
                                         const sz = rPr.getAttribute('sz');
                                         if (sz) {
@@ -10015,7 +10053,7 @@ let slideIndex = 0;
                                         const latin = rPr.getElementsByTagNameNS('*', 'latin')[0];
                                         if (latin) {
                                             const tf = resolveFontName(latin.getAttribute('typeface'));
-                                            if (tf) { style += `font-family:${tf};`; if (html === '' && runHtml === '') baseFontFamily = tf; }
+                                            if (tf) { style += `font-family:${fontStack(tf)};`; if (html === '' && runHtml === '') baseFontFamily = tf; }
                                         }
                                         const hl = rPr.getElementsByTagNameNS('*', 'highlight')[0];
                                         const hc = resolveColor(hl);
@@ -10039,8 +10077,13 @@ let slideIndex = 0;
                                     }
                                     runHtml += content;
                                 }
-                                const indentStyle = indentPx > 0 ? `padding-left:${Math.round(indentPx)}px;` : '';
-                                const bulletHtml = bullet ? `<span style="margin-right:4px;">${escapeHtml(bullet)}</span>` : '';
+                                let indentStyle = '';
+                                if (indentPx > 0 || firstIndent !== 0) {
+                                    indentStyle = `padding-left:${Math.max(0, Math.round(indentPx))}px;`;
+                                    if (firstIndent !== 0) indentStyle += `text-indent:${Math.round(firstIndent)}px;`;
+                                }
+                                const bulletWidth = Math.max(8, Math.round(indentPx || 18));
+                                const bulletHtml = bullet ? `<span style="display:inline-block;width:${bulletWidth}px;">${escapeHtml(bullet)}</span>` : '';
                                 html += `<p style="text-align:${pAlign};margin:0;line-height:${lineHeight};${indentStyle}">${bulletHtml}${runHtml || '<br>'}</p>`;
                             }
                             if (off && ext) {
