@@ -153,6 +153,7 @@ const ICONS = {
   calculate: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
   database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   styles: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/>',
+  palette: '<path d="M12 2a10 10 0 1 0 0 20c1.2 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2H18a4 4 0 0 0 4-4c0-5.5-4.5-10-10-10z"/><circle cx="7.5" cy="10.5" r="0.5" fill="currentColor"/><circle cx="12" cy="7.5" r="0.5" fill="currentColor"/><circle cx="16.5" cy="10.5" r="0.5" fill="currentColor"/>',
   import: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
   export: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
   pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 16v-4h1.5a1.5 1.5 0 0 1 0 3H8M13 16v-4h1a2 2 0 0 1 2 2s0 2-2 2z" stroke-width="1.2"/>',
@@ -2463,6 +2464,26 @@ function moveActive(dr, dc, extend) {
   let r = SEL.active.r + dr, c = SEL.active.c + dc;
   if (r < 0 || r >= MAX_ROWS || c < 0 || c >= MAX_COLS) return;
   r = nextVisibleRow(sh, r, dr || 1); c = nextVisibleCol(sh, c, dc || 1);
+  const curM = mergeAt(sh, SEL.active.r, SEL.active.c);
+  let targetM = mergeAt(sh, r, c);
+  if (targetM && curM === targetM) {
+    r = dr > 0 ? targetM.r2 + 1 : dr < 0 ? targetM.r1 - 1 : SEL.active.r;
+    c = dc > 0 ? targetM.c2 + 1 : dc < 0 ? targetM.c1 - 1 : SEL.active.c;
+    if (r < 0 || r >= MAX_ROWS || c < 0 || c >= MAX_COLS) return;
+    r = nextVisibleRow(sh, r, dr || 1); c = nextVisibleCol(sh, c, dc || 1);
+    targetM = mergeAt(sh, r, c);
+  }
+  if (!extend && targetM) {
+    SEL.ranges = [normalizeSelRange(targetM.r1, targetM.c1, targetM.r2, targetM.c2)];
+    SEL.active = { r: targetM.r1, c: targetM.c1 }; SEL.activeIdx = 0;
+    ensureVisible(targetM.r1, targetM.c1);
+    onSelectionChanged();
+    return;
+  }
+  if (extend && targetM) {
+    if (dr > 0) r = targetM.r2; else if (dr < 0) r = targetM.r1;
+    if (dc > 0) c = targetM.c2; else if (dc < 0) c = targetM.c1;
+  }
   if (extend) {
     const rg = SEL.ranges[SEL.activeIdx];
     SEL.ranges[SEL.activeIdx] = normalizeSelRange(
@@ -2899,7 +2920,7 @@ function requestPaint() {
   paintQueued = true;
   requestAnimationFrame(() => { paintQueued = false; try { paint(); } catch (e) { console.error('paint error', e); } });
 }
-function repaintAll() { requestPaint(); renderChartsLayer(); }
+function repaintAll() { requestPaint(); renderChartsLayer(); syncActiveCellStyle(); }
 
 function displayValue(sh, r, c) {
   const cell = sh.cells.get(key(r, c));
@@ -3085,15 +3106,22 @@ function paint() {
     if (sh.showGridlines) {
       ctx.strokeStyle = GRID_COLOR; ctx.lineWidth = 1; ctx.setLineDash([]);
       ctx.beginPath();
-      const yTop = rowScreenY(sh, drawRows[0]), yBot = rowScreenY(sh, drawRows[drawRows.length - 1]) + rowScreenH(sh, drawRows[drawRows.length - 1]);
-      for (const c of drawCols) {
-        const x = Math.round(colScreenX(sh, c)) + 0.5;
-        ctx.moveTo(x, yTop); ctx.lineTo(x, yBot);
+      for (let i = 0; i <= drawCols.length; i++) {
+        const bc = i < drawCols.length ? drawCols[i] : drawCols[drawCols.length - 1] + 1;
+        const x = Math.round(i < drawCols.length ? colScreenX(sh, bc) : colScreenX(sh, drawCols[drawCols.length - 1]) + colScreenW(sh, drawCols[drawCols.length - 1])) + 0.5;
+        for (const r of drawRows) {
+          const ml = bc > 0 ? mergeAt(sh, r, bc - 1) : null;
+          if (ml && mergeAt(sh, r, bc) === ml) continue;
+          ctx.moveTo(x, rowScreenY(sh, r)); ctx.lineTo(x, rowScreenY(sh, r) + rowScreenH(sh, r));
+        }
       }
-      const xL = colScreenX(sh, drawCols[0]), xR = colScreenX(sh, drawCols[drawCols.length - 1]) + colScreenW(sh, drawCols[drawCols.length - 1]);
       for (const r of drawRows) {
         const y = Math.round(rowScreenY(sh, r)) + 0.5;
-        ctx.moveTo(xL, y); ctx.lineTo(xR, y);
+        for (const c of drawCols) {
+          const mu = r > 0 ? mergeAt(sh, r - 1, c) : null;
+          if (mu && mergeAt(sh, r, c) === mu) continue;
+          ctx.moveTo(colScreenX(sh, c), y); ctx.lineTo(colScreenX(sh, c) + colScreenW(sh, c), y);
+        }
       }
       ctx.stroke();
     }
@@ -4362,13 +4390,18 @@ function startSelect(e, r, c) {
   SelAnim.pending = true;
   if (e.shiftKey && SEL.ranges.length) {
     const a = SEL.active;
-    setSelection(a.r, a.c, r, c, { activeR: a.r, activeC: a.c, keepScroll: true });
+    let er = r, ec = c;
+    if (m) { er = m.r1 >= a.r ? m.r2 : m.r1; ec = m.c1 >= a.c ? m.c2 : m.c1; }
+    setSelection(a.r, a.c, er, ec, { activeR: a.r, activeC: a.c, keepScroll: true });
     Mouse.mode = 'select'; Mouse.anchor = a;
   } else if (e.ctrlKey || e.metaKey) {
-    const m2 = mergeAt(sh, r, c);
-    addSelectionRange(r, c, r, c, r, c);
+    if (m) addSelectionRange(m.r1, m.c1, m.r2, m.c2, m.r1, m.c1);
+    else addSelectionRange(r, c, r, c, r, c);
     Mouse.mode = 'select'; Mouse.anchor = { r, c };
     Mouse.extendCtrl = true;
+  } else if (m) {
+    setSelection(m.r1, m.c1, m.r2, m.c2, { activeR: m.r1, activeC: m.c1, keepScroll: e.detail > 0 ? true : false });
+    Mouse.mode = 'select'; Mouse.anchor = { r, c };
   } else {
     setSelection(r, c, r, c, { keepScroll: e.detail > 0 ? true : false });
     Mouse.mode = 'select'; Mouse.anchor = { r, c };
@@ -4749,6 +4782,8 @@ function applyPaint(target) {
 
 function beginEdit(r, c, opts = {}) {
   const sh = activeSheet();
+  const mergeTopLeft = mergeAt(sh, r, c);
+  if (mergeTopLeft) { r = mergeTopLeft.r1; c = mergeTopLeft.c1; }
   const cell = sh.cells.get(key(r, c));
   const info = displayValue(sh, r, c);
   const rect = cellScreenRect(sh, r, c);
@@ -6815,8 +6850,13 @@ function setColsHidden(cols, hidden) {
 function mergeSelection(mode) {
   const sh = activeSheet();
   const rg = activeSelRange();
-  if (rg.r1 === rg.r2 && rg.c1 === rg.c2 && mode !== 'unmerge') { toast('Select more than one cell to merge', 'warn'); return; }
+  const singleMerge = (mode === 'merge' && rg.r1 === rg.r2 && rg.c1 === rg.c2) ? sh.merges.find(m => m.r1 === rg.r1 && m.c1 === rg.c1) : null;
+  if (rg.r1 === rg.r2 && rg.c1 === rg.c2 && mode !== 'unmerge' && !singleMerge) { toast('Select more than one cell to merge', 'warn'); return; }
   if (mode === 'unmerge') { unmergeSelection(); return; }
+  if (mode === 'merge') {
+    const exact = sh.merges.find(m => m.r1 === rg.r1 && m.c1 === rg.c1 && m.r2 === rg.r2 && m.c2 === rg.c2);
+    if (exact || singleMerge) { unmergeSelection(); return; }
+  }
 
   let nonEmpty = 0, topLeft = null;
   for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) {
@@ -6836,17 +6876,12 @@ function mergeSelection(mode) {
       if (r === rg.r1 && c === rg.c1) continue;
       writeCell(sh, r, c, { v: null, f: null });
     }
-    if (mode === 'center') {
-      const cell = sh.cells.get(key(rg.r1, rg.c1));
-      const base = cell && cell.s ? Object.assign({}, cell.s) : {};
-      writeCell(sh, rg.r1, rg.c1, { s: normStyle(Object.assign(base, { halign: 'center', valign: 'middle' })) });
-    }
     sh.merges = sh.merges.filter(m => !overlaps(m, rg)).concat(merges);
     rebuildMergeMap(sh);
     rebuildAllDeps();
     const after = snapshotSheet(sh);
     pushHistory({ label: 'Merge cells', undo: () => restoreSheet(sh, before), redo: () => restoreSheet(sh, after) });
-    requestPaint(); Persistence.markDirty();
+    requestPaint(); Persistence.markDirty(); updateRibbonState();
   };
   if (nonEmpty > 1) {
     confirmDialog('Merge Cells', 'Merging keeps only the upper-left value and discards ' + (nonEmpty - 1) + ' other value(s). Continue?', () => doMerge());
@@ -6863,7 +6898,7 @@ function unmergeSelection() {
   rebuildMergeMap(sh);
   const after = snapshotSheet(sh);
   pushHistory({ label: 'Unmerge', undo: () => restoreSheet(sh, before), redo: () => restoreSheet(sh, after) });
-  requestPaint(); Persistence.markDirty();
+  requestPaint(); Persistence.markDirty(); updateRibbonState();
 }
 
 function autoFitSize(kind, index) {
@@ -7265,24 +7300,123 @@ const CELL_STYLES = [
   { name: 'Currency', style: { numberFormat: '"$"#,##0.00', numFmtCat: 'currency' } }
 ];
 const CELL_STYLE_RESET = { fontFamily: DEF.fontFamily, fontSize: DEF.fontPt, bold: false, italic: false, underline: 0, strike: false, color: null, backgroundColor: null, halign: null, valign: null, wrap: false, numberFormat: null, numFmtCat: null, decimals: null, indent: 0, border: null };
+const CELL_STYLE_FOLLOWING_KEYS = ['fontFamily', 'fontSize', 'bold', 'italic', 'underline', 'strike', 'numberFormat', 'numFmtCat', 'decimals'];
+function cellStyleContentPatch(presetStyle) {
+  const patch = deepClone(CELL_STYLE_RESET);
+  if (presetStyle) for (const k of CELL_STYLE_FOLLOWING_KEYS) if (k in presetStyle) patch[k] = deepClone(presetStyle[k]);
+  return patch;
+}
 function applyCellStylePreset(preset) {
-
-  const patch = preset.style && Object.keys(preset.style).length ? deepClone(preset.style) : deepClone(CELL_STYLE_RESET);
-  applyStyleToSelection(patch, { label: 'Cell style: ' + preset.name });
-  markActiveCellStyle(preset.name);
+  // First row is the styled top bar; below it, font/number-format follow, color/fill/borders do not.
+  const topPatch = Object.assign(deepClone(CELL_STYLE_RESET), preset.style && Object.keys(preset.style).length ? deepClone(preset.style) : {});
+  const contentPatch = cellStyleContentPatch(preset.style);
+  const sh = activeSheet();
+  const changes = [];
+  const seen = new Set();
+  let ur = null;
+  for (const rg0 of SEL.ranges) {
+    let r1 = rg0.r1, c1 = rg0.c1, r2 = rg0.r2, c2 = rg0.c2;
+    if (isRowSelection(rg0) || isColSelection(rg0)) {
+      if (!ur) ur = usedRange(sh);
+      if (isRowSelection(rg0)) c2 = Math.min(c2, ur.c2);
+      if (isColSelection(rg0)) r2 = Math.min(r2, ur.r2);
+      if (r1 > r2 || c1 > c2) continue;
+    }
+    const h = r2 - r1, w = c2 - c1;
+    if (h * w > 2e6 && SEL.ranges.length > 1) continue;
+    for (let r = r1; r <= r2; r++) {
+      for (let c = c1; c <= c2; c++) {
+        const k = key(r, c);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const patch = r === r1 ? topPatch : contentPatch;
+        const prev = sh.cells.get(k);
+        const baseStyle = prev && prev.s ? Object.assign({}, prev.s) : {};
+        const merged = Object.assign(baseStyle, patch);
+        if (patch.numberFormat === null) merged.numberFormat = null;
+        const newStyle = normStyle(merged);
+        const prevSnap = prev ? snapOf(prev) : null;
+        writeCell(sh, r, c, { s: newStyle });
+        const nowC = sh.cells.get(k);
+        changes.push({ sh, r, c, before: prevSnap, after: nowC ? snapOf(nowC) : null });
+      }
+    }
+  }
+  if (changes.length) {
+    pushHistory({
+      label: 'Cell style: ' + preset.name,
+      undo() { for (const ch of changes) writeCell(ch.sh, ch.r, ch.c, ch.before || { v: null, f: null, s: null }); },
+      redo() { for (const ch of changes) writeCell(ch.sh, ch.r, ch.c, ch.after || { v: null, f: null, s: null }); }
+    });
+  }
+  updateRibbonState();
+  renderChartsLayer();
+  requestPaint();
+  Persistence.markDirty();
 }
 
 let _activeCellStyleName = null;
+let _styleGalleryMenu = null;
 function markActiveCellStyle(name) {
   _activeCellStyleName = name;
-  document.querySelectorAll('.style-thumb, .style-gallery-card').forEach(x => {
-    x.classList.toggle('active', x.dataset.name === name);
+  const nodes = new Set(document.querySelectorAll('.style-thumb[data-name], .style-gallery-card[data-name]'));
+  if (_styleGalleryMenu) _styleGalleryMenu.querySelectorAll('.style-gallery-card[data-name]').forEach(x => nodes.add(x));
+  nodes.forEach(x => {
+    x.classList.toggle('active', !!name && x.dataset.name === name);
   });
+}
+const CELL_STYLE_EXPECTED = CELL_STYLES.map(p => ({ name: p.name, style: normStyle(Object.assign({}, CELL_STYLE_RESET, deepClone(p.style || {}))) }));
+const CELL_STYLE_CONTENT_EXPECTED = CELL_STYLES.map(p => ({ name: p.name, style: normStyle(cellStyleContentPatch(p.style || {})) }));
+function cellStyleMatchesPreset(cellStyle, expected) {
+  const a = normStyle(cellStyle || {});
+  const keys = ['fontFamily', 'fontSize', 'bold', 'italic', 'underline', 'strike', 'color', 'backgroundColor', 'halign', 'valign', 'wrap', 'numberFormat', 'numFmtCat', 'decimals', 'indent'];
+  for (const k of keys) {
+    let va = a[k], vb = expected[k];
+    if (typeof va === 'string') va = va.toLowerCase();
+    if (typeof vb === 'string') vb = vb.toLowerCase();
+    if (va !== vb) return false;
+  }
+  const ba = a.border, bb = expected.border;
+  for (const side of ['t', 'r', 'b', 'l']) {
+    const sa = ba ? ba[side] : null;
+    const sb = bb ? bb[side] : null;
+    if (!sa || !sb) { if (sa || sb) return false; continue; }
+    if (sa.style !== sb.style) return false;
+    if (String(sa.color || '').toLowerCase() !== String(sb.color || '').toLowerCase()) return false;
+  }
+  return true;
+}
+function syncActiveCellStyle() {
+  try {
+    const sh = activeSheet();
+    if (!sh || !SEL.active) return;
+    const cell = sh.cells.get(key(SEL.active.r, SEL.active.c));
+    const rgAll = SEL.ranges || [];
+    let rg = rgAll[SEL.activeIdx] || rgAll[0];
+    if (!rg || SEL.active.r < rg.r1 || SEL.active.r > rg.r2 || SEL.active.c < rg.c1 || SEL.active.c > rg.c2) {
+      rg = rgAll.find(x => SEL.active.r >= x.r1 && SEL.active.r <= x.r2 && SEL.active.c >= x.c1 && SEL.active.c <= x.c2) || { r1: SEL.active.r, r2: SEL.active.r, c1: SEL.active.c, c2: SEL.active.c };
+    }
+    const cs = cell && cell.s ? cell.s : null;
+    let found = null;
+    if (SEL.active.r === rg.r1) {
+      found = CELL_STYLE_EXPECTED.find(p => cellStyleMatchesPreset(cs, p.style)) || null;
+    } else {
+      const normal = CELL_STYLE_EXPECTED.find(p => p.name === 'Normal');
+      if (normal && cellStyleMatchesPreset(cs, normal.style)) {
+        found = normal;
+      } else {
+        const contentMatches = CELL_STYLE_CONTENT_EXPECTED.filter(p => p.name !== 'Normal' && cellStyleMatchesPreset(cs, p.style));
+        found = contentMatches.length === 1 ? contentMatches[0] : null;
+      }
+    }
+    markActiveCellStyle(found ? found.name : null);
+  } catch (e) {}
 }
 function styleBorderSide(b) {
   if (!b) return '';
-  const w = b.style === 'medium' ? '2px' : (b.style === 'double' ? '3px' : '1px');
-  return w + ' ' + b.style + ' ' + b.color;
+  const map = { thin: ['1px', 'solid'], medium: ['2px', 'solid'], thick: ['3px', 'solid'], double: ['3px', 'double'], dashed: ['1px', 'dashed'], dotted: ['1px', 'dotted'], hair: ['1px', 'solid'] };
+  const m = map[b.style] || ['1px', 'solid'];
+  return m[0] + ' ' + m[1] + ' ' + (b.color || '#000000');
 }
 function buildCellStylePreview(preset) {
   const wrap = el('<div class="st-preview"></div>');
@@ -7319,6 +7453,7 @@ function buildStyleThumb(preset, idx) {
 }
 function buildStyleGalleryMenu() {
   const menu = el('<div class="ms-dropdown-menu style-gallery-menu"></div>');
+  _styleGalleryMenu = menu;
   const header = el('<div class="style-gallery-header">All Cell Styles</div>');
   menu.appendChild(header);
   const grid = el('<div class="style-gallery-grid"></div>');
@@ -9941,7 +10076,7 @@ function openModal({ title, width, content, buttons, onClose, icon: iconOverride
   const foot = el('<div class="modal-foot' + (centerFoot ? ' center' : '') + '"></div>');
   (buttons || [{ label: 'Close' }]).forEach(b => {
     if (!confirm && !b.onClick && (b.label === 'Cancel' || b.label === 'Close') && !b.primary && !b.danger) return;
-    const btn = el('<button class="btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '') + '">' + escapeHtml(b.label) + '</button>');
+    const btn = el('<button class="btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '') + (b.ghost ? ' ghost' : '') + (b.sm ? ' sm' : '') + '">' + escapeHtml(b.label) + '</button>');
     btn.addEventListener('click', async () => {
       let ok = true;
       if (b.onClick) ok = await b.onClick() !== false;
@@ -10058,15 +10193,15 @@ function openDefineNameDialog() {
 }
 
 const RIBBON_FONT_GROUPS = [
-  ['Sans-Serif', ['Calibri', 'Segoe UI', 'Arial', 'Helvetica', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Nunito', 'Ubuntu', 'Raleway', 'Oswald', 'Work Sans', 'DM Sans', 'Impact']],
-  ['Serif', ['Georgia', 'Times New Roman', 'Merriweather', 'Lora', 'Libre Baskerville', 'DM Serif Display', 'Crimson Text']],
-  ['Monospace', ['Courier New', 'Consolas', 'Fira Code', 'IBM Plex Mono', 'Courier Prime']],
-  ['Handwriting', ['Comic Sans MS', 'Caveat', 'Dancing Script', 'Pacifico', 'Lobster', 'Permanent Marker']]
+  ['Sans-Serif', 'sans-serif', ['DM Sans', 'Arial', 'Helvetica', 'Verdana', 'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Raleway', 'Nunito', 'Nunito Sans', 'Ubuntu', 'Mulish', 'Noto Sans', 'IBM Plex Sans', 'Fira Sans', 'Karla', 'Oswald', 'Work Sans', 'Quicksand', 'Comfortaa', 'Righteous', 'Josefin Sans', 'Teko', 'Yanone Kaffeesatz', 'Trebuchet MS', 'Tahoma', 'Segoe UI', 'Calibri', 'Helvetica Neue', 'Avenir Next', 'Gill Sans', 'Futura', 'Arial Black', 'Impact', 'Source Sans 3', 'Titillium Web', 'Varela Round', 'Dosis', 'Oxygen', 'Fredoka One']],
+  ['Serif', 'serif', ['Georgia', 'Times New Roman', 'Merriweather', 'Lora', 'Libre Baskerville', 'Noto Serif', 'PT Serif', 'Crimson Text', 'Vollkorn', 'Spectral', 'DM Serif Display', 'Abril Fatface', 'Cambria', 'Garamond', 'Palatino Linotype', 'Book Antiqua', 'Josefin Slab']],
+  ['Monospace', 'monospace', ['Courier New', 'Courier Prime', 'Fira Code', 'Inconsolata', 'IBM Plex Mono', 'DM Mono', 'Source Code Pro', 'Consolas', 'Lucida Console', 'Menlo', 'Monaco']],
+  ['Handwriting', 'cursive', ['Dancing Script', 'Pacifico', 'Lobster', 'Caveat', 'Kalam', 'Permanent Marker', 'Indie Flower', 'Shadows Into Light', 'Architects Daughter', 'Cookie', 'Great Vibes', 'Kaushan Script', 'Sacramento', 'Brush Script MT', 'Comic Sans MS', 'Courgette']]
 ];
 const RIBBON_FONTS = [];
-for (const [head, names] of RIBBON_FONT_GROUPS) {
+for (const [head, fallback, names] of RIBBON_FONT_GROUPS) {
   RIBBON_FONTS.push({ head });
-  for (const n of names) RIBBON_FONTS.push({ value: n, dataLabel: n, html: escapeHtml(n), style: 'font-family:' + n + ',sans-serif;' });
+  for (const n of names) RIBBON_FONTS.push({ value: n, dataLabel: n, html: escapeHtml(n), style: 'font-family:' + n + ',' + fallback + ';' });
 }
 
 function openInsertFunctionDialog() {
@@ -10254,6 +10389,17 @@ function colorPaletteItems(onPick, allowNone) {
 }
 function ribbonConfig() {
   const cmd = (iconName, label, action, opts = {}) => Object.assign({ icon: iconName, label, action, title: opts.title || label }, opts);
+  const effCellStyle = () => {
+    const sh = activeSheet();
+    const m = mergeAt(sh, SEL.active.r, SEL.active.c);
+    const cell = m ? sh.cells.get(key(m.r1, m.c1)) : sh.cells.get(key(SEL.active.r, SEL.active.c));
+    return cell && cell.s ? cell.s : null;
+  };
+  const alignOn = (prop, val) => () => { const s = effCellStyle(); return !!(s && s[prop] === val); };
+  const mergedOn = () => {
+    const sh = activeSheet();
+    return !!mergeAt(sh, SEL.active.r, SEL.active.c);
+  };
   return {
     File: [],
     Home: [
@@ -10279,16 +10425,16 @@ function ribbonConfig() {
       ]},
       { label: 'Arrange', items: [
         { custom: 'arrange', items: [
-          cmd('alignTop', '', () => applyStyleToSelection({ valign: 'top' }), { cmd: 'align', title: 'Align top' }),
-          cmd('alignMiddle', '', () => applyStyleToSelection({ valign: 'middle' }), { cmd: 'align', title: 'Align middle' }),
-          cmd('alignBottom', '', () => applyStyleToSelection({ valign: 'bottom' }), { cmd: 'align', title: 'Align bottom' })
+          cmd('alignTop', '', () => applyStyleToSelection({ valign: 'top' }), { cmd: 'align', title: 'Align top', toggleFn: alignOn('valign', 'top') }),
+          cmd('alignMiddle', '', () => applyStyleToSelection({ valign: 'middle' }), { cmd: 'align', title: 'Align middle', toggleFn: alignOn('valign', 'middle') }),
+          cmd('alignBottom', '', () => applyStyleToSelection({ valign: 'bottom' }), { cmd: 'align', title: 'Align bottom', toggleFn: alignOn('valign', 'bottom') })
         ]},
         { custom: 'arrange', items: [
-          cmd('alignLeft', '', () => applyStyleToSelection({ halign: 'left' }), { cmd: 'align', title: 'Align left' }),
-          cmd('alignCenter', '', () => applyStyleToSelection({ halign: 'center' }), { cmd: 'align', title: 'Align center' }),
-          cmd('alignRight', '', () => applyStyleToSelection({ halign: 'right' }), { cmd: 'align', title: 'Align right' })
+          cmd('alignLeft', '', () => applyStyleToSelection({ halign: 'left' }), { cmd: 'align', title: 'Align left', toggleFn: alignOn('halign', 'left') }),
+          cmd('alignCenter', '', () => applyStyleToSelection({ halign: 'center' }), { cmd: 'align', title: 'Align center', toggleFn: alignOn('halign', 'center') }),
+          cmd('alignRight', '', () => applyStyleToSelection({ halign: 'right' }), { cmd: 'align', title: 'Align right', toggleFn: alignOn('halign', 'right') })
         ]},
-        cmd('merge', '', () => mergeSelection('center'), { cmd: 'merge', title: 'Merge & Center' })
+        cmd('merge', '', () => mergeSelection('merge'), { cmd: 'merge', title: 'Merge', toggleFn: mergedOn })
       ]}
     ],
     Insert: [
@@ -10607,9 +10753,9 @@ function buildRibbonItem(item) {
   return btn;
 }
 let _msMenu = null, _msMenuBtn = null;
-const MS_MENU_EXIT_MS = 140;
+const MS_MENU_EXIT_MS = 220;
 
-function closeMsMenus() {
+function closeMsMenus(immediate) {
   const p = _msMenu;
   _msMenu = null;
   if (_msMenuBtn) { _msMenuBtn.setAttribute('aria-expanded', 'false'); _msMenuBtn = null; }
@@ -10618,31 +10764,30 @@ function closeMsMenus() {
     if (p._msDone) return;
     p._msDone = true;
     clearTimeout(p._msTimer);
+    p.classList.remove('ms-portal-closing');
+    p.style.cssText = '';
     if (p.parentNode) p.remove();
   };
   p._msDone = false;
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { p.classList.remove('open', 'closing'); done(); return; }
+  if (immediate) { done(); return; }
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
 
-  p.classList.remove('open');
-  p.classList.add('closing');
-  p._msTimer = setTimeout(done, MS_MENU_EXIT_MS + 80);
+  p.classList.add('ms-portal-closing');
+  p._msTimer = setTimeout(done, MS_MENU_EXIT_MS);
 }
 function portalMsMenu(menu, btn) {
   document.body.appendChild(menu);
 
   clearTimeout(menu._msTimer);
   menu._msDone = false;
-  menu.classList.remove('closing', 'open');
+  menu.classList.remove('ms-portal-closing');
+  const isColorList = menu.classList.contains('color-list-menu');
+  const cap = isColorList ? 240 : 320;
+  const maxH = Math.min(cap, window.innerHeight * 0.6);
+  menu.style.cssText = 'position:fixed;visibility:hidden;display:block;z-index:999999;margin:0;max-height:' + maxH + 'px;overflow-y:auto;';
   const r = btn.getBoundingClientRect();
-  const presetMax = parseInt(menu.style.maxHeight) || 0;
-  if (!presetMax) {
-    const isColorList = menu.classList.contains('color-list-menu');
-    const cap = isColorList ? 240 : 320;
-    menu.style.maxHeight = Math.min(cap, window.innerHeight * 0.6) + 'px';
-  }
-  menu.style.cssText = 'position:fixed;visibility:hidden;display:block;z-index:999999;margin:0;max-height:' + (presetMax ? presetMax + 'px' : menu.style.maxHeight) + ';overflow-y:auto;';
-  const mW = menu.offsetWidth || 180;
-  const mH = menu.offsetHeight || 200;
+  const mW = menu.offsetWidth || 200;
+  const mH = menu.offsetHeight || 280;
   const vW = window.innerWidth, vH = window.innerHeight;
   let top = r.bottom + 4;
   if (top + mH > vH - 8) top = r.top - mH - 4;
@@ -10651,9 +10796,7 @@ function portalMsMenu(menu, btn) {
   if (left + mW > vW - 8) left = vW - mW - 8;
   if (left < 8) left = 8;
 
-  menu.style.cssText = 'position:fixed;display:block;visibility:visible;z-index:999999;margin:0;left:' + left + 'px;top:' + top + 'px;max-height:' + (presetMax ? presetMax + 'px' : menu.style.maxHeight) + ';overflow-y:auto;';
-  void menu.offsetHeight;
-  menu.classList.add('open');
+  menu.style.cssText = 'position:fixed;display:block;visibility:visible;z-index:999999;margin:0;left:' + left + 'px;top:' + top + 'px;max-height:' + maxH + 'px;overflow-y:auto;animation:dropdownFadeIn 0.18s ease;';
   _msMenu = menu; _msMenuBtn = btn;
   btn.setAttribute('aria-expanded', 'true');
   return menu;
@@ -10711,13 +10854,81 @@ function msDropdownCtrl(opts) {
   const dd = el('<div class="ms-dropdown" data-rbsync="1"' + (opts.id ? ' id="' + escapeHtml(opts.id) + '"' : '') + '></div>');
   const btn = el('<button type="button" class="ms-dropdown-btn" aria-haspopup="listbox" aria-expanded="false" title="' + escapeHtml(opts.title || '') + '" style="' + (opts.minWidth ? 'min-width:' + opts.minWidth + 'px;' : '') + '">' + opts.render(opts.value()) + '</button>');
   const menu = el('<div class="ms-dropdown-menu' + (opts.menuClass ? ' ' + opts.menuClass : '') + '"' + (opts.maxHeight ? ' style="max-height:' + opts.maxHeight + 'px"' : '') + '></div>');
+  let filterInput = null, sizeInput = null;
+  const firstVisible = () => Array.from(menu.querySelectorAll('.ms-dropdown-item[data-value]'))
+    .find(item => item.style.display !== 'none') || null;
+  const applyFilter = q => {
+    const query = String(q || '').trim().toLowerCase();
+    menu.querySelectorAll('.ms-dropdown-category').forEach(el => { el.style.display = query ? 'none' : ''; });
+    menu.querySelectorAll('.ms-dropdown-item[data-value]').forEach(item => {
+      if (!query) { item.style.display = ''; return; }
+      const haystack = (item.dataset.value || '') + ' ' + (item.textContent || '');
+      item.style.display = haystack.toLowerCase().includes(query) ? '' : 'none';
+    });
+  };
+  if (opts.search) {
+    const wrap = el('<div class="ms-dropdown-filter"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input class="ms-dropdown-filter-input" type="text" autocomplete="off" spellcheck="false" aria-label="Search fonts"></div>');
+    filterInput = wrap.querySelector('input');
+    filterInput.addEventListener('input', () => applyFilter(filterInput.value));
+    filterInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const first = firstVisible();
+        if (first) first.click();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMsMenus();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const first = firstVisible();
+        if (first) first.focus();
+      }
+    });
+    menu.appendChild(wrap);
+  }
+  if (opts.sizeInput) {
+    const wrap = el('<div class="ms-dropdown-size-custom"><input class="ms-size-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="Custom font size"></div>');
+    sizeInput = wrap.querySelector('input');
+    const applyCustomSize = () => {
+      const parsed = parseFloat(String(sizeInput.value).replace(',', '.'));
+      if (!isFinite(parsed) || parsed <= 0) return;
+      const size = Math.max(1, Math.min(400, Math.round(parsed * 10) / 10));
+      opts.pick(String(size));
+      closeMsMenus();
+    };
+    sizeInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyCustomSize();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMsMenus();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const first = firstVisible();
+        if (first) first.focus();
+      }
+    });
+    menu.appendChild(wrap);
+  }
   for (const it of opts.items) {
     if (it.head) {
-      menu.appendChild(el('<div class="ms-dropdown-item" style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;">' + escapeHtml(it.head) + '</div>'));
+      menu.appendChild(el('<div class="ms-dropdown-item ms-dropdown-category"' +
+        (it.inlineHead ? ' style="font-size:10px;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;cursor:default;pointer-events:none;padding:4px 8px 2px 12px;"' : '') +
+        '>' + escapeHtml(it.head) + '</div>'));
       continue;
     }
-    const row = el('<div class="ms-dropdown-item" data-value="' + escapeHtml(it.value) + '"' + (it.dataLabel ? ' data-label="' + escapeHtml(it.dataLabel) + '"' : '') + (it.style ? ' style="' + it.style + '"' : '') + '>' + (it.html || escapeHtml(it.label)) + '</div>');
-    row.addEventListener('click', () => { opts.pick(it.value); closeMsMenus(); });
+    const row = el('<div class="ms-dropdown-item' + (it.cls ? ' ' + escapeHtml(it.cls) : '') + '"' +
+      (it.value !== undefined ? ' data-value="' + escapeHtml(it.value) + '"' : '') +
+      (it.dataLabel ? ' data-label="' + escapeHtml(it.dataLabel) + '"' : '') +
+      (it.dataAction ? ' data-action="' + escapeHtml(it.dataAction) + '"' : '') +
+      (it.style ? ' style="' + it.style + '"' : '') + '>' +
+      (it.html || escapeHtml(it.label)) + '</div>');
+    row.addEventListener('click', () => {
+      if (it.onClick) { it.onClick(); return; }
+      opts.pick(it.value);
+      closeMsMenus();
+    });
     menu.appendChild(row);
   }
   btn.addEventListener('click', () => {
@@ -10725,6 +10936,15 @@ function msDropdownCtrl(opts) {
 
     closeMsMenus();
     portalMsMenu(dd._ddMenu, btn);
+    if (filterInput) {
+      filterInput.value = '';
+      applyFilter('');
+      filterInput.focus();
+    } else if (sizeInput) {
+      sizeInput.value = String(opts.value());
+      sizeInput.focus();
+      try { sizeInput.select(); } catch (e) {}
+    }
   });
   dd.appendChild(btn);
   dd.appendChild(menu);
@@ -10732,34 +10952,64 @@ function msDropdownCtrl(opts) {
   dd._ddMenu = menu;
   return dd;
 }
-const FONT_COLORS = [
-  { value: '#000000', label: 'Black', hex: '#000000' },
-  { value: '#333333', label: 'Dark Gray', hex: '#333333' },
-  { value: '#888888', label: 'Gray', hex: '#888888' },
-  { value: '#FF0000', label: 'Red', hex: '#FF0000' },
-  { value: '#FF6600', label: 'Orange', hex: '#FF6600' },
-  { value: '#FFD700', label: 'Gold', hex: '#FFD700' },
-  { value: '#008000', label: 'Green', hex: '#008000' },
-  { value: '#2ecc71', label: 'Lime', hex: '#BFFF00' },
-  { value: '#0000FF', label: 'Blue', hex: '#0000FF' },
-  { value: '#1E90FF', label: 'Cyan', hex: '#00FFFF' },
-  { value: '#800080', label: 'Purple', hex: '#800080' },
-  { value: '#FF1493', label: 'Pink', hex: '#FF1493' },
-  { value: '#8B4513', label: 'Brown', hex: '#8B4513' }
+const TEXT_THEME_COLORS = [
+  ['#FFFFFF', 'White'], ['#000000', 'Black'], ['#E7D8C9', 'Beige'], ['#1F3864', 'Dark Blue'],
+  ['#2E75B6', 'Blue'], ['#C0504D', 'Brick Red'], ['#77933C', 'Olive Green'], ['#8064A2', 'Purple'],
+  ['#4BACC6', 'Teal'], ['#F79646', 'Orange']
 ];
-const FILL_COLORS = [
-  { value: '#FFFF00', label: 'Yellow', hex: '#FFFF00' },
-  { value: '#FFD700', label: 'Gold', hex: '#FFD700' },
-  { value: '#90EE90', label: 'Light Green', hex: '#90EE90' },
-  { value: '#98FB98', label: 'Pale Green', hex: '#98FB98' },
-  { value: '#FFB6C1', label: 'Light Pink', hex: '#FFB6C1' },
-  { value: '#FF8C69', label: 'Salmon', hex: '#FF8C69' },
-  { value: '#ADD8E6', label: 'Light Blue', hex: '#ADD8E6' },
-  { value: '#87CEFA', label: 'Sky Blue', hex: '#87CEFA' },
-  { value: '#DDA0DD', label: 'Plum', hex: '#DDA0DD' },
-  { value: '#FFDAB9', label: 'Peach', hex: '#FFDAB9' },
-  { value: 'transparent', label: 'Clear', hex: 'transparent' }
+const TEXT_SHADE_COLORS = [
+  ['#F2F2F2', 'Gray 1'], ['#000000', 'Black 1'], ['#E7D8C9', 'Beige 1'], ['#B4C7E7', 'Blue 1'],
+  ['#D6E4F0', 'Blue 2'], ['#F4CCCC', 'Red 1'], ['#E2EFDA', 'Green 1'], ['#E5DFEC', 'Purple 1'],
+  ['#DAEEF3', 'Teal 1'], ['#FCE4D6', 'Orange 1'], ['#D9D9D9', 'Gray 2'], ['#262626', 'Black 2'],
+  ['#D0BFA5', 'Beige 2'], ['#8FAADC', 'Blue 3'], ['#BDD7EE', 'Blue 4'], ['#E6B8B7', 'Red 2'],
+  ['#C6E0B4', 'Green 2'], ['#CCC0DA', 'Purple 2'], ['#B7DDE8', 'Teal 2'], ['#F8CBAD', 'Orange 2'],
+  ['#BFBFBF', 'Gray 3'], ['#404040', 'Black 3'], ['#B8A37F', 'Beige 3'], ['#4472C4', 'Blue 5'],
+  ['#9DC3E6', 'Blue 6'], ['#C97C7C', 'Red 3'], ['#A9D08E', 'Green 3'], ['#B4A7D6', 'Purple 3'],
+  ['#7FC6D9', 'Teal 3'], ['#F4B183', 'Orange 3'], ['#A6A6A6', 'Gray 4'], ['#595959', 'Black 4'],
+  ['#9C855E', 'Beige 4'], ['#2F5597', 'Blue 7'], ['#2E75B6', 'Blue 8'], ['#A64D4D', 'Red 4'],
+  ['#70AD47', 'Green 4'], ['#8064A2', 'Purple 4'], ['#31859B', 'Teal 4'], ['#C55A11', 'Orange 4'],
+  ['#808080', 'Gray 5'], ['#000000', 'Black 5'], ['#6F5B3E', 'Beige 5'], ['#1F3864', 'Blue 9'],
+  ['#1F4E79', 'Blue 10'], ['#7E2A2A', 'Red 5'], ['#385723', 'Green 5'], ['#5E3C58', 'Purple 5'],
+  ['#1F4E5F', 'Teal 5'], ['#843C0C', 'Orange 5']
 ];
+const TEXT_STANDARD_COLORS = [
+  ['#C00000', 'Dark Red'], ['#FF0000', 'Red'], ['#FFC000', 'Gold'], ['#FFFF00', 'Yellow'],
+  ['#92D050', 'Light Green'], ['#00B050', 'Green'], ['#00B0F0', 'Light Blue'], ['#0070C0', 'Blue'],
+  ['#002060', 'Dark Blue'], ['#7030A0', 'Purple']
+];
+const HIGHLIGHT_COLORS = [
+  ['#FFFF00', 'Yellow'], ['#00FF00', 'Bright Green'], ['#00FFFF', 'Turquoise'], ['#FF00FF', 'Pink'],
+  ['#0000FF', 'Blue'], ['#FF0000', 'Red'], ['#000080', 'Dark Blue'], ['#008080', 'Teal'],
+  ['#008000', 'Green'], ['#800080', 'Purple'], ['#800000', 'Dark Red'], ['#808000', 'Olive'],
+  ['#808080', 'Gray'], ['#C0C0C0', 'Light Gray'], ['#000000', 'Black']
+];
+function normalizeHexKey(hex) {
+  if (!hex || hex === 'transparent') return '';
+  let h = String(hex).trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(h)) h = h.split('').map(c => c + c).join('');
+  return /^[0-9a-fA-F]{6}$/.test(h) ? ('#' + h).toUpperCase() : String(hex).toUpperCase();
+}
+function colorSwatchHtml(hex) {
+  if (hex === 'transparent') {
+    return '<span class="color-preview" style="background:transparent;width:12px;height:12px;border:1px solid #ccc;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#888;margin-right:6px;">&#10005;</span>';
+  }
+  const border = (hex === '#FFFFFF' || hex === '#F2F2F2') ? 'border:1px solid #ccc;' : '';
+  return '<span class="color-preview" style="background:' + escapeHtml(hex) + ';width:12px;height:12px;border-radius:2px;display:inline-block;margin-right:6px;' + border + '"></span>';
+}
+function colorButtonSwatchHtml(hex) {
+  return '<span class="color-preview" style="background:' + escapeHtml(hex) + ';width:12px;height:12px;border-radius:2px;display:inline-block;margin-right:6px;"></span>';
+}
+const COLOR_REST_HIGHLIGHT_SWATCH = '<span class="color-preview" style="background:transparent;width:12px;height:12px;border-radius:2px;border:1px solid #ccc;display:inline-block;margin-right:6px;"></span>';
+function colorButtonHtml(current, palette, restLabel, restSwatch) {
+  const cur = normalizeHexKey(current);
+  const match = cur ? palette.find(c => normalizeHexKey(c[0]) === cur) : null;
+  if (match) return colorButtonSwatchHtml(match[0]) + '<span class="dropdown-value">' + escapeHtml(match[1]) + '</span>';
+  if (cur) return colorButtonSwatchHtml(cur) + '<span class="dropdown-value">' + escapeHtml(restLabel) + '</span>';
+  return restSwatch + '<span class="dropdown-value">' + escapeHtml(restLabel) + '</span>';
+}
+function colorMenuItems(list) {
+  return list.map(c => ({ value: c[0], dataLabel: c[1], html: colorSwatchHtml(c[0]) + escapeHtml(c[1]) }));
+}
 
 const TAB_COLORS = [
   { value: '#C00000', label: 'Dark Red' },
@@ -10780,10 +11030,10 @@ function buildCustomRibbonControl(item) {
         id: 'rbnFontFamily',
         minWidth: 110,
         title: 'Font',
-        maxHeight: 280,
+        search: true,
         value: () => { const sh = activeSheet(); const cell = sh.cells.get(key(SEL.active.r, SEL.active.c)); return (cell && cell.s && cell.s.fontFamily) || DEF.fontFamily; },
         render: v => '<span class="dropdown-value">' + escapeHtml(v) + '</span>',
-        items: RIBBON_FONTS.map(f => f.head ? { head: f.head } : { value: f.value, dataLabel: f.dataLabel, html: f.html, style: f.style }),
+        items: RIBBON_FONTS.map(f => f.head ? { head: f.head, inlineHead: true } : { value: f.value, dataLabel: f.dataLabel, html: f.html, style: f.style }),
         pick: v => applyStyleToSelection({ fontFamily: v })
       });
     }
@@ -10792,6 +11042,7 @@ function buildCustomRibbonControl(item) {
         id: 'rbnFontSize',
         minWidth: 60,
         title: 'Font size',
+        sizeInput: true,
         value: () => { const sh = activeSheet(); const cell = sh.cells.get(key(SEL.active.r, SEL.active.c)); return (cell && cell.s && cell.s.fontSize ? cell.s.fontSize : DEF.fontPt) + ''; },
         render: v => '<span class="dropdown-value">' + escapeHtml(v) + '</span>',
         items: [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72].map(s => ({ value: s + '', dataLabel: s + '', label: s + '' })),
@@ -10832,49 +11083,73 @@ function buildCustomRibbonControl(item) {
       });
     }
     case 'fontColor': {
-      const ctrl = msDropdownCtrl({
+      const getCurrent = () => {
+        const sh = activeSheet();
+        const cell = sh.cells.get(key(SEL.active.r, SEL.active.c));
+        return (cell && cell.s && cell.s.color) || null;
+      };
+      const palette = TEXT_THEME_COLORS.concat(TEXT_SHADE_COLORS, TEXT_STANDARD_COLORS);
+      const moreSwatch = '<span class="color-preview" style="background:conic-gradient(#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000);width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:6px;"></span>';
+      const items = [
+        { value: 'transparent', dataLabel: 'Automatic', html: colorSwatchHtml('transparent') + 'Automatic' },
+        { head: 'Theme Colors' }, ...colorMenuItems(TEXT_THEME_COLORS),
+        { head: 'Shades' }, ...colorMenuItems(TEXT_SHADE_COLORS),
+        { head: 'Standard Colors' }, ...colorMenuItems(TEXT_STANDARD_COLORS),
+        {
+          cls: 'ms-dropdown-more-colors', dataAction: 'custom-color', dataLabel: 'More Colors',
+          html: moreSwatch + 'More Colors',
+          onClick: () => {
+            const initial = normalizeHexKey(getCurrent()) || '#000000';
+            closeMsMenus(true);
+            openCustomColorPicker(initial, hex => applyStyleToSelection({ color: hex }));
+          }
+        }
+      ];
+      return msDropdownCtrl({
         id: 'rbnFontColor',
         minWidth: 80,
         title: 'Text color',
-        menuClass: 'color-list-menu',
-        value: () => {
-          const sh = activeSheet();
-          const cell = sh.cells.get(key(SEL.active.r, SEL.active.c));
-          return (cell && cell.s && cell.s.color) || '#000000';
-        },
-        render: v => '<span class="color-preview" style="background:' + (v === 'none' ? 'transparent' : v) + '"></span><span class="dropdown-value">Text</span>',
-        items: FONT_COLORS.map(c => ({ value: c.value, html: '<span class="color-preview" style="background:' + c.hex + '"></span>' + c.label })),
-        pick: v => applyStyleToSelection({ color: v === 'none' ? null : v })
+        value: getCurrent,
+        render: v => colorButtonHtml(v, palette, 'Text', colorButtonSwatchHtml('#000000')),
+        items,
+        pick: v => {
+          if (v === 'transparent' || (normalizeHexKey(v) && normalizeHexKey(v) === normalizeHexKey(getCurrent()))) applyStyleToSelection({ color: null });
+          else applyStyleToSelection({ color: v });
+        }
       });
-      return ctrl;
     }
     case 'fillColor': {
+      const getCurrent = () => {
+        const sh = activeSheet();
+        const cell = sh.cells.get(key(SEL.active.r, SEL.active.c));
+        return (cell && cell.s && cell.s.backgroundColor) || null;
+      };
+      const items = colorMenuItems(HIGHLIGHT_COLORS).concat([
+        { value: 'transparent', dataLabel: 'No Color', html: colorSwatchHtml('transparent') + 'No Color' }
+      ]);
       return msDropdownCtrl({
         id: 'rbnFillColor',
         minWidth: 90,
         title: 'Highlight color',
-        menuClass: 'color-list-menu',
-        value: () => {
-          const sh = activeSheet();
-          const cell = sh.cells.get(key(SEL.active.r, SEL.active.c));
-          return (cell && cell.s && cell.s.backgroundColor) || 'transparent';
-        },
-        render: v => '<span class="color-preview" style="background:' + (v === 'transparent' ? 'transparent;border:1px solid #ccc' : v) + '"></span><span class="dropdown-value">Highlight</span>',
-        items: FILL_COLORS.map(c => ({ value: c.value, html: '<span class="color-preview" style="background:' + (c.value === 'transparent' ? 'transparent;border:1px solid #ccc;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#888">&#10005;' : c.hex) + '"></span>' + c.label })),
-        pick: v => applyStyleToSelection({ backgroundColor: v === 'transparent' ? null : v })
+        value: getCurrent,
+        render: v => colorButtonHtml(v, HIGHLIGHT_COLORS, 'Highlight', COLOR_REST_HIGHLIGHT_SWATCH),
+        items,
+        pick: v => {
+          if (v === 'transparent' || (normalizeHexKey(v) && normalizeHexKey(v) === normalizeHexKey(getCurrent()))) applyStyleToSelection({ backgroundColor: null });
+          else applyStyleToSelection({ backgroundColor: v });
+        }
       });
     }
     case 'tabColor': {
-      const noneSw = '<span class="color-preview" style="background:transparent;border:1px solid #ccc;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#888">&#10005;</span>';
       return msDropdownCtrl({
         id: 'rbnTabColor',
         minWidth: 86,
         title: 'Tab color',
         menuClass: 'color-list-menu',
         value: () => (activeSheet() || {}).tabColor || 'none',
-        render: v => '<span class="color-preview" style="background:' + (v === 'none' ? 'transparent;border:1px solid #ccc' : v) + '"></span><span class="dropdown-value">Tab</span>',
-        items: [{ value: 'none', html: noneSw + 'No Color' }].concat(
-          TAB_COLORS.map(c => ({ value: c.value, html: '<span class="color-preview" style="background:' + c.value + '"></span>' + c.label }))
+        render: v => (v === 'none' ? COLOR_REST_HIGHLIGHT_SWATCH : colorButtonSwatchHtml(v)) + '<span class="dropdown-value">Tab</span>',
+        items: [{ value: 'none', dataLabel: 'No Color', html: colorSwatchHtml('transparent') + 'No Color' }].concat(
+          TAB_COLORS.map(c => ({ value: c.value, dataLabel: c.label, html: colorSwatchHtml(c.value) + escapeHtml(c.label) }))
         ),
         pick: v => setSheetTabColor(WB.activeSheetId, v)
       });
@@ -10953,6 +11228,196 @@ function wrapControl(sel) {
   wrap.appendChild(sel);
   return wrap;
 }
+function openCustomColorPicker(initialHex, applyFn) {
+  const content = el('<div class="cc-picker">' +
+    '<div class="cc-sv" id="ccSaturationValue" tabindex="0" role="slider" aria-label="Saturation and brightness" aria-valuemin="0" aria-valuemax="100" title="Drag, or use arrow keys"><div class="cc-thumb" id="ccSvThumb"></div></div>' +
+    '<div class="cc-hue" id="ccHue" tabindex="0" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" title="Drag, or use arrow keys"><div class="cc-thumb cc-thumb-sm" id="ccHueThumb"></div></div>' +
+    '<div class="cc-fields">' +
+      '<div class="cc-previews">' +
+        '<div class="cc-preview-col"><div class="cc-preview" id="ccPreviewNew"></div><span>New</span></div>' +
+        '<div class="cc-preview-col"><div class="cc-preview" id="ccPreviewOld"></div><span>Old</span></div>' +
+      '</div>' +
+      '<div class="cc-inputs">' +
+        '<div class="cc-field cc-hex-field"><label for="ccHex">Hex</label><input class="cc-input" id="ccHex" type="text" maxlength="7" spellcheck="false" autocomplete="off" value="#000000"></div>' +
+        '<div class="cc-rgb-row">' +
+          '<div class="cc-field"><label for="ccR">R</label><input class="cc-input" id="ccR" type="number" min="0" max="255"></div>' +
+          '<div class="cc-field"><label for="ccG">G</label><input class="cc-input" id="ccG" type="number" min="0" max="255"></div>' +
+          '<div class="cc-field"><label for="ccB">B</label><input class="cc-input" id="ccB" type="number" min="0" max="255"></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+  '</div>');
+  const sv = content.querySelector('#ccSaturationValue');
+  const hue = content.querySelector('#ccHue');
+  const svThumb = content.querySelector('#ccSvThumb');
+  const hueThumb = content.querySelector('#ccHueThumb');
+  const previewNew = content.querySelector('#ccPreviewNew');
+  const previewOld = content.querySelector('#ccPreviewOld');
+  const hexEl = content.querySelector('#ccHex');
+  const rEl = content.querySelector('#ccR'), gEl = content.querySelector('#ccG'), bEl = content.querySelector('#ccB');
+
+  const clamp01 = n => Math.max(0, Math.min(1, n));
+  const hexToRgb = hex => {
+    const h = String(hex || '').replace('#', '');
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+    return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16) };
+  };
+  const rgbToHex = (r, g, b) => '#' + [r, g, b].map(n => {
+    const v = Math.max(0, Math.min(255, Math.round(n)));
+    return v.toString(16).padStart(2, '0');
+  }).join('').toUpperCase();
+  const rgbToHsv = (r, g, b) => {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0;
+    if (d) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h, s: max ? d / max : 0, v: max };
+  };
+  const hsvToRgb = (h, s, v) => {
+    const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+  };
+  const normalizeHexInput = value => {
+    let h = String(value || '').trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(h)) h = h.split('').map(c => c + c).join('');
+    return /^[0-9a-fA-F]{6}$/.test(h) ? '#' + h.toUpperCase() : null;
+  };
+
+  const state = { h: 0, s: 0, v: 0, oldHex: '#000000' };
+  const currentHex = () => {
+    const rgb = hsvToRgb(state.h, state.s, state.v);
+    return rgbToHex(rgb.r, rgb.g, rgb.b);
+  };
+  const render = source => {
+    const hex = currentHex();
+    sv.style.backgroundColor = 'hsl(' + Math.round(state.h) + ', 100%, 50%)';
+    svThumb.style.left = 'calc(9px + ' + state.s + ' * (100% - 18px))';
+    svThumb.style.top = 'calc(9px + ' + (1 - state.v) + ' * (100% - 18px))';
+    hueThumb.style.left = 'calc(8px + ' + (state.h / 360) + ' * (100% - 16px))';
+    hueThumb.style.top = '50%';
+    previewNew.style.background = hex;
+    previewOld.style.background = state.oldHex;
+    sv.setAttribute('aria-valuetext', hex);
+    hue.setAttribute('aria-valuetext', Math.round(state.h) + ' degrees');
+    if (source !== 'hex') hexEl.value = hex;
+    if (source !== 'rgb') {
+      const rgb = hsvToRgb(state.h, state.s, state.v);
+      rEl.value = rgb.r;
+      gEl.value = rgb.g;
+      bEl.value = rgb.b;
+    }
+  };
+
+  const initialRgb = hexToRgb(initialHex) || { r: 0, g: 0, b: 0 };
+  const initialHsv = rgbToHsv(initialRgb.r, initialRgb.g, initialRgb.b);
+  state.h = initialHsv.h;
+  state.s = initialHsv.s;
+  state.v = initialHsv.v;
+  state.oldHex = rgbToHex(initialRgb.r, initialRgb.g, initialRgb.b);
+  render('');
+
+  const drag = (area, onMove) => {
+    area.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      try { area.focus({ preventScroll: true }); } catch (err) { try { area.focus(); } catch (err2) {} }
+      try { area.setPointerCapture(e.pointerId); } catch (err) {}
+      onMove(e);
+      const move = ev => onMove(ev);
+      const up = () => {
+        area.removeEventListener('pointermove', move);
+        area.removeEventListener('pointerup', up);
+        area.removeEventListener('pointercancel', up);
+      };
+      area.addEventListener('pointermove', move);
+      area.addEventListener('pointerup', up);
+      area.addEventListener('pointercancel', up);
+    });
+  };
+  drag(sv, e => {
+    const rect = sv.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    state.s = clamp01((e.clientX - rect.left) / rect.width);
+    state.v = clamp01(1 - (e.clientY - rect.top) / rect.height);
+    render('');
+  });
+  drag(hue, e => {
+    const rect = hue.getBoundingClientRect();
+    if (!rect.width) return;
+    state.h = clamp01((e.clientX - rect.left) / rect.width) * 360;
+    render('');
+  });
+  sv.addEventListener('keydown', e => {
+    const step = e.shiftKey ? 0.1 : 0.01;
+    if (e.key === 'ArrowLeft') state.s = clamp01(state.s - step);
+    else if (e.key === 'ArrowRight') state.s = clamp01(state.s + step);
+    else if (e.key === 'ArrowUp') state.v = clamp01(state.v + step);
+    else if (e.key === 'ArrowDown') state.v = clamp01(state.v - step);
+    else return;
+    e.preventDefault();
+    render('');
+  });
+  hue.addEventListener('keydown', e => {
+    const step = e.shiftKey ? 10 : 1;
+    if (e.key === 'ArrowLeft') state.h = (state.h - step + 360) % 360;
+    else if (e.key === 'ArrowRight') state.h = (state.h + step) % 360;
+    else return;
+    e.preventDefault();
+    render('');
+  });
+  hexEl.addEventListener('input', () => {
+    const hex = normalizeHexInput(hexEl.value);
+    if (!hex) return;
+    const rgb = hexToRgb(hex);
+    const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+    state.h = hsv.h; state.s = hsv.s; state.v = hsv.v;
+    render('hex');
+  });
+  hexEl.addEventListener('blur', () => { hexEl.value = normalizeHexInput(hexEl.value) || currentHex(); });
+  [rEl, gEl, bEl].forEach(input => {
+    input.addEventListener('input', () => {
+      const channel = el => {
+        const n = parseInt(el.value, 10);
+        return isNaN(n) ? 0 : Math.max(0, Math.min(255, n));
+      };
+      const hsv = rgbToHsv(channel(rEl), channel(gEl), channel(bEl));
+      state.h = hsv.h; state.s = hsv.s; state.v = hsv.v;
+      render('rgb');
+    });
+    input.addEventListener('blur', () => render(''));
+  });
+
+  const dlg = openModal({
+    title: 'More Colors', width: 380, icon: 'palette', content, noCloseX: true, centerFoot: true,
+    buttons: [
+      { label: 'Cancel', ghost: true, sm: true, onClick: () => true },
+      { label: 'OK', primary: true, sm: true, onClick: () => { const hex = currentHex(); try { applyFn(hex); } catch (e) {} return true; } }
+    ]
+  });
+  dlg.modal.classList.add('custom-color');
+  content.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target && e.target.classList && e.target.classList.contains('cc-input')) {
+      e.preventDefault();
+      const hex = currentHex();
+      dlg.close();
+      try { applyFn(hex); } catch (err) {}
+    }
+  });
+  setTimeout(() => { hexEl.focus(); hexEl.select(); }, 90);
+}
+
 function showColorPalette(x, y, onPick, allowNone) {
   const pop = el('<div class="popup" style="min-width:0"></div>');
   const grid = el('<div class="popup-colors"></div>');
@@ -11006,6 +11471,7 @@ function getRibbonAvailability() {
     colCtx: hasSelection && SEL.ranges.every(isColSelection),
     hasContent: hasContent,
     multiCell: SEL.ranges.length > 1 || rg.r1 !== rg.r2 || rg.c1 !== rg.c2,
+    inMerge: !!(sh && SEL.active && mergeAt(sh, SEL.active.r, SEL.active.c)),
     hasFormula: !!(active && active.f),
     clipboard: !!Clip.cells,
     auditOn: !!Audit.mode,
@@ -11044,7 +11510,7 @@ function updateRibbonAvailability() {
     setRibbonDropdownDisabled(id, !s.formattingContext);
   });
 
-  setRibbonCommandsDisabled('merge', !s.multiCell);
+  setRibbonCommandsDisabled('merge', !(s.multiCell || s.inMerge));
 
   setRibbonCommandsDisabled('trace', !s.hasFormula);
   setRibbonCommandsDisabled('traceAll', false);
@@ -11074,9 +11540,11 @@ function updateRibbonState() {
       }
     }
     btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   body.querySelectorAll('[data-rbsync]').forEach(c => { if (c._sync) try { c._sync(); } catch (e) {} });
   body.querySelectorAll('select[_sync]').forEach(s => { if (s._sync) try { s._sync(); } catch (e) {} });
+  syncActiveCellStyle();
 }
 
 function toggleGridlines() {
