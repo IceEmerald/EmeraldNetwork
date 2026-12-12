@@ -271,7 +271,7 @@ function stripComments(text) {
 }
 
 
-function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius) {
+function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     const sw = Math.max(0, Math.min(40, Number((stroke === 'none' || !stroke) ? 0 : (strokeWidth || 2)) || 0));
     const f = fill === 'none' ? 'none' : svgPaint(fill, '#f97316');
     const s = (stroke === 'none' || !stroke) ? 'none' : svgPaint(stroke, 'none');
@@ -431,7 +431,13 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius) {
         lineDouble:      `<line x1="${pad}" y1="50" x2="${100-pad-10}" y2="50" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 3)}" stroke-linecap="round"/><polyline points="${100-pad-10},40 ${100-pad},50 ${100-pad-10},60" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}"/><polyline points="${pad+10},40 ${pad},50 ${pad+10},60" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}"/>`,
         lineElbow:       `<polyline points="${pad},25 50,25 50,${100-pad}" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 3)}" stroke-linecap="round" stroke-linejoin="round"/>`,
         lineCurve:       `<path d="M${pad},50 C30,10 70,90 ${100-pad},50" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 3)}" stroke-linecap="round"/>`,
+
+        arc:             `<path d="M50,${pad} A${50-pad},${50-pad} 0 0 1 ${100-pad},50" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}" stroke-linecap="round"/>`,
     };
+
+    if (shape === 'custom' && customPath) {
+        return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block" xmlns="http://www.w3.org/2000/svg"><path d="${customPath}" ${attrs}/></svg>`;
+    }
 
     const inner = map[shape] || map.rect;
     return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
@@ -1631,9 +1637,17 @@ class SlidesApp {
             const lis = list.querySelectorAll('li');
             const hasText = Array.from(lis).some(li => li.textContent.trim() !== '');
             if (lis.length === 0 || !hasText) {
-                
-                while (list.firstChild) {
-                    list.parentNode.insertBefore(list.firstChild, list);
+                // Empty lists are not worth persisting: unwrap the items into
+                // plain blocks so exiting an empty text box leaves clean HTML.
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = list.innerHTML;
+                wrapper.querySelectorAll('li').forEach(li => {
+                    const div = document.createElement('div');
+                    div.innerHTML = li.innerHTML || '<br>';
+                    li.replaceWith(div);
+                });
+                while (wrapper.firstChild) {
+                    list.parentNode.insertBefore(wrapper.firstChild, list);
                 }
                 list.remove();
                 changed = true;
@@ -1657,6 +1671,239 @@ class SlidesApp {
         return Array.from(lists).some(list => {
             const lis = list.querySelectorAll('li');
             return Array.from(lis).some(li => li.textContent.trim() !== '');
+        });
+    }
+
+    _getListStylesForTag(tagName) {
+        return String(tagName).toUpperCase() === 'UL'
+            ? ['disc', 'circle', 'square']
+            : ['decimal', 'lower-roman', 'upper-roman', 'lower-alpha', 'upper-alpha'];
+    }
+
+    _getListDepth(list, scope) {
+        let depth = 0;
+        let parent = list ? list.parentElement : null;
+        while (parent && parent !== scope) {
+            if (parent.tagName === 'UL' || parent.tagName === 'OL') depth++;
+            parent = parent.parentElement;
+        }
+        return depth;
+    }
+
+    _getDeepestList(lists, scope) {
+        if (!lists || !lists.length) return null;
+        return lists.reduce((deepest, list) => (
+            this._getListDepth(list, scope) > this._getListDepth(deepest, scope) ? list : deepest
+        ), lists[0]);
+    }
+
+    _getRootList(list, scope) {
+        let root = list;
+        let parent = root ? root.parentElement : null;
+        while (parent && parent !== scope) {
+            if (parent.tagName === 'UL' || parent.tagName === 'OL') root = parent;
+            parent = parent.parentElement;
+        }
+        return root;
+    }
+
+    _getListStyleValue(list, styles) {
+        if (!list) return '';
+        let value = (list.style && list.style.listStyleType ? list.style.listStyleType : '').trim().toLowerCase();
+        if (!value && list.isConnected) {
+            try { value = (window.getComputedStyle(list).listStyleType || '').trim().toLowerCase(); } catch (_) {}
+        }
+        const aliases = { 'lower-latin': 'lower-alpha', 'upper-latin': 'upper-alpha' };
+        value = aliases[value] || value;
+        if (!value) {
+            value = String(list.tagName || '').toUpperCase() === 'UL' ? 'disc' : 'decimal';
+        }
+        return styles.includes(value) ? value : '';
+    }
+
+    _applyListStylesByDepth(rootList, styles, scope) {
+        if (!rootList || !styles || !styles.length) return;
+        const rootDepth = this._getListDepth(rootList, scope);
+        const lists = [rootList, ...rootList.querySelectorAll('ul, ol')];
+        lists.forEach(list => {
+            const depth = Math.max(0, this._getListDepth(list, scope) - rootDepth);
+            list.style.listStyleType = styles[depth % styles.length];
+        });
+    }
+
+    _getSelectedLists(contentEl, tagName) {
+        if (!contentEl) return [];
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return [];
+        const range = selection.getRangeAt(0);
+        if (!contentEl.contains(range.commonAncestorContainer)) return [];
+        const tag = String(tagName).toLowerCase();
+        const lists = Array.from(contentEl.querySelectorAll(tag)).filter(list => {
+            try { return range.intersectsNode(list); } catch (_) { return false; }
+        });
+        if (!lists.length) {
+            let node = range.startContainer;
+            if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+            let list = node && node.closest ? node.closest(tag) : null;
+            // Chrome can leave the caret at the content root after execCommand
+            // creates a list inside an empty text box.
+            if (!list && node === contentEl) {
+                const all = Array.from(contentEl.querySelectorAll(tag));
+                if (all.length) list = this._getDeepestList(all, contentEl);
+            }
+            if (list && contentEl.contains(list)) lists.push(list);
+        }
+        return lists;
+    }
+
+    _syncListType(contentEl, el) {
+        if (!contentEl || !el) return;
+        const hasUl = !!contentEl.querySelector('ul');
+        const hasOl = !!contentEl.querySelector('ol');
+        el.listType = hasOl ? 'ol' : hasUl ? 'ul' : '';
+    }
+
+    _stripListMarkup(html) {
+        return String(html || '')
+            .replace(/<\/?(?:ul|ol)\b[^>]*>/gi, '')
+            .replace(/<li\b[^>]*>/gi, '<div>')
+            .replace(/<\/li>/gi, '</div>');
+    }
+
+    _buildListHtml(html, tag) {
+        const stripped = this._stripListMarkup(html);
+        const parts = stripped.split(/<\/div>|<br\s*\/?>/i).filter(part => part.trim());
+        if (!parts.length) return `<${tag}><li>&nbsp;</li></${tag}>`;
+        const items = parts.map(part => {
+            const text = part.replace(/<div>/gi, '').trim();
+            return `<li>${text || '&nbsp;'}</li>`;
+        }).join('');
+        return `<${tag}>${items}</${tag}>`;
+    }
+
+    // Match Docs/Notes: each click cycles the list style, then turns the list off.
+    cycleList(kind) {
+        if (!this.selectedId && !this.editingId) return;
+        const targetId = this.editingId || this.selectedId;
+        const el = this.getElement(targetId);
+        if (!el || el.type !== 'text') return;
+        const tag = kind === 'ul' ? 'ul' : 'ol';
+        const styles = this._getListStylesForTag(tag);
+        const domEl = document.getElementById(`el-${targetId}`);
+        const content = domEl?.querySelector('.text-content');
+        if (!content) return;
+
+        if (this.editingId === targetId) {
+            this._cycleListInContent(content, el, tag, styles);
+        } else {
+            this._cycleListInElement(el, tag, styles);
+        }
+        this.scheduleSave();
+        this.updateThumbnail(this.slideIdx);
+        this.updateRibbonState();
+    }
+
+    _cycleListInContent(content, el, tag, styles) {
+        if (!content.contains(document.activeElement)) this.restoreSelection(content);
+        const isBullet = tag === 'ul';
+        const command = isBullet ? 'insertUnorderedList' : 'insertOrderedList';
+        let lists = this._getSelectedLists(content, tag);
+
+        if (!lists.length) {
+            this._cleanupEmptyLists(content, el);
+            const otherLists = this._getSelectedLists(content, isBullet ? 'ol' : 'ul');
+            if (otherLists.length) {
+                document.execCommand(isBullet ? 'insertOrderedList' : 'insertUnorderedList', false, null);
+            }
+            document.execCommand(command, false, null);
+            lists = this._getSelectedLists(content, tag);
+            if (lists.length) {
+                const root = this._getRootList(this._getDeepestList(lists, content), content);
+                this._applyListStylesByDepth(root, styles, content);
+            }
+            this._syncListType(content, el);
+        } else {
+            const target = this._getDeepestList(lists, content);
+            const currentIndex = styles.indexOf(this._getListStyleValue(target, styles));
+            if (currentIndex === styles.length - 1) {
+                document.execCommand(command, false, null);
+                this._cleanupEmptyLists(content, el);
+            } else if (target) {
+                target.style.listStyleType = styles[currentIndex + 1] || styles[0];
+            }
+            this._syncListType(content, el);
+        }
+        el.html = content.innerHTML;
+    }
+
+    _cycleListInElement(el, tag, styles) {
+        const temp = document.createElement('div');
+        temp.innerHTML = el.html || '';
+        const lists = Array.from(temp.querySelectorAll(tag));
+
+        if (!lists.length) {
+            const built = document.createElement('div');
+            built.innerHTML = this._buildListHtml(el.html || '', tag);
+            const root = built.firstElementChild;
+            if (root) this._applyListStylesByDepth(root, styles, built);
+            this.updateElement(el.id, { listType: tag, html: built.innerHTML });
+            return;
+        }
+
+        const target = this._getDeepestList(lists, temp);
+        const currentIndex = styles.indexOf(this._getListStyleValue(target, styles));
+        if (currentIndex === styles.length - 1) {
+            this.updateElement(el.id, { listType: '', html: this._stripListMarkup(el.html || '') });
+            return;
+        }
+        if (target) {
+            target.style.listStyleType = styles[currentIndex + 1] || styles[0];
+            this.updateElement(el.id, { listType: tag, html: temp.innerHTML });
+        }
+    }
+
+    updateListRollStates() {
+        const configs = [
+            { command: 'insertUnorderedList', tag: 'ul', title: 'Bullet List', labels: ['●', '○', '■'] },
+            { command: 'insertOrderedList', tag: 'ol', title: 'Numbered List', labels: ['1.', 'i.', 'I.', 'a.', 'A.'] },
+        ];
+        const el = this.selectedId ? this.getElement(this.selectedId) : null;
+        const content = el && el.type === 'text'
+            ? document.getElementById(`el-${el.id}`)?.querySelector('.text-content')
+            : null;
+
+        configs.forEach(config => {
+            const btn = document.querySelector(`[data-command="${config.command}"]`);
+            if (!btn) return;
+            const styles = this._getListStylesForTag(config.tag);
+            let target = null;
+            if (content) {
+                if (this.editingId === el.id) {
+                    target = this._getDeepestList(
+                        this._getSelectedLists(content, config.tag),
+                        content
+                    );
+                } else {
+                    const lists = Array.from(content.querySelectorAll(config.tag));
+                    target = this._getDeepestList(lists, content);
+                }
+            }
+            let stage = 0;
+            if (target) {
+                const index = styles.indexOf(this._getListStyleValue(target, styles));
+                stage = index >= 0 ? index + 1 : 1;
+            }
+            if (stage > 0) {
+                btn.classList.add('active');
+                btn.setAttribute('data-roll-stage', String(stage));
+                btn.style.setProperty('--roll-fill', `${stage / styles.length * 100}%`);
+            } else {
+                btn.classList.remove('active');
+                btn.removeAttribute('data-roll-stage');
+                btn.style.removeProperty('--roll-fill');
+            }
+            btn.setAttribute('aria-pressed', stage > 0 ? 'true' : 'false');
+            btn.title = stage > 0 ? `${config.title} (${config.labels[stage - 1]})` : config.title;
         });
     }
 
@@ -1905,6 +2152,11 @@ class SlidesApp {
         const el = this.getElement(targetId);
         if (!el || el.type !== 'text') return;
 
+        if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
+            this.cycleList(cmd === 'insertUnorderedList' ? 'ul' : 'ol');
+            return;
+        }
+
         const domEl = document.getElementById(`el-${targetId}`);
         const content = domEl?.querySelector('.text-content');
 
@@ -1925,28 +2177,6 @@ class SlidesApp {
                 el.textAlign = value;
             } else if (cmd === 'fontSize') {
                 this._applyFontSizeToSelection(parseFloat(String(value).replace(',', '.')));
-            } else if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
-                
-                const listTag = cmd === 'insertUnorderedList' ? 'ul' : 'ol';
-                
-                const wasActive = this._hasRealList(content, listTag);
-                if (!wasActive) {
-                    
-                    
-                    this._cleanupEmptyLists(content, el);
-                }
-                document.execCommand(cmd, false, null);
-                if (wasActive) {
-                    
-                    this._cleanupEmptyLists(content, el);
-                } else {
-                    
-                    const hasUl = !!content.querySelector('ul');
-                    const hasOl = !!content.querySelector('ol');
-                    if (hasOl) el.listType = 'ol';
-                    else if (hasUl) el.listType = 'ul';
-                    else el.listType = '';
-                }
             } else {
                 let execCmd = cmd;
                 let execVal = value;
@@ -1976,57 +2206,6 @@ class SlidesApp {
                 case 'color':     this.updateElement(targetId, { color: value === 'transparent' ? '' : value }); break;
                 case 'highlight': this.updateElement(targetId, { highlight: value === 'transparent' ? '' : value }); break;
                 case 'textAlign': this.updateElement(targetId, { textAlign: value }); break;
-                case 'insertUnorderedList':
-                case 'insertOrderedList': {
-                    
-                    const listTag = cmd === 'insertUnorderedList' ? 'ul' : 'ol';
-                    const currentList = el.listType || '';
-                    let newHtml = el.html || '';
-
-                    
-                    const tempDiv = document.createElement('div');
-                    tempDiv.innerHTML = newHtml;
-                    const actualHasList = !!tempDiv.querySelector(listTag);
-                    const hasActualLis = Array.from(tempDiv.querySelectorAll(`${listTag} li`)).some(li => li.textContent.trim() !== '');
-
-                    if (currentList === listTag && actualHasList && hasActualLis) {
-                        
-                        newHtml = newHtml.replace(/<\/?ul>/gi, '').replace(/<\/?ol>/gi, '').replace(/<li>/gi, '<div>').replace(/<\/li>/gi, '</div>');
-                        this.updateElement(targetId, { listType: '', html: newHtml });
-                    } else if (currentList === listTag && (!actualHasList || !hasActualLis)) {
-                        
-                        newHtml = newHtml.replace(/<\/?ul>/gi, '').replace(/<\/?ol>/gi, '').replace(/<li>/gi, '<div>').replace(/<\/li>/gi, '</div>');
-                        
-                        const parts = newHtml.split(/<\/div>|<br\s*\/?>/i).filter(p => p.trim());
-                        if (parts.length === 0) {
-                            newHtml = `<${listTag}><li>&nbsp;</li></${listTag}>`;
-                        } else {
-                            const listItems = parts.map(p => {
-                                const text = p.replace(/<div>/gi, '').trim();
-                                return `<li>${text || '&nbsp;'}</li>`;
-                            }).join('');
-                            newHtml = `<${listTag}>${listItems}</${listTag}>`;
-                        }
-                        this.updateElement(targetId, { listType: listTag, html: newHtml });
-                    } else {
-                        
-                        
-                        newHtml = newHtml.replace(/<\/?ul>/gi, '').replace(/<\/?ol>/gi, '').replace(/<li>/gi, '<div>').replace(/<\/li>/gi, '</div>');
-                        
-                        const parts = newHtml.split(/<\/div>|<br\s*\/?>/i).filter(p => p.trim());
-                        if (parts.length === 0) {
-                            newHtml = `<${listTag}><li>&nbsp;</li></${listTag}>`;
-                        } else {
-                            const listItems = parts.map(p => {
-                                const text = p.replace(/<div>/gi, '').trim();
-                                return `<li>${text || '&nbsp;'}</li>`;
-                            }).join('');
-                            newHtml = `<${listTag}>${listItems}</${listTag}>`;
-                        }
-                        this.updateElement(targetId, { listType: listTag, html: newHtml });
-                    }
-                    break;
-                }
             }
         }
         this.scheduleSave();
@@ -2190,7 +2369,7 @@ class SlidesApp {
                     div.style.border = '';
                 }
             } else {
-                div.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius);
+                div.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius, el.svgPath);
             }
         } else if (el.type === 'image') {
             const imgWrap = document.createElement('div');
@@ -2462,7 +2641,7 @@ class SlidesApp {
                 domEl.style.borderRadius = '';
                 domEl.style.border = '';
                 domEl.style.overflow = '';
-                domEl.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius);
+                domEl.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius, el.svgPath);
             }
         } else if (el.type === 'image') {
             
@@ -2984,7 +3163,7 @@ class SlidesApp {
                             d.style.boxSizing = 'border-box';
                         }
                     } else {
-                        d.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius);
+                        d.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius, el.svgPath);
                     }
                 }
             } else if (el.type === 'image') {
@@ -3447,8 +3626,8 @@ class SlidesApp {
         document.getElementById('alignRightBtn')?.addEventListener('click', () => this.applyTextFormat('textAlign', 'right'));
 
         
-        document.getElementById('bulletListBtn')?.addEventListener('click', () => this.applyTextFormat('insertUnorderedList'));
-        document.getElementById('numberListBtn')?.addEventListener('click', () => this.applyTextFormat('insertOrderedList'));
+        document.getElementById('bulletListBtn')?.addEventListener('click', () => this.cycleList('ul'));
+        document.getElementById('numberListBtn')?.addEventListener('click', () => this.cycleList('ol'));
 
         
         document.querySelectorAll('#fillColorDropdown .ms-dropdown-item').forEach(item => {
@@ -3574,6 +3753,17 @@ class SlidesApp {
         document.querySelector('#bgPickerModal #bgColorCustom')?.addEventListener('input', (e) => {
             this._pendingBgValue = e.target.value;
             document.querySelectorAll('#bgPickerModal .bg-color-btn').forEach(b => b.classList.remove('active'));
+        });
+
+        
+        document.addEventListener('selectionchange', () => {
+            if (!this.editingId) return;
+            const domEl = document.getElementById(`el-${this.editingId}`);
+            const content = domEl?.querySelector('.text-content');
+            const selection = window.getSelection();
+            if (!content || !selection || !selection.rangeCount) return;
+            if (!content.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+            this.updateListRollStates();
         });
     }
 
@@ -7685,8 +7875,6 @@ class SlidesApp {
                 
                 el.listType = effectiveListType;
             }
-            document.getElementById('bulletListBtn')?.classList.toggle('active', effectiveListType === 'ul');
-            document.getElementById('numberListBtn')?.classList.toggle('active', effectiveListType === 'ol');
             
             const ffDd = document.getElementById('fontFamilyDropdown');
             const ffVal = ffDd?.querySelector('.dropdown-value');
@@ -7716,8 +7904,6 @@ class SlidesApp {
             document.getElementById('alignLeftBtn')?.classList.remove('active');
             document.getElementById('alignCenterBtn')?.classList.remove('active');
             document.getElementById('alignRightBtn')?.classList.remove('active');
-            document.getElementById('bulletListBtn')?.classList.remove('active');
-            document.getElementById('numberListBtn')?.classList.remove('active');
         }
 
         if (isShape) {
@@ -7750,6 +7936,8 @@ class SlidesApp {
                 else swLabel.textContent = w + ' pt';
             }
         }
+
+        this.updateListRollStates();
     }
 
     updateStatusBar() {
@@ -7837,7 +8025,7 @@ class SlidesApp {
                     const shapeFill = el.fill || '#e5e7eb';
                     const shapeStroke = el.stroke || 'none';
                     const shapeStrokeW = el.strokeWidth || 0;
-                    const shapeSvgContent = shapeSVG(el.shape, shapeFill, shapeStroke, shapeStrokeW);
+                    const shapeSvgContent = shapeSVG(el.shape, shapeFill, shapeStroke, shapeStrokeW, el.cornerRadius, el.svgPath);
                     svgContent += `<g transform="translate(${el.x},${el.y}) scale(${el.w/100},${el.h/100})" opacity="${el.opacity || 1}">${shapeSvgContent.replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}</g>`;
                 } else if (el.type === 'image' && el.src) {
                     svgContent += `<image x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" href="${el.src}" opacity="${el.opacity || 1}"/>`;
@@ -8387,7 +8575,7 @@ class SlidesApp {
                             d.style.boxSizing = 'border-box';
                         }
                     } else {
-                        d.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius);
+                        d.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius, el.svgPath);
                     }
                 }
             } else if (el.type === 'image') {
@@ -8920,6 +9108,9 @@ class SlidesApp {
 
             let themeColors = {};
             let themeFonts = { major: 'Calibri', minor: 'Calibri' };
+            let themeFills = [];
+            let themeLines = [];
+            let themeEffects = [];
             try {
                 const themeStr = await zip.file('ppt/theme/theme1.xml').async('string');
                 const themeDoc = new DOMParser().parseFromString(themeStr, 'application/xml');
@@ -8942,6 +9133,15 @@ class SlidesApp {
                     if (majorLatin && majorLatin.getAttribute('typeface')) themeFonts.major = majorLatin.getAttribute('typeface');
                     if (minorLatin && minorLatin.getAttribute('typeface')) themeFonts.minor = minorLatin.getAttribute('typeface');
                 }
+                const fmtScheme = themeDoc.getElementsByTagNameNS('*', 'fmtScheme')[0];
+                if (fmtScheme) {
+                    const fillLst = fmtScheme.getElementsByTagNameNS('*', 'fillStyleLst')[0];
+                    const lnLst = fmtScheme.getElementsByTagNameNS('*', 'lnStyleLst')[0];
+                    const effLst = fmtScheme.getElementsByTagNameNS('*', 'effectStyleLst')[0];
+                    if (fillLst) themeFills = Array.from(fillLst.children);
+                    if (lnLst) themeLines = Array.from(lnLst.children);
+                    if (effLst) themeEffects = Array.from(effLst.children);
+                }
             } catch (e) {}
 
             function resolveFontName(tf) {
@@ -8951,21 +9151,120 @@ class SlidesApp {
                 return tf;
             }
 
-            function resolveColor(el) {
+            const PRST_COLORS = {
+                black: '000000', white: 'FFFFFF', red: 'FF0000', green: '00B050', blue: '0070C0',
+                yellow: 'FFFF00', orange: 'FFA500', purple: '800080', gray: '808080', grey: '808080',
+                silver: 'C0C0C0', maroon: '800000', navy: '000080', teal: '008080', lime: '00FF00',
+                aqua: '00FFFF', fuchsia: 'FF00FF', olive: '808000',
+            };
+
+            function applyColorTransforms(hex, node) {
+                if (!hex || !node || !node.children) return hex;
+                let r = parseInt(hex.slice(1, 3), 16);
+                let g = parseInt(hex.slice(3, 5), 16);
+                let b = parseInt(hex.slice(5, 7), 16);
+                for (const mod of Array.from(node.children)) {
+                    const val = parseInt(mod.getAttribute('val') || '0', 10);
+                    if (!isFinite(val)) continue;
+                    if (mod.localName === 'tint') {
+                        const f = val / 100000;
+                        r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f;
+                    } else if (mod.localName === 'shade') {
+                        const f = 1 - (val / 100000);
+                        r *= f; g *= f; b *= f;
+                    } else if (mod.localName === 'lumMod') {
+                        const f = val / 100000;
+                        r *= f; g *= f; b *= f;
+                    } else if (mod.localName === 'lumOff') {
+                        const f = val / 100000;
+                        r += 255 * f; g += 255 * f; b += 255 * f;
+                    }
+                }
+                const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+                return '#' + [r, g, b].map(v => clamp(v).toString(16).padStart(2, '0')).join('');
+            }
+
+            function resolveColor(el, refColorEl) {
                 if (!el) return null;
                 const srgb = el.getElementsByTagNameNS('*', 'srgbClr')[0];
-                if (srgb) { const v = srgb.getAttribute('val'); return v ? '#' + v : null; }
+                if (srgb) {
+                    const v = srgb.getAttribute('val');
+                    return v ? applyColorTransforms('#' + v, srgb) : null;
+                }
                 const scheme = el.getElementsByTagNameNS('*', 'schemeClr')[0];
                 if (scheme) {
                     const val = scheme.getAttribute('val') || '';
-                    const map = { bg1:'lt1', bg2:'lt2', tx1:'dk1', tx2:'dk2', accent1:'accent1', accent2:'accent2', accent3:'accent3', accent4:'accent4', accent5:'accent5', accent6:'accent6', phClr:'dk1' };
-                    const key = map[val] || val;
-                    if (themeColors[key]) return themeColors[key];
-                    return null;
+                    const map = { bg1:'lt1', bg2:'lt2', tx1:'dk1', tx2:'dk2', accent1:'accent1', accent2:'accent2', accent3:'accent3', accent4:'accent4', accent5:'accent5', accent6:'accent6' };
+                    let base = null;
+                    if (val === 'phClr') {
+                        base = refColorEl ? resolveColor(refColorEl) : themeColors.dk1;
+                    } else {
+                        const key = map[val] || val;
+                        base = themeColors[key] || null;
+                    }
+                    return base ? applyColorTransforms(base, scheme) : null;
                 }
                 const sys = el.getElementsByTagNameNS('*', 'sysClr')[0];
-                if (sys) { const lc = sys.getAttribute('lastClr'); if (lc) return '#' + lc; }
+                if (sys) {
+                    const lc = sys.getAttribute('lastClr');
+                    return lc ? applyColorTransforms('#' + lc, sys) : null;
+                }
+                const prst = el.getElementsByTagNameNS('*', 'prstClr')[0];
+                if (prst) {
+                    const v = PRST_COLORS[(prst.getAttribute('val') || '').toLowerCase()];
+                    return v ? applyColorTransforms('#' + v, prst) : null;
+                }
                 return null;
+            }
+
+            function resolveFillNode(fillNode, refColorEl) {
+                if (!fillNode) return null;
+                if (fillNode.localName === 'solidFill') return resolveColor(fillNode, refColorEl);
+                if (fillNode.localName === 'gradFill') {
+                    const stops = fillNode.getElementsByTagNameNS('*', 'gs');
+                    for (const stop of Array.from(stops)) {
+                        const c = resolveColor(stop, refColorEl);
+                        if (c) return c;
+                    }
+                    return null;
+                }
+                if (fillNode.localName === 'pattFill') {
+                    return resolveColor(fillNode.getElementsByTagNameNS('*', 'fgClr')[0] || fillNode, refColorEl);
+                }
+                return null;
+            }
+
+            function resolveThemeFill(styleEl) {
+                if (!styleEl) return null;
+                const fillRef = styleEl.getElementsByTagNameNS('*', 'fillRef')[0];
+                if (!fillRef) return null;
+                const idx = parseInt(fillRef.getAttribute('idx') || '0', 10);
+                if (!(idx > 0) || !themeFills[idx - 1]) return null;
+                return resolveFillNode(themeFills[idx - 1], fillRef);
+            }
+
+            function resolveThemeLine(styleEl) {
+                if (!styleEl) return null;
+                const lnRef = styleEl.getElementsByTagNameNS('*', 'lnRef')[0];
+                if (!lnRef) return null;
+                const idx = parseInt(lnRef.getAttribute('idx') || '0', 10);
+                const proto = idx > 0 ? themeLines[idx - 1] : null;
+                if (!proto) return null;
+                const width = parseInt(proto.getAttribute('w') || '0', 10) / 914400 * 96 * scale;
+                if (proto.getElementsByTagNameNS('*', 'noFill').length) return { color: null, width: 0 };
+                const fillNode = Array.from(proto.children).find(c => c.localName === 'solidFill' || c.localName === 'gradFill');
+                const color = resolveFillNode(fillNode, lnRef);
+                return color ? { color, width } : null;
+            }
+
+            function resolveThemeEffect(styleEl) {
+                if (!styleEl) return null;
+                const effectRef = styleEl.getElementsByTagNameNS('*', 'effectRef')[0];
+                if (!effectRef) return null;
+                const idx = parseInt(effectRef.getAttribute('idx') || '0', 10);
+                const proto = idx > 0 ? themeEffects[idx - 1] : null;
+                if (!proto) return null;
+                return proto.getElementsByTagNameNS('*', 'outerShdw')[0] || null;
             }
             function imageMimeType(path) {
                 const ext = (path.split('.').pop() || '').toLowerCase();
@@ -9000,8 +9299,80 @@ class SlidesApp {
                 leftRightArrow:'arrowLR', upDownArrow:'arrowUD', bentArrow:'arrowBent', uturnArrow:'arrowUturn',
                 circularArrow:'arrowCircular', notchedRightArrow:'arrowNotched', stripedRightArrow:'arrowStriped',
                 homePlate:'pentagonArrow', chevron:'chevron', plaque:'plaque', can:'can', cube:'cube',
-                bevel:'rect', foldedCorner:'foldCorner', smileyFace:'smile', heart:'heart'
+                bevel:'rect', foldedCorner:'foldCorner', smileyFace:'smile', heart:'heart',
+                arc:'arc', blockArc:'blockArc', pie:'pie', chord:'chord'
             };
+
+            const xmlDocCache = new Map();
+            async function loadXmlCached(path) {
+                if (!path) return null;
+                if (xmlDocCache.has(path)) return xmlDocCache.get(path);
+                let doc = null;
+                try {
+                    const entry = zip.file(path);
+                    if (entry) doc = new DOMParser().parseFromString(await entry.async('string'), 'application/xml');
+                } catch (e) {}
+                xmlDocCache.set(path, doc);
+                return doc;
+            }
+
+            function resolveTargetPath(target, baseDir) {
+                if (!target) return null;
+                let p = target;
+                if (p.startsWith('/')) p = p.slice(1);
+                else if (p.startsWith('slides/') || p.startsWith('slideLayouts/') || p.startsWith('slideMasters/') || p.startsWith('media/')) {
+                    if (!p.startsWith('ppt/')) p = 'ppt/' + p;
+                } else if (!p.startsWith('ppt/')) {
+                    p = baseDir + '/' + p;
+                }
+                const parts = p.split('/');
+                const resolved = [];
+                for (const part of parts) { if (part === '..') resolved.pop(); else if (part !== '.' && part !== '') resolved.push(part); }
+                return resolved.join('/');
+            }
+
+            function findRelByType(relsDoc, suffix) {
+                if (!relsDoc) return null;
+                const rels = relsDoc.getElementsByTagName('Relationship');
+                for (let j = 0; j < rels.length; j++) {
+                    if ((rels[j].getAttribute('Type') || '').endsWith(suffix)) return rels[j];
+                }
+                return null;
+            }
+
+            function parseCustomGeometry(custGeom, flipH, flipV) {
+                if (!custGeom) return '';
+                const paths = custGeom.getElementsByTagNameNS('*', 'path');
+                const subpaths = [];
+                const round = (v) => Math.round(v * 1000) / 1000;
+                for (const path of Array.from(paths)) {
+                    const pw = parseFloat(path.getAttribute('w') || '0');
+                    const ph = parseFloat(path.getAttribute('h') || '0');
+                    if (!(pw > 0) || !(ph > 0)) continue;
+                    const nx = (v) => { const n = (parseFloat(v) || 0) / pw * 100; return flipH ? 100 - n : n; };
+                    const ny = (v) => { const n = (parseFloat(v) || 0) / ph * 100; return flipV ? 100 - n : n; };
+                    const pt = (p) => `${round(nx(p.getAttribute('x')))} ${round(ny(p.getAttribute('y')))}`;
+                    const cmds = [];
+                    for (const child of Array.from(path.children)) {
+                        const pts = Array.from(child.getElementsByTagNameNS('*', 'pt'));
+                        if (child.localName === 'moveTo' && pts[0]) {
+                            cmds.push('M' + pt(pts[0]));
+                        } else if (child.localName === 'lnTo') {
+                            for (const p of pts) cmds.push('L' + pt(p));
+                        } else if (child.localName === 'cubicBezTo' && pts.length >= 3) {
+                            cmds.push('C' + pts.map(pt).join(' '));
+                        } else if (child.localName === 'quadBezTo' && pts.length >= 2) {
+                            cmds.push('Q' + pts.map(pt).join(' '));
+                        } else if (child.localName === 'arcTo' && pts[0]) {
+                            cmds.push('L' + pt(pts[0]));
+                        } else if (child.localName === 'close') {
+                            cmds.push('Z');
+                        }
+                    }
+                    if (cmds.length) subpaths.push(cmds.join(' '));
+                }
+                return subpaths.join(' ');
+            }
 
 let slideIndex = 0;
             for (const slidePath of slidePaths) {
@@ -9118,6 +9489,181 @@ let slideIndex = 0;
                     const relsStr = await zip.file(relsPath).async('string');
                     relsDoc = new DOMParser().parseFromString(relsStr, 'application/xml');
                 } catch (e) {}
+
+                let layoutDoc = null, layoutRelsDoc = null, masterDoc = null;
+                try {
+                    const layoutRel = findRelByType(relsDoc, '/slideLayout');
+                    const layoutPath = layoutRel ? resolveTargetPath(layoutRel.getAttribute('Target'), 'ppt/slides') : null;
+                    layoutDoc = await loadXmlCached(layoutPath);
+                    layoutRelsDoc = await loadXmlCached(layoutPath ? layoutPath.replace('slideLayouts/', 'slideLayouts/_rels/') + '.rels' : null);
+                    const masterRel = findRelByType(layoutRelsDoc, '/slideMaster');
+                    const masterPath = masterRel ? resolveTargetPath(masterRel.getAttribute('Target'), 'ppt/slideLayouts') : null;
+                    masterDoc = await loadXmlCached(masterPath);
+                } catch (e) {}
+
+                function directChild(node, name) {
+                    if (!node) return null;
+                    return Array.from(node.children).find(c => c.localName === name) || null;
+                }
+
+                function buildPlaceholderMap(doc) {
+                    const map = new Map();
+                    const tree = doc ? doc.getElementsByTagNameNS('*', 'spTree')[0] : null;
+                    if (!tree) return map;
+                    for (const sp of Array.from(tree.children)) {
+                        if (sp.localName !== 'sp') continue;
+                        const ph = sp.getElementsByTagNameNS('*', 'ph')[0];
+                        if (!ph) continue;
+                        const xfrm = sp.getElementsByTagNameNS('*', 'xfrm')[0];
+                        const entry = {
+                            sp,
+                            type: ph.getAttribute('type') || '',
+                            idx: ph.getAttribute('idx') || '',
+                            off: xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null,
+                            ext: xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null,
+                        };
+                        map.set(`${entry.type}|${entry.idx}`, entry);
+                        if (!map.has(`${entry.type}|`)) map.set(`${entry.type}|`, entry);
+                        if (entry.idx && !map.has(`|${entry.idx}`)) map.set(`|${entry.idx}`, entry);
+                    }
+                    return map;
+                }
+
+                function lookupPlaceholder(map, type, idx) {
+                    if (!map) return null;
+                    return map.get(`${type}|${idx}`) || map.get(`${type}|`) || (idx ? map.get(`|${idx}`) : null) || null;
+                }
+
+                const layoutPhMap = buildPlaceholderMap(layoutDoc);
+                const masterPhMap = buildPlaceholderMap(masterDoc);
+
+                function styleKindForPh(type) {
+                    if (type === 'title' || type === 'ctrTitle') return 'titleStyle';
+                    if (type === 'subTitle' || type === 'body' || type === 'obj' || !type) return 'bodyStyle';
+                    return 'otherStyle';
+                }
+
+                function levelOnePPr(node) {
+                    if (!node) return null;
+                    const lst = directChild(node, 'lstStyle') || node;
+                    return directChild(lst, 'lvl1pPr') || lst.getElementsByTagNameNS('*', 'lvl1pPr')[0] || null;
+                }
+
+                function collectTextDefaults(pPr) {
+                    const d = {
+                        align: null, sizePx: null, bold: null, italic: null, color: null,
+                        font: null, lineHeight: null, bullet: null, bulletSpecified: false, marL: null,
+                    };
+                    if (!pPr) return d;
+                    const algn = pPr.getAttribute('algn');
+                    if (algn) d.align = algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : (algn.startsWith('just') ? 'justify' : 'left');
+                    const marL = pPr.getAttribute('marL');
+                    if (marL !== null && marL !== '') d.marL = parseInt(marL, 10) / 914400 * 96 * scale;
+
+                    const lnSpc = directChild(pPr, 'lnSpc');
+                    if (lnSpc) {
+                        const pct = lnSpc.getElementsByTagNameNS('*', 'spcPct')[0];
+                        const pts = lnSpc.getElementsByTagNameNS('*', 'spcPts')[0];
+                        if (pct) d.lineHeight = parseInt(pct.getAttribute('val') || '100000', 10) / 100000;
+                        else if (pts) d.lineHeight = (parseInt(pts.getAttribute('val') || '0', 10) / 100) * (96 / 72) * scale / 12;
+                    }
+
+                    const def = directChild(pPr, 'defRPr');
+                    if (def) {
+                        const sz = def.getAttribute('sz');
+                        if (sz) d.sizePx = (parseInt(sz, 10) / 100) * (96 / 72) * scale;
+                        if (def.getAttribute('b') === '1') d.bold = true;
+                        else if (def.getAttribute('b') === '0') d.bold = false;
+                        if (def.getAttribute('i') === '1') d.italic = true;
+                        else if (def.getAttribute('i') === '0') d.italic = false;
+                        const fill = directChild(def, 'solidFill');
+                        const c = resolveColor(fill);
+                        if (c) d.color = c;
+                        const latin = directChild(def, 'latin');
+                        if (latin) {
+                            const f = resolveFontName(latin.getAttribute('typeface'));
+                            if (f) d.font = f;
+                        }
+                    }
+
+                    const buNone = directChild(pPr, 'buNone');
+                    const buChar = directChild(pPr, 'buChar');
+                    const buAutoNum = directChild(pPr, 'buAutoNum');
+                    if (buNone) { d.bullet = null; d.bulletSpecified = true; }
+                    else if (buChar) { d.bullet = (buChar.getAttribute('char') || '•') + '\u00a0'; d.bulletSpecified = true; }
+                    else if (buAutoNum) { d.bullet = '•\u00a0'; d.bulletSpecified = true; }
+                    return d;
+                }
+
+                function mergeTextDefaults() {
+                    const out = collectTextDefaults(null);
+                    for (const d of arguments) {
+                        if (!d) continue;
+                        for (const key of Object.keys(d)) {
+                            if (key === 'bullet' || key === 'bulletSpecified') continue;
+                            if (d[key] !== null && d[key] !== undefined) out[key] = d[key];
+                        }
+                        if (d.bulletSpecified) { out.bullet = d.bullet; out.bulletSpecified = true; }
+                        else if (d.bullet !== null) { out.bullet = d.bullet; }
+                    }
+                    return out;
+                }
+
+                function textDefaultsFor(spNode) {
+                    const ph = spNode.getElementsByTagNameNS('*', 'ph')[0];
+                    const type = ph ? (ph.getAttribute('type') || '') : '';
+                    const idx = ph ? (ph.getAttribute('idx') || '') : '';
+                    const kind = ph ? styleKindForPh(type) : 'otherStyle';
+                    const txStyles = masterDoc ? masterDoc.getElementsByTagNameNS('*', 'txStyles')[0] : null;
+                    const masterStyle = txStyles ? directChild(txStyles, kind) : null;
+                    const masterPPr = masterStyle ? masterStyle.getElementsByTagNameNS('*', 'lvl1pPr')[0] : null;
+                    const masterPh = lookupPlaceholder(masterPhMap, type, idx);
+                    const layoutPh = lookupPlaceholder(layoutPhMap, type, idx);
+                    const masterPhPPr = masterPh ? levelOnePPr(masterPh.sp.getElementsByTagNameNS('*', 'txBody')[0]) : null;
+                    const layoutPPr = layoutPh ? levelOnePPr(layoutPh.sp.getElementsByTagNameNS('*', 'txBody')[0]) : null;
+                    const slideTx = spNode.getElementsByTagNameNS('*', 'txBody')[0];
+                    const slidePPr = slideTx ? levelOnePPr(directChild(slideTx, 'lstStyle')) : null;
+                    return mergeTextDefaults(
+                        collectTextDefaults(masterPPr),
+                        collectTextDefaults(masterPhPPr),
+                        collectTextDefaults(layoutPPr),
+                        collectTextDefaults(slidePPr)
+                    );
+                }
+
+                function bodyPropsFor(spNode) {
+                    const ph = spNode.getElementsByTagNameNS('*', 'ph')[0];
+                    const type = ph ? (ph.getAttribute('type') || '') : '';
+                    const idx = ph ? (ph.getAttribute('idx') || '') : '';
+                    const masterPh = lookupPlaceholder(masterPhMap, type, idx);
+                    const layoutPh = lookupPlaceholder(layoutPhMap, type, idx);
+                    const sources = [
+                        directChild(spNode, 'txBody'),
+                        layoutPh ? layoutPh.sp.getElementsByTagNameNS('*', 'txBody')[0] : null,
+                        masterPh ? masterPh.sp.getElementsByTagNameNS('*', 'txBody')[0] : null,
+                    ];
+                    const result = { anchor: null, lIns: null, tIns: null, rIns: null, bIns: null };
+                    for (const tx of sources) {
+                        const bp = tx ? directChild(tx, 'bodyPr') : null;
+                        if (!bp) continue;
+                        for (const key of Object.keys(result)) {
+                            if (result[key] === null && bp.hasAttribute(key)) result[key] = bp.getAttribute(key);
+                        }
+                    }
+                    return result;
+                }
+
+                function collectDecorShapes(doc) {
+                    const tree = doc ? doc.getElementsByTagNameNS('*', 'spTree')[0] : null;
+                    if (!tree) return [];
+                    const out = [];
+                    for (const child of Array.from(tree.children)) {
+                        if (!['sp', 'grpSp', 'cxnSp'].includes(child.localName)) continue;
+                        if (child.getElementsByTagNameNS('*', 'ph').length) continue;
+                        out.push(child.cloneNode(true));
+                    }
+                    return out;
+                }
 
                 function findRelTarget(rid) {
                     if (!relsDoc || !rid) return null;
@@ -9330,28 +9876,49 @@ let slideIndex = 0;
                         const txBody = node.getElementsByTagNameNS('*', 'txBody')[0];
                         const spPr = node.getElementsByTagNameNS('*', 'spPr')[0];
                         const xfrm = spPr ? spPr.getElementsByTagNameNS('*', 'xfrm')[0] : null;
-                        const off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
-                        const ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
+                        let off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
+                        let ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
+                        const ph = node.getElementsByTagNameNS('*', 'ph')[0];
+                        if (ph && (!off || !ext)) {
+                            const type = ph.getAttribute('type') || '';
+                            const idx = ph.getAttribute('idx') || '';
+                            const src = lookupPlaceholder(layoutPhMap, type, idx) || lookupPlaceholder(masterPhMap, type, idx);
+                            if (src) {
+                                if (!off) off = src.off;
+                                if (!ext) ext = src.ext;
+                            }
+                        }
                         const rot = xfrm ? (parseInt(xfrm.getAttribute('rot') || '0', 10) / 60000) : 0;
+                        const flipH = xfrm ? xfrm.getAttribute('flipH') === '1' : false;
+                        const flipV = xfrm ? xfrm.getAttribute('flipV') === '1' : false;
 
                         const g0 = transform({ x: off ? parseInt(off.getAttribute('x') || '0', 10) : 0, y: off ? parseInt(off.getAttribute('y') || '0', 10) : 0, cx: ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 0, cy: ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 0, rot: rot });
 
                         const prstGeom = spPr ? spPr.getElementsByTagNameNS('*', 'prstGeom')[0] : null;
                         const custGeom = spPr ? spPr.getElementsByTagNameNS('*', 'custGeom')[0] : null;
-                        const fillEl = spPr ? (Array.from(spPr.children).find(c => c.localName === 'solidFill') || Array.from(spPr.children).find(c => c.localName === 'gradFill') || Array.from(spPr.children).find(c => c.localName === 'pattFill')) : null;
+                        const styleEl = node.getElementsByTagNameNS('*', 'style')[0];
+                        const fillChild = spPr ? Array.from(spPr.children).find(c => ['noFill', 'solidFill', 'gradFill', 'pattFill', 'blipFill', 'grpFill'].includes(c.localName)) : null;
                         const ln = spPr ? Array.from(spPr.children).find(c => c.localName === 'ln') : null;
-                        const lineFill = ln ? (Array.from(ln.children).find(c => c.localName === 'solidFill') || Array.from(ln.children).find(c => c.localName === 'gradFill')) : null;
-                        
-                        let fillColor = resolveColor(fillEl);
-                        if (!fillColor && fillEl && fillEl.localName === 'gradFill') {
-                            const firstStop = fillEl.getElementsByTagNameNS('*', 'gs')[0];
-                            if (firstStop) {
-                                const sc = firstStop.getElementsByTagNameNS('*', 'srgbClr')[0] || firstStop.getElementsByTagNameNS('*', 'schemeClr')[0];
-                                fillColor = resolveColor(firstStop);
-                            }
+                        const lineChild = ln ? Array.from(ln.children).find(c => ['noFill', 'solidFill', 'gradFill', 'pattFill'].includes(c.localName)) : null;
+
+                        let fillColor = null;
+                        if (fillChild) {
+                            if (fillChild.localName !== 'noFill') fillColor = resolveFillNode(fillChild);
+                        } else {
+                            fillColor = resolveThemeFill(styleEl);
                         }
-                        const strokeColor = resolveColor(lineFill);
-                        const strokeW = ln ? (parseInt(ln.getAttribute('w') || '0', 10) / 914400 * 96 * scale) : 0;
+
+                        let strokeColor = null;
+                        let strokeW = 0;
+                        if (ln) {
+                            if (lineChild && lineChild.localName !== 'noFill') {
+                                strokeColor = resolveFillNode(lineChild);
+                                strokeW = parseInt(ln.getAttribute('w') || '0', 10) / 914400 * 96 * scale;
+                            }
+                        } else {
+                            const themeLine = resolveThemeLine(styleEl);
+                            if (themeLine) { strokeColor = themeLine.color; strokeW = themeLine.width; }
+                        }
 
                         if (off && ext && (prstGeom || custGeom)) {
                             const x = emuToX(g0.x);
@@ -9359,9 +9926,11 @@ let slideIndex = 0;
                             const w = emuToW(g0.cx);
                             const h = emuToH(g0.cy);
                             const prst = prstGeom ? (prstGeom.getAttribute('prst') || 'rect') : 'rect';
-                            const shapeType = prstGeom ? (SHAPE_MAP[prst] || 'rect') : 'rect';
+                            const customPath = custGeom ? parseCustomGeometry(custGeom, flipH, flipV) : '';
+                            const shapeType = customPath ? 'custom' : (prstGeom ? (SHAPE_MAP[prst] || 'rect') : 'rect');
                             const el = makeShapeEl(shapeType, x, y, w, h);
-                            if (prst === 'roundRect') {
+                            if (customPath) el.svgPath = customPath;
+                            if (prst === 'roundRect' && prstGeom) {
                                 const gd = prstGeom.getElementsByTagNameNS('*', 'gd')[0];
                                 const fmla = gd ? gd.getAttribute('fmla') : null;
                                 const m = fmla ? fmla.match(/val\s+(\d+)/) : null;
@@ -9373,9 +9942,11 @@ let slideIndex = 0;
                             if (strokeColor && strokeW <= 0) el.strokeWidth = 2;
                             el.z = zCounter++;
                             el.r = g0.rot;
-                            
-                            const effectLst = spPr ? spPr.getElementsByTagNameNS('*', 'effectLst')[0] : null;
-                            const outerShdw = effectLst ? effectLst.getElementsByTagNameNS('*', 'outerShdw')[0] : null;
+
+                            const explicitEffectLst = spPr ? Array.from(spPr.children).find(c => c.localName === 'effectLst') : null;
+                            const outerShdw = explicitEffectLst
+                                ? explicitEffectLst.getElementsByTagNameNS('*', 'outerShdw')[0]
+                                : resolveThemeEffect(styleEl);
                             if (outerShdw) {
                                 const blur = parseInt(outerShdw.getAttribute('blurRad') || '0', 10) / 914400 * 96 * scale;
                                 const dist = parseInt(outerShdw.getAttribute('dist') || '0', 10) / 914400 * 96 * scale;
@@ -9389,57 +9960,36 @@ let slideIndex = 0;
                         }
 
                         if (txBody) {
+                            const hasText = Array.from(txBody.getElementsByTagNameNS('*', 't')).some(t => (t.textContent || '').trim() !== '');
+                            if (hasText) {
                             const paragraphs = txBody.getElementsByTagNameNS('*', 'p');
+                            const defaults = textDefaultsFor(node);
                             let html = '';
-                            let baseFontSize = 24;
-                            let baseFontFamily = themeFonts.minor || 'Calibri';
-                            let baseBold = false;
-                            let baseItalic = false;
-                            let baseColor = '#1a1a1a';
-                            let baseAlign = 'left';
-                            const bodyPr = txBody.getElementsByTagNameNS('*', 'bodyPr')[0];
-                            let padL = 0, padT = 0, padR = 0, padB = 0;
+                            let baseFontSize = defaults.sizePx || 24;
+                            let baseFontFamily = defaults.font || themeFonts.minor || 'Calibri';
+                            let baseBold = defaults.bold === true;
+                            let baseItalic = defaults.italic === true;
+                            let baseColor = defaults.color || '#1a1a1a';
+                            let baseAlign = defaults.align || 'left';
+                            const bp = bodyPropsFor(node);
                             let vAlign = 'top';
-                            if (bodyPr) {
-                                if (bodyPr.getAttribute('lIns')) padL = parseInt(bodyPr.getAttribute('lIns'), 10) / 914400 * 96 * scale;
-                                if (bodyPr.getAttribute('tIns')) padT = parseInt(bodyPr.getAttribute('tIns'), 10) / 914400 * 96 * scale;
-                                if (bodyPr.getAttribute('rIns')) padR = parseInt(bodyPr.getAttribute('rIns'), 10) / 914400 * 96 * scale;
-                                if (bodyPr.getAttribute('bIns')) padB = parseInt(bodyPr.getAttribute('bIns'), 10) / 914400 * 96 * scale;
-                                const anchor = bodyPr.getAttribute('anchor');
-                                if (anchor === 'ctr' || anchor === 'c') vAlign = 'center';
-                                else if (anchor === 'b') vAlign = 'bottom';
-                            }
+                            if (bp.anchor === 'ctr' || bp.anchor === 'c') vAlign = 'center';
+                            else if (bp.anchor === 'b') vAlign = 'bottom';
+
                             for (const p of Array.from(paragraphs)) {
-                                const pPr = p.getElementsByTagNameNS('*', 'pPr')[0];
-                                const algn = pPr ? pPr.getAttribute('algn') : null;
-                                const pAlign = algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : (algn && algn.startsWith('just')) ? 'justify' : 'left';
-                                if (html === '') baseAlign = pAlign;
-
-                                
-                                let bullet = '';
-                                let indentPx = 0;
-                                if (pPr) {
-                                    const marL = pPr.getAttribute('marL');
-                                    if (marL) indentPx = parseInt(marL, 10) / 914400 * 96 * scale;
-                                    const buChar = pPr.getElementsByTagNameNS('*', 'buChar')[0];
-                                    const buAutoNum = pPr.getElementsByTagNameNS('*', 'buAutoNum')[0];
-                                    const buNone = pPr.getElementsByTagNameNS('*', 'buNone')[0];
-                                    if (!buNone) {
-                                        if (buChar) bullet = (buChar.getAttribute('char') || '•') + '\u00a0';
-                                        else if (buAutoNum) bullet = '•\u00a0';
-                                    }
-                                }
-
-                                
-                                let lineHeight = 1.1;
-                                if (pPr) {
-                                    const lnSpc = pPr.getElementsByTagNameNS('*', 'lnSpc')[0];
-                                    if (lnSpc) {
-                                        const pct = lnSpc.getElementsByTagNameNS('*', 'spcPct')[0];
-                                        const pts = lnSpc.getElementsByTagNameNS('*', 'spcPts')[0];
-                                        if (pct) lineHeight = (parseInt(pct.getAttribute('val') || '100000', 10) / 100000);
-                                        else if (pts) lineHeight = (parseInt(pts.getAttribute('val') || '0', 10) / 100) * (96 / 72) * scale / 12;
-                                    }
+                                const pPr = directChild(p, 'pPr');
+                                const paraDefaults = mergeTextDefaults(defaults, collectTextDefaults(pPr));
+                                const pAlign = paraDefaults.align || 'left';
+                                const bullet = paraDefaults.bullet || '';
+                                const indentPx = paraDefaults.marL || 0;
+                                const lineHeight = paraDefaults.lineHeight || 1.1;
+                                if (html === '') {
+                                    baseAlign = pAlign;
+                                    if (paraDefaults.sizePx) baseFontSize = paraDefaults.sizePx;
+                                    if (paraDefaults.color) baseColor = paraDefaults.color;
+                                    if (paraDefaults.font) baseFontFamily = paraDefaults.font;
+                                    if (paraDefaults.bold !== null) baseBold = paraDefaults.bold;
+                                    if (paraDefaults.italic !== null) baseItalic = paraDefaults.italic;
                                 }
 
                                 const runs = p.getElementsByTagNameNS('*', 'r');
@@ -9455,7 +10005,9 @@ let slideIndex = 0;
                                             if (html === '' && runHtml === '') baseFontSize = px;
                                         }
                                         if (rPr.getAttribute('b') === '1') { style += 'font-weight:700;'; if (html === '' && runHtml === '') baseBold = true; }
+                                        else if (rPr.getAttribute('b') === '0' && html === '' && runHtml === '') baseBold = false;
                                         if (rPr.getAttribute('i') === '1') { style += 'font-style:italic;'; if (html === '' && runHtml === '') baseItalic = true; }
+                                        else if (rPr.getAttribute('i') === '0' && html === '' && runHtml === '') baseItalic = false;
                                         if (rPr.getAttribute('u') && rPr.getAttribute('u') !== 'none') style += 'text-decoration:underline;';
                                         const rf = rPr.getElementsByTagNameNS('*', 'solidFill')[0];
                                         const rc = resolveColor(rf);
@@ -9510,6 +10062,7 @@ let slideIndex = 0;
                                 el.r = g0.rot;
                                 el.z = zCounter++;
                                 slide.elements.push(el);
+                            }
                             }
                         }
                     } else if (local === 'pic' || local === 'contentPart') {
@@ -9644,6 +10197,14 @@ let slideIndex = 0;
                     }
                 }
                 }
+                try {
+                    const decorNodes = [...collectDecorShapes(masterDoc), ...collectDecorShapes(layoutDoc)];
+                    if (decorNodes.length) {
+                        const decorTree = document.createElementNS('http://schemas.openxmlformats.org/presentationml/2006/main', 'p:spTree');
+                        for (const n of decorNodes) decorTree.appendChild(n);
+                        await processContainer(decorTree, (o) => ({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, rot: o.rot }));
+                    }
+                } catch (e) {}
                 await processContainer(spTree, (o) => ({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, rot: o.rot }));
 
                 

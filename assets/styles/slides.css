@@ -480,9 +480,16 @@ body.no-active-note .ribbon, body.no-active-note .ribbon-tabs {
     box-shadow: inset 0 0 0 1px var(--ui-accent-border), rgba(249, 115, 22, 0.25) 0px 2px 8px;
 }
 
+.ribbon-btn[data-command="insertUnorderedList"][data-roll-stage],
+.ribbon-btn[data-command="insertOrderedList"][data-roll-stage] {
+    background: linear-gradient(to right, var(--ui-accent-selected) 0 var(--roll-fill, 100%), rgba(255, 255, 255, 0.6) var(--roll-fill, 100%) 100%);
+}
+
 .ribbon-btn svg {
     width: 16px;
     height: 16px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .ribbon-btn span {
