@@ -15,8 +15,8 @@
   />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/styles/style.css" />
-  <link rel="stylesheet" href="/assets/styles/docs.css?v=12" />
-  <link rel="stylesheet" href="/assets/styles/tablekit.css?v=4" />
+  <link rel="stylesheet" href="/assets/styles/docs.css?v=16" />
+  <link rel="stylesheet" href="/assets/styles/tablekit.css?v=6" />
   <link rel="stylesheet" href="/assets/styles/suite-rail.css" />
   <link rel="stylesheet" href="/assets/styles/app-skeleton.css" />
   <link rel="icon" type="image/x-icon" href="/assets/images/docsicon.webp">
@@ -913,6 +913,16 @@
 
         <div class="ribbon-panel" data-panel="image-format">
 
+          <div class="ribbon-group" id="imagePositionGroup">
+            <div class="group-label">Position</div>
+            <div class="ribbon-controls">
+              <button type="button" class="ribbon-btn" id="imgPositionFloat" aria-pressed="false" title="Float image — place it anywhere on the page and text wraps around it. Press again to return it to the text flow.">
+                <svg viewBox="0 0 24 24"><rect x="12" y="4" width="9" height="9" rx="1"/><path d="M3 10h6M3 15h8M3 20h18M12 18h9"/></svg>
+                <span>Floating</span>
+              </button>
+            </div>
+          </div>
+
           <div class="ribbon-group" id="imageFormatGroup">
             <div class="group-label">Filters</div>
             <div class="ribbon-controls">
@@ -1059,6 +1069,18 @@
                 <button type="button" class="td-pill" id="tdOptLastCol" data-td-opt="lastCol" aria-pressed="false" title="Last Column">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4.5" width="17.6" height="15" rx="1.8"/><path d="M15.4 4.5v15"/></svg>
                   <span>Last Column</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="group-label">Position</div>
+            <div class="ribbon-controls">
+              <div class="td-pill-toggle" role="group" aria-label="Table position">
+                <button type="button" class="td-pill" id="tdPositionFloat" data-td-position="float" aria-pressed="false" title="Float table — place it anywhere on the page (drag its move handle). Press again to return it to the text flow.">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="6" rx="1"/><path d="M13 10h8v10h-8zM13 14h8"/></svg>
+                  <span>Floating</span>
                 </button>
               </div>
             </div>
@@ -2279,13 +2301,13 @@
   <script src="/assets/scripts/idb-storage.js?v=8"></script>
   <script src="/assets/scripts/auth-client.js?v=28"></script>
   <script src="/assets/scripts/auth-guard.js"></script>
-  <script src="/assets/scripts/tablekit.js?v=4"></script>
+  <script src="/assets/scripts/tablekit.js?v=7"></script>
 
   <script src="/assets/scripts/tablestyles.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.3/dist/purify.min.js" integrity="sha384-osZDKVu4ipZP703HmPOhWdyBajcFyjX2Psjk//TG1Rc0AdwEtuToaylrmcK3LdAl" crossorigin="anonymous"></script>
   <script src="/assets/scripts/docxexport.js"></script>
-  <script src="/assets/scripts/docs.js?v=14"></script>
+  <script src="/assets/scripts/docs.js?v=25"></script>
   <script src="/assets/scripts/rightclick.js"></script>
     <script src="/assets/scripts/activity-history.js?v=6"></script>
 </body>

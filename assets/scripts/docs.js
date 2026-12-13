@@ -47,6 +47,11 @@
   var pageMargins = { top: 96, right: 96, bottom: 96, left: 96 };
   var goalTarget = 0;
   var assetRepaginateToken = 0;
+  // Drawings live on their .page element (__drawStrokes) while editing and
+  // are serialized by page order (see getSerializedDrawings). Strokes whose
+  // page does not exist yet after a load (page count changed) wait here by
+  // page index instead of being dropped.
+  var docDrawingsOverflow = {};
 
   var canUndo = false;
   var canRedo = false;
@@ -72,25 +77,119 @@
   function getContent(page) { return page.querySelector(".page-content"); }
 
   function isFloatingTable(el) {
+    // "Floating" covers absolutely positioned tables (legacy) and
+    // floated tables, which are the ones text wraps around. Pagination
+    // must never move either kind with the flowing blocks.
     return !!(el && el.nodeType === 1 && el.tagName === "TABLE" &&
-      el.style && el.style.position === "absolute");
+      el.style && (el.style.position === "absolute" ||
+        el.style.float === "left" || el.style.float === "right"));
+  }
+
+  // Tables and images taken out of normal flow (floated, with text
+  // wrapping around them, or absolutely positioned) are anchored to
+  // their page and must never be moved by pagination flow logic.
+  function isPlacedElement(el) {
+    if (!el || el.nodeType !== 1 || !el.style) return false;
+    if (el.tagName === "TABLE") return isFloatingTable(el);
+    if (el.tagName === "IMG") {
+      return el.style.position === "absolute" ||
+        el.style.float === "left" || el.style.float === "right";
+    }
+    return false;
+  }
+
+  // Floating tables (placed anywhere on the paper, Word-style) are
+  // serialized in page order like other content, so after a reload they
+  // arrive in the first page's content. Their data-float-page attribute
+  // says which page they belong to; move them there and clamp them
+  // inside that page. Runs at the end of paginate(); idempotent, and
+  // pagination itself never moves floating tables.
+  function rehomeFloatingTables() {
+    var pages = getPages();
+    if (!pages.length) return;
+    for (var i = 0; i < pages.length; i++) {
+      var content = getContent(pages[i]);
+      if (!content) continue;
+      var tables = content.querySelectorAll("table, img");
+      for (var ti = 0; ti < tables.length; ti++) {
+        var table = tables[ti];
+        if (!isPlacedElement(table)) continue;
+        // Holder-owned (PDF page) and in-cell placed elements stay put.
+        if (table.closest && table.closest(".emdocs-pdf-page")) continue;
+        if (table.parentElement && table.parentElement.closest &&
+            table.parentElement.closest("td, th")) continue;
+        var desired = parseInt(table.getAttribute("data-float-page"), 10);
+        if (isNaN(desired)) {
+          desired = i;
+          table.setAttribute("data-float-page", String(i));
+        }
+        var targetIdx = Math.max(0, Math.min(desired, pages.length - 1));
+        var targetContent = getContent(pages[targetIdx]);
+        if (!targetContent) continue;
+        // Floated tables wrap the blocks that follow them in the flow,
+        // so on a cross-page move (i.e. after a reload) they must be
+        // reinserted at their recorded index among the target page's
+        // blocks, not just appended. Within the same page, pagination
+        // leaves them exactly where they are.
+        var isFloat = table.style.float === "left" || table.style.float === "right";
+        if (targetContent !== content) {
+          if (isFloat) {
+            var fidx = parseInt(table.getAttribute("data-float-index"), 10);
+            var refNode = (!isNaN(fidx) && fidx >= 0 && fidx < targetContent.children.length) ?
+              targetContent.children[fidx] : null;
+            if (refNode) targetContent.insertBefore(table, refNode);
+            else targetContent.appendChild(table);
+          } else {
+            targetContent.appendChild(table);
+          }
+        }
+        targetContent.classList.add("emtk-has-float");
+        if (!isFloat) clampFloatingTable(table, targetContent);
+      }
+    }
+  }
+
+  function clampFloatingTable(table, content) {
+    var page = content.closest(".page");
+    if (!page) return;
+    var cw = content.clientWidth, ch = content.clientHeight;
+    var tw = table.offsetWidth, th = table.offsetHeight;
+    if (!(cw > 0) || !(ch > 0) || !(tw > 0) || !(th > 0)) return;
+    var cr = content.getBoundingClientRect();
+    var pr = page.getBoundingClientRect();
+    var rx = cr.width / cw, ry = cr.height / ch;
+    if (!(rx > 0) || !(ry > 0)) return;
+    var minLeft = (pr.left - cr.left) / rx;
+    var minTop = (pr.top - cr.top) / ry;
+    var maxLeft = (pr.right - cr.left) / rx - tw;
+    var maxTop = (pr.bottom - cr.top) / ry - th;
+    if (maxLeft < minLeft) maxLeft = minLeft;
+    if (maxTop < minTop) maxTop = minTop;
+    var left = parseFloat(table.style.left) || 0;
+    var top = parseFloat(table.style.top) || 0;
+    var cl = Math.max(minLeft, Math.min(left, maxLeft));
+    var ct = Math.max(minTop, Math.min(top, maxTop));
+    if (cl !== left) table.style.left = Math.round(cl) + "px";
+    if (ct !== top) table.style.top = Math.round(ct) + "px";
   }
 
   function isOverflow(content) {
-    if (!content.querySelector || !content.querySelector("table")) {
+    if (!content.querySelector) {
       return content.scrollHeight > content.clientHeight + 1;
     }
-    var tables = content.querySelectorAll("table");
-    var hasFloating = false;
-    for (var ti = 0; ti < tables.length; ti++) {
-      if (isFloatingTable(tables[ti])) { hasFloating = true; break; }
+    // With placed (floated/absolute) tables or images present, flow
+    // overflow is judged by the flowing blocks' bottoms only — placed
+    // elements may legitimately extend into the margins.
+    var hasPlaced = false;
+    for (var ci = 0; ci < content.children.length; ci++) {
+      if (isPlacedElement(content.children[ci])) { hasPlaced = true; break; }
     }
-    if (!hasFloating) return content.scrollHeight > content.clientHeight + 1;
+    if (!hasPlaced) return content.scrollHeight > content.clientHeight + 1;
 
     var maxBottom = 0;
     for (var i = 0; i < content.children.length; i++) {
       var k = content.children[i];
-      if (isFloatingTable(k)) continue;
+      if (isPlacedElement(k)) continue;
       maxBottom = Math.max(maxBottom, k.offsetTop + k.offsetHeight);
     }
     return maxBottom > content.clientHeight + 1;
@@ -241,7 +340,7 @@
       var nextPage = page ? page.nextElementSibling : null;
       if (nextPage && nextPage.classList.contains("page")) {
         var overflow = getContent(nextPage).firstElementChild;
-        while (overflow && isFloatingTable(overflow)) overflow = overflow.nextElementSibling;
+        while (overflow && isPlacedElement(overflow)) overflow = overflow.nextElementSibling;
         if (overflow) {
           targetBlock = overflow;
           targetOffset = offset - blockText.length;
@@ -346,6 +445,9 @@
     updateDynamicFields();
     applySectionConfigs();
     updateStatus();
+    syncDrawCanvases();
+    rehomeFloatingTables();
+    if (activeResizeImg) positionResizeOverlay();
     restoreCaret();
     refreshFindHighlights();
     if (docWideSelection) {
@@ -372,7 +474,7 @@
       var sibling = brk.nextElementSibling;
       while (sibling) {
         var next = sibling.nextElementSibling;
-        if (!isFloatingTable(sibling)) toMove.push(sibling);
+        if (!isPlacedElement(sibling)) toMove.push(sibling);
         sibling = next;
       }
 
@@ -386,7 +488,7 @@
             var extras = [];
             while (next2) {
               var n2 = next2.nextElementSibling;
-              if (!isFloatingTable(next2)) extras.push(next2);
+              if (!isPlacedElement(next2)) extras.push(next2);
               next2 = n2;
             }
             ensureNextPageAndPrepend(pages, i, extras, extra);
@@ -467,7 +569,7 @@
     var content = getContent(page);
     var last = content.lastElementChild;
 
-    while (last && isFloatingTable(last)) last = last.previousElementSibling;
+    while (last && isPlacedElement(last)) last = last.previousElementSibling;
     if (!last) return false;
 
     var next = page.nextElementSibling;
@@ -482,7 +584,7 @@
 
   function splitOverflowingBlock(content, page) {
     var block = content.firstElementChild;
-    if (!block || isFloatingTable(block)) return false;
+    if (!block || isPlacedElement(block)) return false;
     if (content.children.length !== 1) return false;
 
     var children = Array.prototype.slice.call(block.childNodes);
@@ -551,7 +653,7 @@
     var nextContent = getContent(nextPage);
     var first = nextContent.firstElementChild;
 
-    while (first && isFloatingTable(first)) first = first.nextElementSibling;
+    while (first && isPlacedElement(first)) first = first.nextElementSibling;
     if (!first) return false;
 
     if (first.classList && first.classList.contains("emdocs-page-break")) return false;
@@ -584,6 +686,8 @@
       var pages = getPages();
       for (var i = pages.length - 1; i >= 1; i--) {
         var content = getContent(pages[i]);
+        var hasDrawing = !!(pages[i].__drawStrokes && pages[i].__drawStrokes.length);
+        if (hasDrawing) continue;
         var hasMedia = content.querySelector("img, table, hr, iframe, .emdocs-pdf-page");
         var isEmpty = (content.children.length === 0 && !hasMedia);
         if (aggressiveEmptyPageCleanup && !isEmpty && !hasMedia) {
@@ -1200,6 +1304,202 @@
   var resizeMode = null;
   var resizeBodyCursorSet = false;
   var selectedImgObserver = null;
+  var resizeImgObserver = null;
+  var imgDrag = null;
+
+  function imgZoomOf(el) {
+    var r = el.getBoundingClientRect();
+    return (r.width / Math.max(1, el.offsetWidth)) || 1;
+  }
+
+  function imgContainingBlockFor(img) {
+    var p = img.parentElement;
+    while (p && p !== document.documentElement) {
+      var cs = window.getComputedStyle(p);
+      if (cs.position !== "static" || cs.transform !== "none" ||
+          cs.perspective !== "none" || cs.filter !== "none") return p;
+      p = p.parentElement;
+    }
+    return document.body;
+  }
+
+  function imgRectToCbCoords(cb, rect, zoom) {
+    var cr = cb.getBoundingClientRect();
+    return {
+      left: (rect.left - cr.left - cb.clientLeft) / zoom + cb.scrollLeft,
+      top: (rect.top - cr.top - cb.clientTop) / zoom + cb.scrollTop
+    };
+  }
+
+  function imgPageAtPoint(x, y) {
+    var els = document.elementsFromPoint(x, y) || [];
+    var wrapper = $(PAGES_WRAPPER_ID);
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || !el.closest) continue;
+      var pg = el.closest(".page");
+      if (pg && wrapper && wrapper.contains(pg)) return pg;
+    }
+    return null;
+  }
+
+  function imgPageIndexOf(page) {
+    var pages = getPages();
+    for (var i = 0; i < pages.length; i++) if (pages[i] === page) return i;
+    return -1;
+  }
+
+  function clearImagePlacementStyles(img) {
+    img.style.position = "";
+    img.style.left = "";
+    img.style.top = "";
+    img.style.float = "";
+    img.style.margin = "";
+    img.style.zIndex = "";
+    img.removeAttribute("data-float-page");
+    img.removeAttribute("data-float-index");
+  }
+
+  // Place an image as a floated object (text wraps around it) at its
+  // current visual position: insert it in the flow at the block nearest
+  // its top, float it to the nearer side, then offset with margins so it
+  // lands exactly where it is now. Records page/index for reloads.
+  function placeImageFloat(img) {
+    var content = img.closest && img.closest(".page-content");
+    if (!content) return false;
+    var ghost = img.getBoundingClientRect();
+    img.style.position = "";
+    img.style.left = "";
+    img.style.top = "";
+    img.style.float = "";
+    img.style.margin = "";
+    img.style.zIndex = "";
+    img.style.pointerEvents = "";
+
+    var ref = null, before = true, bestDist = Infinity;
+    var kids = content.children;
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k === img) continue;
+      var kr = k.getBoundingClientRect();
+      if (!(kr.height > 0)) continue;
+      var dist = ghost.top < kr.top ? kr.top - ghost.top :
+        (ghost.top > kr.bottom ? ghost.top - kr.bottom : 0);
+      if (dist < bestDist) {
+        bestDist = dist;
+        ref = k;
+        before = ghost.top < kr.top + kr.height / 2;
+      }
+    }
+    if (ref) content.insertBefore(img, before ? ref : ref.nextSibling);
+    else content.appendChild(img);
+
+    var cr = content.getBoundingClientRect();
+    var zoomX = (cr.width / Math.max(1, content.clientWidth)) || 1;
+    var zoomY = (cr.height / Math.max(1, content.clientHeight)) || 1;
+    var side = (ghost.left + ghost.width / 2) < (cr.left + cr.width / 2) ? "left" : "right";
+    img.style.float = side;
+    // Relative + z-index (no visual offset) lifts the float above
+    // positioned siblings such as a PDF page's opaque background image,
+    // which would otherwise paint over a floated image moved into the
+    // page flow and make it look invisible.
+    img.style.position = "relative";
+    img.style.zIndex = "5";
+    img.style.margin = "0";
+    if (img.style.width) img.style.maxWidth = "none";
+
+    var fr = img.getBoundingClientRect();
+    var paper = content.closest(".page");
+    var pr = paper ? paper.getBoundingClientRect() :
+      { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom };
+    var mTop = (ghost.top - fr.top) / zoomY;
+    var mLeft = 0, mRight = 0;
+    if (side === "left") mLeft = (ghost.left - fr.left) / zoomX;
+    else mRight = (fr.right - ghost.right) / zoomX;
+    if (side === "left") mRight = 8; else mLeft = 8;
+
+    var predTop = fr.top + mTop * zoomY;
+    if (predTop < pr.top) mTop += (pr.top - predTop) / zoomY;
+    var predBottom = predTop + fr.height;
+    if (predBottom > pr.bottom) mTop -= (predBottom - pr.bottom) / zoomY;
+    if (side === "left") {
+      var predLeft = fr.left + mLeft * zoomX;
+      if (predLeft < pr.left) mLeft += (pr.left - predLeft) / zoomX;
+      var predRight = predLeft + fr.width;
+      if (predRight > pr.right) mLeft -= (predRight - pr.right) / zoomX;
+    } else {
+      var predRight2 = fr.right - mRight * zoomX;
+      if (predRight2 > pr.right) mRight -= (predRight2 - pr.right) / zoomX;
+      var predLeft2 = predRight2 - fr.width;
+      if (predLeft2 < pr.left) mRight += (predLeft2 - pr.left) / zoomX;
+    }
+    img.style.marginTop = Math.round(mTop) + "px";
+    img.style.marginLeft = Math.round(mLeft) + "px";
+    img.style.marginRight = Math.round(mRight) + "px";
+    img.style.marginBottom = "4px";
+
+    var page = content.closest(".page");
+    var pidx = page ? imgPageIndexOf(page) : -1;
+    if (pidx >= 0) img.setAttribute("data-float-page", String(pidx));
+    var idx = Array.prototype.indexOf.call(content.children, img);
+    if (idx >= 0) img.setAttribute("data-float-index", String(idx));
+    content.classList.add("emtk-has-float");
+    return true;
+  }
+
+  // Flow slot (before/after a block) under the dragged image's centre, in
+  // whichever page's content that is; null over empty paper.
+  function imgSlotForGhost(img, placeholder) {
+    function excluded(el) { return el === img || el === placeholder; }
+    var r = img.getBoundingClientRect();
+    var x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var caretNode = null;
+    try {
+      if (document.caretRangeFromPoint) {
+        var cr2 = document.caretRangeFromPoint(x, y);
+        if (cr2) caretNode = cr2.startContainer;
+      } else if (document.caretPositionFromPoint) {
+        var pp = document.caretPositionFromPoint(x, y);
+        if (pp) caretNode = pp.offsetNode;
+      }
+    } catch (e) {}
+    var host = caretNode ? (caretNode.nodeType === 1 ? caretNode : caretNode.parentElement) : null;
+    var content = host && host.closest ? host.closest(".page-content") : null;
+    if (!content) {
+      var pg = imgPageAtPoint(x, y);
+      content = pg ? pg.querySelector(".page-content") : null;
+      if (!content) return null;
+    }
+    if (host && content.contains(host)) {
+      var el = host;
+      while (el && el !== content && el.parentElement !== content) el = el.parentElement;
+      if (el && el !== content && el.parentElement === content && !excluded(el) &&
+          !(el.classList && el.classList.contains("emdocs-pdf-page")) &&
+          !(el.contains && el.contains(img))) {
+        var rect = el.getBoundingClientRect();
+        if (rect.height > 0 && y >= rect.top && y <= rect.bottom) {
+          return { container: content, ref: el, before: y < rect.top + rect.height / 2 };
+        }
+      }
+    }
+    var best = null, bestDist = Infinity, bestBefore = true;
+    var kids = content.children;
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (excluded(k)) continue;
+      if (k.classList && k.classList.contains("emdocs-pdf-page")) continue;
+      var kr = k.getBoundingClientRect();
+      if (!(kr.height > 0)) continue;
+      var dist = y < kr.top ? kr.top - y : (y > kr.bottom ? y - kr.bottom : 0);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = k;
+        bestBefore = y < kr.top + kr.height / 2;
+      }
+    }
+    if (best && bestDist <= 60) return { container: content, ref: best, before: bestBefore };
+    return null;
+  }
 
   function initImageResize() {
 
@@ -1259,6 +1559,151 @@
         scheduleAutosave();
       }
     });
+
+    // Drag an image by its body to place it anywhere (Word-style):
+    // drop on text inserts it inline there; drop on empty paper (or if
+    // it started out floating) floats it there with text wrapping.
+    document.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      var app = $("app");
+      if (app && app.classList.contains("draw-mode")) return;
+      var img = e.target && e.target.closest ? e.target.closest(".page-content img") : null;
+      if (!img || img.classList.contains("emdocs-pdf-bg")) return;
+      attachImageResize(img);
+      imgDrag = {
+        img: img,
+        startX: e.clientX, startY: e.clientY,
+        moved: false, pointerId: e.pointerId,
+        origParent: img.parentNode, origNext: img.nextSibling,
+        origStyle: {
+          position: img.style.position, left: img.style.left, top: img.style.top,
+          float: img.style.float, margin: img.style.margin, zIndex: img.style.zIndex,
+          maxWidth: img.style.maxWidth, pointerEvents: img.style.pointerEvents,
+        },
+        origFloatPage: img.getAttribute("data-float-page"),
+        origFloatIndex: img.getAttribute("data-float-index"),
+        wasPlaced: isPlacedElement(img),
+        placeholder: null, baseRect: null,
+      };
+      if (e.cancelable) e.preventDefault();
+    }, true);
+
+    document.addEventListener("pointermove", function (e) {
+      if (!imgDrag || e.pointerId !== imgDrag.pointerId) return;
+      var img = imgDrag.img;
+      if (!img.isConnected) { imgDrag = null; return; }
+      if (!imgDrag.moved) {
+        if (Math.abs(e.clientX - imgDrag.startX) <= 4 && Math.abs(e.clientY - imgDrag.startY) <= 4) return;
+        imgDrag.moved = true;
+        imgDrag.baseRect = img.getBoundingClientRect();
+        if (!imgDrag.wasPlaced && img.parentNode) {
+          var ph = document.createElement("div");
+          ph.className = "emtk-placeholder";
+          ph.setAttribute("contenteditable", "false");
+          ph.setAttribute("aria-hidden", "true");
+          var cs = window.getComputedStyle(img);
+          ph.style.height = Math.round(img.offsetHeight) + "px";
+          ph.style.marginTop = (parseFloat(cs.marginTop) || 0) + "px";
+          ph.style.marginBottom = (parseFloat(cs.marginBottom) || 0) + "px";
+          img.parentNode.insertBefore(ph, img);
+          imgDrag.placeholder = ph;
+        }
+        if (!img.style.width) img.style.width = img.offsetWidth + "px";
+        if (!img.style.height) img.style.height = img.offsetHeight + "px";
+        img.style.position = "absolute";
+        img.style.zIndex = "5";
+        img.style.maxWidth = "none";
+        img.style.margin = "0";
+        img.style.pointerEvents = "none";
+        document.body.style.userSelect = "none";
+      }
+      if (e.cancelable) e.preventDefault();
+
+      var targetPage = imgPageAtPoint(e.clientX, e.clientY);
+      var curPage = img.closest && img.closest(".page");
+      if (targetPage && curPage && targetPage !== curPage) {
+        var host = targetPage.querySelector(".page-content") || targetPage;
+        host.appendChild(img);
+      }
+      var paper = (targetPage || curPage) || null;
+      var wantL = imgDrag.baseRect.left + (e.clientX - imgDrag.startX);
+      var wantT = imgDrag.baseRect.top + (e.clientY - imgDrag.startY);
+      var gw = imgDrag.baseRect.width, gh = imgDrag.baseRect.height;
+      if (paper) {
+        var pr = paper.getBoundingClientRect();
+        if (wantL < pr.left) wantL = pr.left;
+        if (wantT < pr.top) wantT = pr.top;
+        if (wantL + gw > pr.right) wantL = Math.max(pr.left, pr.right - gw);
+        if (wantT + gh > pr.bottom) wantT = Math.max(pr.top, pr.bottom - gh);
+      }
+      var cb = imgContainingBlockFor(img);
+      var coords = imgRectToCbCoords(cb, { left: wantL, top: wantT }, imgZoomOf(img) || 1);
+      img.style.left = Math.round(coords.left) + "px";
+      img.style.top = Math.round(coords.top) + "px";
+      positionResizeOverlay();
+    });
+
+    document.addEventListener("pointerup", function (e) {
+      if (!imgDrag || e.pointerId !== imgDrag.pointerId) return;
+      var d = imgDrag;
+      imgDrag = null;
+      document.body.style.userSelect = "";
+      var img = d.img;
+      if (!d.moved || !img.isConnected) return;
+      img.style.pointerEvents = d.origStyle.pointerEvents || "";
+      var slot = d.wasPlaced ? null : imgSlotForGhost(img, d.placeholder);
+      if (slot && slot.container.isConnected && slot.ref && slot.ref.parentElement === slot.container) {
+        clearImagePlacementStyles(img);
+        slot.container.insertBefore(img, slot.before ? slot.ref : slot.ref.nextSibling);
+      } else if (!placeImageFloat(img)) {
+        var pg = img.closest && img.closest(".page");
+        var pidx = pg ? imgPageIndexOf(pg) : -1;
+        if (pidx >= 0) img.setAttribute("data-float-page", String(pidx));
+      }
+      if (d.placeholder && d.placeholder.parentNode) d.placeholder.parentNode.removeChild(d.placeholder);
+      schedulePaginate();
+      scheduleAutosave();
+      attachImageResize(img);
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !imgDrag || !imgDrag.moved) return;
+      var d = imgDrag;
+      imgDrag = null;
+      document.body.style.userSelect = "";
+      var img = d.img;
+      if (!img.isConnected) return;
+      if (d.placeholder && d.placeholder.parentNode) {
+        d.placeholder.parentNode.insertBefore(img, d.placeholder);
+        d.placeholder.parentNode.removeChild(d.placeholder);
+      } else if (d.origParent) {
+        if (d.origNext && d.origNext.parentNode === d.origParent) d.origParent.insertBefore(img, d.origNext);
+        else d.origParent.appendChild(img);
+      }
+      img.style.position = d.origStyle.position || "";
+      img.style.left = d.origStyle.left || "";
+      img.style.top = d.origStyle.top || "";
+      img.style.float = d.origStyle.float || "";
+      img.style.margin = d.origStyle.margin || "";
+      img.style.zIndex = d.origStyle.zIndex || "";
+      img.style.maxWidth = d.origStyle.maxWidth || "";
+      img.style.pointerEvents = d.origStyle.pointerEvents || "";
+      if (d.origFloatPage == null) img.removeAttribute("data-float-page");
+      else img.setAttribute("data-float-page", d.origFloatPage);
+      if (d.origFloatIndex == null) img.removeAttribute("data-float-index");
+      else img.setAttribute("data-float-index", d.origFloatIndex);
+      attachImageResize(img);
+    });
+
+    document.addEventListener("dblclick", function (e) {
+      var img = e.target && e.target.closest ? e.target.closest(".page-content img") : null;
+      if (!img || img.classList.contains("emdocs-pdf-bg")) return;
+      if (!isPlacedElement(img)) return;
+      clearImagePlacementStyles(img);
+      schedulePaginate();
+      scheduleAutosave();
+      attachImageResize(img);
+    });
   }
 
   function attachImageResize(img) {
@@ -1307,6 +1752,14 @@
     positionResizeOverlay();
     window.addEventListener("scroll", positionResizeOverlay, true);
     window.addEventListener("resize", positionResizeOverlay);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", positionResizeOverlay);
+    // Zoom (wrapper CSS zoom, browser zoom, pinch) changes the image's
+    // rendered size without firing window resize/scroll — track the
+    // image itself so the overlay always hugs it.
+    if (window.ResizeObserver) {
+      resizeImgObserver = new ResizeObserver(function () { positionResizeOverlay(); });
+      resizeImgObserver.observe(img);
+    }
   }
 
   function positionResizeOverlay() {
@@ -1323,6 +1776,11 @@
       selectedImgObserver.disconnect();
       selectedImgObserver = null;
     }
+    if (resizeImgObserver) {
+      resizeImgObserver.disconnect();
+      resizeImgObserver = null;
+    }
+    if (window.visualViewport) window.visualViewport.removeEventListener("resize", positionResizeOverlay);
     if (activeResizeImg) activeResizeImg.removeAttribute("data-selected");
     activeResizeImg = null;
     if (resizeOverlay) {
@@ -1779,6 +2237,109 @@ function startAutosaveSnapshots() {
     restoreEditorSelection();
   }
 
+  // Inline styling for a (possibly multi-block / multi-page) selection.
+  // The old approach wrapped the whole extracted fragment in one span,
+  // which corrupts ranges containing a table, and native execCommand
+  // only applies inside the focused nested editor (e.g. a table cell).
+  // Instead, split every intersected text node at the range boundaries
+  // and wrap just the selected substring in its own styled span.
+  function collectRangeTextNodes(range) {
+    var root = range.commonAncestorContainer;
+    var rootEl = root && root.nodeType === Node.ELEMENT_NODE ? root : root && root.parentElement;
+    if (!rootEl) return [];
+    var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+    var out = [];
+    var n;
+    while ((n = walker.nextNode())) {
+      if (!n.textContent || !range.intersectsNode(n)) continue;
+      var s = 0, e = n.length;
+      if (n === range.startContainer) s = range.startOffset;
+      if (n === range.endContainer) e = range.endOffset;
+      if (s < e) out.push({ node: n, start: s, end: e });
+    }
+    return out;
+  }
+
+  function wrapRangeTextNodes(range, applyFn) {
+    var recs = collectRangeTextNodes(range);
+    var wrapped = [];
+    for (var i = 0; i < recs.length; i++) {
+      var node = recs[i].node;
+      var parent = node.parentNode;
+      if (!parent) continue;
+      var before = node.textContent.slice(0, recs[i].start);
+      var middle = node.textContent.slice(recs[i].start, recs[i].end);
+      var after = node.textContent.slice(recs[i].end);
+      var span = document.createElement("span");
+      applyFn(span);
+      span.textContent = middle;
+      var next = node.nextSibling;
+      if (before) node.textContent = before;
+      else parent.removeChild(node);
+      parent.insertBefore(span, next);
+      if (after) parent.insertBefore(document.createTextNode(after), span.nextSibling);
+      wrapped.push(span);
+    }
+    return wrapped;
+  }
+
+  function restoreSelectionOverSpans(wrapped) {
+    if (!wrapped.length) return;
+    var r = document.createRange();
+    var last = wrapped[wrapped.length - 1];
+    r.setStart(wrapped[0], 0);
+    r.setEnd(last, last.childNodes.length);
+    focusEditorAtRange(r);
+  }
+
+  function rangeTextNodesAll(recs, testFn) {
+    if (!recs.length) return false;
+    for (var i = 0; i < recs.length; i++) {
+      var el = recs[i].node.parentElement;
+      if (!el) continue;
+      if (!testFn(getComputedStyle(el))) return false;
+    }
+    return true;
+  }
+
+  function applyInlineStyleCommand(cmd, value) {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    var range = sel.getRangeAt(0);
+    var recs = collectRangeTextNodes(range);
+    if (!recs.length) return;
+    var prop = null, val = null;
+    if (cmd === "bold") {
+      prop = "fontWeight";
+      val = rangeTextNodesAll(recs, function (cs) { return cs.fontWeight === "bold" || parseInt(cs.fontWeight, 10) >= 600; }) ? "normal" : "700";
+    } else if (cmd === "italic") {
+      prop = "fontStyle";
+      val = rangeTextNodesAll(recs, function (cs) { return cs.fontStyle === "italic" || cs.fontStyle === "oblique"; }) ? "normal" : "italic";
+    } else if (cmd === "underline") {
+      prop = "textDecoration";
+      val = rangeTextNodesAll(recs, function (cs) { return (cs.textDecorationLine || "").indexOf("underline") >= 0; }) ? "none" : "underline";
+    } else if (cmd === "strikeThrough") {
+      prop = "textDecoration";
+      val = rangeTextNodesAll(recs, function (cs) { return (cs.textDecorationLine || "").indexOf("line-through") >= 0; }) ? "none" : "line-through";
+    } else if (cmd === "subscript") {
+      prop = "verticalAlign";
+      val = rangeTextNodesAll(recs, function (cs) { return cs.verticalAlign === "sub"; }) ? "baseline" : "sub";
+    } else if (cmd === "superscript") {
+      prop = "verticalAlign";
+      val = rangeTextNodesAll(recs, function (cs) { return cs.verticalAlign === "super"; }) ? "baseline" : "super";
+    } else if (cmd === "foreColor") {
+      prop = "color"; val = value;
+    } else if (cmd === "hiliteColor") {
+      prop = "backgroundColor"; val = value;
+    }
+    if (!prop || val == null) return;
+    var wrapped = wrapRangeTextNodes(range, function (span) { span.style[prop] = val; });
+    restoreSelectionOverSpans(wrapped);
+    schedulePaginate();
+    scheduleAutosave();
+    setTimeout(function () { updateToolbarStates(); updateRibbonAvailability(); }, 10);
+  }
+
   function exec(cmd, value) {
 
     if (cmd === "indent" || cmd === "outdent") {
@@ -1803,6 +2364,19 @@ function startAutosaveSnapshots() {
     }
 
     restoreEditorSelection();
+
+    // Inline styles on a non-collapsed (possibly table-spanning)
+    // selection go through the per-text-node wrapper; native
+    // execCommand only applies inside the focused nested editor.
+    if (cmd === "bold" || cmd === "italic" || cmd === "underline" ||
+        cmd === "strikeThrough" || cmd === "subscript" || cmd === "superscript" ||
+        cmd === "foreColor" || cmd === "hiliteColor") {
+      var styleSel = window.getSelection();
+      if (styleSel && styleSel.rangeCount && !styleSel.getRangeAt(0).collapsed) {
+        applyInlineStyleCommand(cmd, value);
+        return;
+      }
+    }
 
     if (cmd === "undo" || cmd === "redo") {
       var snapBefore = editorSnapshot();
@@ -1937,17 +2511,8 @@ function startAutosaveSnapshots() {
         host.addEventListener("input", cleanup);
       }
     } else {
-      var span = document.createElement("span");
-      span.style.fontFamily = family;
-      try {
-        var fragment = range.extractContents();
-        span.appendChild(fragment);
-        range.insertNode(span);
-        range.selectNodeContents(span);
-        focusEditorAtRange(range);
-      } catch (e) {
-        document.execCommand("fontName", false, family);
-      }
+      var wrappedFam = wrapRangeTextNodes(range, function (span) { span.style.fontFamily = family; });
+      restoreSelectionOverSpans(wrappedFam);
     }
     schedulePaginate();
     scheduleAutosave();
@@ -2020,18 +2585,8 @@ function startAutosaveSnapshots() {
       return;
     }
 
-    var span = document.createElement("span");
-    span.style.fontSize = px;
-    try {
-      var fragment = range.extractContents();
-      span.appendChild(fragment);
-      range.insertNode(span);
-      range.selectNodeContents(span);
-      focusEditorAtRange(range);
-    } catch (e) {
-      document.execCommand("styleWithCSS", false, true);
-      document.execCommand("fontSize", false, "7");
-    }
+    var wrappedSize = wrapRangeTextNodes(range, function (span) { span.style.fontSize = px; });
+    restoreSelectionOverSpans(wrappedSize);
     schedulePaginate();
     scheduleAutosave();
     setTimeout(function () { updateToolbarStates(); updateRibbonAvailability(); }, 10);
@@ -2833,7 +3388,7 @@ function startAutosaveSnapshots() {
         combined.appendChild(kids[j].cloneNode(true));
       }
     }
-    return {
+    var out = {
       id: currentDocId,
       title: currentTitle,
       content: combined.innerHTML,
@@ -2846,7 +3401,27 @@ function startAutosaveSnapshots() {
       footnotes: footnotes,
       endnotes: endnotes,
       comments: comments,
+      drawings: getSerializedDrawings(),
     };
+    // Page setup must round-trip through autosave: without these, the
+    // first autosave drops them and a reload falls back to the default
+    // page size/margins, shrinking/clipping fixed-size content such as
+    // imported PDF pages. Stored in the inverse of applyDocPageSize's
+    // convention so the current dimensions are reproduced exactly.
+    var portraitNow = curPageW <= curPageH;
+    out.pageSize = {
+      w: portraitNow ? curPageW : curPageH,
+      h: portraitNow ? curPageH : curPageW,
+      portrait: portraitNow,
+    };
+    out.pageMargins = {
+      top: pageMargins.top, right: pageMargins.right,
+      bottom: pageMargins.bottom, left: pageMargins.left,
+    };
+    var wrapperEl = $(PAGES_WRAPPER_ID);
+    var bgVal = wrapperEl ? wrapperEl.style.getPropertyValue("--paper-bg").trim() : "";
+    if (bgVal) out.pageBg = bgVal;
+    return out;
   }
 
   async function loadIndex() {
@@ -2982,6 +3557,26 @@ function startAutosaveSnapshots() {
 
         var blocks = body.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div,tr,figcaption");
         for (var i = 0; i < blocks.length; i++) blocks[i].insertAdjacentText("afterend", "\n");
+        // Table cells run together without a separator ("NoMateri").
+        var cells = body.querySelectorAll("td, th");
+        for (var ci = 0; ci < cells.length; ci++) cells[ci].insertAdjacentText("afterend", " ");
+        // PDF text runs are trimmed chunks; separate them by space, or
+        // by newline when the next run starts a new visual line.
+        var pdfRuns = body.querySelectorAll(".emdocs-pdf-run");
+        var prevTop = null, prevLeft = null;
+        for (var ri = 0; ri < pdfRuns.length; ri++) {
+          var runEl = pdfRuns[ri];
+          var runTop = parseFloat(runEl.style.top);
+          var runLeft = parseFloat(runEl.style.left);
+          var sep = " ";
+          if (prevTop !== null && !isNaN(runTop) && !isNaN(prevTop) &&
+              (Math.abs(runTop - prevTop) > 3 || (!isNaN(runLeft) && !isNaN(prevLeft) && runLeft < prevLeft))) {
+            sep = "\n";
+          }
+          runEl.insertAdjacentText("afterend", sep);
+          prevTop = runTop;
+          prevLeft = runLeft;
+        }
         text = body.textContent || "";
       }
     } catch (e) { text = ""; }
@@ -3080,13 +3675,15 @@ function startAutosaveSnapshots() {
 
     if (versions.length > 0) {
       var last = versions[0];
-      if (last.content === data.content && last.title === data.title) return;
+      if (last.content === data.content && last.title === data.title &&
+          JSON.stringify(last.drawings || []) === JSON.stringify(data.drawings || [])) return;
     }
 
     var entry = {
       title: data.title,
       content: data.content,
       savedAt: data.savedAt,
+      drawings: data.drawings || [],
     };
     versions.unshift(entry);
     if (versions.length > MAX_VERSIONS) versions = versions.slice(0, MAX_VERSIONS);
@@ -3127,6 +3724,7 @@ function startAutosaveSnapshots() {
       content.appendChild(p);
     }
     paginate();
+    applyDrawingsToPages(v.drawings);
 
     renderDocPins(false);
     saveDocument(false);
@@ -3222,6 +3820,7 @@ function startAutosaveSnapshots() {
 
     applyDocPageLayout(data);
     paginate();
+    applyDrawingsToPages(data.drawings);
 
     renderDocPins(true);
   }
@@ -3305,6 +3904,7 @@ function startAutosaveSnapshots() {
     footerActive = false; footerHTML = "";
     comments = [];
     closeCommentPopup();
+    resetMarginsToDefaults();
     ensureFirstPage();
     paginate();
     canUndo = false;
@@ -3318,6 +3918,10 @@ function startAutosaveSnapshots() {
   }
 
   async function createNewDocument() {
+    // New docs start from the default (saved global) margins and page
+    // size — never inherit the previously open doc's setup (e.g. a PDF
+    // import's 0px margins).
+    resetMarginsToDefaults();
     var id = makeDocId();
     var title = nextUntitledTitle();
     documents.unshift({ id: id, title: title, updatedAt: Date.now(), wordCount: 0 });
@@ -3333,8 +3937,15 @@ function startAutosaveSnapshots() {
       footnotes: [],
       endnotes: [],
       comments: [],
+      pageSize: { w: PAGE_WIDTH, h: PAGE_HEIGHT, portrait: true },
+      pageMargins: {
+        top: pageMargins.top, right: pageMargins.right,
+        bottom: pageMargins.bottom, left: pageMargins.left,
+      },
     });
     await openDocument(id, false);
+    currentPageSizeName = "Letter";
+    syncPageSizeUI();
     try { window.EmeraldHistory.action("Created document \u201C" + title + "\u201D"); } catch (_) {}
     setTimeout(function () {
       var c = getContent(getPages()[0]);
@@ -5701,7 +6312,320 @@ function startAutosaveSnapshots() {
         color: (style && style.color) ? style.color : [0, 0, 0],
       });
     }
-    return pdfMergeRuns(items);
+    // Keep the raw items too: table reconstruction assigns them to cells.
+    return { runs: pdfMergeRuns(items), items: items };
+  }
+
+  function pdfColor255(c) {
+    var out = [];
+    for (var i = 0; i < 3; i++) {
+      var v = Number(c && c[i]) || 0;
+      out.push(pdfClamp(Math.round(v <= 1.5 ? v * 255 : v), 0, 255));
+    }
+    return out;
+  }
+
+  // Walk the operator list once, collecting (a) stroked/filled line
+  // segments in viewport coordinates (for ruled-table detection) and
+  // (b) painted-image bounding boxes (for extracting embedded pictures
+  // as separate selectable images instead of baking them into the page
+  // background). Tracks the graphics-state CTM stack.
+  async function pdfPageVectorInfo(page, viewport) {
+    var lib = window.pdfjsLib;
+    var ops = await pdfPageOps(page);
+    var H = [], V = [], images = [];
+    var stack = [[1, 0, 0, 1, 0, 0]];
+    var ctm = stack[0];
+    var pathSegs = [];   // user-space [x0,y0,x1,y1] pending stroke/fill
+    var subStart = null, curPt = null;
+    var strokeColor = [0, 0, 0], fillColor = [0, 0, 0], lineW = 1;
+
+    function xf(p) {
+      var a = lib.Util.transform(ctm, [1, 0, 0, 1, p[0], p[1]]);
+      var b = lib.Util.transform(viewport.transform, a);
+      return [b[4], b[5]];
+    }
+    function addSeg(p, q) { if (p && q) pathSegs.push([p[0], p[1], q[0], q[1]]); }
+    function commitSegs(color, w) {
+      for (var i = 0; i < pathSegs.length; i++) {
+        var s = pathSegs[i];
+        var a = xf([s[0], s[1]]), b = xf([s[2], s[3]]);
+        var dx = b[0] - a[0], dy = b[1] - a[1];
+        var len = Math.hypot(dx, dy);
+        var tol = Math.max(1.5, w || 1);
+        if (len < 20) continue;
+        if (Math.abs(dy) <= tol && Math.abs(dx) >= Math.abs(dy)) {
+          H.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), w: w || 1, color: color });
+        } else if (Math.abs(dx) <= tol && Math.abs(dy) >= Math.abs(dx)) {
+          V.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), w: w || 1, color: color });
+        }
+      }
+    }
+    function committedPoints() {
+      var pts = [];
+      var seen = {};
+      function push(p) {
+        var t = xf(p);
+        var key = Math.round(t[0] * 2) + "," + Math.round(t[1] * 2);
+        if (!seen[key]) { seen[key] = 1; pts.push(t); }
+      }
+      for (var i = 0; i < pathSegs.length; i++) { push([pathSegs[i][0], pathSegs[i][1]]); push([pathSegs[i][2], pathSegs[i][3]]); }
+      return pts;
+    }
+
+    for (var i = 0; i < ops.fnArray.length; i++) {
+      var fn = ops.fnArray[i], args = ops.argsArray[i] || [];
+      if (fn === lib.OPS.save) { stack.push(ctm.slice()); }
+      else if (fn === lib.OPS.restore) { if (stack.length > 1) stack.pop(); ctm = stack[stack.length - 1]; }
+      else if (fn === lib.OPS.transform) { ctm = lib.Util.transform(ctm, args); stack[stack.length - 1] = ctm; }
+      else if (fn === lib.OPS.setLineWidth) { lineW = Number(args[0]) || 1; }
+      else if (fn === lib.OPS.setStrokeRGBColor) { strokeColor = pdfColor255(args); }
+      else if (fn === lib.OPS.setStrokeGray) { var g = pdfColor255([args[0], args[0], args[0]]); strokeColor = g; }
+      else if (fn === lib.OPS.setFillRGBColor) { fillColor = pdfColor255(args); }
+      else if (fn === lib.OPS.setFillGray) { fillColor = pdfColor255([args[0], args[0], args[0]]); }
+      else if (fn === lib.OPS.constructPath) {
+        // pdf.js >= 3 batches path construction: args = [opcodes, flat
+        // coords, bbox], opcodes are lib.OPS.moveTo/lineTo/curveTo/
+        // rectangle/closePath values.
+        var codes = args[0] || [], coords = args[1] || [], ci = 0;
+        for (var co = 0; co < codes.length; co++) {
+          var code = codes[co];
+          if (code === lib.OPS.moveTo) { curPt = [coords[ci], coords[ci + 1]]; subStart = curPt; ci += 2; }
+          else if (code === lib.OPS.lineTo) { var lp = [coords[ci], coords[ci + 1]]; addSeg(curPt, lp); curPt = lp; ci += 2; }
+          else if (code === lib.OPS.curveTo) { var ep2 = [coords[ci + 4], coords[ci + 5]]; addSeg(curPt, ep2); curPt = ep2; ci += 6; }
+          else if (code === lib.OPS.rectangle) {
+            var rx2 = coords[ci], ry2 = coords[ci + 1], rw2 = coords[ci + 2], rh2 = coords[ci + 3];
+            var corners3 = [[rx2, ry2], [rx2 + rw2, ry2], [rx2 + rw2, ry2 + rh2], [rx2, ry2 + rh2]];
+            for (var cj = 0; cj < 4; cj++) addSeg(corners3[cj], corners3[(cj + 1) % 4]);
+            curPt = corners3[0]; subStart = curPt; ci += 4;
+          }
+          else if (code === lib.OPS.closePath) { addSeg(curPt, subStart); curPt = subStart; }
+        }
+      }
+      else if (fn === lib.OPS.moveTo) { curPt = [args[0], args[1]]; subStart = curPt; }
+      else if (fn === lib.OPS.lineTo) { var np = [args[0], args[1]]; addSeg(curPt, np); curPt = np; }
+      else if (fn === lib.OPS.curveTo) { var ep = [args[4], args[5]]; addSeg(curPt, ep); curPt = ep; }
+      else if (fn === lib.OPS.rectangle) {
+        var rx = args[0], ry = args[1], rw = args[2], rh = args[3];
+        var corners = [[rx, ry], [rx + rw, ry], [rx + rw, ry + rh], [rx, ry + rh]];
+        for (var ci = 0; ci < 4; ci++) addSeg(corners[ci], corners[(ci + 1) % 4]);
+        curPt = corners[0]; subStart = curPt;
+      }
+      else if (fn === lib.OPS.closePath) { addSeg(curPt, subStart); curPt = subStart; }
+      else if (fn === lib.OPS.stroke) { commitSegs(strokeColor, lineW); pathSegs = []; curPt = null; subStart = null; }
+      else if (fn === lib.OPS.fill || fn === lib.OPS.eoFill) {
+        // Thin filled rectangles are how many generators draw rules.
+        var pts = committedPoints();
+        if (pts.length >= 4) {
+          var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (var pi = 0; pi < pts.length; pi++) {
+            if (pts[pi][0] < minX) minX = pts[pi][0];
+            if (pts[pi][0] > maxX) maxX = pts[pi][0];
+            if (pts[pi][1] < minY) minY = pts[pi][1];
+            if (pts[pi][1] > maxY) maxY = pts[pi][1];
+          }
+          var fw = maxX - minX, fh = maxY - minY;
+          if (Math.min(fw, fh) <= 3 && Math.max(fw, fh) >= 20) {
+            if (fw >= fh) H.push({ y: (minY + maxY) / 2, x0: minX, x1: maxX, w: Math.max(1, fh), color: fillColor });
+            else V.push({ x: (minX + maxX) / 2, y0: minY, y1: maxY, w: Math.max(1, fw), color: fillColor });
+          }
+        }
+        pathSegs = []; curPt = null; subStart = null;
+      }
+      else if (fn === lib.OPS.paintImageXObject || fn === lib.OPS.paintJpegXObject || fn === lib.OPS.paintInlineImageXObject) {
+        var corners2 = [[0, 0], [1, 0], [0, 1], [1, 1]];
+        var bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+        for (var qi = 0; qi < 4; qi++) {
+          var tp = xf(corners2[qi]);
+          if (tp[0] < bx0) bx0 = tp[0];
+          if (tp[0] > bx1) bx1 = tp[0];
+          if (tp[1] < by0) by0 = tp[1];
+          if (tp[1] > by1) by1 = tp[1];
+        }
+        images.push({ x0: bx0, y0: by0, x1: bx1, y1: by1 });
+      }
+    }
+    return { H: pdfMergeLines(H, true), V: pdfMergeLines(V, false), images: images };
+  }
+
+  function pdfMergeLines(list, horizontal) {
+    var key = horizontal ? "y" : "x";
+    var loKey = horizontal ? "x0" : "y0";
+    var hiKey = horizontal ? "x1" : "y1";
+    var sorted = list.slice().sort(function (a, b) {
+      return (a[key] - b[key]) || (a[loKey] - b[loKey]);
+    });
+    var out = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var s = sorted[i];
+      var last = out[out.length - 1];
+      if (last && Math.abs(last[key] - s[key]) <= 1.5 && s[loKey] <= last[hiKey] + 2) {
+        if (s[hiKey] > last[hiKey]) last[hiKey] = s[hiKey];
+        if (s[hiKey] - s[loKey] > last._len) { last._len = s[hiKey] - s[loKey]; last.w = s.w; last.color = s.color; }
+      } else {
+        var copy = {};
+        copy[key] = s[key]; copy[loKey] = s[loKey]; copy[hiKey] = s[hiKey];
+        copy.w = s.w; copy.color = s.color; copy._len = s[hiKey] - s[loKey];
+        out.push(copy);
+      }
+    }
+    var kept = [];
+    for (var j = 0; j < out.length; j++) {
+      if (out[j][hiKey] - out[j][loKey] >= 20) { delete out[j]._len; kept.push(out[j]); }
+    }
+    return kept;
+  }
+
+  function pdfClusterCoords(vals) {
+    var sorted = vals.slice().sort(function (a, b) { return a - b; });
+    var out = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var v = sorted[i];
+      var last = out[out.length - 1];
+      if (last && v - last.v <= 1.5) { last.sum += v; last.n++; last.v = last.sum / last.n; }
+      else out.push({ v: v, sum: v, n: 1 });
+    }
+    return out.map(function (c) { return c.v; });
+  }
+
+  // Detect ruled tables: grid cells whose four edges are all covered by
+  // merged line segments, grouped into connected components. Assigns raw
+  // text items to cells by centre point.
+  function pdfDetectTables(vec, items) {
+    var H = vec.H || [], V = vec.V || [];
+    if (H.length < 2 || V.length < 2) return [];
+    var xs = pdfClusterCoords(V.map(function (s) { return s.x; }));
+    var ys = pdfClusterCoords(H.map(function (s) { return s.y; }));
+    if (xs.length < 2 || ys.length < 2) return [];
+
+    function hCover(x0, x1, y) {
+      for (var i = 0; i < H.length; i++) {
+        var s = H[i];
+        if (Math.abs(s.y - y) <= 1.5 && s.x0 <= x0 + 1.5 && s.x1 >= x1 - 1.5) return s;
+      }
+      return null;
+    }
+    function vCover(y0, y1, x) {
+      for (var i = 0; i < V.length; i++) {
+        var s = V[i];
+        if (Math.abs(s.x - x) <= 1.5 && s.y0 <= y0 + 1.5 && s.y1 >= y1 - 1.5) return s;
+      }
+      return null;
+    }
+
+    var cols = xs.length - 1, rows = ys.length - 1;
+    var present = {}, edgeSegs = {};
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var x0 = xs[c], x1 = xs[c + 1], y0 = ys[r], y1 = ys[r + 1];
+        if (x1 - x0 < 8 || y1 - y0 < 6) continue;
+        var top = hCover(x0, x1, y0), bottom = hCover(x0, x1, y1);
+        var left = vCover(y0, y1, x0), right = vCover(y0, y1, x1);
+        if (top && bottom && left && right) {
+          var key = r + "," + c;
+          present[key] = true;
+          edgeSegs[key] = [top, bottom, left, right];
+        }
+      }
+    }
+
+    // Connected components over present cells.
+    var seen = {}, tables = [];
+    function keyOf(r, c) { return r + "," + c; }
+    for (var sr = 0; sr < rows; sr++) {
+      for (var sc = 0; sc < cols; sc++) {
+        var sk = keyOf(sr, sc);
+        if (!present[sk] || seen[sk]) continue;
+        var cells = [], stack = [[sr, sc]], rMin = sr, rMax = sr, cMin = sc, cMax = sc;
+        seen[sk] = true;
+        while (stack.length) {
+          var cur = stack.pop();
+          cells.push(cur);
+          if (cur[0] < rMin) rMin = cur[0];
+          if (cur[0] > rMax) rMax = cur[0];
+          if (cur[1] < cMin) cMin = cur[1];
+          if (cur[1] > cMax) cMax = cur[1];
+          var nb = [[cur[0] - 1, cur[1]], [cur[0] + 1, cur[1]], [cur[0], cur[1] - 1], [cur[0], cur[1] + 1]];
+          for (var ni = 0; ni < nb.length; ni++) {
+            var nk = keyOf(nb[ni][0], nb[ni][1]);
+            if (present[nk] && !seen[nk]) { seen[nk] = true; stack.push(nb[ni]); }
+          }
+        }
+        var totalCells = (rMax - rMin + 1) * (cMax - cMin + 1);
+        if (cells.length < 2 || cells.length < totalCells * 0.5) continue;
+
+        var segs = [], segSeen = {};
+        var colorCounts = {}, bestColor = null, bestN = 0;
+        var widths = [];
+        for (var ci2 = 0; ci2 < cells.length; ci2++) {
+          var es = edgeSegs[keyOf(cells[ci2][0], cells[ci2][1])] || [];
+          for (var ei = 0; ei < es.length; ei++) {
+            var seg = es[ei];
+            var skey = (seg.y !== undefined ? "h" + seg.y + "_" + seg.x0 + "_" + seg.x1 : "v" + seg.x + "_" + seg.y0 + "_" + seg.y1);
+            if (!segSeen[skey]) { segSeen[skey] = 1; segs.push(seg); }
+            var ck = (seg.color || [0, 0, 0]).join(",");
+            colorCounts[ck] = (colorCounts[ck] || 0) + 1;
+            if (colorCounts[ck] > bestN) { bestN = colorCounts[ck]; bestColor = seg.color; }
+            widths.push(seg.w || 1);
+          }
+        }
+        widths.sort(function (a, b) { return a - b; });
+        var table = {
+          x0: xs[cMin], y0: ys[rMin], x1: xs[cMax + 1], y1: ys[rMax + 1],
+          cols: xs.slice(cMin, cMax + 2),
+          rows: ys.slice(rMin, rMax + 2),
+          cells: {},
+          edges: segs,
+          borderColor: bestColor || [0, 0, 0],
+          borderWidth: widths.length ? widths[Math.floor(widths.length / 2)] : 1,
+        };
+        for (var r2 = rMin; r2 <= rMax; r2++) {
+          for (var c2 = cMin; c2 <= cMax; c2++) {
+            table.cells[(r2 - rMin) + "," + (c2 - cMin)] = { items: [], present: !!present[keyOf(r2, c2)] };
+          }
+        }
+        tables.push(table);
+      }
+    }
+
+    tables.sort(function (a, b) { return (a.y0 - b.y0) || (a.x0 - b.x0); });
+    var kept = [];
+    for (var ti = 0; ti < tables.length; ti++) {
+      var t = tables[ti];
+      var overlaps = false;
+      for (var ki = 0; ki < kept.length; ki++) {
+        var o = kept[ki];
+        if (t.x0 < o.x1 && t.x1 > o.x0 && t.y0 < o.y1 && t.y1 > o.y0) { overlaps = true; break; }
+      }
+      if (!overlaps) kept.push(t);
+    }
+
+    // Assign raw items to cells by centre point.
+    for (var ii = 0; ii < (items || []).length; ii++) {
+      var it = items[ii];
+      var cx = it.x + it.width / 2;
+      var cy = it.baseline - it.size * 0.35;
+      for (var tj = 0; tj < kept.length; tj++) {
+        var tb = kept[tj];
+        if (cx < tb.x0 || cx > tb.x1 || cy < tb.y0 || cy > tb.y1) continue;
+        var cc = -1, rr = -1;
+        for (var cj = 0; cj < tb.cols.length - 1; cj++) if (cx >= tb.cols[cj] && cx < tb.cols[cj + 1]) cc = cj;
+        for (var rj = 0; rj < tb.rows.length - 1; rj++) if (cy >= tb.rows[rj] && cy < tb.rows[rj + 1]) rr = rj;
+        if (cc >= 0 && rr >= 0) tb.cells[rr + "," + cc].items.push(it);
+        break;
+      }
+    }
+    return kept;
+  }
+
+  function pdfCellOfRun(tables, r) {
+    var cx = r.x + r.width / 2;
+    var cy = (r.top + r.bottom) / 2;
+    for (var i = 0; i < tables.length; i++) {
+      var t = tables[i];
+      if (cx >= t.x0 && cx <= t.x1 && cy >= t.y0 && cy <= t.y1) return t;
+    }
+    return null;
   }
 
   function pdfMergeRuns(items) {
@@ -5851,7 +6775,240 @@ function startAutosaveSnapshots() {
     };
   }
 
-  function pdfExactPageHtml(dataUrl, runs, fit, boxW, boxH, sheetW, sheetH) {
+  // Erase converted table grid lines from the raster (canvas px = PDF
+  // units * render scale) by interpolating between the colours just
+  // above/below (or beside) each line, so the HTML table's own borders
+  // are the only ones visible and stay attached if the table is edited.
+  function pdfEraseLines(canvas, tables, scale) {
+    var ctx;
+    try { ctx = canvas.getContext("2d", { willReadFrequently: true }); } catch (e) { return; }
+    if (!ctx) return;
+    var img;
+    try { img = ctx.getImageData(0, 0, canvas.width, canvas.height); } catch (e) { return; }
+    var d = img.data, W = canvas.width, H = canvas.height;
+    function pxAt(x, y) {
+      if (x < 0 || y < 0 || x >= W || y >= H) return null;
+      var i = (y * W + x) * 4;
+      return [d[i], d[i + 1], d[i + 2]];
+    }
+    function lerp(c1, c2, f) {
+      return [c1[0] + (c2[0] - c1[0]) * f, c1[1] + (c2[1] - c1[1]) * f, c1[2] + (c2[2] - c1[2]) * f];
+    }
+    for (var ti = 0; ti < tables.length; ti++) {
+      var edges = tables[ti].edges || [];
+      for (var ei = 0; ei < edges.length; ei++) {
+        var seg = edges[ei];
+        var t = Math.max(1, Math.round((seg.w || 1) * scale));
+        var half = Math.ceil(t / 2) + 1;
+        if (seg.y !== undefined) {
+          var y = Math.round(seg.y * scale);
+          var x0 = Math.max(0, Math.round(seg.x0 * scale)), x1 = Math.min(W - 1, Math.round(seg.x1 * scale));
+          for (var x = x0; x <= x1; x++) {
+            var above = pxAt(x, y - half - 1), below = pxAt(x, y + half + 1);
+            if (!above || !below) continue;
+            for (var dy = -half; dy <= half; dy++) {
+              var yy = y + dy;
+              if (yy < 0 || yy >= H) continue;
+              var col = lerp(above, below, (dy + half) / (2 * half));
+              var ii = (yy * W + x) * 4;
+              d[ii] = col[0]; d[ii + 1] = col[1]; d[ii + 2] = col[2];
+            }
+          }
+        } else {
+          var xx = Math.round(seg.x * scale);
+          var y0 = Math.max(0, Math.round(seg.y0 * scale)), y1 = Math.min(H - 1, Math.round(seg.y1 * scale));
+          for (var y2 = y0; y2 <= y1; y2++) {
+            var left = pxAt(xx - half - 1, y2), right = pxAt(xx + half + 1, y2);
+            if (!left || !right) continue;
+            for (var dx = -half; dx <= half; dx++) {
+              var xxx = xx + dx;
+              if (xxx < 0 || xxx >= W) continue;
+              var col2 = lerp(left, right, (dx + half) / (2 * half));
+              var ii2 = (y2 * W + xxx) * 4;
+              d[ii2] = col2[0]; d[ii2 + 1] = col2[1]; d[ii2 + 2] = col2[2];
+            }
+          }
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function pdfSampleCellBg(canvas, canvasRect) {
+    var ctx;
+    try { ctx = canvas.getContext("2d", { willReadFrequently: true }); } catch (e) { return null; }
+    if (!ctx) return null;
+    var x0 = Math.max(0, Math.round(canvasRect.x0) + 3), x1 = Math.min(canvas.width - 1, Math.round(canvasRect.x1) - 3);
+    var y0 = Math.max(0, Math.round(canvasRect.y0) + 3), y1 = Math.min(canvas.height - 1, Math.round(canvasRect.y1) - 3);
+    if (x1 <= x0 || y1 <= y0) return null;
+    var img;
+    try { img = ctx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1); } catch (e) { return null; }
+    var d = img.data, w = img.width;
+    var counts = {}, bestIdx = -1, bestN = 0, total = 0;
+    for (var y = 0; y < img.height; y += 2) {
+      for (var x = 0; x < w; x += 2) {
+        var i = (y * w + x) * 4;
+        if (d[i + 3] < 200) continue;
+        var key = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4);
+        counts[key] = (counts[key] || 0) + 1;
+        total++;
+        if (counts[key] > bestN) { bestN = counts[key]; bestIdx = i; }
+      }
+    }
+    if (bestIdx < 0 || !total || bestN / total < 0.45) return null;
+    return "rgb(" + d[bestIdx] + "," + d[bestIdx + 1] + "," + d[bestIdx + 2] + ")";
+  }
+
+  // Crop embedded pictures out of the rendered page canvas so they become
+  // separate, selectable/movable images; the hole in the background is
+  // filled with the majority colour sampled around its perimeter.
+  function pdfExtractImages(canvas, images, sheetW, sheetH, scale) {
+    var out = [];
+    if (!canvas || !images || !images.length) return out;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return out;
+    var seen = [];
+    var crops = [];
+    for (var i = 0; i < images.length; i++) {
+      var im = images[i];
+      var w = im.x1 - im.x0, h = im.y1 - im.y0;
+      if (w < 24 || h < 16) continue;
+      if (w * h > sheetW * sheetH * 0.85) continue;
+      var dup = false;
+      for (var j = 0; j < seen.length; j++) {
+        var s = seen[j];
+        if (Math.abs(s.x0 - im.x0) < 2 && Math.abs(s.y0 - im.y0) < 2 && Math.abs(s.x1 - im.x1) < 2 && Math.abs(s.y1 - im.y1) < 2) { dup = true; break; }
+      }
+      if (dup) continue;
+      seen.push(im);
+      var sx = pdfClamp(Math.round(im.x0 * scale), 0, canvas.width);
+      var sy = pdfClamp(Math.round(im.y0 * scale), 0, canvas.height);
+      var ex = pdfClamp(Math.round(im.x1 * scale), 0, canvas.width);
+      var ey = pdfClamp(Math.round(im.y1 * scale), 0, canvas.height);
+      if (ex - sx < 8 || ey - sy < 8) continue;
+      var crop = document.createElement("canvas");
+      crop.width = ex - sx; crop.height = ey - sy;
+      var cctx = crop.getContext("2d");
+      if (!cctx) continue;
+      cctx.drawImage(canvas, sx, sy, crop.width, crop.height, 0, 0, crop.width, crop.height);
+      crops.push({ rect: im, sx: sx, sy: sy, w: crop.width, h: crop.height, url: crop.toDataURL("image/jpeg", 0.92) });
+      crop.width = 0; crop.height = 0;
+    }
+    // Fill the holes with the surrounding majority colour.
+    var mainCtx;
+    try { mainCtx = canvas.getContext("2d", { willReadFrequently: true }); } catch (e) { mainCtx = ctx; }
+    var imgData = null;
+    try { imgData = mainCtx.getImageData(0, 0, canvas.width, canvas.height); } catch (e) {}
+    for (var k = 0; k < crops.length; k++) {
+      var cr = crops[k];
+      var fill = [255, 255, 255];
+      if (imgData) {
+        var ring = pdfRingColor(imgData.data, canvas.width, canvas.height, cr.sx - 2, cr.sy - 2, cr.sx + cr.w + 1, cr.sy + cr.h + 1);
+        if (ring) fill = ring;
+      }
+      mainCtx.fillStyle = "rgb(" + fill[0] + "," + fill[1] + "," + fill[2] + ")";
+      mainCtx.fillRect(cr.sx, cr.sy, cr.w, cr.h);
+      out.push({ x0: cr.rect.x0, y0: cr.rect.y0, x1: cr.rect.x1, y1: cr.rect.y1, url: cr.url });
+    }
+    return out;
+  }
+
+  function pdfInlineRunStyle(r, fit) {
+    var size = r.size * fit;
+    var box = pdfTextBox(size, r.family, r.bold, r.italic);
+    return "font-size:" + pdfRound(size) + "px;line-height:" + pdfRound(box.lineHeight) +
+      "px;font-family:" + r.family + ";" + (r.bold ? "font-weight:700;" : "") +
+      (r.italic ? "font-style:italic;" : "") + "color:" + pdfRgb(pdfColor255(r.color));
+  }
+
+  function pdfCellHtml(cellItems, fit) {
+    if (!cellItems.length) return "";
+    var items = cellItems.slice().sort(function (a, b) {
+      return (Math.round(a.baseline * 2) - Math.round(b.baseline * 2)) || (a.x - b.x);
+    });
+    var lines = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var last = lines[lines.length - 1];
+      if (last && Math.abs(last.baseline - it.baseline) <= Math.max(last.size, it.size) * 0.4) {
+        last.items.push(it);
+        last.size = Math.max(last.size, it.size);
+      } else {
+        lines.push({ baseline: it.baseline, size: it.size, items: [it] });
+      }
+    }
+    var lineHtmls = [];
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li];
+      line.items.sort(function (a, b) { return a.x - b.x; });
+      var html = "", prev = null, prevStyleKey = null;
+      for (var ii = 0; ii < line.items.length; ii++) {
+        var cur = line.items[ii];
+        var text = String(cur.text).replace(/\s+$/, "");
+        if (!text) continue;
+        var styleKey = [cur.fontKey, cur.family, cur.bold, cur.italic, cur.color.join(","), Math.round(cur.size * 2)].join("|");
+        var gap = prev ? cur.x - (prev.x + prev.width) : 0;
+        if (prev && gap > cur.size * 0.14 && !/\s$/.test(html.replace(/<[^>]*>/g, "")) && !/^\s/.test(text)) {
+          text = " " + text;
+        }
+        if (styleKey === prevStyleKey) {
+          html += escapeHtml(text);
+        } else {
+          if (prev) html += "</span>";
+          html += '<span style="' + pdfInlineRunStyle(cur, fit) + '">' + escapeHtml(text);
+          prevStyleKey = styleKey;
+        }
+        prev = cur;
+      }
+      if (prev) html += "</span>";
+      lineHtmls.push(html);
+    }
+    return lineHtmls.join("<br>");
+  }
+
+  function pdfTableHtml(table, fit, offX, offY) {
+    var bw = Math.max(1, Math.round((table.borderWidth || 1) * fit));
+    var bc = pdfRgb(table.borderColor || [0, 0, 0]);
+    var border = bw + "px solid " + bc;
+    var html = '<table class="emdocs-pdf-table" style="left:' + pdfRound(offX + table.x0 * fit) +
+      "px;top:" + pdfRound(offY + table.y0 * fit) + "px;width:" + pdfRound((table.x1 - table.x0) * fit) + 'px">';
+    html += "<colgroup>";
+    for (var c = 0; c < table.cols.length - 1; c++) {
+      html += '<col style="width:' + pdfRound((table.cols[c + 1] - table.cols[c]) * fit) + 'px">';
+    }
+    html += "</colgroup>";
+    for (var r = 0; r < table.rows.length - 1; r++) {
+      html += '<tr style="height:' + pdfRound((table.rows[r + 1] - table.rows[r]) * fit) + 'px">';
+      for (var c2 = 0; c2 < table.cols.length - 1; c2++) {
+        var cell = table.cells[r + "," + c2] || { items: [] };
+        var cx0 = table.cols[c2], cx1 = table.cols[c2 + 1];
+        var cy0 = table.rows[r], cy1 = table.rows[r + 1];
+        var padL = 4, padR = 4, padT = 2, padB = 2;
+        if (cell.items && cell.items.length) {
+          var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (var ii = 0; ii < cell.items.length; ii++) {
+            var it = cell.items[ii];
+            if (it.x < minX) minX = it.x;
+            if (it.x + it.width > maxX) maxX = it.x + it.width;
+            if (it.top < minY) minY = it.top;
+            if (it.bottom > maxY) maxY = it.bottom;
+          }
+          padL = pdfClamp((minX - cx0) * fit, 1, 14);
+          padR = pdfClamp((cx1 - maxX) * fit, 1, 14);
+          padT = pdfClamp((minY - cy0) * fit, 0, 10);
+          padB = pdfClamp((cy1 - maxY) * fit, 0, 10);
+        }
+        var style = "border:" + border + ";padding:" + pdfRound(padT) + "px " + pdfRound(padR) +
+          "px " + pdfRound(padB) + "px " + pdfRound(padL) + "px;";
+        if (cell.bg) style += "background:" + cell.bg + ";";
+        html += '<td style="' + style + '">' + pdfCellHtml(cell.items || [], fit) + "</td>";
+      }
+      html += "</tr>";
+    }
+    return html + "</table>";
+  }
+
+  function pdfExactPageHtml(dataUrl, runs, tables, images, fit, boxW, boxH, sheetW, sheetH) {
     var artW = Math.round(sheetW * fit);
     var artH = Math.round(sheetH * fit);
 
@@ -5862,8 +7019,22 @@ function startAutosaveSnapshots() {
       'px;height:' + pdfRound(boxH) + 'px">' +
       '<img class="emdocs-pdf-bg" src="' + dataUrl + '" alt="" style="left:' + offX +
       'px;top:' + offY + 'px;width:' + pdfRound(artW) + 'px;height:' + pdfRound(artH) + 'px" />';
+    // Embedded pictures as separate selectable images.
+    var imgList = images || [];
+    for (var ei = 0; ei < imgList.length; ei++) {
+      var im = imgList[ei];
+      html += '<img class="emdocs-pdf-img" src="' + im.url + '" alt="" style="left:' +
+        pdfRound(offX + im.x0 * fit) + "px;top:" + pdfRound(offY + im.y0 * fit) +
+        "px;width:" + pdfRound((im.x1 - im.x0) * fit) + "px;height:" +
+        pdfRound((im.y1 - im.y0) * fit) + 'px" />';
+    }
+    // Text runs first, reconstructed tables after them in DOM order, so
+    // text extraction/previews read in document order (title, body, then
+    // table). Table-cell runs are rendered by the cells, not as spans.
+    var tableList = tables || [];
     for (var i = 0; i < runs.length; i++) {
       var r = runs[i];
+      if (tableList.length && pdfCellOfRun(tableList, r)) continue;
       var size = r.size * fit;
       var box = pdfTextBox(size, r.family, r.bold, r.italic);
       html += '<span class="emdocs-pdf-run" style="left:' + pdfRound(offX + r.x * fit) + "px;top:" +
@@ -5871,6 +7042,9 @@ function startAutosaveSnapshots() {
         "px;line-height:" + pdfRound(box.lineHeight) + "px;font-family:" + r.family + ";" +
         (r.bold ? "font-weight:700;" : "") + (r.italic ? "font-style:italic;" : "") +
         'color:' + pdfRgb(r.color) + '">' + escapeHtml(r.text) + "</span>";
+    }
+    for (var ti = 0; ti < tableList.length; ti++) {
+      html += pdfTableHtml(tableList[ti], fit, offX, offY);
     }
     return html + "</div>";
   }
@@ -5894,9 +7068,35 @@ function startAutosaveSnapshots() {
       var sheetH = Math.round(viewport.height);
 
       var scale = Math.max(1, Math.min(2.4, PDF_MAX_RENDER_PX / Math.max(sheetW, sheetH)));
-      var runs = await pdfPageRuns(page, viewport);
+      var parsed = await pdfPageRuns(page, viewport);
+      var runs = parsed.runs;
+      var vec = { H: [], V: [], images: [] };
+      var tables = [];
+      try {
+        vec = await pdfPageVectorInfo(page, viewport);
+        tables = pdfDetectTables(vec, parsed.items);
+      } catch (e) { tables = []; }
       var canvas = await pdfRenderPage(page, scale);
       pdfEraseText(canvas, runs, scale, true);
+      var extractedImages = [];
+      try { extractedImages = pdfExtractImages(canvas, vec.images, sheetW, sheetH, scale); } catch (e) { extractedImages = []; }
+      if (tables.length) {
+        try { pdfEraseLines(canvas, tables, scale); } catch (e) {}
+        for (var tbi = 0; tbi < tables.length; tbi++) {
+          var tb = tables[tbi];
+          for (var rKey in tb.cells) {
+            var cell = tb.cells[rKey];
+            var parts = rKey.split(",");
+            var cc2 = parseInt(parts[1], 10), rr2 = parseInt(parts[0], 10);
+            try {
+              cell.bg = pdfSampleCellBg(canvas, {
+                x0: tb.cols[cc2] * scale, y0: tb.rows[rr2] * scale,
+                x1: tb.cols[cc2 + 1] * scale, y1: tb.rows[rr2 + 1] * scale,
+              });
+            } catch (e) { cell.bg = null; }
+          }
+        }
+      }
       var url = canvas.toDataURL("image/jpeg", 0.92);
       canvas.width = 0;
       canvas.height = 0;
@@ -5904,7 +7104,7 @@ function startAutosaveSnapshots() {
       var boxW = sheetW - PDF_EXACT_MARGIN * 2;
       var boxH = sheetH - PDF_EXACT_MARGIN * 2;
       var fit = Math.min(boxW / sheetW, boxH / sheetH);
-      out.push(pdfExactPageHtml(url, runs, fit, boxW, boxH, sheetW, sheetH));
+      out.push(pdfExactPageHtml(url, runs, tables, extractedImages, fit, boxW, boxH, sheetW, sheetH));
 
       if (n < total) out.push(PDF_BREAK_HTML);
       if (onProgress) onProgress(n, total);
@@ -6274,6 +7474,10 @@ function startAutosaveSnapshots() {
     var statusPct = $("statusZoomPct");
     if (statusPct) statusPct.textContent = percent + "%";
     if (document.body.classList.contains("show-rulers")) buildRulerTicks();
+    requestAnimationFrame(function () {
+      syncDrawCanvases();
+      if (activeResizeImg) positionResizeOverlay();
+    });
   }
 
   function scrollToPage(index) {
@@ -7394,6 +8598,8 @@ function startAutosaveSnapshots() {
     if (bwL) bwL.textContent = border.w ? border.w + " pt" : "None";
     var op = $("imageOpacity");
     if (op) op.value = img.style.opacity ? Math.round(parseFloat(img.style.opacity) * 100) : 100;
+    var posBtn = $("imgPositionFloat");
+    if (posBtn) posBtn.setAttribute("aria-pressed", isPlacedElement(img) ? "true" : "false");
   }
 
   function applyImageFormat(img, fx) {
@@ -7544,6 +8750,23 @@ function startAutosaveSnapshots() {
         onImageOpacityChange(v);
       });
     }
+
+    var posBtn = $("imgPositionFloat");
+    if (posBtn) posBtn.addEventListener("click", function () {
+      var img = currentImage();
+      if (!img) return;
+      if (isPlacedElement(img)) {
+        clearImagePlacementStyles(img);
+        toast("Image returned to the text flow", "success");
+      } else {
+        if (!placeImageFloat(img)) return;
+        toast("Image is floating — drag it to place it anywhere; text wraps around it. Press Floating again to return it to the flow.", "success");
+      }
+      syncImageFormatControls(img);
+      positionResizeOverlay();
+      schedulePaginate();
+      scheduleAutosave();
+    });
   }
 
   var emTableKitInstance = null;
@@ -7581,9 +8804,12 @@ function startAutosaveSnapshots() {
     var d = TS.readDesign(table);
 
     document.querySelectorAll(".td-pill").forEach(function (pill) {
+      if (pill.hasAttribute("data-td-position")) return;
       var key = pill.getAttribute("data-td-opt");
       pill.setAttribute("aria-pressed", d.opts[key] ? "true" : "false");
     });
+    var posBtn = $("tdPositionFloat");
+    if (posBtn) posBtn.setAttribute("aria-pressed", isFloatingTable(table) ? "true" : "false");
     document.querySelectorAll(".td-style-thumb.current").forEach(function (el) {
       el.classList.remove("current");
     });
@@ -7701,6 +8927,7 @@ function startAutosaveSnapshots() {
     if (!TS || !table) return;
     var d = TS.readDesign(table);
     document.querySelectorAll(".td-pill").forEach(function (pill) {
+      if (pill.hasAttribute("data-td-position")) return;
       d.opts[pill.getAttribute("data-td-opt")] = pill.getAttribute("aria-pressed") === "true";
     });
     TS.writeDesign(table, d);
@@ -7855,10 +9082,24 @@ function startAutosaveSnapshots() {
 
     panel.querySelectorAll(".td-pill").forEach(function (pill) {
       pill.addEventListener("click", function () {
+        if (pill.hasAttribute("data-td-position")) return;
         var on = pill.getAttribute("aria-pressed") !== "true";
         pill.setAttribute("aria-pressed", on ? "true" : "false");
         tdApplyOpts();
       });
+    });
+
+    var posBtn = $("tdPositionFloat");
+    if (posBtn) posBtn.addEventListener("click", function () {
+      var table = currentDesignTable();
+      if (!table || !emTableKitInstance || !emTableKitInstance.toggleFloat) return;
+      if (!emTableKitInstance.toggleFloat()) return;
+      syncTableDesignControls(table);
+      if (isFloatingTable(table)) {
+        toast("Table is floating — drag its move handle (top-left) to place it anywhere on the page. Double-click the handle to return it to the text flow.", "success");
+      } else {
+        toast("Table returned to the text flow", "success");
+      }
     });
 
     if ($("tdGalleryStrip")) {
@@ -7907,6 +9148,30 @@ function startAutosaveSnapshots() {
         pageMargins.left = clampMargin(m.left);
       }
     } catch (e) {}
+    applyPageMargins();
+  }
+
+  // Restore the saved global margin defaults (or 96px defaults when none
+  // were ever saved). Used when a doc without stored margins is opened
+  // and when creating/closing docs, so one doc's margins (e.g. a PDF
+  // import's 0) never leak into the next document.
+  function resetMarginsToDefaults() {
+    var m = null;
+    try {
+      if (idbAvailable()) { m = idb.getJSONSync(MARGINS_KEY); }
+    } catch (e) {}
+    if (m && typeof m.left === "number" && typeof m.right === "number" &&
+        typeof m.top === "number" && typeof m.bottom === "number") {
+      pageMargins.top = clampMargin(m.top);
+      pageMargins.right = clampMargin(m.right);
+      pageMargins.bottom = clampMargin(m.bottom);
+      pageMargins.left = clampMargin(m.left);
+    } else {
+      pageMargins.top = 96;
+      pageMargins.right = 96;
+      pageMargins.bottom = 96;
+      pageMargins.left = 96;
+    }
     applyPageMargins();
   }
 
@@ -8398,6 +9663,12 @@ function startAutosaveSnapshots() {
         content.style.height = realH + "px";
         content.style.transform = "scale(" + scale + ")";
         content.style.transformOrigin = "top left";
+        var thumbCanvas = content.querySelector(".draw-canvas");
+        if (thumbCanvas && page.__drawStrokes && page.__drawStrokes.length) {
+          thumbCanvas.style.width = realW + "px";
+          thumbCanvas.style.height = realH + "px";
+          try { renderDrawStrokes(thumbCanvas, page.__drawStrokes, realW, realH); } catch (e) {}
+        }
         var editable = content.querySelector(".page-content");
         if (editable) {
           editable.removeAttribute("contenteditable");
@@ -8706,6 +9977,7 @@ function startAutosaveSnapshots() {
     } else {
       applyDocPageSize(PAGE_WIDTH, PAGE_HEIGHT, true);
     }
+    var docMarginsApplied = false;
     if (data.pageMargins) {
       var m = data.pageMargins;
 
@@ -8715,8 +9987,12 @@ function startAutosaveSnapshots() {
         pageMargins.top = clampImportedMargin(m.top);
         pageMargins.right = clampImportedMargin(m.right);
         pageMargins.bottom = clampImportedMargin(m.bottom);
+        docMarginsApplied = true;
       }
     }
+    // Docs saved without margins (or malformed ones) get the defaults,
+    // not whatever the previously open doc left behind.
+    if (!docMarginsApplied) resetMarginsToDefaults();
     applyDocMarginsVars();
 
     if (data.pageBg) {
@@ -10032,6 +11308,9 @@ function startAutosaveSnapshots() {
       try { await idb.ready(); } catch (e) {}
     }
 
+    // Global margin defaults must load BEFORE any document is opened,
+    // otherwise they overwrite the opened doc's own page margins.
+    loadMargins();
     ensureFirstPage();
     paginate();
     setupConnectionMonitor();
@@ -10989,7 +12268,6 @@ function startAutosaveSnapshots() {
       document.execCommand("defaultParagraphSeparator", false, "p");
     } catch (e) {}
 
-    loadMargins();
     loadGoal();
 
     buildRulerTicks();
@@ -11037,7 +12315,8 @@ function startAutosaveSnapshots() {
 
         reloadFromStorageQuietly();
       } else if (change.key === MARGINS_KEY) {
-        loadMargins();
+        // Don't let another tab's global defaults clobber this doc's margins.
+        if (!currentDocId) loadMargins();
         schedulePaginate();
       } else if (change.key === GOAL_KEY) {
         loadGoal();
@@ -11084,6 +12363,7 @@ function startAutosaveSnapshots() {
 
       applyWatermark(data.watermark || "");
       paginate();
+      applyDrawingsToPages(data.drawings);
       setAutosaveState("saved");
 
       if (caretInfo) restoreCaretSnapshot(caretInfo);
@@ -11123,14 +12403,20 @@ function startAutosaveSnapshots() {
 
   var footnotes = [];
   var endnotes = [];
-  var drawCanvas = null;
-  var drawCtx = null;
-  var isDrawing = false;
+  // Drawing: one canvas per .page (clipped by the page itself). Strokes are
+  // stored on the page element as __drawStrokes with points normalized to
+  // the page size ([0..1] x [0..1]) so they survive zoom, page-size changes
+  // and reloads. See getSerializedDrawings()/applyDrawingsToPages().
   var drawMode = false;
-  var drawPoints = [];
   var drawColor = "#000000";
   var drawWidth = 2;
   var drawTool = "pen";
+  var activeStroke = null;
+  var activeStrokePage = null;
+  var activePointerId = null;
+  var drawSuspended = false;
+  var activeLinePoints = [];
+  var drawWindowListenersBound = false;
   var coverPageStyle = "classic";
   var pendingInternalTarget = null;
 
@@ -11594,139 +12880,387 @@ function startAutosaveSnapshots() {
       app.classList.remove("draw-mode");
       toolbar.classList.remove("visible");
 
-      if (drawCanvas) drawCanvas.style.pointerEvents = "none";
+      endActiveStroke();
       if (btn) btn.classList.remove("active");
       toast("Draw mode off.");
     }
   }
 
   function ensureDrawCanvas() {
-    var scroll = $("documentScroll");
-    if (!drawCanvas) {
-      drawCanvas = document.createElement("canvas");
-      drawCanvas.className = "draw-canvas";
-      drawCanvas.id = "drawCanvas";
-      scroll.style.position = "relative";
-      scroll.appendChild(drawCanvas);
-      drawCtx = drawCanvas.getContext("2d");
-      drawCtx.lineCap = "round";
-      drawCtx.lineJoin = "round";
-      drawCtx.imageSmoothingEnabled = true;
-      drawCtx.imageSmoothingQuality = "high";
-      drawCanvas.addEventListener("mousedown", function (e) { drawStart(e); });
-      drawCanvas.addEventListener("mousemove", function (e) { drawLine(e); });
-      window.addEventListener("mouseup", function () { drawEnd(); });
-      drawCanvas.addEventListener("touchstart", function (e) { e.preventDefault(); drawStart(e.touches[0]); }, { passive: false });
-      drawCanvas.addEventListener("touchmove", function (e) { if (isDrawing) e.preventDefault(); drawLine(e.touches[0]); }, { passive: false });
-      drawCanvas.addEventListener("touchend", function () { drawEnd(); });
+    syncDrawCanvases(true);
+    if (!drawWindowListenersBound) {
+      drawWindowListenersBound = true;
+      window.addEventListener("pointerup", function (e) {
+        if (activePointerId !== null && e.pointerId === activePointerId) endActiveStroke();
+      });
+      window.addEventListener("pointercancel", function (e) {
+        if (activePointerId !== null && e.pointerId === activePointerId) endActiveStroke();
+      });
+      window.addEventListener("resize", function () { syncDrawCanvases(); });
     }
+  }
 
-    requestAnimationFrame(function () {
-      var w = scroll.scrollWidth;
-      var h = Math.max(scroll.scrollHeight, scroll.clientHeight);
-      if (drawCanvas.width !== w || drawCanvas.height !== h) {
-        var snapshot = null;
-        try { if (drawCanvas.width > 0 && drawCanvas.height > 0) snapshot = drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height); } catch (_) {}
-        drawCanvas.width = w;
-        drawCanvas.height = h;
-        drawCanvas.style.width = w + "px";
-        drawCanvas.style.height = h + "px";
+  function getPageLogicalSize(page) {
+    var rect = page.getBoundingClientRect();
+    var wrapper = $(PAGES_WRAPPER_ID);
+    var zoom = parseFloat(wrapper && wrapper.style.zoom) || 0;
+    if (!(zoom > 0)) zoom = (typeof currentZoom === "number" && currentZoom) ? currentZoom / 100 : 1;
+    var w = rect.width / zoom;
+    var h = rect.height / zoom;
+    if (!(w > 0)) w = page.offsetWidth || 0;
+    if (!(h > 0)) h = page.offsetHeight || 0;
+    return { w: Math.round(w), h: Math.round(h), zoom: zoom };
+  }
 
-        drawCtx.lineCap = "round";
-        drawCtx.lineJoin = "round";
-        if (snapshot) {
-          try { drawCtx.putImageData(snapshot, 0, 0); } catch (_) {}
-        }
+  function ensureDrawCanvasForPage(page) {
+    var canvas = page.__drawCanvas || null;
+    if (canvas && canvas.parentNode === page) return canvas;
+    canvas = page.querySelector(":scope > .draw-canvas");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.className = "draw-canvas";
+      canvas.addEventListener("pointerdown", function (e) { onDrawPointerDown(page, canvas, e); });
+      canvas.addEventListener("pointermove", function (e) { onDrawPointerMove(page, canvas, e); });
+      canvas.addEventListener("pointerup", function (e) { onDrawPointerEnd(page, canvas, e); });
+      canvas.addEventListener("pointercancel", function (e) { onDrawPointerEnd(page, canvas, e); });
+      page.appendChild(canvas);
+    }
+    if (drawTool === "eraser") canvas.classList.add("eraser-active");
+    page.__drawCanvas = canvas;
+    return canvas;
+  }
+
+  // Make sure every page has a canvas sized to the page and painted with its
+  // strokes. The canvas is a child of the (overflow:hidden) page, so strokes
+  // can never appear outside the paper. Repaints only when a page's size or
+  // backing scale changed, so this is cheap to call from paginate().
+  function syncDrawCanvases(force) {
+    var pages = getPages();
+    for (var i = 0; i < pages.length; i++) {
+      var page = pages[i];
+      if (!Array.isArray(page.__drawStrokes)) page.__drawStrokes = [];
+      if (docDrawingsOverflow[i] && page.__drawStrokes.length === 0) {
+        page.__drawStrokes = docDrawingsOverflow[i];
+        delete docDrawingsOverflow[i];
       }
-    });
-    drawCanvas.style.pointerEvents = "all";
-    drawCanvas.style.display = "block";
+      var canvas = ensureDrawCanvasForPage(page);
+      if (page === activeStrokePage) continue;
+      var size = getPageLogicalSize(page);
+      if (!(size.w > 0) || !(size.h > 0)) continue;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      var maxScale = Math.min(4096 / size.w, 4096 / size.h);
+      var scale = Math.max(1, Math.min(Math.max(size.zoom, 1) * dpr, maxScale));
+      var bw = Math.round(size.w * scale);
+      var bh = Math.round(size.h * scale);
+      var key = bw + "x" + bh;
+      if (!force && canvas.__drawSizeKey === key && canvas.style.width === Math.round(size.w) + "px") continue;
+      canvas.width = bw;
+      canvas.height = bh;
+      canvas.style.width = size.w + "px";
+      canvas.style.height = size.h + "px";
+      canvas.__drawSizeKey = key;
+      renderDrawStrokes(canvas, page.__drawStrokes, size.w, size.h);
+    }
+  }
+
+  function strokeLineWidth(stroke, logicalW) {
+    var base = (stroke.w || 0.0025) * logicalW;
+    if (stroke.t === "eraser") return Math.max(1, base * 5);
+    if (stroke.t === "highlighter") return Math.max(1, base * 2.5);
+    return Math.max(0.5, base);
+  }
+
+  function applyStrokeStyle(ctx, stroke, logicalW) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = strokeLineWidth(stroke, logicalW);
+    if (stroke.t === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.strokeStyle = "#000";
+      ctx.fillStyle = "#000";
+      ctx.globalAlpha = 1;
+    } else if (stroke.t === "highlighter") {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = stroke.c;
+      ctx.fillStyle = stroke.c;
+      ctx.globalAlpha = 0.4;
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = stroke.c;
+      ctx.fillStyle = stroke.c;
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function renderDrawStrokes(canvas, strokes, logicalW, logicalH) {
+    if (!canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    var scale = logicalW > 0 && canvas.width > 0 ? canvas.width / logicalW : 1;
+    ctx.save();
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, logicalW, logicalH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    var list = Array.isArray(strokes) ? strokes : [];
+    for (var s = 0; s < list.length; s++) {
+      var stroke = list[s];
+      if (!stroke || !Array.isArray(stroke.pts) || stroke.pts.length === 0) continue;
+      applyStrokeStyle(ctx, stroke, logicalW);
+      var pts = stroke.pts;
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0][0] * logicalW, pts[0][1] * logicalH, Math.max(0.5, ctx.lineWidth / 2), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] * logicalW, pts[0][1] * logicalH);
+      for (var k = 1; k < pts.length - 1; k++) {
+        var mx = ((pts[k][0] + pts[k + 1][0]) / 2) * logicalW;
+        var my = ((pts[k][1] + pts[k + 1][1]) / 2) * logicalH;
+        ctx.quadraticCurveTo(pts[k][0] * logicalW, pts[k][1] * logicalH, mx, my);
+      }
+      var last = pts[pts.length - 1];
+      if (pts.length === 2) ctx.lineTo(last[0] * logicalW, last[1] * logicalH);
+      else {
+        var prev = pts[pts.length - 2];
+        ctx.quadraticCurveTo(prev[0] * logicalW, prev[1] * logicalH, last[0] * logicalW, last[1] * logicalH);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function sanitizeDrawings(raw) {
+    var out = [];
+    if (!Array.isArray(raw)) return out;
+    for (var i = 0; i < raw.length && i < 200; i++) {
+      out[i] = sanitizeStrokeList(raw[i]);
+    }
+    return out;
+  }
+
+  function sanitizeStrokeList(raw) {
+    var out = [];
+    if (!Array.isArray(raw)) return out;
+    for (var i = 0; i < raw.length && out.length < 1000; i++) {
+      var s = raw[i];
+      if (!s || !Array.isArray(s.pts) || s.pts.length === 0) continue;
+      var pts = [];
+      for (var k = 0; k < s.pts.length && pts.length < 5000; k++) {
+        var p = s.pts[k];
+        if (!Array.isArray(p) || p.length < 2) continue;
+        var x = Number(p[0]), y = Number(p[1]);
+        if (!isFinite(x) || !isFinite(y)) continue;
+        pts.push([Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))]);
+      }
+      if (pts.length === 0) continue;
+      var tool = (s.t === "eraser" || s.t === "highlighter") ? s.t : "pen";
+      var color = typeof s.c === "string" && /^#[0-9a-fA-F]{3,8}$/.test(s.c) ? s.c : "#000000";
+      var w = Number(s.w);
+      if (!isFinite(w) || !(w > 0)) w = 2 / 816;
+      out.push({ t: tool, c: color, w: Math.min(0.1, Math.max(0.0002, w)), pts: pts });
+    }
+    return out;
+  }
+
+  function getSerializedDrawings() {
+    var pages = getPages();
+    var out = [];
+    var last = -1;
+    for (var i = 0; i < pages.length; i++) {
+      var strokes = Array.isArray(pages[i].__drawStrokes) ? pages[i].__drawStrokes : [];
+      out[i] = strokes;
+      if (strokes.length) last = i;
+    }
+    var keys = Object.keys(docDrawingsOverflow);
+    for (var k = 0; k < keys.length; k++) {
+      var idx = parseInt(keys[k], 10);
+      if (isNaN(idx) || idx < 0) continue;
+      var pending = docDrawingsOverflow[idx];
+      if (pending && pending.length) {
+        if (!out[idx] || !out[idx].length) out[idx] = pending;
+        if (idx > last) last = idx;
+      }
+    }
+    out.length = last + 1;
+    return out;
+  }
+
+  function applyDrawingsToPages(raw) {
+    var drawings = sanitizeDrawings(raw);
+    docDrawingsOverflow = {};
+    var pages = getPages();
+    for (var i = 0; i < pages.length; i++) {
+      pages[i].__drawStrokes = drawings[i] || [];
+    }
+    for (var j = pages.length; j < drawings.length; j++) {
+      if (drawings[j] && drawings[j].length) docDrawingsOverflow[j] = drawings[j];
+    }
+    syncDrawCanvases(true);
+    try { scheduleThumbnailsUpdate(); } catch (e) {}
   }
 
   function clearDrawing() {
-
-    if (drawCtx && drawCanvas) drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
-  }
-
-  function drawPos(e) {
-    var rect = drawCanvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  }
-
-  function drawStart(e) {
-    if (!drawMode || !drawCtx) return;
-    isDrawing = true;
-    var p = drawPos(e);
-    drawPoints = [{ x: p.x, y: p.y }];
-    var tool = drawTool;
-    if (tool === "eraser") {
-      drawCtx.globalCompositeOperation = "destination-out";
-      drawCtx.lineWidth = (drawWidth || 2) * 5;
-      drawCtx.strokeStyle = "#000";
-      drawCtx.fillStyle = "#000";
-      drawCtx.globalAlpha = 1;
-    } else if (tool === "highlighter") {
-      drawCtx.globalCompositeOperation = "source-over";
-      drawCtx.strokeStyle = drawColor;
-      drawCtx.fillStyle = drawColor;
-      drawCtx.lineWidth = (drawWidth || 2) * 2.5;
-      drawCtx.globalAlpha = 0.4;
-    } else {
-      drawCtx.globalCompositeOperation = "source-over";
-      drawCtx.strokeStyle = drawColor;
-      drawCtx.fillStyle = drawColor;
-      drawCtx.lineWidth = drawWidth || 2;
-      drawCtx.globalAlpha = 1;
+    var pages = getPages();
+    var had = false;
+    for (var i = 0; i < pages.length; i++) {
+      if (pages[i].__drawStrokes && pages[i].__drawStrokes.length) had = true;
+      pages[i].__drawStrokes = [];
     }
+    docDrawingsOverflow = {};
+    syncDrawCanvases(true);
+    if (had) {
+      snapshotDirty = true;
+      scheduleAutosave();
+      try { scheduleThumbnailsUpdate(); } catch (e) {}
+    }
+  }
 
-    drawCtx.beginPath();
-    drawCtx.arc(p.x, p.y, Math.max(0.5, drawCtx.lineWidth / 2), 0, Math.PI * 2);
-    drawCtx.fill();
-    drawCtx.beginPath();
-    drawCtx.moveTo(p.x, p.y);
+  function drawPointerPos(canvas, e) {
+    var rect = canvas.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return null;
+    var nx = (e.clientX - rect.left) / rect.width;
+    var ny = (e.clientY - rect.top) / rect.height;
+    return {
+      nx: nx,
+      ny: ny,
+      inside: nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1
+    };
+  }
+
+  function beginStrokeSegment(page, canvas, pos) {
+    var size = getPageLogicalSize(page);
+    var logicalW = size.w || 816;
+    var logicalH = size.h || 1056;
+    activeStroke = {
+      t: drawTool === "eraser" || drawTool === "highlighter" ? drawTool : "pen",
+      c: drawColor,
+      w: (drawWidth || 2) / logicalW,
+      pts: [[Math.round(Math.min(1, Math.max(0, pos.nx)) * 10000) / 10000,
+             Math.round(Math.min(1, Math.max(0, pos.ny)) * 10000) / 10000]]
+    };
+    activeLinePoints = [{ x: pos.nx * logicalW, y: pos.ny * logicalH }];
+    var ctx = canvas.getContext("2d");
+    if (ctx) {
+      var scale = logicalW > 0 && canvas.width > 0 ? canvas.width / logicalW : 1;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      applyStrokeStyle(ctx, activeStroke, logicalW);
+      ctx.beginPath();
+      ctx.arc(pos.nx * logicalW, pos.ny * logicalH, Math.max(0.5, ctx.lineWidth / 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawSuspended = false;
+  }
+
+  function commitActiveStroke() {
+    if (!activeStroke || !activeStrokePage) return;
+    // Draw the final segment incrementally (midpoint of the last pair to the
+    // last point); repaints from the stored points include it too.
+    var tailCanvas = activeStrokePage.__drawCanvas;
+    if (tailCanvas && activeLinePoints.length >= 2) {
+      var tailCtx = tailCanvas.getContext("2d");
+      if (tailCtx) {
+        var tailSize = getPageLogicalSize(activeStrokePage);
+        var tailW = tailSize.w || 816;
+        var tailScale = tailW > 0 && tailCanvas.width > 0 ? tailCanvas.width / tailW : 1;
+        tailCtx.setTransform(tailScale, 0, 0, tailScale, 0, 0);
+        applyStrokeStyle(tailCtx, activeStroke, tailW);
+        var tp1 = activeLinePoints[activeLinePoints.length - 2];
+        var tp2 = activeLinePoints[activeLinePoints.length - 1];
+        tailCtx.beginPath();
+        tailCtx.moveTo((tp1.x + tp2.x) / 2, (tp1.y + tp2.y) / 2);
+        tailCtx.lineTo(tp2.x, tp2.y);
+        tailCtx.stroke();
+      }
+    }
+    if (!Array.isArray(activeStrokePage.__drawStrokes)) activeStrokePage.__drawStrokes = [];
+    if (activeStroke.pts.length) {
+      activeStrokePage.__drawStrokes.push(activeStroke);
+      snapshotDirty = true;
+      scheduleAutosave();
+      try { scheduleThumbnailsUpdate(); } catch (e) {}
+    }
+    activeStroke = null;
+    activeLinePoints = [];
+  }
+
+  function endActiveStroke() {
+    if (activePointerId === null && !activeStroke && !activeStrokePage) return;
+    commitActiveStroke();
+    activePointerId = null;
+    activeStrokePage = null;
+    drawSuspended = false;
+    activeLinePoints = [];
+  }
+
+  function onDrawPointerDown(page, canvas, e) {
+    if (!drawMode) return;
+    if (activePointerId !== null) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    var pos = drawPointerPos(canvas, e);
+    if (!pos || !pos.inside) return;
+    syncDrawCanvases();
+    activeStrokePage = page;
+    activePointerId = e.pointerId;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    beginStrokeSegment(page, canvas, pos);
     if (e.cancelable && e.preventDefault) e.preventDefault();
   }
 
-  function drawLine(e) {
-    if (!drawMode || !isDrawing || !drawCtx) return;
-    var p = drawPos(e);
-    drawPoints.push({ x: p.x, y: p.y });
-    var pts = drawPoints;
-
+  function onDrawPointerMove(page, canvas, e) {
+    if (!drawMode || activePointerId === null || e.pointerId !== activePointerId) return;
+    if (activeStrokePage !== page) return;
+    var pos = drawPointerPos(canvas, e);
+    if (!pos) return;
+    if (!pos.inside) {
+      // Outside the paper: end the current segment instead of drawing
+      // across the grey area. Re-entering starts a fresh stroke.
+      if (activeStroke) commitActiveStroke();
+      drawSuspended = true;
+      return;
+    }
+    if (drawSuspended || !activeStroke) {
+      beginStrokeSegment(page, canvas, pos);
+      if (e.cancelable && e.preventDefault) e.preventDefault();
+      return;
+    }
+    var size = getPageLogicalSize(page);
+    var logicalW = size.w || 816;
+    var logicalH = size.h || 1056;
+    var lastPt = activeStroke.pts[activeStroke.pts.length - 1];
+    var nx = Math.round(Math.min(1, Math.max(0, pos.nx)) * 10000) / 10000;
+    var ny = Math.round(Math.min(1, Math.max(0, pos.ny)) * 10000) / 10000;
+    if (lastPt && lastPt[0] === nx && lastPt[1] === ny) return;
+    activeStroke.pts.push([nx, ny]);
+    activeLinePoints.push({ x: pos.nx * logicalW, y: pos.ny * logicalH });
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    var pts = activeLinePoints;
     if (pts.length >= 3) {
       var p0 = pts[pts.length - 3];
       var p1 = pts[pts.length - 2];
       var p2 = pts[pts.length - 1];
       var mid1x = (p0.x + p1.x) / 2, mid1y = (p0.y + p1.y) / 2;
       var mid2x = (p1.x + p2.x) / 2, mid2y = (p1.y + p2.y) / 2;
-      drawCtx.beginPath();
-      drawCtx.moveTo(mid1x, mid1y);
-      drawCtx.quadraticCurveTo(p1.x, p1.y, mid2x, mid2y);
-      drawCtx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(mid1x, mid1y);
+      ctx.quadraticCurveTo(p1.x, p1.y, mid2x, mid2y);
+      ctx.stroke();
     } else if (pts.length === 2) {
-      drawCtx.beginPath();
-      drawCtx.moveTo(pts[0].x, pts[0].y);
-      drawCtx.lineTo(pts[1].x, pts[1].y);
-      drawCtx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.stroke();
     }
     if (e.cancelable && e.preventDefault) e.preventDefault();
   }
 
-  function drawEnd() {
-    if (!isDrawing) return;
-    isDrawing = false;
-    if (drawCtx) drawCtx.globalAlpha = 1;
-
-    var pts = drawPoints;
-    if (pts.length >= 2 && drawCtx) {
-      var p1 = pts[pts.length - 2], p2 = pts[pts.length - 1];
-      var mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
-      drawCtx.beginPath();
-      drawCtx.moveTo(mx, my);
-      drawCtx.lineTo(p2.x, p2.y);
-      drawCtx.stroke();
-    }
-    drawPoints = [];
+  function onDrawPointerEnd(page, canvas, e) {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    if (activeStrokePage !== page) return;
+    endActiveStroke();
   }
 
   function initDrawToolbar() {
@@ -11745,7 +13279,10 @@ function startAutosaveSnapshots() {
       var hideColor = (tool === "eraser");
       if (colorSection) colorSection.classList.toggle("eraser-hidden", hideColor);
       if (colorDivider && colorDivider.classList.contains("color-divider")) colorDivider.classList.toggle("eraser-hidden", hideColor);
-      if (drawCanvas) drawCanvas.classList.toggle("eraser-active", tool === "eraser");
+      var allDrawCanvases = document.querySelectorAll(".draw-canvas");
+      for (var dc = 0; dc < allDrawCanvases.length; dc++) {
+        allDrawCanvases[dc].classList.toggle("eraser-active", tool === "eraser");
+      }
     };
     if (penBtn) penBtn.addEventListener("click", function () { setTool("pen"); });
     if (highlighterBtn) highlighterBtn.addEventListener("click", function () { setTool("highlighter"); });

@@ -133,8 +133,11 @@
 /* While a table is being dragged it becomes a ghost following the
    pointer. Its in-flow place is held by .emtk-placeholder (sized and
    margined like the table), so the text below does not jump up and
-   merge with the text above. On drop the table lands inline at the
-   insertion slot and the placeholder is removed. */
+   merge with the text above. On drop over text an inline table lands
+   inline at the insertion slot; on empty paper (or when it started out
+   floating) it becomes a floated table at the drop spot — CSS float
+   plus margins — so following text wraps around it, and it records
+   data-float-page/data-float-index for reloads. */
 .emtk-placeholder {
   display: block;
   margin: 0;

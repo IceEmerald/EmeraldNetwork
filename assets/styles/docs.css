@@ -1895,6 +1895,28 @@ body {
   -webkit-user-drag: none;
 }
 
+/* Embedded pictures extracted from a PDF: real selectable images. */
+.page-content img.emdocs-pdf-img {
+  position: absolute;
+  display: block;
+  margin: 0;
+  border-radius: 0;
+  max-width: none;
+}
+
+/* Ruled tables reconstructed from a PDF as editable HTML tables. */
+.page-content .emdocs-pdf-table {
+  position: absolute;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0;
+}
+
+.page-content .emdocs-pdf-table td {
+  vertical-align: top;
+  overflow: hidden;
+}
+
 .page-content .emdocs-pdf-run {
   position: absolute;
   display: block;
@@ -1947,14 +1969,15 @@ body {
   margin-top: 4px;
 }
 
+/* Selection is shown only by the resize overlay (box + handles);
+   the image itself carries no outline, which previously doubled up
+   into a thick border. */
 .page-content img[data-selected="true"] {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .page-content img[data-resizing="true"] {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
+  outline: none;
   opacity: 0.9;
 }
 
@@ -3502,6 +3525,10 @@ body {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  .draw-canvas {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 
   mark,
   .equation,
@@ -3873,12 +3900,19 @@ sup.footnote-ref:hover, sup.endnote-ref:hover { text-decoration: underline; }
 .draw-canvas {
   position: absolute;
   top: 0; left: 0;
-  z-index: 5;
+  z-index: 6;
   pointer-events: none;
   cursor: crosshair;
+  touch-action: none;
 }
+.draw-canvas.eraser-active {
+  cursor: cell;
+}
+.app.draw-mode .draw-canvas { pointer-events: all; }
 .app.draw-mode .page-content { pointer-events: none; }
 .app.draw-mode .page-badge { pointer-events: none; }
+.app.draw-mode .page-header.editable,
+.app.draw-mode .page-footer.editable { pointer-events: none; }
 
 .symbol-toolbar {
   display: none;
@@ -5839,8 +5873,13 @@ body.no-active-doc .welcome-screen {
 .document-card-snippet {
   position: relative;
   z-index: 1;
-  width: 100%;
-  margin-top: 16px;
+  /* Sit inside the white page mock (.document-card-thumb::before is
+     centred at 72% width from top:14px), not across the whole card. */
+  width: 72%;
+  margin: 26px auto 0;
+  padding: 0 14px;
+  box-sizing: border-box;
+  max-height: calc(100% - 26px);
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 11px;
   line-height: 1.55;
