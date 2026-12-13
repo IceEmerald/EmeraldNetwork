@@ -9,9 +9,9 @@
     <meta name="description" content="Guides to EmeraldNetwork's website, browser apps, and account features.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/styles/style.css">
-    <link rel="stylesheet" href="/assets/styles/wiki.css?v=5">
+    <link rel="stylesheet" href="/assets/styles/wiki.css?v=18">
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
     <link rel="icon" href="/assets/images/favicon.ico" sizes="any">
     <meta name="color-scheme" content="light dark">
@@ -162,6 +162,15 @@
                                 <li><a href="#status">System status</a> — is anything broken right now</li>
                                 <li><a href="#reference">Shared reference</a> — shortcuts, storage, limits</li>
                                 <li><a href="#emeraldessentialsplugin">EmeraldEssentials</a> — the Minecraft plugin</li>
+                            </ul>
+                        </div>
+                        <div class="wiki-shelf">
+                            <h4>Design</h4>
+                            <p>Foundations, tokens and components behind every surface.</p>
+                            <ul>
+                                <li><a href="#design">Design system</a> — foundations and components</li>
+                                <li><a href="#design" data-target-heading="design-color">Color</a> — palette, gradients and contrast</li>
+                                <li><a href="#design" data-target-heading="design-components">Components</a> — buttons, inputs and more</li>
                             </ul>
                         </div>
                     </div>
@@ -501,6 +510,501 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <section class="wiki-block ds-page" id="design" data-group="Design" data-tags="design system logo color palette gradient typography spacing radius elevation components button input badge card alert navigation accessibility contrast wcag foundations" style="--w-app:#157a38" data-product="design" data-product-label="Design" data-category="Design">
+                <header class="wiki-block-head">
+                    <span class="wiki-block-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.4a2.6 2.6 0 0 0 0-5.2H12a2 2 0 0 1 0-4h4.2A4.8 4.8 0 0 0 21 7.1 4.1 4.1 0 0 0 16.9 3z"/><circle cx="7.6" cy="10.6" r="1"/><circle cx="10" cy="7.1" r="1"/><circle cx="14.1" cy="7.1" r="1"/></svg>
+                    </span>
+                    <div class="wiki-block-titles">
+                        <h2>Design</h2>
+                        <p>Foundations and components.</p>
+                    </div>
+                </header>
+                <div class="wiki-block-body">
+
+                    <p class="wiki-lead">
+                        One design system for every EmeraldNetwork surface.
+                    </p>
+
+                    <h3 id="design-foundations">Foundations</h3>
+                    <p>
+                        Foundations are the basic building blocks: the logo, color and typography. Components put
+                        them together into complete screens.
+                    </p>
+                    <ul>
+                        <li><a href="#design-logo">Logo</a> — lockups and clear space</li>
+                        <li><a href="#design-color">Color</a> — palette and gradients</li>
+                        <li><a href="#design-typography">Typography</a> — DM Sans and the type scale</li>
+                    </ul>
+
+                    <h3 id="design-logo">Logo</h3>
+                    <p>
+                        The lockup pairs the geometric symbol with the wordmark in DM Sans Bold. Use the horizontal
+                        lockup by default, and the stacked lockup where space is narrow.
+                    </p>
+
+                    <div class="ds-logo-grid">
+                        <figure class="ds-logo-tile">
+                            <div class="ds-logo-stage">
+                                <img class="ds-logo-symbol" src="/assets/images/logo.png" alt="EmeraldNetwork geometric symbol">
+                            </div>
+                            <figcaption>
+                                <b>Symbol alone</b>
+                                <span>The existing mark. Keep its proportions and gradient.</span>
+                            </figcaption>
+                        </figure>
+                        <figure class="ds-logo-tile">
+                            <div class="ds-logo-stage">
+                                <div class="ds-lockup">
+                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                    <span class="ds-wordmark">EmeraldNetwork</span>
+                                </div>
+                            </div>
+                            <figcaption>
+                                <b>Horizontal lockup</b>
+                                <span>Symbol and wordmark with the tight site-header gap.</span>
+                            </figcaption>
+                        </figure>
+                        <figure class="ds-logo-tile">
+                            <div class="ds-logo-stage">
+                                <div class="ds-lockup ds-lockup--stacked">
+                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                    <span class="ds-wordmark">EmeraldNetwork</span>
+                                </div>
+                            </div>
+                            <figcaption>
+                                <b>Stacked lockup</b>
+                                <span>Centered stack for narrow surfaces.</span>
+                            </figcaption>
+                        </figure>
+                    </div>
+
+
+                    <h4>Clear space and lockup gap</h4>
+                    <p>
+                        Keep clear space equal to the symbol's height on all four sides of the artwork. Between
+                        the symbol and the wordmark, keep the gap at <b>0.4× the symbol height</b> — in the
+                        header, a <b>30 px</b> symbol takes a <b>12 px</b> gap (<code>0.75rem</code>) and
+                        <b>30 px</b> of clear space. Never set type against the symbol:
+                    </p>
+                    <div class="wiki-copy"><code>clear space = symbol height (1×)</code></div>
+                    <div class="wiki-copy"><code>symbol–wordmark gap = 0.4 × symbol height</code></div>
+                    <div class="wiki-copy"><code>header lockup: 30 px symbol → 12 px gap · 30 px clear space</code></div>
+
+                    <div class="ds-safe-scroll">
+                        <div class="ds-safe" role="img" aria-label="Clear space diagram: clear space equal to the symbol height on all four sides of the lockup, with a tight proportional gap between symbol and wordmark.">
+                            <div class="ds-safe__stage">
+                                <div class="ds-safe__art">
+                                    <img class="ds-logo-symbol" src="/assets/images/logo.png" alt="" style="width:64px;height:64px">
+                                    <span class="ds-wordmark ds-wordmark--diagram">EmeraldNetwork</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h4>Correct use and misuse</h4>
+                    <div class="ds-use-grid">
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--do">
+                                <div class="ds-use__clear">
+                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                </div>
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Keep the symbol intact with generous clear space.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--dont ds-misuse--crowd">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <span class="ds-wordmark ds-wordmark--tight">EmeraldNetwork</span>
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Crowd the mark or let type touch the symbol.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--do ds-use--grayscale">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Use grayscale when color is unavailable — print and single-color reproduction.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--dont ds-misuse--stretch">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Stretch, squash or rotate the artwork.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--do ds-use--dark">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Place the mark on dark surfaces. The gradient stays legible on the dark base.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--dont ds-misuse--recolor">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Recolor the symbol outside the brand palette. Grayscale is the only exception.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--do">
+                                <div class="ds-lockup ds-lockup--compact">
+                                    <img class="ds-logo-symbol ds-logo-symbol--tiny" src="/assets/images/logo.png" alt="">
+                                    <span class="ds-wordmark ds-wordmark--tight">EmeraldNetwork</span>
+                                </div>
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Keep the tight, proportional gap between symbol and wordmark.</figcaption>
+                        </figure>
+                        <figure class="ds-use">
+                            <div class="ds-use__stage ds-use__stage--dont ds-misuse--contrast">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                            </div>
+                            <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Place the mark on a low-contrast background.</figcaption>
+                        </figure>
+                    </div>
+
+                    <h4>Minimum size</h4>
+                    <div class="ds-minsize">
+                        <div class="ds-minsize__item"><img src="/assets/images/logo.png" alt="" style="width:40px;height:40px"><span>40 px</span></div>
+                        <div class="ds-minsize__item"><img src="/assets/images/logo.png" alt="" style="width:32px;height:32px"><span>32 px</span></div>
+                        <div class="ds-minsize__item"><img src="/assets/images/logo.png" alt="" style="width:24px;height:24px"><span>24 px</span></div>
+                        <div class="ds-minsize__note">
+                            The symbol works down to <b>24 px</b>. Never reproduce it smaller, and never set the
+                            wordmark at a size where the symbol falls below 24 px.
+                        </div>
+                    </div>
+
+                    <h3 id="design-color">Color</h3>
+                    <p>
+                        Emerald Green and Maximum Blue Green are the core palette. Each color runs from
+                        <b>80%</b> to <b>20%</b> on light and dark bases. Keep brand colors separate from status
+                        colors. Use hex for screen, RGB for digital production and CMYK for print.
+                    </p>
+
+                    <div class="ds-palette">
+                        <article class="ds-color-card" style="--ds-chip:#2AD155">
+                            <div class="ds-color-card__chip"></div>
+                            <div class="ds-color-card__body">
+                                <h4>Emerald Green</h4>
+                                <dl class="ds-color-values">
+                                    <div><dt>HEX</dt><dd><code>#2AD155</code></dd></div>
+                                    <div><dt>RGB</dt><dd>42, 209, 85</dd></div>
+                                    <div><dt>CMYK</dt><dd>80%, 0%, 59%, 18%</dd></div>
+                                </dl>
+                                <p>Energy, growth, innovation and balance.</p>
+                            </div>
+                        </article>
+                        <article class="ds-color-card" style="--ds-chip:#37BEC5">
+                            <div class="ds-color-card__chip"></div>
+                            <div class="ds-color-card__body">
+                                <h4>Maximum Blue Green</h4>
+                                <dl class="ds-color-values">
+                                    <div><dt>HEX</dt><dd><code>#37BEC5</code></dd></div>
+                                    <div><dt>RGB</dt><dd>55, 190, 197</dd></div>
+                                    <div><dt>CMYK</dt><dd>72%, 4%, 0%, 23%</dd></div>
+                                </dl>
+                                <p>Intelligence, calm and trust, with a fresh, innovative feel.</p>
+                            </div>
+                        </article>
+                    </div>
+
+                    <h4>80 / 60 / 40 / 20 swatches</h4>
+                    <p>
+                        Each step mixes the core color toward the base: <code>#FFFFFF</code> on light surfaces
+                        and <code>#1A1A1A</code> on dark surfaces.
+                    </p>
+                    <div class="ds-swatch-grid">
+                        <div class="ds-swatch-board ds-swatch-board--light">
+                            <div class="ds-swatch-board__head"><b>Emerald Green · light base</b><code>#FFFFFF</code></div>
+                            <div class="ds-swatch-row">
+                                <div class="ds-swatch" style="--ds-swatch:#55DA77"><span>80%</span><code>#55DA77</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#7FE399"><span>60%</span><code>#7FE399</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#AAEDBB"><span>40%</span><code>#AAEDBB</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#D4F6DD"><span>20%</span><code>#D4F6DD</code></div>
+                            </div>
+                        </div>
+                        <div class="ds-swatch-board ds-swatch-board--dark">
+                            <div class="ds-swatch-board__head"><b>Emerald Green · dark base</b><code>#1A1A1A</code></div>
+                            <div class="ds-swatch-row">
+                                <div class="ds-swatch" style="--ds-swatch:#27AC49"><span>80%</span><code>#27AC49</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#24883D"><span>60%</span><code>#24883D</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#206332"><span>40%</span><code>#206332</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#1D3F26"><span>20%</span><code>#1D3F26</code></div>
+                            </div>
+                        </div>
+                        <div class="ds-swatch-board ds-swatch-board--light">
+                            <div class="ds-swatch-board__head"><b>Maximum Blue Green · light base</b><code>#FFFFFF</code></div>
+                            <div class="ds-swatch-row">
+                                <div class="ds-swatch" style="--ds-swatch:#5FCBD1"><span>80%</span><code>#5FCBD1</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#87D8DC"><span>60%</span><code>#87D8DC</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#AFE5E8"><span>40%</span><code>#AFE5E8</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#D7F2F3"><span>20%</span><code>#D7F2F3</code></div>
+                            </div>
+                        </div>
+                        <div class="ds-swatch-board ds-swatch-board--dark">
+                            <div class="ds-swatch-board__head"><b>Maximum Blue Green · dark base</b><code>#1A1A1A</code></div>
+                            <div class="ds-swatch-row">
+                                <div class="ds-swatch" style="--ds-swatch:#319DA3"><span>80%</span><code>#319DA3</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#2B7C81"><span>60%</span><code>#2B7C81</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#265C5E"><span>40%</span><code>#265C5E</code></div>
+                                <div class="ds-swatch" style="--ds-swatch:#203B3C"><span>20%</span><code>#203B3C</code></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h4>Gradients</h4>
+                    <p>
+                        Both gradient directions run at 90 degrees, from one core color into the other. Use them
+                        for large fills, hero surfaces and the symbol itself — never behind body text.
+                    </p>
+                    <div class="ds-gradients">
+                        <div class="ds-gradient">
+                            <div class="ds-gradient__bar" style="background:linear-gradient(90deg,#37BEC5 0%,#2AD155 100%)"></div>
+                            <div class="ds-gradient__meta">
+                                <b>Maximum Blue Green → Emerald Green</b>
+                            </div>
+                            <div class="wiki-copy"><code>background: linear-gradient(90deg, #37BEC5 0%, #2AD155 100%);</code></div>
+                        </div>
+                        <div class="ds-gradient">
+                            <div class="ds-gradient__bar" style="background:linear-gradient(90deg,#2AD155 0%,#37BEC5 100%)"></div>
+                            <div class="ds-gradient__meta">
+                                <b>Emerald Green → Maximum Blue Green</b>
+                            </div>
+                            <div class="wiki-copy"><code>background: linear-gradient(90deg, #2AD155 0%, #37BEC5 100%);</code></div>
+                        </div>
+                    </div>
+
+                    <h3 id="design-typography">Typography</h3>
+                    <p>
+                        DM Sans is the typeface everywhere: Bold for headings and the wordmark, Regular and Bold
+                        for supporting copy and labels, and Medium for color values. There is no second family.
+                    </p>
+
+                    <div class="ds-font-grid">
+                        <div class="ds-font-card">
+                            <span class="ds-font-card__role">Headings &amp; wordmark</span>
+                            <span class="ds-font-card__name ds-font-heading">DM Sans Bold</span>
+                            <span class="ds-font-card__meta">DM Sans 700 · -0.02em tracking</span>
+                        </div>
+                        <div class="ds-font-card">
+                            <span class="ds-font-card__role">Supporting copy &amp; labels</span>
+                            <span class="ds-font-card__name ds-font-body">DM Sans Regular / Bold</span>
+                            <span class="ds-font-card__meta">DM Sans 400 / 700</span>
+                        </div>
+                        <div class="ds-font-card">
+                            <span class="ds-font-card__role">Color values</span>
+                            <span class="ds-font-card__name ds-font-heading">DM Sans Medium</span>
+                            <span class="ds-font-card__meta">DM Sans 500 · values and data</span>
+                        </div>
+                    </div>
+
+                    <div class="ds-specimen">
+                        <div class="ds-specimen__meta"><span>Display · DM Sans Bold</span><span>48 / 52 · -0.02em</span></div>
+                        <p class="ds-specimen__display">Growth, intelligence, balance.</p>
+                        <div class="ds-specimen__meta"><span>Body · DM Sans Regular</span><span>16 / 26</span></div>
+                        <p class="ds-specimen__body">A calm, readable voice for supporting copy, labels and interface text. Keep line lengths between 55 and 75 characters.</p>
+                        <div class="ds-specimen__meta"><span>Value · DM Sans Medium</span><span>13 / 20</span></div>
+                        <p class="ds-specimen__value">#2AD155 · #37BEC5 · 42, 209, 85 · 55, 190, 197</p>
+                    </div>
+
+                    <div class="wiki-table-wrap">
+                        <table class="wiki-table ds-table">
+                            <thead><tr><th>Role</th><th>Size / line height</th><th>Weight</th><th>Family</th></tr></thead>
+                            <tbody>
+                                <tr><td>Display</td><td>48 / 52 px</td><td>700</td><td>DM Sans</td></tr>
+                                <tr><td>Heading 1</td><td>36 / 42 px</td><td>700</td><td>DM Sans</td></tr>
+                                <tr><td>Heading 2</td><td>28 / 34 px</td><td>700</td><td>DM Sans</td></tr>
+                                <tr><td>Heading 3</td><td>22 / 28 px</td><td>700</td><td>DM Sans</td></tr>
+                                <tr><td>Heading 4</td><td>18 / 24 px</td><td>500</td><td>DM Sans</td></tr>
+                                <tr><td>Body large</td><td>18 / 28 px</td><td>400</td><td>DM Sans</td></tr>
+                                <tr><td>Body</td><td>16 / 26 px</td><td>400</td><td>DM Sans</td></tr>
+                                <tr><td>Body small</td><td>14 / 22 px</td><td>400</td><td>DM Sans</td></tr>
+                                <tr><td>Label</td><td>13 / 18 px</td><td>700</td><td>DM Sans</td></tr>
+                                <tr><td>Value</td><td>13 / 20 px</td><td>500</td><td>DM Sans</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3 id="design-components">Components</h3>
+                    <p>
+                        Components are built on semantic tokens, with visible focus states and text labels in
+                        every state.
+                    </p>
+
+                    <h4>Buttons</h4>
+                    <div class="ds-component">
+                        <div class="ds-component__preview ds-component__preview--stack">
+                            <div class="ds-row ds-row--wrap">
+                                <button type="button" class="ds-btn ds-btn--primary">Primary action</button>
+                                <button type="button" class="ds-btn ds-btn--secondary">Learn more</button>
+                            </div>
+                            <div class="ds-row ds-row--wrap">
+                                <button type="button" class="ds-btn ds-btn--new"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New</button>
+                                <button type="button" class="ds-btn ds-btn--dialog">Rename</button>
+                                <button type="button" class="ds-btn ds-btn--ghost">Cancel</button>
+                                <button type="button" class="ds-btn ds-btn--danger">Delete</button>
+                            </div>
+                            <div class="ds-row ds-row--wrap">
+                                <button type="button" class="ds-btn ds-btn--primary is-hover">Hover</button>
+                                <button type="button" class="ds-btn ds-btn--primary is-focus">Focus</button>
+                                <button type="button" class="ds-btn ds-btn--primary" disabled>Disabled</button>
+                                <button type="button" class="ds-btn ds-btn--icon" aria-label="Search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h4>Inputs</h4>
+                    <div class="ds-component">
+                        <div class="ds-component__preview ds-component__preview--stack">
+                            <div class="ds-search">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                <input type="search" placeholder="Search your files…" aria-label="Search your files" autocomplete="off" spellcheck="false">
+                                <button type="button" class="ds-search-clear" data-ds-search-clear aria-label="Clear search">&times;</button>
+                                <kbd>/</kbd>
+                            </div>
+                            <div class="ds-field">
+                                <label class="ds-label" for="ds-input-rename">File name</label>
+                                <input class="ds-input" id="ds-input-rename" type="text" value="EmeraldNotes" maxlength="120" autocomplete="off" spellcheck="false">
+                            </div>
+                            <div class="ds-field">
+                                <label class="ds-label" for="ds-input-focus">Focused</label>
+                                <input class="ds-input is-focus" id="ds-input-focus" type="text" value="Design system" autocomplete="off" spellcheck="false">
+                            </div>
+                            <button type="button" class="ds-select-btn" data-ds-select aria-haspopup="listbox" aria-expanded="false">
+                                <span>Recently edited</span><svg class="ds-caret" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <h4>Badges</h4>
+                    <div class="ds-component">
+                        <div class="ds-component__preview">
+                            <div class="ds-row ds-row--wrap">
+                                <span class="ds-badge ds-badge--operational"><span class="ds-badge__dot"></span>Operational</span>
+                                <span class="ds-badge ds-badge--degraded"><span class="ds-badge__dot"></span>Degraded</span>
+                                <span class="ds-badge ds-badge--outage"><span class="ds-badge__dot"></span>Outage</span>
+                                <span class="ds-badge ds-badge--ongoing">Ongoing</span>
+                                <span class="ds-badge ds-badge--temp">Temporary</span>
+                                <span class="ds-badge ds-badge--live"><span class="ds-badge__dot"></span>Live</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h4>Cards</h4>
+                    <div class="ds-component">
+                        <div class="ds-component__preview ds-component__preview--cards">
+                            <article class="ds-card">
+                                <p class="ds-card__title">Supporting card</p>
+                                <p class="ds-card__copy">A bordered surface for grouped content. Uses the raised surface token and a subtle shadow.</p>
+                            </article>
+                            <a class="ds-card ds-card--interactive" href="#design-foundations">
+                                <p class="ds-card__title">View the foundations</p>
+                                <p class="ds-card__copy">Hover and focus states make the whole card a target.</p>
+                            </a>
+                            <article class="ds-card ds-card--stat">
+                                <span class="ds-stat__label">Sample metric</span>
+                                <strong class="ds-stat__value">128</strong>
+                                <span class="ds-badge ds-badge--operational"><span class="ds-badge__dot"></span>Up 12%</span>
+                            </article>
+                        </div>
+                    </div>
+
+                    <h4>Toast</h4>
+                    <div class="ds-component">
+                        <div class="ds-component__preview ds-component__preview--stack">
+                            <div class="ds-toast" role="status"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg><span>Settings saved.</span></div>
+                            <div class="ds-toast" role="status"><span>File renamed to &ldquo;EmeraldNotes&rdquo;.</span></div>
+                            <button type="button" class="ds-btn ds-btn--secondary" data-ds-toast-demo>Show a toast</button>
+                        </div>
+                    </div>
+
+                    <h4>Navigation</h4>
+                    <div class="ds-component">
+                        <div class="ds-component__preview ds-component__preview--stack">
+                            <div class="ds-ribbon">
+                                <div class="ds-tabs" role="tablist" aria-label="Ribbon tabs" data-ds-tabs>
+                                    <button type="button" class="ds-tab" role="tab" id="ds-tab-overview" aria-controls="ds-panel-overview" aria-selected="true" data-ds-tab="ds-panel-overview">Home</button>
+                                    <button type="button" class="ds-tab" role="tab" id="ds-tab-tokens" aria-controls="ds-panel-tokens" aria-selected="false" tabindex="-1" data-ds-tab="ds-panel-tokens">Foundations</button>
+                                    <button type="button" class="ds-tab" role="tab" id="ds-tab-components" aria-controls="ds-panel-components" aria-selected="false" tabindex="-1" data-ds-tab="ds-panel-components">Components</button>
+                                    <span class="ds-tab-indicator" aria-hidden="true"></span>
+                                </div>
+                                <div class="ds-tab-panel" id="ds-panel-overview" role="tabpanel" aria-labelledby="ds-tab-overview">
+                                    <p>Home panel. The indicator slides to the active tab.</p>
+                                </div>
+                                <div class="ds-tab-panel" id="ds-panel-tokens" role="tabpanel" aria-labelledby="ds-tab-tokens" hidden>
+                                    <p>Foundations panel. Tabs change content in place, not navigate to another page.</p>
+                                </div>
+                                <div class="ds-tab-panel" id="ds-panel-components" role="tabpanel" aria-labelledby="ds-tab-components" hidden>
+                                    <p>Components panel. Keep tab labels short and predictable.</p>
+                                </div>
+                            </div>
+                            <div class="ds-nav-row">
+                                <div class="ds-rail" aria-hidden="true">
+                                    <span class="ds-rail__item is-active"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/notesicon.webp" width="26" height="26" alt=""><span>Notes</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/docsicon.webp" width="26" height="26" alt=""><span>Documents</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/slidesicon.webp" width="26" height="26" alt=""><span>Slides</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/sheetsicon.webp" width="26" height="26" alt=""><span>Sheets</span></span>
+                                </div>
+                                <div class="ds-filterbar" role="group" aria-label="Filter files">
+                                    <button type="button" class="ds-filter-btn is-active" data-ds-filter="all" aria-pressed="true">All files</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="notes" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/notesicon.webp" alt="">Notes</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="docs" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/docsicon.webp" alt="">Documents</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="slides" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/slidesicon.webp" alt="">Slides</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="sheets" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/sheetsicon.webp" alt="">Sheets</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h3 id="design-handoff">Using the system</h3>
+                    <p>
+                        Organize work in Figma into <b>Foundations</b> and <b>Components</b>:
+                        editable layers, variables or styles, component variants and Auto Layout. Build from
+                        the foundations and components above, never from raw values.
+                    </p>
+
+                    <div class="ds-handoff">
+                        <div class="ds-handoff__col">
+                            <h4>Foundations</h4>
+                            <ul class="wiki-checks">
+                                <li>Color variables for primitives and semantic aliases.</li>
+                                <li>Text styles for the full type scale.</li>
+                                <li>Spacing, radius and elevation variables.</li>
+                                <li>Light and dark documentation surfaces.</li>
+                            </ul>
+                        </div>
+                        <div class="ds-handoff__col">
+                            <h4>Components</h4>
+                            <ul class="wiki-checks">
+                                <li>Button variants, sizes and states.</li>
+                                <li>Input, label, hint and error composition.</li>
+                                <li>Badge, card, alert and navigation variants.</li>
+                                <li>Auto Layout with accessible target sizes.</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="ds-decisions">
+                        <div class="ds-decision">
+                            <h4>Must stay consistent</h4>
+                            <ul class="wiki-checks">
+                                <li>The name, symbol proportions and core hex values.</li>
+                                <li>DM Sans throughout — Bold for headings and the wordmark role, Regular/Bold for supporting copy and labels.</li>
+                                <li>Both gradient directions.</li>
+                            </ul>
+                        </div>
+                        <div class="ds-decision">
+                            <h4>Can flex</h4>
+                            <ul class="wiki-checks">
+                                <li>Surface colors within the documented light and dark themes.</li>
+                                <li>Spacing and layout density within the foundations.</li>
+                                <li>Component composition that keeps the same states.</li>
+                                <li>Content and data in screens built from components.</li>
+                            </ul>
+                        </div>
+                    </div>
+
                 </div>
             </section>
 
@@ -2788,7 +3292,7 @@
 
 <script src="/assets/scripts/rightclick.js"></script>
 <script src="/assets/scripts/footer-year.js"></script>
-<script src="/assets/scripts/wiki.js?v=2"></script>
+<script src="/assets/scripts/wiki.js?v=4"></script>
     <script src="/assets/scripts/activity-history.js?v=6"></script>
 </body>
 </html>

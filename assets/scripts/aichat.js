@@ -7913,7 +7913,7 @@ function appendStoredAIMessage(m) {
     div.querySelector(".message-text").insertAdjacentElement("afterend", errCard.firstElementChild);
   }
   if (esAppData) {
-    renderEsAppCard(div.querySelector(".message-text"), esAppData, afterApp, m.id || genId());
+    renderEsAppCard(div.querySelector(".message-text"), esAppData, afterApp, m.id || genId(), m.esAppFileId || null);
   } else if (appParseFailed) {
     renderEsAppErrorCard(div.querySelector(".message-text"));
   }
@@ -8253,7 +8253,7 @@ function esAppLoadingCardHTML() {
     </div>
   </div>`;
 }
-function esAppCardHTML(id, data) {
+function esAppCardHTML(id, data, fileId) {
   const kind = _esAppKind(data) || "docs";
   const app = _ES_APPS[kind];
   const title = (data && data.title) || "Untitled";
@@ -8265,7 +8265,8 @@ function esAppCardHTML(id, data) {
     const n = data.rows.length;
     meta += " \xB7 " + n + " row" + (n !== 1 ? "s" : "");
   }
-  return `<div class="esapp-card" data-esapp="${escapeHtmlAttr(id)}" style="--esapp-accent:${app.color};--esapp-soft:${app.soft}">
+  const imported = !!fileId;
+  return `<div class="esapp-card${imported ? " esapp-card--imported" : ""}" data-esapp="${escapeHtmlAttr(id)}"${imported ? ` data-esapp-file="${escapeHtmlAttr(fileId)}"` : ""} style="--esapp-accent:${app.color};--esapp-soft:${app.soft}">
     <div class="esapp-card-icon">${_esAppIconSvg(kind)}</div>
     <div class="esapp-card-info">
       <div class="esapp-card-title">${escapeHtml(title)}</div>
@@ -8285,13 +8286,13 @@ function esAppErrorCardHTML() {
     </div>
   </div>`;
 }
-function renderEsAppCard(textEl, appData, afterAppText, msgId) {
+function renderEsAppCard(textEl, appData, afterAppText, msgId, fileId) {
   if (!textEl || !appData) return "";
   const id = "esapp_" + genId();
   window._esApps = window._esApps || {};
-  window._esApps[id] = { data: appData, msgId };
+  window._esApps[id] = { data: appData, msgId, fileId: fileId || null, importing: false };
   const cardEl = document.createElement("div");
-  cardEl.innerHTML = esAppCardHTML(id, appData);
+  cardEl.innerHTML = esAppCardHTML(id, appData, fileId);
   textEl.insertAdjacentElement("afterend", cardEl.firstElementChild);
   if (afterAppText) {
     const afterEl = document.createElement("div");
@@ -8660,6 +8661,14 @@ function _esElLink(v) {
   return /^(?:https?:|mailto:)/i.test(s) ? s : "";
 }
 
+function _esWrapIconSvg(svg, color, strokeWidth) {
+  const s = String(svg || "").trim();
+  if (!s) return "";
+  if (/<svg[\s>]/i.test(s)) return s;
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="' + strokeWidth +
+    '" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;display:block;">' + s + "</svg>";
+}
+
 function _esSlideElement(el, z, fallbackColor) {
   const src = el && typeof el === "object" ? el : {};
   const box = {
@@ -8674,14 +8683,15 @@ function _esSlideElement(el, z, fallbackColor) {
 
   const iconName = src.icon || src.iconName || src.name;
   if (type === "icon" || (type === "shape" && (String(src.shape || "").toLowerCase() === "icon" || iconName && String(src.shape || "").toLowerCase() === "icon"))) {
-    const svg = (typeof src.svg === "string" && src.svg.trim()) ? _esSanitizeHtml(src.svg) : _esResolveIconSvg(iconName);
+    const color1 = _esCssColor(src.color || src.stroke, fallbackColor || "#1a1a1a");
+    const sw1 = Math.max(1, Math.min(40, _esNum(src.strokeWidth, 2)));
+    const svg = (typeof src.svg === "string" && src.svg.trim()) ? _esWrapIconSvg(_esSanitizeHtml(src.svg), color1, sw1) : _esWrapIconSvg(_esResolveIconSvg(iconName), color1, sw1);
     if (svg) {
-      const color = _esCssColor(src.color || src.stroke, fallbackColor || "#1a1a1a");
       const out = Object.assign(box, {
         type: "shape", shape: "icon", svg,
         fill: "none",
-        stroke: color,
-        strokeWidth: Math.max(1, Math.min(40, _esNum(src.strokeWidth, 2)))
+        stroke: color1,
+        strokeWidth: sw1
       });
       if (link) out.link = link;
       return out;
@@ -8692,14 +8702,15 @@ function _esSlideElement(el, z, fallbackColor) {
     const raw = String(src.shape || "rect").trim();
 
     if (raw.toLowerCase() === "icon") {
-      const svg = (typeof src.svg === "string" && src.svg.trim()) ? _esSanitizeHtml(src.svg) : _esResolveIconSvg(src.icon || src.iconName || src.name);
+      const color2 = _esCssColor(src.color || src.stroke || src.fill, fallbackColor || "#1a1a1a");
+      const sw2 = Math.max(1, Math.min(40, _esNum(src.strokeWidth, 2)));
+      const svg = (typeof src.svg === "string" && src.svg.trim()) ? _esWrapIconSvg(_esSanitizeHtml(src.svg), color2, sw2) : _esWrapIconSvg(_esResolveIconSvg(src.icon || src.iconName || src.name), color2, sw2);
       if (svg) {
-        const color = _esCssColor(src.color || src.stroke || src.fill, fallbackColor || "#1a1a1a");
         const out = Object.assign(box, {
           type: "shape", shape: "icon", svg,
           fill: "none",
-          stroke: color,
-          strokeWidth: Math.max(1, Math.min(40, _esNum(src.strokeWidth, 2)))
+          stroke: color2,
+          strokeWidth: sw2
         });
         if (link) out.link = link;
         return out;
@@ -8722,7 +8733,7 @@ function _esSlideElement(el, z, fallbackColor) {
   }
 
   if (type === "image" || type === "video" || type === "audio") {
-    const srcUrl = String(src.src || src.url || "");
+    const srcUrl = _esResolveImageSrc(src.src != null ? src.src : src.url, src.alt) || String(src.src || src.url || "");
     const out = Object.assign(box, { type, src: srcUrl });
     if (type === "image") {
       out.alt = String(src.alt == null ? "" : src.alt);
@@ -8741,11 +8752,61 @@ function _esSlideElement(el, z, fallbackColor) {
     return out;
   }
 
+  if (type === "table") {
+    const rawRows = Array.isArray(src.rows) ? src.rows : Array.isArray(src.data) ? src.data : [];
+    const validStyles = ["grid", "plain", "blue", "green", "violet", "slate", "minimal", "pink", "lavender", "teal"];
+    const rowArr = rawRows.slice(0, 30).map((r) => Array.isArray(r) ? r : [r]);
+    const colCount = Math.max(1, rowArr.reduce((m, r) => Math.max(m, r.length), 0));
+    const cols = Math.min(12, colCount);
+    const alignOk = (v) => ["left", "center", "right"].includes(String(v)) ? String(v) : "";
+    const valignOk = (v) => ["top", "middle", "bottom"].includes(String(v)) ? String(v) : "";
+    const cellHtml = (v) => {
+      const h = _esHtml(v);
+      const m = h.match(/^<p>([\s\S]*)<\/p>\s*$/);
+      return m ? m[1] : h;
+    };
+    const rows = rowArr.map((r) => {
+      const cells = [];
+      for (let c2 = 0; c2 < cols; c2++) {
+        const cell = r[c2];
+        if (cell && typeof cell === "object") {
+          cells.push({
+            html: cellHtml(cell.text != null ? cell.text : (cell.html != null ? cell.html : "")),
+            fill: cell.fill ? _esCssColor(cell.fill, "") : "",
+            align: alignOk(cell.align), valign: valignOk(cell.valign)
+          });
+        } else {
+          cells.push({ html: cellHtml(cell == null ? "" : String(cell)), fill: "", align: "", valign: "" });
+        }
+      }
+      return cells;
+    });
+    while (rows.length < 1) rows.push(Array.from({ length: cols }, () => ({ html: "", fill: "", align: "", valign: "" })));
+    const out = Object.assign(box, {
+      type: "table", rows,
+      headerRow: src.headerRow == null ? true : !!src.headerRow,
+      bandedRows: src.bandedRows == null ? true : !!src.bandedRows,
+      style: validStyles.includes(String(src.style || "").toLowerCase()) ? String(src.style).toLowerCase() : "plain",
+      borders: ["all", "none", "outer", "horizontal", "vertical"].includes(String(src.borders || "")) ? String(src.borders) : "all",
+      borderColor: _esCssColor(src.borderColor, ""),
+      borderWidth: Math.max(0, Math.min(6, _esNum(src.borderWidth, 1))),
+      fontFamily: String(src.fontFamily || "DM Sans"),
+      fontSize: Math.max(10, Math.min(28, _esNum(src.fontSize, 15))),
+      color: _esCssColor(src.color, fallbackColor || "#1f2937"),
+      cellPad: Math.max(2, Math.min(16, _esNum(src.cellPad, 6)))
+    });
+    if (link) out.link = link;
+    return out;
+  }
+
   const raw = src.text != null ? src.text : src.html != null ? src.html : "";
+  let htmlVal = src.rawHtml != null ? _esSanitizeHtml(src.rawHtml) : _esHtml(raw);
+  const singleP = String(htmlVal).match(/^<p[^>]*>([\s\S]*)<\/p>\s*$/);
+  if (singleP && !/<p[\s>]/i.test(singleP[1])) htmlVal = singleP[1];
   const out = Object.assign(box, {
     type: "text",
 
-    html: src.rawHtml != null ? _esSanitizeHtml(src.rawHtml) : _esHtml(raw),
+    html: htmlVal,
     fontFamily: String(src.fontFamily || "DM Sans"),
     fontSize: Math.max(8, Math.min(48, _esNum(src.fontSize, 24))),
     bold: !!src.bold, italic: !!src.italic, underline: !!src.underline,
@@ -8758,6 +8819,18 @@ function _esSlideElement(el, z, fallbackColor) {
     listType: src.listType === "ul" || src.listType === "ol" ? src.listType : ""
   });
 
+  // Slides text boxes render with 8px/10px internal padding in the editor,
+  // thumbnails and presentation. Compensate so the authored x/y/w/h are the
+  // GLYPH box (aligned with shapes), not the element box. _aiPad guards the
+  // double pass in _esBuildSlide (built elements are re-mapped once).
+  if (!src._aiPad) {
+    out.x = Math.max(0, out.x - 10);
+    out.y = Math.max(0, out.y - 8);
+    out.w = Math.min(_ES_CANVAS_W - out.x, out.w + 20);
+    out.h = Math.min(_ES_CANVAS_H - out.y, out.h + 16);
+    out._aiPad = 1;
+  }
+
   if (link) out.link = link;
   return out;
 }
@@ -8765,19 +8838,125 @@ function _esSlideElement(el, z, fallbackColor) {
 const _ES_CANVAS_W = 960;
 const _ES_CANVAS_H = 540;
 
-const _ES_PALETTES = [
-  { bg: "linear-gradient(135deg,#f0fdf4,#dcfce7)", surface: "#ffffff", ink: "#052e16", muted: "#3f6212", accent: "#059669", onAccent: "#ffffff" },
-  { bg: "linear-gradient(135deg,#eef2ff,#e0e7ff)", surface: "#ffffff", ink: "#1e1b4b", muted: "#4338ca", accent: "#4f46e5", onAccent: "#ffffff" },
-  { bg: "linear-gradient(135deg,#fff7ed,#ffedd5)", surface: "#ffffff", ink: "#431407", muted: "#9a3412", accent: "#ea580c", onAccent: "#ffffff" },
-  { bg: "linear-gradient(135deg,#f0f9ff,#e0f2fe)", surface: "#ffffff", ink: "#082f49", muted: "#0369a1", accent: "#0284c7", onAccent: "#ffffff" },
-  { bg: "linear-gradient(135deg,#fdf2f8,#fce7f3)", surface: "#ffffff", ink: "#500724", muted: "#9d174d", accent: "#db2777", onAccent: "#ffffff" },
-  { bg: "linear-gradient(135deg,#faf5ff,#f3e8ff)", surface: "#ffffff", ink: "#3b0764", muted: "#7e22ce", accent: "#9333ea", onAccent: "#ffffff" },
-  { bg: "linear-gradient(135deg,#fefce8,#fef9c3)", surface: "#ffffff", ink: "#422006", muted: "#a16207", accent: "#ca8a04", onAccent: "#422006" },
-  { bg: "#0f172a", surface: "#1e293b", ink: "#f1f5f9", muted: "#94a3b8", accent: "#38bdf8", onAccent: "#0f172a" },
-  { bg: "#052e2b", surface: "#0f3d38", ink: "#ecfeff", muted: "#5eead4", accent: "#2dd4bf", onAccent: "#052e2b" }
-];
+const _ES_THEMES = {
+  editorial: { id: "editorial", bg: "#f7f5f0", surface: "#ffffff", ink: "#1d2433", muted: "#5c6675", accent: "#2f4b7c", accentSoft: "#e2e8f3", onAccent: "#ffffff", border: "#dde3ec", tableStyle: "blue" },
+  lavender: { id: "lavender", bg: "#f6f4fb", surface: "#ffffff", ink: "#28223a", muted: "#6f6786", accent: "#7c6aae", accentSoft: "#e7e0f6", onAccent: "#ffffff", border: "#ddd3f0", tableStyle: "lavender" },
+  pastel: { id: "pastel", bg: "#fbf4f8", surface: "#ffffff", ink: "#38222e", muted: "#8a6a78", accent: "#cf6494", accentSoft: "#f9e2ee", onAccent: "#ffffff", border: "#f3d7e4", tableStyle: "pink" },
+  ocean: { id: "ocean", bg: "#f0f6fa", surface: "#ffffff", ink: "#10303f", muted: "#4f6d7f", accent: "#1d7ea7", accentSoft: "#d8ecf6", onAccent: "#ffffff", border: "#cfe4f0", tableStyle: "teal" },
+  forest: { id: "forest", bg: "#f1f6f0", surface: "#ffffff", ink: "#17301f", muted: "#4d6a55", accent: "#3d7a52", accentSoft: "#ddefdd", onAccent: "#ffffff", border: "#d3e5d2", tableStyle: "green" },
+  sunset: { id: "sunset", bg: "#fdf5ec", surface: "#ffffff", ink: "#39240f", muted: "#8a6a52", accent: "#cf6a2a", accentSoft: "#fbe8d5", onAccent: "#ffffff", border: "#f5ddc4", tableStyle: "grid" },
+  mono: { id: "mono", bg: "#ffffff", surface: "#f5f5f5", ink: "#161616", muted: "#6f6f6f", accent: "#161616", accentSoft: "#e9e9e9", onAccent: "#ffffff", border: "#e2e2e2", tableStyle: "minimal" },
+  noir: { id: "noir", bg: "#14161d", surface: "#20242f", ink: "#eef1f6", muted: "#9aa3b5", accent: "#e8b34b", accentSoft: "#262c3a", onAccent: "#14161d", border: "#333a4a", tableStyle: "slate" }
+};
+const _ES_THEME_ORDER = ["editorial", "lavender", "pastel", "ocean", "forest", "sunset"];
 function _esPalette(i) {
-  return _ES_PALETTES[Math.abs(_esNum(i, 0)) % _ES_PALETTES.length];
+  return _ES_THEMES[_ES_THEME_ORDER[Math.abs(_esNum(i, 0)) % _ES_THEME_ORDER.length]];
+}
+function _esTint(hex, amt) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const f = (v) => {
+    const out = amt >= 0 ? v + (255 - v) * amt : v * (1 + amt);
+    return Math.max(0, Math.min(255, Math.round(out)));
+  };
+  return "#" + [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+function _esDeckTheme(data, slide) {
+  try {
+    if (data && data._esTheme) return data._esTheme;
+    let t = null;
+    const wantName = String((data && data.theme) || "").toLowerCase().trim();
+    if (wantName && _ES_THEMES[wantName]) t = Object.assign({}, _ES_THEMES[wantName]);
+    if (!t) {
+      const hay = [data && data.title, data && data.topic, slide && slide.title,
+        String((data && data.content) || "").slice(0, 2000), String((slide && slide.content) || "").slice(0, 2000)]
+        .join(" ").toLowerCase();
+      if (/(pastel|cute|kawaii|pink|sweet|dreamy|sakura)/.test(hay)) t = Object.assign({}, _ES_THEMES.pastel);
+      else if (/(lavender|purple|violet|magic|dream)/.test(hay)) t = Object.assign({}, _ES_THEMES.lavender);
+      else if (/(ocean|sea|water|marine|beach|travel|underwater)/.test(hay)) t = Object.assign({}, _ES_THEMES.ocean);
+      else if (/(nature|forest|eco|garden|plant|earth|environment)/.test(hay)) t = Object.assign({}, _ES_THEMES.forest);
+      else if (/(sunset|vintage|retro|warm|autumn|cozy)/.test(hay)) t = Object.assign({}, _ES_THEMES.sunset);
+      else if (/(dark|neon|cyber|gaming|esport|night|space|horror)/.test(hay)) t = Object.assign({}, _ES_THEMES.noir);
+      else if (/(minimal|mono|corporate|business|professional|finance|legal)/.test(hay)) t = Object.assign({}, _ES_THEMES.mono);
+      else {
+        const seed = String((data && data.title) || (slide && slide.title) || "presentation");
+        let h = 0;
+        for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+        t = Object.assign({}, _ES_THEMES[_ES_THEME_ORDER[h % _ES_THEME_ORDER.length]]);
+      }
+    }
+    const accent = String((data && data.accent) || (slide && slide.accent) || "").trim();
+    if (/^#[0-9a-f]{6}$/i.test(accent)) {
+      t.accent = accent;
+      t.accentSoft = _esTint(accent, 0.86);
+      t.onAccent = "#ffffff";
+      if (/^#[0-9a-f]{6}$/i.test(t.bg)) t.bg = _esTint(accent, 0.94);
+    }
+    const bg = (data && data.background) || (slide && slide.background) || "";
+    if (bg) {
+      t.bg = bg;
+      if (_esIsDarkBg(bg) && !(data && data.textColor) && !(slide && slide.textColor)) {
+        t.ink = "#f4f6fa"; t.muted = "rgba(255,255,255,0.72)"; t.surface = "rgba(255,255,255,0.10)"; t.border = "rgba(255,255,255,0.22)";
+      }
+    }
+    if (data) { try { data._esTheme = t; } catch (e) {} }
+    return t;
+  } catch (e) {
+    return Object.assign({}, _ES_THEMES.editorial);
+  }
+}
+function _esIconForText(t) {
+  const s = String(t || "").toLowerCase();
+  const rules = [
+    [/(origin|history|beginning|roots|folklore|evolution|journey)/, "Compass"],
+    [/(growth|trend|popular|rise|expand|success)/, "TrendingUp"],
+    [/music|song|sound|audio|band/, "Music"],
+    [/game|gaming|play|esport|level/, "Gamepad2"],
+    [/community|people|users|social|fandom|audience|friend/, "Users"],
+    [/design|art|style|fashion|creative|draw/, "PenTool"],
+    [/speak|speech|talk|language|voice|conversation|words/, "MessageCircle"],
+    [/idea|concept|think|mind|brain/, "Lightbulb"],
+    [/world|global|internet|online|web|virtual/, "Globe"],
+    [/nature|animal|plant|garden|earth|leaf|cat|dog/, "Leaf"],
+    [/technology|code|software|digital|computer|robot|data/, "Cpu"],
+    [/money|price|cost|market|business|sales|profit/, "DollarSign"],
+    [/food|coffee|eat|drink|cook/, "Coffee"],
+    [/camera|photo|visual|look|watch|video/, "Camera"],
+    [/health|heart|care|love/, "Heart"],
+    [/travel|place|visit|adventure/, "MapPin"],
+    [/learn|study|book|read|school|education/, "BookOpen"],
+    [/quality|best|top|award|win|champion/, "Award"],
+    [/fun|playful|cute|happy|joy/, "Smile"],
+    [/goal|target|aim|focus/, "Target"],
+    [/save|protect|shield|secure/, "Shield"],
+    [/time|fast|speed|energy|power/, "Zap"],
+    [/group|team|together/, "Users"]
+  ];
+  for (const [re, name] of rules) { if (re.test(s)) return name; }
+  const names = ["Star", "Heart", "Zap", "Award", "Layers", "Compass"];
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return names[h % names.length];
+}
+function _esStatOf(it) {
+  const lab = String((it && it.label) || "").trim();
+  const txt = String((it && it.text) || "").trim();
+  const numRe = /^[$€£¥]?\d[\d.,]*\s*(?:%|percent|×|x|k|m|bn|trillion|billion|million|\+)?$/i;
+  if (lab && numRe.test(lab)) return { value: lab, caption: txt, isStat: true };
+  const m = txt.match(/^([$€£¥]?\d[\d.,]*\s*(?:%|percent|×|x|k|m|bn|\+)?)\s+([\s\S]+)$/);
+  if (m) return { value: m[1].trim(), caption: (lab ? lab + ": " : "") + m[2], isStat: true };
+  return { value: lab || txt.split(/\s+/)[0] || "", caption: lab ? txt : txt.replace(/^\S+\s*/, ""), isStat: false };
+}
+function _esParseMdTable(content) {
+  const lines = String(content || "").split("\n").map((l) => l.trim()).filter((l) => l.indexOf("|") >= 0);
+  if (lines.length < 2) return null;
+  const rows = lines.map((l) => l.replace(/^\|/, "").replace(/\|$/, "").split("|").map((s2) => s2.trim()))
+    .filter((cells) => !cells.every((c) => /^:?-{2,}:?$/.test(c)));
+  if (rows.length < 2) return null;
+  const cols = Math.max.apply(null, rows.map((r) => r.length));
+  if (!cols) return null;
+  return rows.map((r) => { while (r.length < cols) r.push(""); return r; });
 }
 
 function _esSlideItems(md) {
@@ -8847,112 +9026,335 @@ function _esCard(p, x, y, w, h, text, z, opts) {
   const els = [];
   els.push({
     type: "shape", shape: "rounded", x, y, w, h, z,
-    fill: p.surface, stroke: p.accent, strokeWidth: o.strokeWidth != null ? o.strokeWidth : 1, opacity: o.opacity != null ? o.opacity : 1
+    fill: p.surface, stroke: p.border, strokeWidth: 1, opacity: o.opacity != null ? o.opacity : 1
   });
 
-   els.push({ type: "shape", shape: "rect", x: x + 1, y: y + 1, w: w - 2, h: 4, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.9 });
-
-  if (o.marker) {
-    if (o.badge) {
-      els.push({ type: "shape", shape: "rounded", x: x + padX, y: y + padY, w: 26, h: 26, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
-      els.push(_esSlideElement({ text: o.marker, x: x + padX, y: y + padY + 3, w: 26, h: 22, fontSize: 14, bold: true, color: p.onAccent, textAlign: "center" }, z + 2, p.onAccent));
-    } else {
-      els.push({ type: "shape", shape: "rounded", x: x + padX, y: y + padY + 2, w: 4, h: o.textH != null ? o.textH : 20, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
-    }
+  let indent = 0;
+  if (o.marker && o.badge) {
+    els.push({ type: "shape", shape: "ellipse", x: x + padX, y: y + padY, w: 26, h: 26, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
+    els.push(_esSlideElement({ text: o.marker, x: x + padX, y: y + padY + 2, w: 26, h: 22, fontSize: 13, bold: true, color: p.onAccent, textAlign: "center" }, z + 2, p.onAccent));
+    indent = 36;
+  } else if (o.icon && _esResolveIconSvg(o.icon)) {
+    els.push({ type: "shape", shape: "ellipse", x: x + padX, y: y + padY, w: 36, h: 36, z: z + 1, fill: p.accentSoft, stroke: "none", strokeWidth: 0 });
+    els.push({ type: "icon", name: o.icon, x: x + padX + 8, y: y + padY + 8, w: 20, h: 20, z: z + 2, color: p.accent, strokeWidth: 2 });
+    indent = 48;
+  } else if (o.marker) {
+    els.push({ type: "shape", shape: "rounded", x: x + padX, y: y + padY + 2, w: 4, h: Math.min(22, Math.max(8, h - padY * 2)), z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
+    indent = 14;
   }
-  const indent = o.marker ? (o.badge ? 26 + 10 : 4 + 10) : 0;
 
-  const body = _esHtml(text);
+  const body = _esHtml(text).replace(/<\/p>\s*<p[^>]*>/gi, "<br>").replace(/<\/?p[^>]*>/gi, "");
   const rawHtml = o.label
-    ? '<p style="margin:0"><strong style="color:' + p.accent + '">' + _esEsc(o.label) + "</strong>" +
-      (body ? '<br><span style="color:' + p.muted + '">' + body + "</span>" : "") + "</p>"
+    ? '<div style="margin:0"><strong style="color:' + p.ink + '">' + _esEsc(o.label) + "</strong>" +
+      (body ? '<br><span style="color:' + p.muted + '">' + body + "</span>" : "") + "</div>"
     : body;
   els.push(_esSlideElement({
-    rawHtml, x: x + padX + indent, y: y + padY,
-
+    rawHtml, x: x + padX + indent, y: y + padY + (indent ? 5 : 0),
     w: Math.max(40, w - padX * 2 - indent),
-    h: h - padY * 2,
+    h: Math.max(20, h - padY * 2),
     fontSize: o.fontSize || 15, fontFamily: "DM Sans", color: p.ink, textAlign: "left"
   }, z + 2, p.ink));
   return els;
 }
 
-function _esDesignCover(title, subtitle, p, notes) {
+function _esSlideHeader(p, title, z, o) {
+  const els = [];
+  const t = String(title || "").trim();
+  let y = 36;
+  if (o && o.eyebrow) {
+    els.push(_esSlideElement({
+      text: String(o.eyebrow).toUpperCase(), x: 64, y, w: 700, h: 20,
+      fontSize: 12, bold: true, color: p.accent, textAlign: "left", fontFamily: "DM Sans"
+    }, z++, p.accent));
+    y = 60;
+  }
+  if (t) {
+    const fs = t.length > 52 ? 30 : t.length > 28 ? 34 : 38;
+    els.push(_esSlideElement({
+      text: t, x: 64, y, w: 832, h: Math.round(fs * 1.4),
+      fontSize: fs,
+      bold: true, fontFamily: "Montserrat", color: p.ink, textAlign: "left"
+    }, z++, p.ink));
+    const barY = y + Math.round(fs * 1.3) + 10;
+    els.push({ type: "shape", shape: "rounded", x: 64, y: barY, w: 56, h: 6, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
+    y = barY + 16;
+  }
+  return { els, z, bottom: y };
+}
+
+function _esSlideFooter(p, z, o) {
+  const els = [];
+  const label = o && o.deckTitle ? String(o.deckTitle) : "";
+  if (label) {
+    els.push(_esSlideElement({ text: label, x: 64, y: 513, w: 560, h: 18, fontSize: 11, color: p.muted, textAlign: "left" }, z++, p.muted));
+  }
+  els.push(_esSlideElement({
+    text: String((o && o.index != null ? o.index : 0) + 1), x: 864, y: 513, w: 32, h: 18,
+    fontSize: 11, bold: true, color: p.muted, textAlign: "right"
+  }, z++, p.muted));
+  return { els, z };
+}
+
+function _esDesignCover(title, subtitle, p, notes, o) {
+  const opts = o || {};
   const els = [];
   let z = 1;
 
-  els.push({ type: "shape", shape: "ellipse", x: 712, y: 44, w: 196, h: 196, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.18 });
-  els.push({ type: "shape", shape: "ellipse", x: 56, y: 344, w: 120, h: 120, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.14 });
-  els.push({ type: "shape", shape: "rect", x: 0, y: 0, w: 14, h: _ES_CANVAS_H, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
-   els.push({ type: "shape", shape: "ellipse", x: 760, y: 360, w: 260, h: 260, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.08 });
-   els.push({ type: "shape", shape: "rect", x: 0, y: 0, w: _ES_CANVAS_W, h: 6, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.6 });
+  els.push({ type: "shape", shape: "ellipse", x: 600, y: -60, w: 440, h: 440, z: z++, fill: p.accentSoft, stroke: "none", strokeWidth: 0, opacity: 0.65 });
+  els.push({ type: "shape", shape: "donut", x: 36, y: 426, w: 170, h: 170, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.14 });
+  els.push({ type: "shape", shape: "rect", x: 0, y: 0, w: 10, h: _ES_CANVAS_H, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
 
   const t = String(title || "").trim();
+  let ty = 158;
+  if (opts.eyebrow) {
+    const pillW = Math.min(360, 34 + String(opts.eyebrow).length * 8);
+    els.push({ type: "shape", shape: "rounded", x: 64, y: 118, w: pillW, h: 28, z: z++, fill: p.accentSoft, stroke: "none", strokeWidth: 0 });
+    els.push(_esSlideElement({
+      text: String(opts.eyebrow).toUpperCase(), x: 64, y: 125, w: pillW, h: 20,
+      fontSize: 11, bold: true, color: p.accent, textAlign: "center"
+    }, z++, p.accent));
+    ty = 168;
+  } else {
+    els.push({ type: "shape", shape: "rounded", x: 64, y: 134, w: 56, h: 7, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
+  }
+
+  if (opts.image) {
+    els.push({ type: "shape", shape: "rounded", x: 584, y: 76, w: 316, h: 388, z: z++, fill: p.surface, stroke: p.border, strokeWidth: 1 });
+    els.push({ type: "image", src: opts.image, alt: opts.imageAlt || t, x: 596, y: 88, w: 292, h: 364, z: z++ });
+  } else {
+    const iconName = _esIconForText(t + " " + (subtitle || ""));
+    els.push({ type: "shape", shape: "ellipse", x: 616, y: 130, w: 264, h: 264, z: z++, fill: p.accentSoft, stroke: "none", strokeWidth: 0, opacity: 0.85 });
+    els.push({ type: "shape", shape: "ellipse", x: 668, y: 182, w: 160, h: 160, z: z++, fill: p.surface, stroke: "none", strokeWidth: 0 });
+    if (_esResolveIconSvg(iconName)) {
+      els.push({ type: "icon", name: iconName, x: 712, y: 226, w: 72, h: 72, z: z++, color: p.accent, strokeWidth: 1.6 });
+    } else {
+      els.push({ type: "shape", shape: "star", x: 716, y: 230, w: 64, h: 64, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
+    }
+  }
+
+  const fsT = t.length > 56 ? 34 : t.length > 36 ? 42 : 50;
+  const cplT = Math.max(8, Math.floor(500 / (fsT * 0.52)));
+  const titleLines = Math.max(1, Math.ceil((t.length || 1) / cplT));
   if (t) {
     els.push(_esSlideElement({
-      text: t, x: 76, y: 176, w: 700, h: 132,
-      fontSize: t.length > 64 ? 32 : t.length > 34 ? 38 : 46,
+      text: t, x: 64, y: ty, w: 500, h: Math.round(titleLines * fsT * 1.3) + 10,
+      fontSize: fsT,
       bold: true, fontFamily: "Montserrat", color: p.ink, textAlign: "left"
     }, z++, p.ink));
   }
   const s = String(subtitle || "").trim();
   if (s) {
-    els.push(_esSlideElement({ text: s, x: 78, y: 318, w: 620, h: 96, fontSize: 20, fontFamily: "DM Sans", color: p.muted, textAlign: "left" }, z++, p.muted));
+    els.push(_esSlideElement({
+      text: s, x: 64, y: ty + titleLines * Math.round(fsT * 1.3) + 26, w: 480, h: 96, fontSize: 20, fontFamily: "DM Sans", color: p.muted, textAlign: "left"
+    }, z++, p.muted));
   }
-  els.push({ type: "shape", shape: "rounded", x: 76, y: 140, w: 92, h: 8, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
+  if (opts.deckTitle) {
+    els.push(_esSlideElement({ text: String(opts.deckTitle), x: 64, y: 508, w: 560, h: 18, fontSize: 11, color: p.muted, textAlign: "left" }, z++, p.muted));
+  }
   return { background: _esSlideBg(p.bg), elements: els, notes: String(notes == null ? "" : notes) };
 }
 
-function _esDesignContent(title, items, p, notes) {
+function _esDesignContent(title, items, p, notes, o) {
+  const opts = o || {};
   const els = [];
   let z = 1;
-  const t = String(title || "").trim();
+  const layout = String(opts.layout || "cards").toLowerCase();
+  const list = Array.isArray(items) ? items : [];
+  const n = list.length;
 
-  els.push({ type: "shape", shape: "rect", x: 0, y: 0, w: _ES_CANVAS_W, h: 8, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
-   els.push({ type: "shape", shape: "ellipse", x: 820, y: -60, w: 220, h: 220, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.10 });
-   els.push({ type: "shape", shape: "rect", x: 0, y: _ES_CANVAS_H - 6, w: _ES_CANVAS_W, h: 6, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.4 });
-  if (t) {
-    els.push(_esSlideElement({
-      text: t, x: 64, y: 38, w: 832, h: 62,
-      fontSize: t.length > 52 ? 30 : t.length > 28 ? 34 : 38,
-      bold: true, color: p.ink, textAlign: "left"
-    }, z++, p.ink));
-    els.push({ type: "shape", shape: "rounded", x: 66, y: 104, w: 56, h: 6, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
+  els.push({ type: "shape", shape: "ellipse", x: 826, y: -84, w: 250, h: 250, z: z++, fill: p.accentSoft, stroke: "none", strokeWidth: 0, opacity: 0.5 });
+
+  const finish = () => {
+    const foot = _esSlideFooter(p, z, opts);
+    els.push.apply(els, foot.els); z = foot.z;
+    return { background: _esSlideBg(p.bg), elements: els, notes: String(notes == null ? "" : notes) };
+  };
+
+  if (layout === "closing") {
+    const cTitleH = Math.round(42 * 1.3);
+    const blockH = 6 + 18 + cTitleH + 16 + 26;
+    const barY = Math.max(110, Math.round((540 - blockH) / 2) - 14);
+    els.push({ type: "shape", shape: "rounded", x: 452, y: barY, w: 56, h: 6, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0 });
+    const t = String(title || "").trim();
+    if (t) {
+      els.push(_esSlideElement({
+        text: t, x: 130, y: barY + 24, w: 700, h: cTitleH + 8, fontSize: 42, bold: true,
+        fontFamily: "Montserrat", color: p.ink, textAlign: "center"
+      }, z++, p.ink));
+    }
+    const body = list.map((it) => it.label ? it.label + ": " + it.text : it.text).filter(Boolean).join("  ");
+    if (body) {
+      els.push(_esSlideElement({
+        text: body, x: 180, y: barY + 24 + cTitleH + 16, w: 600, h: 120, fontSize: 18, fontFamily: "DM Sans", color: p.muted, textAlign: "center"
+      }, z++, p.muted));
+    }
+    return finish();
   }
 
-  const top = t ? 138 : 72;
-  const bottom = 496;
-  const availH = bottom - top;
+  const head = _esSlideHeader(p, title, z, opts);
+  els.push.apply(els, head.els); z = head.z;
+  const top = head.bottom + 16;
+  const bottom = 498;
+  const availH = Math.max(120, bottom - top);
   const gap = 16;
-  const n = items.length;
-  const cols = n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 2 : 3;
-  const rows = Math.max(1, Math.ceil(n / cols));
-  const cardW = Math.round((832 - gap * (cols - 1)) / cols);
-  const cardH = Math.round(Math.min(190, (availH - gap * (rows - 1)) / rows));
-  const numbered = items.length > 1 && items.every((it) => !!it.marker && /^\d+$/.test(it.marker));
-  const bulleted = !numbered && items.length > 1 && items.every((it) => !!it.bullet);
 
-  const fontSize = cols === 3 ? 14 : n > 4 ? 15 : 16;
+  const pushCard = (x, y, w, h, it, cardOpts) => {
+    const c = _esCard(p, x, y, w, h, it.text, z, cardOpts);
+    els.push.apply(els, c); z += 3;
+  };
+  const iconFor = (it) => _esIconForText((it.label || "") + " " + (it.text || ""));
 
-  items.forEach((it, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-
-    const inRow = Math.min(cols, n - row * cols);
-    const rowW = inRow * cardW + (inRow - 1) * gap;
-    const x = 64 + Math.round((832 - rowW) / 2) + col * (cardW + gap);
-    const y = top + row * (cardH + gap);
-
-    const marker = numbered ? String(Number(it.marker)) : bulleted ? "•" : "";
-    const els2 = _esCard(p, x, y, cardW, cardH, it.text, z, {
-      label: it.label, marker, badge: numbered, textH: fontSize + 4, fontSize
+  if (layout === "table" && opts.tableRows && opts.tableRows.length) {
+    const tFont = opts.tableRows.length > 7 ? 13 : 15;
+    const tH = Math.max(150, Math.min(availH - 12, opts.tableRows.length * (tFont <= 13 ? 44 : 54)));
+    els.push({
+      type: "table", x: 64, y: top + Math.max(6, Math.round((availH - tH) / 2)), w: 832,
+      h: tH,
+      z: z++, rows: opts.tableRows, headerRow: true, bandedRows: true,
+      style: p.tableStyle || "plain",
+      fontSize: tFont, fontFamily: "DM Sans", color: p.ink
     });
-    els.push.apply(els, els2);
+    return finish();
+  }
+
+  if (layout === "quote" && n >= 1) {
+    const it = list[0];
+    els.push(_esSlideElement({
+      text: "\u201C", x: 130, y: top + 6, w: 700, h: 84, fontSize: 84, bold: true, color: p.accent, textAlign: "center"
+    }, z++, p.accent));
+    els.push(_esSlideElement({
+      text: it.text, x: 160, y: top + 104, w: 640, h: 170, fontSize: 27, italic: true,
+      fontFamily: "DM Serif Display", color: p.ink, textAlign: "center"
+    }, z++, p.ink));
+    if (it.label) {
+      const qLines = Math.max(1, Math.ceil(String(it.text || "").length / Math.max(10, Math.floor(640 / 13))));
+      els.push(_esSlideElement({
+        text: String(it.label).toUpperCase(), x: 230, y: top + 104 + qLines * 36 + 12, w: 500, h: 22,
+        fontSize: 12, bold: true, color: p.muted, textAlign: "center"
+      }, z++, p.muted));
+    }
+    return finish();
+  }
+
+  if (layout === "comparison" && n >= 2) {
+    const cardW = 400;
+    const cmpLines = (it) => Math.max(1, Math.ceil(String(it.text || "").replace(/<[^>]*>/g, "").length / Math.max(8, Math.floor((cardW - 84) / 8))));
+    const cardH = Math.max(120, Math.min(320, availH, Math.max(cmpLines(list[0]), cmpLines(list[1])) * 22 + 58));
+    const y = top + Math.max(0, Math.round((availH - cardH) / 2));
+    list.slice(0, 2).forEach((it, i) => {
+      const x = i === 0 ? 64 : 496;
+      pushCard(x, y, cardW, cardH, it, { label: it.label || ("Option " + (i + 1)), fontSize: 16, icon: iconFor(it), padX: 22, padY: 18 });
+    });
+    els.push({ type: "shape", shape: "ellipse", x: 457, y: y + Math.round(cardH / 2) - 23, w: 46, h: 46, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
+    els.push(_esSlideElement({
+      text: "VS", x: 457, y: y + Math.round(cardH / 2) - 10, w: 46, h: 24, fontSize: 15, bold: true,
+      color: p.onAccent, textAlign: "center"
+    }, z + 2, p.onAccent));
     z += 3;
+    return finish();
+  }
+
+  if (layout === "timeline" && n >= 2 && n <= 5) {
+    const cardW = Math.round((832 - gap * (n - 1)) / n);
+    const lineY = top + 62;
+    els.push({ type: "shape", shape: "rect", x: 84, y: lineY + 16, w: 792, h: 4, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.35 });
+    const tlLines = (it) => Math.max(1, Math.ceil(String(it.text || "").replace(/<[^>]*>/g, "").length / Math.max(8, Math.floor((cardW - 36) / 7))));
+    const cardH = Math.max(104, Math.min(availH - 130, Math.max.apply(null, list.map((it) => Math.round(34 + (it.label ? 19 : 0) + tlLines(it) * 20)))));
+    list.forEach((it, i) => {
+      const x = 64 + i * (cardW + gap);
+      const cx = x + Math.round(cardW / 2);
+      els.push({ type: "shape", shape: "ellipse", x: cx - 18, y: lineY, w: 36, h: 36, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
+      els.push(_esSlideElement({
+        text: String(i + 1), x: cx - 18, y: lineY + 9, w: 36, h: 24, fontSize: 15, bold: true,
+        color: p.onAccent, textAlign: "center"
+      }, z + 2, p.onAccent));
+      z += 3;
+      pushCard(x, top + 118, cardW, cardH, it, { label: it.label, fontSize: 14 });
+    });
+    return finish();
+  }
+
+  if (layout === "stat" && n >= 1) {
+    const show = list.slice(0, 4);
+    const cardW = Math.round((832 - gap * (show.length - 1)) / show.length);
+    const cardH = Math.min(220, availH);
+    const y = top + Math.max(0, Math.round((availH - cardH) / 2));
+    show.forEach((it, i) => {
+      const x = 64 + i * (cardW + gap);
+      const st = _esStatOf(it);
+      els.push({ type: "shape", shape: "rounded", x, y, w: cardW, h: cardH, z: z, fill: p.surface, stroke: p.border, strokeWidth: 1 });
+      els.push({ type: "shape", shape: "rounded", x: x + 18, y: y + 18, w: 34, h: 5, z: z + 1, fill: p.accent, stroke: "none", strokeWidth: 0 });
+      els.push(_esSlideElement({
+        text: st.value, x: x + 18, y: y + 38, w: cardW - 36, h: 62, fontSize: st.value.length > 7 ? 38 : 46,
+        bold: true, fontFamily: "Montserrat", color: p.accent, textAlign: "left"
+      }, z + 2, p.accent));
+      els.push(_esSlideElement({
+        text: st.caption, x: x + 18, y: y + 112, w: cardW - 36, h: cardH - 126, fontSize: 15,
+        fontFamily: "DM Sans", color: p.muted, textAlign: "left"
+      }, z + 2, p.muted));
+      z += 3;
+    });
+    return finish();
+  }
+
+  if (layout === "paragraph" && n === 1) {
+    pushCard(64, top + 8, 832, availH - 16, list[0], { label: list[0].label, fontSize: 18, padX: 30, padY: 24 });
+    return finish();
+  }
+
+  if (layout === "image" && opts.image && n >= 1) {
+    els.push({ type: "shape", shape: "rounded", x: 548, y: top, w: 348, h: availH, z: z++, fill: p.surface, stroke: p.border, strokeWidth: 1 });
+    els.push({ type: "image", src: opts.image, alt: opts.imageAlt || title || "", x: 560, y: top + 12, w: 324, h: availH - 24, z: z++ });
+    const w = 452;
+    let iy = top;
+    list.forEach((it) => {
+      const cpl = Math.max(10, Math.floor((w - 84) / 7));
+      const lines = Math.max(1, Math.ceil(String(it.text || "").length / cpl));
+      const ch = Math.max(62, Math.min(availH, Math.round(33 + (it.label ? 18 : 0) + lines * 18)));
+      pushCard(64, iy, w, ch, it, { label: it.label, fontSize: 14, icon: iconFor(it) });
+      iy += ch + gap;
+    });
+    return finish();
+  }
+
+  const cols = n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 2 : 3;
+  const cardW = Math.round((832 - gap * (cols - 1)) / cols);
+  const numbered = n > 1 && list.every((it) => !!it.marker && /^\d+$/.test(it.marker));
+  const bulleted = !numbered && n > 1 && list.every((it) => !!it.bullet);
+  const fontSize = cols === 3 ? 14 : cols === 2 ? (n > 2 ? 15 : 16) : 17;
+  const estLines = (it, wCells, fs) => {
+    const textW = Math.max(60, wCells);
+    const cpl = Math.max(8, Math.floor(textW / (fs * 0.5)));
+    return Math.max(1, Math.ceil(String(it.text || "").replace(/<[^>]*>/g, "").length / cpl));
+  };
+  const estH = (it) => {
+    const indentEst = numbered ? 36 : (it.label ? 48 : 0);
+    const lines = estLines(it, cardW - 36 - indentEst, fontSize);
+    return Math.max(64, Math.min(availH, Math.round(33 + (it.label ? fontSize * 1.3 : 0) + lines * fontSize * 1.3)));
+  };
+  const rowGroups = [];
+  for (let i = 0; i < n; i += cols) rowGroups.push(list.slice(i, i + cols));
+  const rowHs = rowGroups.map((row) => Math.max.apply(null, row.map(estH)));
+  const totalH = rowHs.reduce((a, b2) => a + b2, 0) + gap * Math.max(0, rowGroups.length - 1);
+  const centerOff = Math.max(0, Math.round((availH - totalH) / 2));
+  let cy = top + (rowGroups.length > 1 ? Math.min(44, centerOff) : centerOff);
+  rowGroups.forEach((row, ri) => {
+    const rowW = row.length * cardW + (row.length - 1) * gap;
+    row.forEach((it, ci) => {
+      const x = 64 + Math.round((832 - rowW) / 2) + ci * (cardW + gap);
+      const marker = numbered ? String(Number(it.marker)) : bulleted ? "\u2022" : "";
+      pushCard(x, cy, cardW, rowHs[ri], it, {
+        label: it.label, marker, badge: numbered,
+        icon: (!numbered && !bulleted && it.label) ? iconFor(it) : "",
+        textH: fontSize + 4, fontSize
+      });
+    });
+    cy += rowHs[ri] + gap;
   });
 
-  return { background: _esSlideBg(p.bg), elements: els, notes: String(notes == null ? "" : notes) };
+  return finish();
 }
+
 function _esBuildSlide(s, data, index) {
   const src = s && typeof s === "object" ? s : {};
   const notes = String(src.notes == null ? "" : src.notes);
@@ -8970,7 +9372,7 @@ function _esBuildSlide(s, data, index) {
      els = src.elements.map((el, j) => _esSlideElement(el || {}, j + 1, defaultInk));
 
     if (!hasBg) {
-      const p = Object.assign({}, _esPalette(ix));
+      const p = Object.assign({}, _esDeckTheme(data, src));
     if (!hasText && _esIsDarkBg(bg)) { textColor = "#ffffff"; }
     if (hasText) { p.ink = textColor; p.muted = textColor; }
     else if (_esIsDarkBg(bg)) { p.ink = "#ffffff"; p.muted = "rgba(255,255,255,0.7)"; }
@@ -8981,17 +9383,51 @@ function _esBuildSlide(s, data, index) {
     }
   } else {
 
-    const p = _esPalette(ix);
+    const p = _esDeckTheme(data, src);
     const title = String(src.title == null ? "" : src.title).trim();
     const content = String(src.content == null ? "" : src.content);
-    const items = _esSlideItems(content);
-    const designed = !!(title || items.length);
+    const layoutRaw = String(src.layout || "").toLowerCase().trim();
+    const tableRows = _esParseMdTable(content);
+    const items = tableRows ? [] : _esSlideItems(content);
+    const imageRaw = src.image || src.img || src.heroImage || src.picture || "";
+    const imageSrc = imageRaw ? (_esResolveImageSrc(imageRaw, src.imageAlt || src.alt || "") || "") : "";
+    const designed = !!(title || items.length || tableRows);
     if (designed) {
-
-      const isCover = items.length === 0;
-      const built = isCover
-        ? _esDesignCover(title, title ? "" : (data && data.title) || "", p, notes)
-        : _esDesignContent(title, items, p, notes);
+      const o = {
+        index: ix,
+        eyebrow: String(src.eyebrow || src.kicker || "").trim(),
+        deckTitle: (data && data.title) || "",
+        image: imageSrc,
+        imageAlt: String(src.imageAlt || src.alt || title || "")
+      };
+      let layout = (layoutRaw === "compare") ? "comparison" : layoutRaw;
+      if (layout === "title") layout = "cover";
+      if (tableRows) { layout = "table"; o.tableRows = tableRows; }
+      else if (layoutRaw === "table" && items.length >= 2) {
+        o.tableRows = [["Item", "Detail"]].concat(items.map((it) => [it.label || "Item", it.text]));
+        layout = "table";
+      } else if (!layout || layout === "content" || layout === "bullets" || layout === "cards") {
+        if (items.length === 2 && items.every((it) => !!it.label)) layout = "comparison";
+        else if (items.length >= 3 && items.length <= 5 && items.slice(0, 3).every((it) => /^(\d+)$/.test(it.marker || ""))) layout = "timeline";
+        else if (items.length >= 2 && items.length <= 4 && items.filter((it) => _esStatOf(it).isStat).length >= 2) layout = "stat";
+        else if (items.length === 1 && !items[0].label && !items[0].marker && items[0].text.length <= 150) layout = "quote";
+        else if (items.length === 1 && items[0].text.length > 180) layout = "paragraph";
+        else if (imageSrc && items.length) layout = "image";
+        else layout = "cards";
+      }
+      if (layout === "image" && !imageSrc) layout = "cards";
+      const closingTitle = /thank|conclusion|summary|recap|questions|q\s*&\s*a/i.test(title);
+      if (ix > 0 && layoutRaw !== "table" && !tableRows && closingTitle && items.length <= 2 && layoutRaw !== "cards" && layoutRaw !== "bullets" && layoutRaw !== "content") layout = "closing";
+      o.layout = layout;
+      const wantCover = layout === "cover" || (ix === 0 && !tableRows && layoutRaw !== "content" && layoutRaw !== "bullets" && layoutRaw !== "cards" && items.length <= 1);
+      let built;
+      if (wantCover) {
+        const sub = String(src.subtitle || src.sub || "").trim()
+          || (items[0] ? (items[0].label ? items[0].label + ": " + items[0].text : items[0].text) : "");
+        built = _esDesignCover(title || (data && data.title) || "", sub, p, notes, o);
+      } else {
+        built = _esDesignContent(title, items, p, notes, o);
+      }
       slide.background = hasBg ? _esSlideBg(bg) : built.background;
       els = built.elements.map((el, j) => _esSlideElement(el, j + 1, hasText ? textColor : undefined));
     } else {
@@ -9270,10 +9706,43 @@ async function _esImportSheets(data) {
   await _esSheetsPut(wbId, { id: wbId, data: built.data, savedAt: now });
   return wbId;
 }
+function _esPersistEsAppFile(msgId, fileId) {
+  if (!msgId || !fileId || !state || !state.convId || state.isTemp) return;
+  const cid = state.convId;
+  const apply = () => {
+    const conv = getConv(cid);
+    if (!conv) return false;
+    let found = false;
+    const setOn = (msg) => {
+      if (msg && msg.id === msgId) {
+        msg.esAppFileId = fileId;
+        found = true;
+      }
+    };
+    if (Array.isArray(conv.messages)) conv.messages.forEach(setOn);
+    const patchBranch = (b) => {
+      if (!b || !Array.isArray(b.variants)) return;
+      for (const v of b.variants) {
+        setOn(v);
+        if (v && Array.isArray(v.tail)) v.tail.forEach(setOn);
+      }
+    };
+    if (conv._regenBranches) Object.values(conv._regenBranches).forEach(patchBranch);
+    if (conv._editBranches) Object.values(conv._editBranches).forEach(patchBranch);
+    if (found) upsertConv(conv);
+    return found;
+  };
+  if (apply()) return;
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    if (apply() || tries >= 12) clearInterval(timer);
+  }, 250);
+}
 async function openEsAppImport(id) {
   const safeId = String(id || "").replace(/[^a-zA-Z0-9_-]/g, "_");
   const rec = (window._esApps || {})[safeId];
-  if (!rec) return;
+  if (!rec || rec.importing) return;
   const data = rec.data;
   const kind = _esAppKind(data);
   if (!kind) return;
@@ -9282,6 +9751,20 @@ async function openEsAppImport(id) {
   let win = null;
   try { win = window.open("about:blank", "_blank"); } catch (e) { win = null; }
   const closeWin = () => { try { if (win && !win.closed) win.close(); } catch (e) {} };
+  const go = (url) => {
+    if (win && !win.closed) {
+      try { win.location.href = url; return; } catch (e) {}
+    }
+    try { location.href = url; } catch (e) {}
+  };
+
+  // Already imported once: just open that file instead of importing it again.
+  if (rec.fileId) {
+    go(app.file + "?owned=" + encodeURIComponent(rec.fileId));
+    return;
+  }
+
+  rec.importing = true;
   let newId = null;
   try {
     if (kind === "notes") newId = await _esImportNotes(data);
@@ -9290,17 +9773,23 @@ async function openEsAppImport(id) {
     else if (kind === "sheets") newId = await _esImportSheets(data);
   } catch (e) {
     console.warn("EmeraldSuite import failed:", e);
+    rec.importing = false;
     closeWin();
     showToast(`${_aiSvgWarn} Could not import to EmeraldSuite.`, "error");
     return;
   }
+  rec.importing = false;
   if (!newId) { closeWin(); return; }
+  rec.fileId = newId;
+  const card = document.querySelector(`.esapp-card[data-esapp="${safeId}"]`);
+  if (card) {
+    card.dataset.esappFile = newId;
+    card.classList.add("esapp-card--imported");
+  }
+  try { _esPersistEsAppFile(rec.msgId, newId); } catch (e) {}
   const url = app.file + "?owned=" + encodeURIComponent(newId);
   showToast(`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-2px;margin-right:5px"><polyline points="20 6 9 17 4 12"/></svg> Imported to ${app.label}`, "success");
-  if (win && !win.closed) {
-    try { win.location.href = url; return; } catch (e) {}
-  }
-  try { location.href = url; } catch (e) {}
+  go(url);
 }
 
 document.addEventListener("click", function(e) {
@@ -9579,6 +10068,7 @@ function _esOpsSpec() {
     "add_text{slide,text,x,y,w,h,fontSize,fontFamily,bold,italic,underline,color,highlight,textAlign,listType} | " +
     "add_shape{slide,shape,x,y,w,h,fill,stroke,strokeWidth} | " +
     "add_image{slide,src,alt,x,y,w,h,crop:{l,t,r,b},borderWidth,borderColor,fx:{brightness,contrast,saturate,hue,grayscale,sepia,invert,blur}} | " +
+    "add_table{slide,rows:[[\"cell\",\"cell\"]],x,y,w,h,headerRow,bandedRows,style,fontSize,color} | " +
     "set_slide_bg{slide,background} (a hex colour, \"linear-gradient(135deg,#hex,#hex)\", an https image URL, or an image reference below) | " +
     "set_el{slide,el,x,y,w,h,r,z,opacity,bold,italic,underline,fontSize,fontFamily,color,highlight,textAlign,listType,text,fill,stroke,strokeWidth,link,borderWidth,borderColor,fx} | " +
     "move_el{slide,el,x,y} or move_el{slide,el,dx,dy} | resize_el{slide,el,w,h} or resize_el{slide,el,scale} | " +
@@ -9606,12 +10096,13 @@ function _esOpsSpec() {
     "  IMAGE SOURCES: \"src\" accepts an https image URL, or a token naming an image ALREADY GENERATED earlier in this conversation. " +
     "That is how you put something you just made into a file: emit the [GENERATE_IMAGE] tag as usual, then in a later message (or the same reply, if the image is already in context) use add_image with the matching token." +
     _esGenImagesNote() + "\n" +
-    "  allowed html tags: p br strong em u b i ul ol li h1-h6 div span a table thead tbody tfoot tr td th colgroup col font img s strike sub sup input. " +
-    "There is NO <pre>, <hr>, <blockquote> or <code> — those get unwrapped, so a code block must be a <div> with a monospace font-family.\n" +
+    "  allowed html tags: p br strong em u b i ul ol li h1-h6 div span a table thead tbody tfoot tr td th colgroup col font img s strike sub sup input hr. " +
+    "There is NO <pre>, <blockquote> or <code> — those get unwrapped, so a code block must be a <div> with a monospace font-family.\n" +
     '  image: <img src="https://..." alt="..." style="max-width:100%;height:auto;border-radius:6px;"> (https/data-image only)\n' +
     '  checklist: <div class="todo-item"><input type="checkbox" class="todo-checkbox"><span class="todo-label"> text</span></div>\n' +
     "  table: <table><thead><tr><th>H</th></tr></thead><tbody><tr><td>v</td></tr></tbody></table>\n" +
     "  docs only, page break: <div class=\"emdocs-page-break\"><span class=\"pb-label\">— Page Break —</span></div><p><br></p>\n" +
+    "  docs only, divider line between sections: <hr> (or, in markdown, a line containing only ---). Use it sparingly, e.g. between major sections.\n" +
     '  docs only, watermark: {\"op\":\"set_watermark\",\"text\":\"DRAFT\"} sets the diagonal word drawn behind every page; \"none\" removes it. One short word or phrase, no size/colour/angle. It is the only way to put a watermark on or take one off a doc.\n' +
   '  a SYMBOL in a document is a plain CHARACTER typed inline, exactly what the user\'s own Symbols button inserts - that is what makes it editable. There is NO icon feature: never emit <icon name="..."/> and never <svg> for a symbol, just type the character. App symbols: Stars ★ ☆ ✦ ✧ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ✱ ✲ ✳ ✴ ✹ ❂ ❃ ❊ ❋; Marks ✓ ✔ ✗ ✘ ✚ ♥ ♦ ♣ ♠ ● ○ ■ □ ▲ △ ▼ ▽ ◆ ◇; Arrows → ← ↑ ↓ ↔ ↕ ⇒ ⇐ ⇑ ⇓ ↗ ↘ ↙ ↖; Math ∞ ≈ ≠ ≤ ≥ ± × ÷ ∑ ∏ ∫ ∂ ∇ √ ∝ ∠ ⊥ ≡ ∈ ∉ ⊂ ⊃ ∪ ∩ ∀ ∃ ∴ ∵ ∼ ƒ; Numbers ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ • ◦; Special ✿ ❀ ❁ ✽ ❄ ❅ ❆ ❇ ❈ ❉ ✶ ✷ ✸ ✺ ✻ ✼ ✾. Any ordinary Unicode symbol is fine. Never an emoji.\n' +
         '  text colour: <span style="color:#FF0000">text</span> — what the user\'s own Text-colour button writes. ' +
@@ -9624,20 +10115,15 @@ function _esOpsSpec() {
 }
 
 function _esSlideSpec() {
-  return " SLIDE DESIGN — a slide canvas is 960x540 px and every position is in pixels from the top-left. " +
-    'A slide may be {"title":"...","content":"markdown"} (auto-laid-out with a palette, cards and headings) OR be fully designed with "background" and "elements": [...]. ' +
-    '"background" may be a hex colour, a "linear-gradient(135deg,#hex,#hex)" string, or an https image URL — the right type is inferred from the value.\n' +
-    'Elements: {"type":"text","x":..,"y":..,"w":..,"h":..,"text":"markdown **bold** ok","fontSize":24,"bold":true,"italic":false,"underline":false,"fontFamily":"DM Sans","color":"#1a1a1a","highlight":"rgba(0,0,0,0.05)","textAlign":"left|center|right","listType":"ul|ol","r":0,"z":1,"opacity":1,"link":"https://..."}; ' +
-    '{"type":"shape","x":..,"y":..,"w":..,"h":..,"shape":"rect|rounded|ellipse|triangle|diamond|hexagon|pentagon|star|arrow|arrowRight|calloutRect|calloutRound|donut|plus|line|lineArrow|arrowChevron|heart|cloud|icon","fill":"#hex or rgba() or linear-gradient()","stroke":"#hex or none","strokeWidth":0}; ' +
-     '{"type":"icon","x":..,"y":..,"w":48,"h":48,"name":"Star","color":"#hex","strokeWidth":2}; ' +
-    '{"type":"image","x":..,"y":..,"w":..,"h":..,"src":"https://...","alt":"...","borderWidth":0,"borderColor":"#hex","crop":{"l":0,"t":0,"r":0,"b":0},"fx":{"brightness":100,"contrast":100,"saturate":100,"hue":0,"grayscale":0,"blur":0}} (crop is a 0-0.9 fraction per side, fx brightness/contrast/saturate are 0-200).\n' +
-    'A slide may also carry "transition":{"type":"fade","duration":0.7,"autoAfter":false,"afterSec":5} and "animations":[{"target":0,"type":"fade","start":"click","duration":0.5,"delay":0}] where "target" is the 0-based index into that slide\'s "elements". Animation types: appear fade fly zoom spin bounce; start: click|with|after; duration and delay in seconds.\n' +
-    "Design it like a real deck, not a text dump: give EVERY slide a background colour (tinted, not plain white); " +
-    "put text in cards/panels by drawing a shape behind it (give the shape a lower \"z\" than the text) or by setting the text element's \"highlight\"; " +
-    "colour your headings and key terms rather than leaving every line the same colour; use 1 accent colour consistently across the deck plus 1-2 supporting colours; " +
-    "keep body text >=15px, titles 30-54px, and always leave margins (~60px) so nothing touches the edge; " +
-    "and use shapes and icons (type \"icon\", name from common icons like Star, Heart, Check, Rocket, Users, Lightbulb) to break up dense text (bullets, callout boxes, number badges, dividers) instead of one long paragraph. " +
-    "Images: use real https URLs or generated gen tokens; never invent URLs. Typography: pair a display font (Montserrat, Poppins, DM Serif Display) for titles with a body font (DM Sans, Lato). Aim for 6-12 slides for a normal topic. Prefer the simple {\"title\",\"content\"} form unless a specific custom layout is genuinely needed.";
+  return " SLIDE DESIGN \u2014 a slide canvas is 960x540 px and every position is in pixels from the top-left. " +
+    'Deck first: set ONE "theme" on the payload \u2014 "pastel" (cute/pink), "lavender" (dreamy purple), "ocean", "forest", "sunset", "editorial" (clean professional), "mono" (minimal black/white), "noir" (dark) \u2014 or "accent":"#hex". The matching background, ink, accent, cards and table style are then applied to EVERY slide automatically; never vary colours per slide. Set "background" only for an image/gradient hero slide.\n' +
+    'SIMPLE SLIDE (preferred): {"title":"...","content":"markdown","layout":"...","image":"gen1","eyebrow":"...","subtitle":"..."}. ' +
+    "Layouts: cover (slide 1: title with optional subtitle \u2014 keep content to one subtitle line) | cards (default grid of labelled items) | comparison (exactly 2 labelled items, side by side with VS) | timeline (3-5 numbered steps) | stat (2-4 items starting with a big number, e.g. **85%** of fans...) | quote (one short line, centred) | paragraph (one longer idea in a big card) | image (image panel on the right, items on the left) | table | closing (centred thank-you/conclusion). Without \"layout\" the best layout is chosen from the content shape.\n" +
+    "CONTENT: 3-5 items per slide, one idea per slide. Write items label-first: \"**Visuals:** human physique with cat ears and a tail.\" (bold label, then <=14 words). Keep bullets terse \u2014 the card is small. Headings (#) become slide titles. If the content is figures or comparison data, write a markdown table (| Col | Col | plus a |---|---| separator row): it becomes a real styled table slide.\n" +
+    "IMAGES: for a visual topic, generate a hero image first (your [GENERATE_IMAGE] tag), then reference it as \"image\":\"gen1\" on the cover or a slide (\"last\" = newest). Real https URLs work too; never invent URLs.\n" +
+    'FULLY DESIGNED SLIDE: {"background":"...","elements":[...]}. Elements: {"type":"text","x":..,"y":..,"w":..,"h":..,"text":"markdown","fontSize":24,"bold":true,"fontFamily":"DM Sans","color":"#1a1a1a","textAlign":"left"}; {"type":"shape","shape":"rect|rounded|ellipse|triangle|diamond|hexagon|star|arrow|calloutRect|donut|plus|line|heart|cloud","fill":"#hex","stroke":"none","strokeWidth":0}; {"type":"icon","name":"Star","color":"#hex","strokeWidth":2}; {"type":"image","src":"https://... or gen1","alt":"...","crop":{"l":0,"t":0,"r":0,"b":0},"fx":{...}}; {"type":"table","x":64,"y":140,"w":832,"h":240,"rows":[["A","B"],["1","2"]],"headerRow":true,"bandedRows":true,"style":"plain|blue|green|violet|slate|minimal|pink|lavender|teal|grid","fontSize":15,"color":"#1a1a1a"} (cells may be {"text":"...","fill":"#hex","align":"center"}).\n' +
+    'A slide may also carry "transition":{"type":"fade","duration":0.7} and "animations":[{"target":0,"type":"fade","start":"click","duration":0.5}] (target = 0-based element index; types appear fade fly zoom spin bounce).\n' +
+    "Design margins ~64px so nothing touches an edge; titles 30-50px, body at least 14px (15px preferred); give text room \u2014 a box that is too small clips. Aim for 6-10 slides: cover, content slides, one stat/comparison/table slide where the topic has data, and a closing slide. Pair a display font (Montserrat, Poppins, DM Serif Display) for titles with DM Sans or Lato for body text.";
 }
 
 function _efDirective() {
@@ -9895,6 +10381,7 @@ function _esOpsSlides(slides, ops) {
       case "add_text":
       case "add_shape":
       case "add_image":
+      case "add_table":
       case "animate":
       case "delete_animation":
       case "set_el":
@@ -9995,10 +10482,10 @@ function _esOpsSlides(slides, ops) {
       applied++;
       continue;
     }
-    if (kind === "add_text" || kind === "add_shape" || kind === "add_image") {
+    if (kind === "add_text" || kind === "add_shape" || kind === "add_image" || kind === "add_table") {
       if (!Array.isArray(s.elements)) s.elements = [];
       const spec = Object.assign({}, op.element || {}, op);
-      spec.type = kind === "add_text" ? "text" : (kind === "add_shape" ? "shape" : "image");
+      spec.type = kind === "add_text" ? "text" : kind === "add_shape" ? "shape" : kind === "add_table" ? "table" : "image";
       if (!spec.z) spec.z = s.elements.reduce((m, e) => Math.max(m, e.z || 1), 0) + 1;
       if (kind === "add_image") {
 

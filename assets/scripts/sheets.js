@@ -9535,19 +9535,50 @@ function fmtCardDate(ts) {
 }
 
 function wbMiniGrid(data) {
-  const sh = (data.sheets || [])[0];
+  const sheets = data.sheets || [];
+  const hasPreviewContent = s => Object.values((s && s.cells) || {}).some(cell => cell && (cell.v != null || cell.f || cell.s));
+  const sh = sheets.find(s => s.id === data.activeSheetId && hasPreviewContent(s)) || sheets.find(hasPreviewContent) || sheets.find(s => s.id === data.activeSheetId) || sheets[0];
   const cells = (sh && sh.cells) ? sh.cells : {};
-  let anyCell = false; for (const k in cells) { anyCell = true; break; }
-  const COLS = 6, ROWS = 4;
-  let html = '';
+  const COLS = 8, ROWS = 12;
+  // Center the tiny preview around the densest row. Real sheets often have
+  // title blocks or margins above the table, so a fixed A1 crop can be blank.
+  const rowCounts = Object.create(null);
+  const rowFirstCols = Object.create(null);
+  for (const k in cells) {
+    const m = /^(\d+),(\d+)$/.exec(k);
+    if (!m) continue;
+    const rr = +m[1], cc = +m[2], cell = cells[k];
+    if (!cell || (cell.v == null && !cell.f && !cell.s)) continue;
+    rowCounts[rr] = (rowCounts[rr] || 0) + 1;
+    rowFirstCols[rr] = rowFirstCols[rr] == null ? cc : Math.min(rowFirstCols[rr], cc);
+  }
+  let anchorRow = 0, bestCount = 0;
+  for (const r in rowCounts) {
+    if (rowCounts[r] > bestCount) { bestCount = rowCounts[r]; anchorRow = +r; }
+  }
+  const startRow = Math.max(0, anchorRow - 2);
+  const startCol = rowFirstCols[anchorRow] || 0;
+  let html = '<div class="wb-axis wb-axis-corner"></div>';
+  for (let c = 0; c < COLS; c++) {
+    let n = startCol + c + 1, label = '';
+    while (n) { n--; label = String.fromCharCode(65 + n % 26) + label; n = Math.floor(n / 26); }
+    html += '<div class="wb-axis">' + label + '</div>';
+  }
   for (let r = 0; r < ROWS; r++) {
+    html += '<div class="wb-axis">' + (startRow + r + 1) + '</div>';
     for (let c = 0; c < COLS; c++) {
-      const cell = cells[r + ',' + c];
+      const cell = cells[(startRow + r) + ',' + (startCol + c)];
       const filled = !!(cell && (cell.v != null || cell.f));
-      let cls = 'wb-cell';
-      if (anyCell && (r === 0 || c === 0)) cls += ' hdr';
-      if (filled) cls += ' filled';
-      html += '<div class="' + cls + '"></div>';
+      const style = cell && cell.s ? cell.s : {};
+      const value = cell ? (cell.v == null ? (cell.f ? '=' + cell.f : '') : String(cell.v)) : '';
+      let css = '';
+      if (style.backgroundColor) css += 'background-color:' + escapeHtml(style.backgroundColor) + ';';
+      else if (filled && (r === 0 || c === 0)) css += 'background-color:rgba(35,154,77,.2);';
+      if (style.color) css += 'color:' + escapeHtml(style.color) + ';';
+      if (style.bold || (filled && (r === 0 || c === 0))) css += 'font-weight:700;';
+      if (style.italic) css += 'font-style:italic;';
+      if (style.halign) css += 'text-align:' + escapeHtml(style.halign) + ';';
+      html += '<div class="wb-cell' + (filled ? ' filled' : '') + '"' + (css ? ' style="' + css + '"' : '') + ' title="' + escapeHtml(value) + '">' + escapeHtml(value) + '</div>';
     }
   }
   return html;
@@ -12354,14 +12385,6 @@ async function boot() {
     window.EmeraldIDBStorage.subscribe(({ key }) => {
       if (typeof key === 'string' && (key.indexOf('emerald.sheets.workbook.') === 0 || key === 'emerald.sheets.index' || key === 'emerald.drive.trash' || key.indexOf('emerald.drive.flags.sheets:') === 0)) {
         renderWelcomeCards();
-      }
-    });
-  }
-
-  if (window.emeraldsuiteAgent && window.emeraldsuiteAgent.onSync) {
-    window.emeraldsuiteAgent.onSync((msg) => {
-      if (msg && msg.type === 'es-edit' && msg.app === 'sheets' && msg.id && WB && msg.id === WB.id) {
-        openWorkbook(msg.id, false);
       }
     });
   }

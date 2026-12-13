@@ -4095,10 +4095,46 @@ function startAutosaveSnapshots() {
 
           var thumb = document.createElement("div");
           thumb.className = "document-card-thumb";
-          var snip = document.createElement("div");
-          snip.className = "document-card-snippet" + (snippet ? "" : " is-empty");
-          snip.textContent = snippet ? snippet.slice(0, 220) : (meta.wordCount > 0 ? "Open to preview" : "Empty page");
-          thumb.appendChild(snip);
+          var page = document.createElement("div");
+          page.className = "document-card-page" + (data && data.content ? "" : " is-empty");
+          if (data && data.content) {
+            // Use the same stored markup as the editor, with the normal Docs
+            // sanitizer, so cover pages, images, headings and formatting show.
+            var previewSource = document.createElement("div");
+            previewSource.innerHTML = sanitizeStoredHtml(data.content);
+            var firstPage = previewSource.querySelector(".page-content");
+            var pageFrame = document.createElement("div");
+            pageFrame.className = "document-card-page-frame page";
+            pageFrame.setAttribute("inert", "");
+            pageFrame.setAttribute("aria-hidden", "true");
+            var pageSize = data.pageSize || {};
+            var pageMargins = data.pageMargins || {};
+            var savedPageWidth = Math.max(1, Number(pageSize.w) || 816);
+            var savedPageHeight = Math.max(1, Number(pageSize.h) || 1056);
+            var isLandscape = pageSize.portrait === false;
+            var pageWidth = isLandscape ? savedPageHeight : savedPageWidth;
+            var pageHeight = isLandscape ? savedPageWidth : savedPageHeight;
+            pageFrame.style.width = pageWidth + "px";
+            pageFrame.style.height = pageHeight + "px";
+            pageFrame.style.transform = "scale(" + Math.min(0.36, 450 / pageWidth, 370 / pageHeight) + ")";
+            pageFrame.style.setProperty("--emu-pw", pageFrame.style.width);
+            pageFrame.style.setProperty("--emu-ph", pageFrame.style.height);
+            pageFrame.style.setProperty("--page-margin-top", (pageMargins.top == null ? 96 : Number(pageMargins.top)) + "px");
+            pageFrame.style.setProperty("--page-margin-right", (pageMargins.right == null ? 96 : Number(pageMargins.right)) + "px");
+            pageFrame.style.setProperty("--page-margin-bottom", (pageMargins.bottom == null ? 96 : Number(pageMargins.bottom)) + "px");
+            pageFrame.style.setProperty("--page-margin-left", (pageMargins.left == null ? 96 : Number(pageMargins.left)) + "px");
+            var pageContent = document.createElement("div");
+            pageContent.className = "document-card-page-content page-content";
+            pageContent.setAttribute("contenteditable", "false");
+            pageContent.removeAttribute("role");
+            pageContent.removeAttribute("spellcheck");
+            pageContent.innerHTML = firstPage ? firstPage.innerHTML : previewSource.innerHTML;
+            pageFrame.appendChild(pageContent);
+            page.appendChild(pageFrame);
+          } else {
+            page.textContent = meta.wordCount > 0 ? "Open to preview" : "Empty page";
+          }
+          thumb.appendChild(page);
 
           var info = document.createElement("div");
           info.className = "document-card-info";

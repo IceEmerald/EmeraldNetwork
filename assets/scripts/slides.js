@@ -492,6 +492,52 @@ function makeImageEl(src, x = 100, y = 100, w = 300, h = 200) {
     return { id: uid(), type: 'image', x, y, w, h, r: 0, z: 1, src, opacity: 1, crop: { l: 0, t: 0, r: 0, b: 0 } };
 }
 
+const SLIDE_TABLE_PRESETS = [
+    { id: 'grid',     name: 'Orange Grid',  headerFill: '#f97316', headerInk: '#ffffff', bandFill: '#fff4ec', border: '#f6c9a8' },
+    { id: 'plain',    name: 'Table Grid',   headerFill: '#f2f4f7', headerInk: '#111827', bandFill: '#ffffff', border: '#d0d5dd' },
+    { id: 'blue',     name: 'Blue Grid',    headerFill: '#2563eb', headerInk: '#ffffff', bandFill: '#eef4ff', border: '#bfd3f4' },
+    { id: 'green',    name: 'Green Grid',   headerFill: '#16a34a', headerInk: '#ffffff', bandFill: '#eafaf0', border: '#b7e5c6' },
+    { id: 'violet',   name: 'Violet Grid',  headerFill: '#7c3aed', headerInk: '#ffffff', bandFill: '#f3edff', border: '#d5c4f7' },
+    { id: 'slate',    name: 'Slate Grid',   headerFill: '#334155', headerInk: '#ffffff', bandFill: '#f1f5f9', border: '#cbd5e1' },
+    { id: 'minimal',  name: 'Minimal',      headerFill: '',       headerInk: '#111827', bandFill: '',       border: '#e5e7eb' },
+    { id: 'pink',     name: 'Pink Grid',    headerFill: '#cf6494', headerInk: '#ffffff', bandFill: '#fbe9f2', border: '#f0bfd6' },
+    { id: 'lavender', name: 'Lavender Grid', headerFill: '#7c6aae', headerInk: '#ffffff', bandFill: '#efeaf9', border: '#d5caee' },
+    { id: 'teal',     name: 'Teal Grid',    headerFill: '#1d7ea7', headerInk: '#ffffff', bandFill: '#e6f3fa', border: '#bcdcf0' }
+];
+
+function slideTablePreset(id) {
+    for (const p of SLIDE_TABLE_PRESETS) if (p.id === id) return p;
+    return SLIDE_TABLE_PRESETS[0];
+}
+
+function makeTableCell(html = '') {
+    return { html, fill: '', align: '', valign: '' };
+}
+
+function makeTableEl(rows = 3, cols = 3, x = null, y = null, w = null, h = null) {
+    const r = Math.max(1, Math.min(30, parseInt(rows, 10) || 3));
+    const c = Math.max(1, Math.min(12, parseInt(cols, 10) || 3));
+    const width = w == null ? Math.max(280, Math.min(720, c * 150)) : w;
+    const height = h == null ? Math.max(120, 64 + r * 30) : h;
+    return {
+        id: uid(), type: 'table',
+        x: x == null ? Math.round((960 - width) / 2) : x,
+        y: y == null ? Math.round((540 - height) / 2) : y,
+        w: width, h: height, r: 0, z: 1, opacity: 1,
+        rows: Array.from({ length: r }, () => Array.from({ length: c }, () => makeTableCell(''))),
+        headerRow: true,
+        bandedRows: true,
+        style: 'grid',
+        borders: 'all',
+        borderColor: '',
+        borderWidth: 1,
+        fontFamily: 'DM Sans',
+        fontSize: 16,
+        color: '#1f2937',
+        cellPad: 6,
+    };
+}
+
 function makeSlide() {
     return { id: uid(), background: { type: 'color', value: '#ffffff' }, elements: [], notes: '' };
 }
@@ -567,6 +613,8 @@ class SlidesApp {
         this.setupTransitionsTab();
         this.setupAnimationsTab();
         this.setupImageFormatTab();
+        this.setupTableTools();
+        this.setupTableToolbar();
         this.setupViewTab();
         this.setupExtraTabs();
         this.setupSidebarToggle();
@@ -1136,6 +1184,13 @@ class SlidesApp {
         
         this._switchTab('home');
 
+        const editorArea = document.getElementById('editorArea');
+        if (editorArea) {
+            editorArea.classList.remove('appearing');
+            void editorArea.offsetWidth;
+            editorArea.classList.add('appearing');
+            setTimeout(() => editorArea.classList.remove('appearing'), 600);
+        }
         
         const ribbon = document.getElementById('mainRibbon');
         if (ribbon) { ribbon.classList.add('entering'); setTimeout(() => ribbon.classList.remove('entering'), 600); }
@@ -1497,7 +1552,7 @@ class SlidesApp {
     
     _ribbonRestoreTab() {
         const t = this._previousTab;
-        return t && t !== 'shape-format' && t !== 'image-format' ? t : 'home';
+        return t && t !== 'shape-format' && t !== 'image-format' && t !== 'table-design' ? t : 'home';
     }
 
     
@@ -1592,6 +1647,19 @@ class SlidesApp {
                     el.html = content.innerHTML;
                     this.scheduleSave();
                 }
+            }
+            const table = domEl.querySelector('.slide-table');
+            if (table) {
+                const el = this.getElement(this.editingId);
+                table.querySelectorAll('td, th').forEach((cell) => {
+                    cell.contentEditable = 'false';
+                    if (el && el.type === 'table' && cell.dataset.r != null && el.rows) {
+                        const ri = parseInt(cell.dataset.r, 10);
+                        const ci = parseInt(cell.dataset.c, 10);
+                        if (el.rows[ri] && el.rows[ri][ci]) el.rows[ri][ci].html = cell.innerHTML;
+                    }
+                });
+                this.scheduleSave();
             }
         }
         this.editingId = null;
@@ -2168,7 +2236,9 @@ class SlidesApp {
         if (!this.selectedId && !this.editingId) return;
         const targetId = this.editingId || this.selectedId;
         const el = this.getElement(targetId);
-        if (!el || el.type !== 'text') return;
+        if (!el) return;
+        if (el.type === 'table') { this._applyTableTextFormat(el, cmd, value); return; }
+        if (el.type !== 'text') return;
 
         if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
             this.cycleList(cmd === 'insertUnorderedList' ? 'ul' : 'ol');
@@ -2231,6 +2301,827 @@ class SlidesApp {
     }
 
     
+    _applyTableTextFormat(el, cmd, value) {
+        const editing = this.editingId === el.id;
+
+        if (!editing) {
+            
+            const changes = {};
+            if (cmd === 'fontFamily') changes.fontFamily = value || 'DM Sans';
+            else if (cmd === 'fontSize') changes.fontSize = parseFloat(value) || 16;
+            else if (cmd === 'color') changes.color = value === 'transparent' ? '#1f2937' : (value || '#1f2937');
+            else if (cmd === 'bold') changes.bold = !el.bold;
+            else if (cmd === 'italic') changes.italic = !el.italic;
+            else if (cmd === 'underline') changes.underline = !el.underline;
+            else if (cmd === 'textAlign') {
+                this._tableMutate((tbl) => {
+                    (tbl.rows || []).forEach((row) => row.forEach((c) => { if (c) c.align = value; }));
+                });
+                return;
+            } else {
+                return;
+            }
+            this.updateElement(el.id, changes);
+            this.updateRibbonState();
+            return;
+        }
+
+        const coord = this._tableActiveCoord(el);
+        const domEl = document.getElementById(`el-${el.id}`);
+        const cell = domEl ? domEl.querySelector(`td[data-r="${coord.r}"][data-c="${coord.c}"], th[data-r="${coord.r}"][data-c="${coord.c}"]`) : null;
+        if (!cell) return;
+        let sel = window.getSelection();
+        const selRange = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        const inCell = (node) => !!(node && cell.contains(node));
+        const selOk = !!(selRange && !selRange.collapsed && inCell(selRange.startContainer) && inCell(selRange.endContainer));
+        const caretInCell = !!(selRange && selRange.collapsed && inCell(selRange.startContainer));
+        if (!selOk && !caretInCell) {
+            const saved = this._tableSelRange;
+            const savedCoord = this._tableSelCoord;
+            const savedOk = !!(saved && !saved.collapsed && savedCoord && savedCoord.elId === el.id
+                && savedCoord.r === coord.r && savedCoord.c === coord.c
+                && inCell(saved.startContainer) && inCell(saved.endContainer));
+            cell.focus();
+            const s2 = window.getSelection();
+            s2.removeAllRanges();
+            try {
+                if (savedOk) {
+                    s2.addRange(saved.cloneRange());
+                } else {
+                    const range = document.createRange();
+                    range.selectNodeContents(cell);
+                    s2.addRange(range);
+                }
+            } catch (e) {}
+            sel = s2;
+        }
+
+        if (cmd === 'textAlign') {
+            const data = this._tableCellData(el, coord.r, coord.c);
+            if (data) data.align = value;
+            cell.style.textAlign = value;
+            this.scheduleSave();
+            this.updateThumbnail(this.slideIdx);
+            this._syncTableDesignControls(el);
+            return;
+        }
+
+        try {
+            if (cmd === 'fontSize') {
+                this._applyFontSizeToSelection(parseFloat(String(value).replace(',', '.')));
+            } else {
+                let execCmd = cmd;
+                let execVal = value;
+                if (cmd === 'fontFamily') {
+                    execCmd = 'fontName';
+                    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                } else if (cmd === 'color') {
+                    execCmd = 'foreColor';
+                    execVal = value || 'inherit';
+                    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                } else if (cmd === 'highlight') {
+                    execCmd = 'hiliteColor';
+                    execVal = value === 'transparent' || !value ? 'transparent' : value;
+                    try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                }
+                document.execCommand(execCmd, false, execVal);
+            }
+        } catch (e) {}
+
+        const data = this._tableCellData(el, coord.r, coord.c);
+        if (data) data.html = cell.innerHTML;
+        this.scheduleSave();
+        this.updateThumbnail(this.slideIdx);
+        this.updateRibbonState();
+    }
+
+    _buildTableDOM(el) {
+        const wrap = document.createElement('div');
+        wrap.className = 'slide-table-wrap';
+        const preset = slideTablePreset(el.style);
+        const rows = Array.isArray(el.rows) && el.rows.length ? el.rows : [[]];
+        const colCount = rows.reduce((m, row) => Math.max(m, Array.isArray(row) ? row.length : 0), 1);
+        const lastRow = rows.length - 1;
+        const lastCol = colCount - 1;
+        const borders = el.borders || 'all';
+        const borderColor = el.borderColor || preset.border || '#d0d5dd';
+        const borderWidth = Math.max(1, Number(el.borderWidth) || 1);
+
+        const table = document.createElement('table');
+        table.className = 'slide-table';
+        table.style.cssText = `width:100%;height:100%;border-collapse:collapse;table-layout:fixed;` +
+            `font-family:${fontStack(el.fontFamily || 'DM Sans')};font-size:${Number(el.fontSize) || 16}px;` +
+            `color:${el.color || '#1f2937'};`;
+
+        const side = (ri, ci, which) => {
+            if (borders === 'none') return false;
+            if (borders === 'outer') {
+                if (which === 'Top') return ri === 0;
+                if (which === 'Bottom') return ri === lastRow;
+                if (which === 'Left') return ci === 0;
+                if (which === 'Right') return ci === lastCol;
+            }
+            if (borders === 'horizontal') return which === 'Bottom';
+            if (borders === 'vertical') return which === 'Right';
+            return true;
+        };
+
+        if (Array.isArray(el.colWidths) && el.colWidths.length === colCount) {
+            const cg = document.createElement('colgroup');
+            el.colWidths.forEach((f) => {
+                const col = document.createElement('col');
+                col.style.width = (Math.max(0, Number(f) || 0) * 100).toFixed(2) + '%';
+                cg.appendChild(col);
+            });
+            table.appendChild(cg);
+        }
+
+        rows.forEach((row, ri) => {
+            const tr = document.createElement('tr');
+            for (let ci = 0; ci < colCount; ci++) {
+                const cell = (Array.isArray(row) && row[ci]) ? row[ci] : makeTableCell('');
+                const isHeader = !!el.headerRow && ri === 0;
+                const td = document.createElement(isHeader ? 'th' : 'td');
+                td.dataset.r = ri;
+                td.dataset.c = ci;
+                td.className = 'slide-table-cell';
+                td.setAttribute('contenteditable', 'false');
+                td.innerHTML = sanitizeUserHtml(cell.html || '') || '';
+                td.style.padding = (Number(el.cellPad) || 6) + 'px 8px';
+                td.style.whiteSpace = 'pre-wrap';
+                td.style.wordBreak = 'break-word';
+                td.style.overflow = 'hidden';
+                td.style.textAlign = cell.align || (isHeader ? 'center' : 'left');
+                td.style.verticalAlign = cell.valign || 'middle';
+                td.style.fontWeight = (el.bold || isHeader) ? '700' : '400';
+                td.style.fontStyle = el.italic ? 'italic' : 'normal';
+                td.style.textDecoration = el.underline ? 'underline' : 'none';
+                td.style.lineHeight = '1.25';
+                ['Top', 'Right', 'Bottom', 'Left'].forEach((which) => {
+                    td.style['border' + which] = side(ri, ci, which)
+                        ? `${borderWidth}px solid ${borderColor}`
+                        : 'none';
+                });
+
+                let bg = cell.fill || '';
+                if (!bg && isHeader && preset.headerFill) bg = preset.headerFill;
+                if (!bg && el.bandedRows && preset.bandFill) {
+                    const bodyIdx = ri - (el.headerRow ? 1 : 0);
+                    if (bodyIdx >= 0 && bodyIdx % 2 === 1) bg = preset.bandFill;
+                }
+                td.style.backgroundColor = bg || 'transparent';
+                td.style.color = cell.color || (isHeader && preset.headerInk ? preset.headerInk : (el.color || '#1f2937'));
+                tr.appendChild(td);
+            }
+            table.appendChild(tr);
+        });
+
+        wrap.appendChild(table);
+        return wrap;
+    }
+
+    _wireTableEvents(el, domEl, wrap) {
+        const table = wrap.querySelector('table');
+        if (!table) return;
+        const cellOf = (target) => (target && target.closest ? target.closest('td, th') : null);
+
+        table.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            const cell = cellOf(e.target);
+            if (cell && cell.dataset.r != null) {
+                this._tableActive = { elId: el.id, r: parseInt(cell.dataset.r, 10) || 0, c: parseInt(cell.dataset.c, 10) || 0 };
+            }
+            if (this.editingId === el.id) return;
+
+            const wasSelected = this.selectedId === el.id;
+            this._wasSelectedBeforeClick = wasSelected;
+            this._lastDragHadMoved = false;
+            this.selectElement(el.id);
+
+            if (wasSelected) {
+                this.enterTableEditing(el.id, cell ? {
+                    r: parseInt(cell.dataset.r, 10) || 0,
+                    c: parseInt(cell.dataset.c, 10) || 0,
+                } : null, { keepCaret: true });
+                return;
+            }
+            this.startDrag(e, el.id, 'move');
+        });
+
+        table.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            const cell = cellOf(e.target);
+            this.enterTableEditing(el.id, cell ? {
+                r: parseInt(cell.dataset.r, 10) || 0,
+                c: parseInt(cell.dataset.c, 10) || 0,
+            } : null, { keepCaret: true });
+        });
+
+        table.addEventListener('input', (e) => {
+            const cell = cellOf(e.target);
+            if (!cell || cell.dataset.r == null) return;
+            const ri = parseInt(cell.dataset.r, 10);
+            const ci = parseInt(cell.dataset.c, 10);
+            if (el.rows && el.rows[ri] && el.rows[ri][ci]) {
+                el.rows[ri][ci].html = cell.innerHTML;
+                this.scheduleSave();
+                this.updateThumbnail(this.slideIdx);
+            }
+        });
+
+        table.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.exitTextEditing();
+                return;
+            }
+            if (e.key === 'Tab' && this.editingId === el.id) {
+                e.preventDefault();
+                this._tableAdvanceCell(el, e.shiftKey ? -1 : 1);
+            }
+        });
+    }
+
+    _tableAdvanceCell(el, dir) {
+        if (!el || el.type !== 'table') return;
+        const rows = el.rows || [];
+        const cols = Math.max(1, (rows[0] || []).length);
+        const coord = this._tableActiveCoord(el);
+        let r = coord.r;
+        let c = coord.c + dir;
+        if (c >= cols) { c = 0; r += 1; }
+        else if (c < 0) { c = cols - 1; r -= 1; }
+        if (r < 0) { r = 0; c = 0; }
+        if (r >= rows.length) {
+            
+            this.pushHistory();
+            el.rows.push(Array.from({ length: cols }, () => makeTableCell('')));
+            this._tableActive = { elId: el.id, r: el.rows.length - 1, c: 0 };
+            this._tableRefresh(el, true);
+            return;
+        }
+        this._tableActive = { elId: el.id, r, c };
+        this._tableFocusCell(el, r, c);
+        this._syncTableDesignControls(el);
+    }
+
+    _renderTableInto(domEl, el) {
+        domEl.innerHTML = '';
+        const wrap = this._buildTableDOM(el);
+        domEl.appendChild(wrap);
+        this._wireTableEvents(el, domEl, wrap);
+        if (this.editingId === el.id) {
+            domEl.classList.add('editing');
+            domEl.classList.remove('selected');
+            wrap.querySelectorAll('td, th').forEach((cell) => { cell.contentEditable = 'true'; });
+        }
+        return wrap;
+    }
+
+    _tableSelectedEl() {
+        const el = this.getElement(this.editingId || this.selectedId);
+        return el && el.type === 'table' ? el : null;
+    }
+
+    _tableActiveCoord(el) {
+        if (!el) return { r: 0, c: 0 };
+        const maxR = Math.max(0, (el.rows || []).length - 1);
+        const maxC = Math.max(0, (el.rows || []).reduce((m, row) => Math.max(m, Array.isArray(row) ? row.length : 0), 1) - 1);
+        let r = 0, c = 0;
+        if (this._tableActive && this._tableActive.elId === el.id) {
+            r = this._tableActive.r;
+            c = this._tableActive.c;
+        }
+        return { r: clamp(r, 0, maxR), c: clamp(c, 0, maxC) };
+    }
+
+    _tableCellData(el, r, c) {
+        if (!el || !el.rows || !el.rows[r]) return null;
+        if (!el.rows[r][c]) el.rows[r][c] = makeTableCell('');
+        return el.rows[r][c];
+    }
+
+    _tableFocusCell(el, r, c) {
+        if (!el) return;
+        const domEl = document.getElementById(`el-${el.id}`);
+        if (!domEl) return;
+        const cell = domEl.querySelector(`td[data-r="${r}"][data-c="${c}"], th[data-r="${r}"][data-c="${c}"]`);
+        if (!cell) return;
+        cell.focus();
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            range.collapse(false);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+        } catch (e) {}
+        this.updateRibbonState();
+    }
+
+    _tableRefresh(el, focusCell = false) {
+        this.renderCanvas();
+        this.updateRibbonState();
+        this.scheduleSave();
+        if (focusCell && el && this.editingId === el.id) {
+            const coord = this._tableActiveCoord(el);
+            requestAnimationFrame(() => this._tableFocusCell(el, coord.r, coord.c));
+        }
+    }
+
+    _tableMutate(fn) {
+        const el = this._tableSelectedEl();
+        if (!el) return;
+        this.pushHistory();
+        fn(el);
+        this._tableRefresh(el, true);
+    }
+
+    insertSlideTable(rows = 3, cols = 3) {
+        if (!this.pres) {
+            this.showToast('Open or create a presentation first.');
+            return;
+        }
+        const el = makeTableEl(rows, cols);
+        this.addElement(el);
+        this._tableActive = { elId: el.id, r: 0, c: 0 };
+        setTimeout(() => this.enterTableEditing(el.id, { r: 0, c: 0 }), 60);
+        this.showToast(`Table inserted (${el.rows.length}×${el.rows[0].length})`);
+    }
+
+    enterTableEditing(id, cell = null, opts = {}) {
+        const el = this.getElement(id);
+        if (!el || el.type !== 'table') return;
+        if (this.editingId && this.editingId !== id) this.exitTextEditing();
+        this.selectElement(id);
+        this.editingId = id;
+        if (cell) this._tableActive = { elId: id, r: cell.r, c: cell.c };
+        else if (!this._tableActive || this._tableActive.elId !== id) this._tableActive = { elId: id, r: 0, c: 0 };
+
+        const domEl = document.getElementById(`el-${id}`);
+        if (domEl) {
+            domEl.classList.add('editing');
+            domEl.classList.remove('selected');
+            domEl.querySelectorAll('td, th').forEach((td) => { td.contentEditable = 'true'; });
+        }
+        const coord = this._tableActiveCoord(el);
+        this.updateRibbonState();
+        requestAnimationFrame(() => {
+            
+            if (opts.keepCaret && domEl) {
+                const target = domEl.querySelector(`td[data-r="${coord.r}"][data-c="${coord.c}"], th[data-r="${coord.r}"][data-c="${coord.c}"]`);
+                const sel = window.getSelection();
+                if (target && ((document.activeElement === target) || (sel && sel.rangeCount && target.contains(sel.anchorNode)))) {
+                    this._syncTableDesignControls(el);
+                    return;
+                }
+            }
+            this._tableFocusCell(el, coord.r, coord.c);
+        });
+    }
+
+    _tableInsertRow(where) {
+        this._tableMutate((el) => {
+            const coord = this._tableActiveCoord(el);
+            const cols = Math.max(1, (el.rows || []).reduce((m, row) => Math.max(m, row.length), 1));
+            const idx = where === 'above' ? coord.r : coord.r + 1;
+            el.rows.splice(idx, 0, Array.from({ length: cols }, () => makeTableCell('')));
+            this._tableActive = { elId: el.id, r: clamp(idx, 0, el.rows.length - 1), c: coord.c };
+        });
+    }
+
+    _tableInsertCol(where) {
+        this._tableMutate((el) => {
+            const coord = this._tableActiveCoord(el);
+            const idx = where === 'left' ? coord.c : coord.c + 1;
+            if (Array.isArray(el.colWidths) && el.colWidths.length) {
+                const share = 1 / (el.colWidths.length + 1);
+                const scaled = el.colWidths.map((f) => f * (1 - share));
+                scaled.splice(clamp(idx, 0, scaled.length), 0, share);
+                el.colWidths = scaled;
+            }
+            (el.rows || []).forEach((row) => row.splice(clamp(idx, 0, row.length), 0, makeTableCell('')));
+            this._tableActive = { elId: el.id, r: coord.r, c: clamp(idx, 0, Math.max(0, (el.rows[0] || []).length - 1)) };
+        });
+    }
+
+    _tableDeleteRow() {
+        const el = this._tableSelectedEl();
+        if (!el) return;
+        if ((el.rows || []).length <= 1) { this.showToast('A table needs at least one row.'); return; }
+        this._tableMutate((tbl) => {
+            const coord = this._tableActiveCoord(tbl);
+            tbl.rows.splice(coord.r, 1);
+            this._tableActive = { elId: tbl.id, r: clamp(coord.r, 0, tbl.rows.length - 1), c: coord.c };
+        });
+    }
+
+    _tableDeleteCol() {
+        const el = this._tableSelectedEl();
+        if (!el) return;
+        const colCount = (el.rows || []).reduce((m, row) => Math.max(m, row.length), 0);
+        if (colCount <= 1) { this.showToast('A table needs at least one column.'); return; }
+        this._tableMutate((tbl) => {
+            const coord = this._tableActiveCoord(tbl);
+            if (Array.isArray(tbl.colWidths) && tbl.colWidths.length > 1) {
+                tbl.colWidths.splice(clamp(coord.c, 0, tbl.colWidths.length - 1), 1);
+                const sumW = tbl.colWidths.reduce((a, b) => a + b, 0) || 1;
+                tbl.colWidths = tbl.colWidths.map((f) => f / sumW);
+            }
+            tbl.rows.forEach((row) => row.splice(clamp(coord.c, 0, row.length - 1), 1));
+            this._tableActive = { elId: tbl.id, r: coord.r, c: clamp(coord.c, 0, Math.max(0, (tbl.rows[0] || []).length - 1)) };
+        });
+    }
+
+    _tableToggleOption(key) {
+        this._tableMutate((el) => { el[key] = !el[key]; });
+    }
+
+    _tableSetStyle(styleId) {
+        this._tableMutate((el) => { el.style = styleId; });
+    }
+
+    _tableSetBorders(value) {
+        this._tableMutate((el) => { el.borders = value; });
+    }
+
+    _tableSetCell(key, value) {
+        this._tableMutate((el) => {
+            const coord = this._tableActiveCoord(el);
+            const cell = this._tableCellData(el, coord.r, coord.c);
+            if (cell) cell[key] = value;
+        });
+    }
+
+    _syncTableDesignControls(el) {
+        if (!el || el.type !== 'table') return;
+        const coord = this._tableActiveCoord(el);
+        const cell = this._tableCellData(el, coord.r, coord.c) || {};
+        const preset = slideTablePreset(el.style);
+        document.getElementById('tblHeaderRow')?.classList.toggle('active', !!el.headerRow);
+        document.getElementById('tblHeaderRow')?.setAttribute('aria-pressed', el.headerRow ? 'true' : 'false');
+        document.getElementById('tblBandedRows')?.classList.toggle('active', !!el.bandedRows);
+        document.getElementById('tblBandedRows')?.setAttribute('aria-pressed', el.bandedRows ? 'true' : 'false');
+
+        document.querySelectorAll('.slide-td-style[data-style]').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.style === (el.style || 'grid'));
+        });
+        document.querySelectorAll('[data-borders]').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.borders === (el.borders || 'all'));
+            btn.setAttribute('aria-pressed', btn.dataset.borders === (el.borders || 'all') ? 'true' : 'false');
+        });
+
+        const shadeSwatch = document.getElementById('tblShadeSwatch');
+        const shadeLabel = document.getElementById('tblShadeLabel');
+        if (shadeSwatch) {
+            if (cell.fill) {
+                shadeSwatch.style.background = cell.fill;
+                shadeSwatch.style.border = '1px solid rgba(0,0,0,0.15)';
+            } else {
+                shadeSwatch.style.background = 'transparent';
+                shadeSwatch.style.border = '2px dashed #999';
+            }
+        }
+        if (shadeLabel) {
+            const item = cell.fill ? document.querySelector(`#tblShadeDropdown .ms-dropdown-item[data-value="${cell.fill}"]`) : null;
+            shadeLabel.textContent = item ? (item.dataset.label || 'Fill') : (cell.fill ? 'Custom' : 'No Fill');
+        }
+
+        const borderSwatch = document.getElementById('tblBorderSwatch');
+        if (borderSwatch) borderSwatch.style.background = el.borderColor || preset.border || '#d0d5dd';
+
+        document.querySelectorAll('[data-align]').forEach((btn) => {
+            btn.classList.toggle('active', (cell.align || '') === btn.dataset.align);
+        });
+        document.querySelectorAll('[data-valign]').forEach((btn) => {
+            btn.classList.toggle('active', (cell.valign || 'middle') === btn.dataset.valign);
+        });
+    }
+
+    setupTableTools() {
+        if (!this._tableSelTracking) {
+            this._tableSelTracking = true;
+            document.addEventListener('selectionchange', () => {
+                try {
+                    const sel = window.getSelection();
+                    if (!sel || !sel.rangeCount) return;
+                    const rng = sel.getRangeAt(0);
+                    if (!rng) return;
+                    const node = rng.startContainer;
+                    const elNode = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
+                    const cellEl = elNode && elNode.closest ? elNode.closest('td.slide-table-cell, th.slide-table-cell') : null;
+                    if (!cellEl) return;
+                    const host = cellEl.closest ? cellEl.closest('.slide-el-table') : null;
+                    if (!host || !host.id) return;
+                    const hostId = host.id.replace(/^el-/, '');
+                    const r = parseInt(cellEl.dataset.r, 10) || 0;
+                    const c = parseInt(cellEl.dataset.c, 10) || 0;
+                    if (!rng.collapsed) {
+                        this._tableSelRange = rng.cloneRange();
+                        this._tableSelCoord = { elId: hostId, r, c };
+                    }
+                    if (this.editingId === hostId) {
+                        this._tableActive = { elId: hostId, r, c };
+                        if (!this._tableSelSyncRaf) {
+                            this._tableSelSyncRaf = requestAnimationFrame(() => {
+                                this._tableSelSyncRaf = null;
+                                if (this.editingId) this.updateRibbonState();
+                            });
+                        }
+                    }
+                } catch (e) {}
+            });
+        }
+        const grid = document.getElementById('slideTableGrid');
+        if (grid && grid.dataset.ready !== 'true') {
+            grid.dataset.ready = 'true';
+            let chosen = { rows: 3, cols: 3 };
+            let preview = { rows: 3, cols: 3 };
+            const label = document.getElementById('slideTableGridLabel');
+            const paint = () => {
+                grid.querySelectorAll('.slide-table-grid-cell').forEach((cell) => {
+                    const r = parseInt(cell.dataset.r, 10);
+                    const c = parseInt(cell.dataset.c, 10);
+                    cell.classList.toggle('hover', r <= preview.rows && c <= preview.cols);
+                    cell.classList.toggle('selected', r <= chosen.rows && c <= chosen.cols);
+                });
+                if (label) label.textContent = `${chosen.rows} × ${chosen.cols}`;
+                grid.dataset.rows = chosen.rows;
+                grid.dataset.cols = chosen.cols;
+            };
+            for (let r = 1; r <= 8; r++) {
+                for (let c = 1; c <= 8; c++) {
+                    const cell = document.createElement('button');
+                    cell.type = 'button';
+                    cell.className = 'slide-table-grid-cell';
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    cell.setAttribute('aria-label', `${r} by ${c} table`);
+                    cell.addEventListener('mouseenter', () => { preview = { rows: r, cols: c }; paint(); });
+                    cell.addEventListener('focus', () => { preview = { rows: r, cols: c }; paint(); });
+                    cell.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        chosen = { rows: r, cols: c };
+                        preview = { ...chosen };
+                        paint();
+                    });
+                    cell.addEventListener('dblclick', (e) => {
+                        e.preventDefault();
+                        chosen = { rows: r, cols: c };
+                        preview = { ...chosen };
+                        paint();
+                        this.closeTableInsertModal();
+                        this.insertSlideTable(r, c);
+                    });
+                    grid.appendChild(cell);
+                }
+            }
+            grid.addEventListener('mouseleave', () => { preview = { ...chosen }; paint(); });
+            paint();
+        }
+
+        const strip = document.getElementById('tblStyleStrip');
+        if (strip && strip.dataset.ready !== 'true') {
+            strip.dataset.ready = 'true';
+            const wrap = document.getElementById('tblStyleWrap');
+            const popup = document.getElementById('tblStylePopup');
+            SLIDE_TABLE_PRESETS.slice(0, 6).forEach((preset) => {
+                const btn = this._buildSlideTdThumb(preset, false);
+                btn.addEventListener('click', () => this._tableSetStyle(preset.id));
+                strip.appendChild(btn);
+            });
+
+            const more = document.createElement('button');
+            more.className = 'slide-td-more';
+            more.type = 'button';
+            more.title = 'Browse all table styles';
+            more.setAttribute('aria-haspopup', 'true');
+            more.setAttribute('aria-expanded', 'false');
+            more.innerHTML =
+                '<span class="slide-td-more-preview">' +
+                    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                        '<rect x="3" y="3" width="7" height="7" rx="1"/>' +
+                        '<rect x="14" y="3" width="7" height="7" rx="1"/>' +
+                        '<rect x="3" y="14" width="7" height="7" rx="1"/>' +
+                        '<rect x="14" y="14" width="7" height="7" rx="1"/>' +
+                    '</svg>' +
+                '</span>' +
+                '<span class="slide-td-more-label">More</span>';
+            more.addEventListener('click', (e) => { e.stopPropagation(); this._toggleTableStyleGallery(); });
+            if (wrap) wrap.appendChild(more);
+
+            if (popup) {
+                popup.innerHTML = '';
+                const header = document.createElement('div');
+                header.className = 'slide-td-gallery-header';
+                header.textContent = 'All Table Styles';
+                popup.appendChild(header);
+                const gridEl = document.createElement('div');
+                gridEl.className = 'slide-td-style-grid';
+                SLIDE_TABLE_PRESETS.forEach((preset) => {
+                    const cellWrap = document.createElement('button');
+                    cellWrap.type = 'button';
+                    cellWrap.className = 'slide-td-style-cell';
+                    cellWrap.appendChild(this._buildSlideTdThumb(preset, true));
+                    const name = document.createElement('div');
+                    name.className = 'slide-td-style-name';
+                    name.textContent = preset.name;
+                    cellWrap.appendChild(name);
+                    cellWrap.addEventListener('click', () => {
+                        this._toggleTableStyleGallery(false);
+                        this._tableSetStyle(preset.id);
+                    });
+                    gridEl.appendChild(cellWrap);
+                });
+                popup.appendChild(gridEl);
+                popup.addEventListener('mousedown', (e) => {
+                    if (e.target.closest && e.target.closest('button')) e.preventDefault();
+                });
+            }
+
+            document.addEventListener('mousedown', (e) => {
+                if (!this._tdGalleryOpen) return;
+                const pop = document.getElementById('tblStylePopup');
+                const wr = document.getElementById('tblStyleWrap');
+                if ((pop && pop.contains(e.target)) || (wr && wr.contains(e.target))) return;
+                this._toggleTableStyleGallery(false);
+            }, true);
+            window.addEventListener('resize', () => {
+                if (this._tdGalleryOpen) this._toggleTableStyleGallery(false);
+            });
+        }
+
+        document.getElementById('insertTableBtn')?.addEventListener('click', () => this.openTableInsertModal());
+        document.getElementById('tableInsertCancel')?.addEventListener('click', () => this.closeTableInsertModal());
+        document.getElementById('tableInsertConfirm')?.addEventListener('click', () => {
+            const g = document.getElementById('slideTableGrid');
+            const rows = clamp(parseInt(g?.dataset.rows || '3', 10) || 3, 1, 8);
+            const cols = clamp(parseInt(g?.dataset.cols || '3', 10) || 3, 1, 8);
+            this.closeTableInsertModal();
+            this.insertSlideTable(rows, cols);
+        });
+        document.getElementById('tableInsertModal')?.addEventListener('mousedown', (e) => {
+            if (e.target && e.target.id === 'tableInsertModal') this.closeTableInsertModal();
+        });
+
+        document.getElementById('tblHeaderRow')?.addEventListener('click', () => this._tableToggleOption('headerRow'));
+        document.getElementById('tblBandedRows')?.addEventListener('click', () => this._tableToggleOption('bandedRows'));
+
+        document.querySelectorAll('[data-borders]').forEach((btn) => {
+            btn.addEventListener('click', () => this._tableSetBorders(btn.dataset.borders));
+        });
+        document.querySelectorAll('#tblShadeDropdown .ms-dropdown-item[data-value]').forEach((item) => {
+            item.addEventListener('click', () => {
+                this._closePortal(false);
+                this._tableSetCell('fill', item.dataset.value || '');
+            });
+        });
+        document.querySelectorAll('#tblBorderColorDropdown .ms-dropdown-item[data-value]').forEach((item) => {
+            item.addEventListener('click', () => {
+                this._closePortal(false);
+                this._tableMutate((el) => {
+                    el.borderColor = item.dataset.value;
+                    if (!el.borders || el.borders === 'none') el.borders = 'all';
+                });
+            });
+        });
+        document.querySelectorAll('[data-align]').forEach((btn) => {
+            btn.addEventListener('click', () => this._tableSetCell('align', btn.dataset.align));
+        });
+        document.querySelectorAll('[data-valign]').forEach((btn) => {
+            btn.addEventListener('click', () => this._tableSetCell('valign', btn.dataset.valign));
+        });
+    }
+
+    _buildSlideTdThumb(preset, asDiv) {
+        const card = document.createElement(asDiv ? 'div' : 'button');
+        if (!asDiv) card.type = 'button';
+        card.className = 'slide-td-style';
+        card.dataset.style = preset.id;
+        card.title = preset.name;
+        card.setAttribute('aria-label', preset.name);
+
+        const mini = document.createElement('table');
+        mini.className = 'slide-td-mini';
+        mini.setAttribute('aria-hidden', 'true');
+        const bc = preset.border || '#d0d5dd';
+        for (let r = 0; r < 4; r++) {
+            const tr = document.createElement('tr');
+            for (let c = 0; c < 3; c++) {
+                const td = document.createElement('td');
+                const bg = r === 0
+                    ? (preset.headerFill || '#ffffff')
+                    : (r === 2 ? (preset.bandFill || '#ffffff') : '#ffffff');
+                td.style.cssText =
+                    `background-color:${bg};` +
+                    `border-top:${r === 0 ? '1.5' : '1'}px solid ${bc};` +
+                    `border-bottom:${r === 3 ? '1.5' : '1'}px solid ${bc};` +
+                    `border-left:1px solid ${bc};border-right:1px solid ${bc};`;
+                tr.appendChild(td);
+            }
+            mini.appendChild(tr);
+        }
+        card.appendChild(mini);
+        return card;
+    }
+
+    _toggleTableStyleGallery(force) {
+        const popup = document.getElementById('tblStylePopup');
+        const wrap = document.getElementById('tblStyleWrap');
+        if (!popup || !wrap) return;
+        const want = force !== undefined ? !!force : !this._tdGalleryOpen;
+        if (want === !!this._tdGalleryOpen) return;
+        this._tdGalleryOpen = want;
+        const moreBtn = wrap.querySelector('.slide-td-more');
+        if (moreBtn) moreBtn.setAttribute('aria-expanded', want ? 'true' : 'false');
+        if (want) {
+            this._closePortal(false);
+            const anchor = moreBtn || document.getElementById('tblStyleStrip');
+            const r = anchor.getBoundingClientRect();
+            document.body.appendChild(popup);
+            popup.style.cssText = 'position:fixed;display:block;visibility:hidden;z-index:900;left:' + r.left + 'px;top:' + (r.bottom + 6) + 'px;';
+            const w = popup.offsetWidth;
+            const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+            popup.style.cssText = 'position:fixed;display:block;z-index:900;left:' + left + 'px;top:' +
+                (r.bottom + 6) + 'px;animation:dropdownFadeIn 0.18s ease;';
+            const el = this._tableSelectedEl();
+            if (el) this._syncTableDesignControls(el);
+        } else {
+            popup.style.cssText = '';
+            wrap.appendChild(popup);
+        }
+    }
+
+    openTableInsertModal() {
+        const modal = document.getElementById('tableInsertModal');
+        if (!modal) return;
+        modal.classList.add('show');
+    }
+
+    closeTableInsertModal() {
+        const modal = document.getElementById('tableInsertModal');
+        if (!modal || !modal.classList.contains('show')) return;
+        modal.classList.add('closing');
+        setTimeout(() => {
+            modal.classList.remove('show');
+            modal.classList.remove('closing');
+        }, 220);
+    }
+
+    setupTableToolbar() {
+        const bar = document.getElementById('slideTableToolbar');
+        if (!bar || bar.dataset.ready === 'true') return;
+        bar.dataset.ready = 'true';
+        bar.addEventListener('mousedown', (e) => e.preventDefault());
+        bar.querySelectorAll('[data-table-action]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                const action = btn.dataset.tableAction;
+                if (action === 'rowAbove') this._tableInsertRow('above');
+                else if (action === 'rowBelow') this._tableInsertRow('below');
+                else if (action === 'rowDelete') this._tableDeleteRow();
+                else if (action === 'colLeft') this._tableInsertCol('left');
+                else if (action === 'colRight') this._tableInsertCol('right');
+                else if (action === 'colDelete') this._tableDeleteCol();
+                requestAnimationFrame(() => this._positionTableToolbar());
+            });
+        });
+        const reposition = () => this._positionTableToolbar();
+        window.addEventListener('resize', reposition);
+        document.addEventListener('scroll', reposition, true);
+    }
+
+    _syncTableToolbar() {
+        const bar = document.getElementById('slideTableToolbar');
+        if (!bar) return;
+        const id = this.editingId || this.selectedId;
+        const el = id ? this.getElement(id) : null;
+        const show = !!(this.pres && el && el.type === 'table' && !this.isPresenting);
+        bar.classList.toggle('show', show);
+        if (!show && this._tdGalleryOpen) this._toggleTableStyleGallery(false);
+        if (show) this._positionTableToolbar();
+    }
+
+    _positionTableToolbar() {
+        const bar = document.getElementById('slideTableToolbar');
+        if (!bar || !bar.classList.contains('show')) return;
+        const id = this.editingId || this.selectedId;
+        const domEl = id ? document.getElementById(`el-${id}`) : null;
+        if (!domEl) return;
+        const rect = domEl.getBoundingClientRect();
+        if (!rect.width && !rect.height) return;
+        const bw = bar.offsetWidth || 270;
+        const bh = bar.offsetHeight || 46;
+        let left = rect.left + Math.max(0, Math.min(16, rect.width / 2 - bw / 2));
+        left = Math.max(8, Math.min(left, window.innerWidth - bw - 8));
+        let top = rect.top - bh - 10;
+        if (top < 8) top = rect.bottom + 10;
+        if (top + bh > window.innerHeight - 8) top = Math.max(8, window.innerHeight - bh - 8);
+        bar.style.left = `${Math.round(left)}px`;
+        bar.style.top = `${Math.round(top)}px`;
+    }
+
     renderCanvas() {
         const canvas = document.getElementById('slideCanvas');
         if (!canvas) return;
@@ -2367,6 +3258,8 @@ class SlidesApp {
             
             content.addEventListener('blur', () => this.saveSelection());
             div.appendChild(content);
+        } else if (el.type === 'table') {
+            this._renderTableInto(div, el);
         } else if (el.type === 'shape') {
             
             if (el.shape === 'icon') {
@@ -2639,6 +3532,8 @@ class SlidesApp {
             domEl.style.backgroundColor = el.highlight || 'transparent';
             const c = domEl.querySelector('.text-content');
             if (c && this.editingId !== id) c.innerHTML = sanitizeUserHtml(el.html) || '';
+        } else if (el.type === 'table') {
+            this._renderTableInto(domEl, el);
         } else if (el.type === 'shape') {
             if (el.shape === 'icon') {
                 domEl.innerHTML = sanitizeUserHtml(el.svg) || '';
@@ -2953,6 +3848,7 @@ class SlidesApp {
             if (!this.drag) return;
             this._updateLinkedCommentPins(this.drag.id);
             this._updateLinkBadge(this.drag.id);
+            this._positionTableToolbar();
             this.updateStatusBar();
         });
     }
@@ -3162,11 +4058,18 @@ class SlidesApp {
                 d.style.fontFamily = fontStack(el.fontFamily || 'DM Sans');
                 d.style.fontSize = (el.fontSize || 24) + 'px';
                 d.style.color = el.color || '#1a1a1a';
+                d.style.textAlign = el.textAlign || 'left';
                 d.style.fontWeight = el.bold ? '700' : '400';
+                d.style.fontStyle = el.italic ? 'italic' : 'normal';
+                d.style.textDecoration = el.underline ? 'underline' : 'none';
+                d.style.lineHeight = '1.3';
                 d.style.backgroundColor = el.highlight || 'transparent';
                 d.style.padding = '8px 10px';
                 d.style.wordBreak = 'break-word';
+                d.style.whiteSpace = 'pre-wrap';
                 d.innerHTML = sanitizeUserHtml(el.html) || '';
+            } else if (el.type === 'table') {
+                d.appendChild(this._buildTableDOM(el));
             } else if (el.type === 'shape') {
                 if (el.shape === 'icon') {
                     d.innerHTML = sanitizeUserHtml(el.svg) || '';
@@ -3954,7 +4857,7 @@ class SlidesApp {
             caret.collapse(true);
             sel.removeAllRanges();
             sel.addRange(caret);
-            const host = caretSpan.closest ? caretSpan.closest('.text-content') : null;
+            const host = caretSpan.closest ? caretSpan.closest('.text-content, .slide-table-cell') : null;
             if (host) {
                 const cleanup = () => {
                     host.removeEventListener('input', cleanup);
@@ -4071,14 +4974,34 @@ class SlidesApp {
 
     _selectionComputed(prop) {
         if (!this.editingId) return '';
-        const content = document.getElementById(`el-${this.editingId}`)?.querySelector('.text-content');
-        if (!content) return '';
-        let node = null;
+        const host = document.getElementById(`el-${this.editingId}`);
+        if (!host) return '';
+        const inEditable = (n) => {
+            if (!n || !host.contains(n)) return false;
+            const e = n.nodeType === Node.ELEMENT_NODE ? n : n.parentElement;
+            return !!(e && e.closest && e.closest('.text-content, .slide-table-cell'));
+        };
+        let range = null;
         const sel = window.getSelection();
-        if (sel && sel.rangeCount && content.contains(sel.anchorNode)) {
-            node = sel.anchorNode;
-        } else if (this.savedSelection && content.contains(this.savedSelection.startContainer)) {
-            node = this.savedSelection.startContainer;
+        if (sel && sel.rangeCount && inEditable(sel.anchorNode)) {
+            range = sel.getRangeAt(0);
+        } else if (this.savedSelection && inEditable(this.savedSelection.startContainer)) {
+            range = this.savedSelection;
+        } else if (this._tableSelRange && inEditable(this._tableSelRange.startContainer)) {
+            range = this._tableSelRange;
+        }
+        if (!range) return '';
+        let node = range.startContainer;
+        if (!range.collapsed && node) {
+            const startEl = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+            const root = startEl && startEl.closest ? startEl.closest('.text-content, .slide-table-cell') : null;
+            if (root) {
+                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+                let n;
+                while ((n = walker.nextNode())) {
+                    if (n.nodeValue && n.nodeValue.length && (range.intersectsNode ? range.intersectsNode(n) : true)) { node = n; break; }
+                }
+            }
         }
         if (!node) return '';
         const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
@@ -4105,16 +5028,27 @@ class SlidesApp {
 
     _selectionTint(prop) {
         if (!this.editingId) return '';
-        const content = document.getElementById(`el-${this.editingId}`)?.querySelector('.text-content');
-        if (!content) return '';
+        const host = document.getElementById(`el-${this.editingId}`);
+        if (!host) return '';
+        const inEditable = (n) => {
+            if (!n || !host.contains(n)) return false;
+            const e = n.nodeType === Node.ELEMENT_NODE ? n : n.parentElement;
+            return !!(e && e.closest && e.closest('.text-content, .slide-table-cell'));
+        };
         let range = null;
         const sel = window.getSelection();
-        if (sel && sel.rangeCount && content.contains(sel.anchorNode)) {
+        if (sel && sel.rangeCount && inEditable(sel.anchorNode)) {
             range = sel.getRangeAt(0);
-        } else if (this.savedSelection && content.contains(this.savedSelection.startContainer)) {
+        } else if (this.savedSelection && inEditable(this.savedSelection.startContainer)) {
             range = this.savedSelection;
+        } else if (this._tableSelRange && inEditable(this._tableSelRange.startContainer)) {
+            range = this._tableSelRange;
         }
         if (!range) return '';
+        const startEl = range.startContainer && range.startContainer.nodeType === Node.ELEMENT_NODE
+            ? range.startContainer : (range.startContainer ? range.startContainer.parentElement : null);
+        const content = startEl && startEl.closest ? startEl.closest('.text-content, .slide-table-cell') : null;
+        if (!content) return '';
 
         let nodes = [];
         const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, null);
@@ -4415,16 +5349,17 @@ class SlidesApp {
         const tabs = document.querySelectorAll('.ribbon-tab[data-tab]');
         const targetTab = document.querySelector(`.ribbon-tab[data-tab="${target}"]`);
         if (!targetTab) return;
+        const seq = (this._tabSwitchSeq = (this._tabSwitchSeq || 0) + 1);
 
         if (target === 'file') {
-            
-            const activePanel = document.querySelector('.ribbon-panel.active');
-            if (activePanel) {
-                activePanel.classList.add('blur-out');
-                activePanel.classList.remove('active');
-                activePanel.addEventListener('transitionend', function handler() {
-                    activePanel.removeEventListener('transitionend', handler);
-                    activePanel.classList.remove('blur-out');
+            const actives = Array.from(document.querySelectorAll('.ribbon-panel.active'));
+            actives.forEach(p => p.classList.remove('active'));
+            const firstActive = actives[0] || null;
+            if (firstActive) {
+                firstActive.classList.add('blur-out');
+                firstActive.addEventListener('transitionend', function handler() {
+                    firstActive.removeEventListener('transitionend', handler);
+                    firstActive.classList.remove('blur-out');
                 });
             }
             tabs.forEach(t => t.classList.toggle('active', t === targetTab));
@@ -4439,33 +5374,32 @@ class SlidesApp {
             return;
         }
 
-        const currentPanel = document.querySelector('.ribbon-panel.active');
         const targetPanel = document.querySelector(`.ribbon-panel[data-panel="${target}"]`);
+        const actives = Array.from(document.querySelectorAll('.ribbon-panel.active'));
 
-        
-        if (currentPanel && currentPanel === targetPanel) {
+        if (actives.length === 1 && actives[0] === targetPanel) {
             this._activeTab = target;
             this._updateRibbonTabIndicator();
             return;
         }
 
-        
-        
         tabs.forEach(t => t.classList.toggle('active', t === targetTab));
         this._activeTab = target;
         this._updateRibbonTabIndicator();
 
-        
         const doSwitch = () => {
-            
-            currentPanel.classList.remove('blur-out');
-            
+            if (seq !== this._tabSwitchSeq) return;
+            document.querySelectorAll('.ribbon-panel.active, .ribbon-panel.blur-out').forEach(p => {
+                p.classList.remove('active');
+                p.classList.remove('blur-out');
+            });
             if (targetPanel) targetPanel.classList.add('active');
             this._closePortal(false);
         };
 
-        if (currentPanel) {
-            
+        const currentPanel = actives[0] || document.querySelector('.ribbon-panel.blur-out');
+
+        if (currentPanel && currentPanel !== targetPanel) {
             currentPanel.classList.add('blur-out');
             currentPanel.classList.remove('active');
 
@@ -4475,19 +5409,13 @@ class SlidesApp {
             };
             currentPanel.addEventListener('transitionend', onBlurred);
 
-            
             setTimeout(() => {
-                if (currentPanel.classList.contains('blur-out')) {
+                if (seq === this._tabSwitchSeq && currentPanel.classList.contains('blur-out')) {
                     doSwitch();
                 }
             }, 220);
         } else {
-            
-            if (targetPanel) targetPanel.classList.add('active');
-            tabs.forEach(t => t.classList.toggle('active', t === targetTab));
-            this._activeTab = target;
-            this._closePortal(false);
-            this._updateRibbonTabIndicator();
+            doSwitch();
         }
     }
 
@@ -7781,6 +8709,7 @@ class SlidesApp {
         const isText  = el?.type === 'text';
         const isShape = el?.type === 'shape';
         const isImg   = el?.type === 'image';
+        const isTable = el?.type === 'table';
         const hasEl   = !!el;
         const setRibbonGroupEnabled = (group, enabled) => {
             if (!group) return;
@@ -7796,13 +8725,13 @@ class SlidesApp {
         
         const tfg = document.getElementById('textFormatGroup');
         if (tfg) {
-            setRibbonGroupEnabled(tfg, isText);
+            setRibbonGroupEnabled(tfg, isText || isTable);
         }
 
         
         const pg = document.getElementById('paragraphGroup');
         if (pg) {
-            setRibbonGroupEnabled(pg, isText);
+            setRibbonGroupEnabled(pg, isText || isTable);
         }
 
         
@@ -7846,6 +8775,27 @@ class SlidesApp {
                     restoreBtn?.click();
                 }
                 imageTab.setAttribute('hidden', '');
+            }
+        }
+
+        const tableTab = document.getElementById('tableDesignTab');
+        if (tableTab) {
+            const wasHidden = tableTab.hasAttribute('hidden');
+            if (isTable) {
+                tableTab.removeAttribute('hidden');
+                
+                if (wasHidden && this._activeTab !== 'table-design') {
+                    this._previousTab = this._activeTab;
+                    tableTab.click();
+                }
+                this._syncTableDesignControls(el);
+            } else {
+                
+                if (this._activeTab === 'table-design') {
+                    const restoreBtn = document.querySelector(`.ribbon-tab[data-tab="${this._ribbonRestoreTab()}"]`);
+                    restoreBtn?.click();
+                }
+                tableTab.setAttribute('hidden', '');
             }
         }
 
@@ -7917,11 +8867,56 @@ class SlidesApp {
             this._syncColorDropdown(document.getElementById('highlightColorDropdown'), highlightTint);
         }
 
-        
-        if (!isText) {
+        if (isTable) {
+            const editingTable = this.editingId === el.id;
+            if (editingTable) {
+                const weight = this._selectionComputed('fontWeight');
+                const decoration = this._selectionComputed('textDecoration') || '';
+                document.getElementById('boldBtn')?.classList.toggle('active', weight === 'bold' || parseInt(weight, 10) >= 600);
+                document.getElementById('italicBtn')?.classList.toggle('active', this._selectionComputed('fontStyle') === 'italic');
+                document.getElementById('underlineBtn')?.classList.toggle('active', decoration.includes('underline'));
+            } else {
+                document.getElementById('boldBtn')?.classList.toggle('active', !!el.bold);
+                document.getElementById('italicBtn')?.classList.toggle('active', !!el.italic);
+                document.getElementById('underlineBtn')?.classList.toggle('active', !!el.underline);
+            }
+
+            const ffDd2 = document.getElementById('fontFamilyDropdown');
+            const ffVal2 = ffDd2?.querySelector('.dropdown-value');
+            if (ffVal2) {
+                const ff2 = (editingTable && this._selectionComputed('fontFamily')) || el.fontFamily || 'DM Sans';
+                ffVal2.textContent = this._fontLabelFor(ffDd2, ff2);
+            }
+
+            const fsVal2 = document.getElementById('fontSizeDropdown')?.querySelector('.dropdown-value');
+            if (fsVal2) {
+                let fs2 = el.fontSize || 16;
+                if (editingTable) {
+                    const live2 = parseFloat(this._selectionComputed('fontSize'));
+                    if (isFinite(live2) && live2 > 0) fs2 = Math.round(live2 * 10) / 10;
+                }
+                fsVal2.textContent = fs2;
+            }
+
+            const tblTint = editingTable ? (this._selectionTint('color') || el.color || '') : (el.color || '');
+            this._syncColorDropdown(document.getElementById('fontColorDropdown'), tblTint);
+            this._syncColorDropdown(document.getElementById('highlightColorDropdown'), editingTable ? (this._selectionTint('backgroundColor') || '') : '');
+
+            const coord = this._tableActiveCoord(el);
+            const cellData = this._tableCellData(el, coord.r, coord.c) || {};
+            const align = cellData.align || ((el.headerRow && coord.r === 0) ? 'center' : 'left');
+            document.getElementById('alignLeftBtn')?.classList.toggle('active', align === 'left');
+            document.getElementById('alignCenterBtn')?.classList.toggle('active', align === 'center');
+            document.getElementById('alignRightBtn')?.classList.toggle('active', align === 'right');
+        }
+
+        if (!isText && !isTable) {
             document.getElementById('alignLeftBtn')?.classList.remove('active');
             document.getElementById('alignCenterBtn')?.classList.remove('active');
             document.getElementById('alignRightBtn')?.classList.remove('active');
+            document.getElementById('boldBtn')?.classList.remove('active');
+            document.getElementById('italicBtn')?.classList.remove('active');
+            document.getElementById('underlineBtn')?.classList.remove('active');
         }
 
         if (isShape) {
@@ -7956,6 +8951,7 @@ class SlidesApp {
         }
 
         this.updateListRollStates();
+        this._syncTableToolbar();
     }
 
     updateStatusBar() {
@@ -8047,6 +9043,14 @@ class SlidesApp {
                     svgContent += `<g transform="translate(${el.x},${el.y}) scale(${el.w/100},${el.h/100})" opacity="${el.opacity || 1}">${shapeSvgContent.replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}</g>`;
                 } else if (el.type === 'image' && el.src) {
                     svgContent += `<image x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" href="${el.src}" opacity="${el.opacity || 1}"/>`;
+                } else if (el.type === 'table') {
+                    const holder = this._buildTableDOM(el);
+                    holder.style.cssText = 'position:relative;width:100%;height:100%;';
+                    const tbl = holder.querySelector('table');
+                    if (tbl) tbl.style.height = '100%';
+                    svgContent += `<foreignObject x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}">` +
+                        `<div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;">${holder.outerHTML}</div>` +
+                        `</foreignObject>`;
                 }
             });
 
@@ -8137,8 +9141,11 @@ class SlidesApp {
             if (es) es.style.display = 'none';
             
             if (pn) pn.classList.remove('visible');
-            
-            
+
+            this._closePortal(false);
+            document.getElementById('slideTableToolbar')?.classList.remove('show');
+            if (this._tdGalleryOpen) this._toggleTableStyleGallery(false);
+
             this.toggleAnimationPane(false);
             this.renderWelcomeCards();
         } else {
@@ -8154,6 +9161,8 @@ class SlidesApp {
             
             
             if (es) es.style.display = 'flex';
+
+            this._syncTableToolbar();
         }
     }
 
@@ -8253,6 +9262,7 @@ class SlidesApp {
         if (!this.pres || this.pres.slides.length === 0) return;
         this.presentIdx = clamp(fromSlide, 0, this.pres.slides.length - 1);
         this.isPresenting = true;
+        document.getElementById('slideTableToolbar')?.classList.remove('show');
 
         const overlay = document.getElementById('presentOverlay');
         if (!overlay) return;
@@ -8406,6 +9416,7 @@ class SlidesApp {
     endPresentation() {
         this._collapseExpandedVideo();
         this.isPresenting = false;
+        this._syncTableToolbar();
         
         
         
@@ -8568,17 +9579,20 @@ class SlidesApp {
                 d.style.fontStyle = el.italic ? 'italic' : 'normal';
                 d.style.textDecoration = el.underline ? 'underline' : 'none';
                 d.style.textAlign = el.textAlign || 'left';
+                d.style.lineHeight = '1.3';
                 d.style.backgroundColor = el.highlight || 'transparent';
                 d.style.padding = '8px 10px';
                 d.style.wordBreak = 'break-word';
                 d.style.whiteSpace = 'pre-wrap';
                 d.innerHTML = sanitizeUserHtml(el.html) || '';
-                
+
                 if (el.link) {
                     d.style.color = '#2563eb';
                     d.style.textDecoration = 'underline';
                     d.style.cursor = 'pointer';
                 }
+            } else if (el.type === 'table') {
+                d.appendChild(this._buildTableDOM(el));
             } else if (el.type === 'shape') {
                 if (el.shape === 'icon') {
                     d.innerHTML = sanitizeUserHtml(el.svg) || '';
@@ -9011,6 +10025,42 @@ class SlidesApp {
                                 fill: fillColor ? { color: fillColor } : { type: 'none' },
                             });
                         }
+                    } else if (el.type === 'table') {
+                        const preset = slideTablePreset(el.style);
+                        const tableRows = (el.rows || []).map((row, ri) => (row || []).map((cell, ci) => {
+                            const isHeader = !!el.headerRow && ri === 0;
+                            let fill = cell.fill || '';
+                            if (!fill && isHeader) fill = preset.headerFill || '';
+                            if (!fill && el.bandedRows && preset.bandFill) {
+                                const bodyIdx = ri - (el.headerRow ? 1 : 0);
+                                if (bodyIdx >= 0 && bodyIdx % 2 === 1) fill = preset.bandFill;
+                            }
+                            const opts = {
+                                bold: isHeader,
+                                align: cell.align || (isHeader ? 'center' : 'left'),
+                                valign: cell.valign || 'middle',
+                            };
+                            if (fill) opts.fill = { color: fill.replace('#', '') };
+                            const ink = cell.color || (isHeader && preset.headerInk ? preset.headerInk : (el.color || '#1f2937'));
+                            if (ink) opts.color = ink.replace('#', '');
+                            return { text: htmlToText(cell.html || '') || ' ', options: opts };
+                        }));
+                        try {
+                            s.addTable(tableRows, {
+                                x, y, w, h,
+                                ...((Array.isArray(el.colWidths) && el.colWidths.length && tableRows[0] && el.colWidths.length === tableRows[0].length)
+                                    ? { colW: el.colWidths.map((f) => Math.max(0.05, Number(f) * w)) }
+                                    : {}),
+                                fontFace: el.fontFamily || 'Arial',
+                                fontSize: Math.max(6, Math.round((Number(el.fontSize) || 16) * 0.75)),
+                                border: el.borders === 'none'
+                                    ? { type: 'none' }
+                                    : { type: 'solid', color: (el.borderColor || preset.border || '#d0d5dd').replace('#', ''), pt: Math.max(1, Number(el.borderWidth) || 1) },
+                                autoPage: false,
+                            });
+                        } catch (e) {
+                            console.warn('PPTX table export failed:', e);
+                        }
                     } else if (el.type === 'image') {
                         s.addImage({ data: el.src, x, y, w, h, rotate: rot });
                     }
@@ -9199,6 +10249,11 @@ class SlidesApp {
                     }
                 }
                 const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+                const alphaNode = Array.from(node.children).find((m) => m.localName === 'alpha');
+                if (alphaNode) {
+                    const a = parseInt(alphaNode.getAttribute('val') || '100000', 10) / 100000;
+                    if (a < 1) return `rgba(${clamp(r)},${clamp(g)},${clamp(b)},${Math.round(a * 100) / 100})`;
+                }
                 return '#' + [r, g, b].map(v => clamp(v).toString(16).padStart(2, '0')).join('');
             }
 
@@ -10193,25 +11248,97 @@ let slideIndex = 0;
                         const g0 = transform({ x: off ? parseInt(off.getAttribute('x') || '0', 10) : 0, y: off ? parseInt(off.getAttribute('y') || '0', 10) : 0, cx: ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 0, cy: ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 0, rot: 0 });
                         const tbl = node.getElementsByTagNameNS('*', 'tbl')[0];
                         if (tbl && off && ext) {
-                            const texts = [];
-                            const rows = tbl.getElementsByTagNameNS('*', 'tr');
-                            for (const tr of Array.from(rows)) {
-                                const cells = tr.getElementsByTagNameNS('*', 'tc');
-                                const rowText = Array.from(cells).map(tc => {
+                            const tblPr = tbl.getElementsByTagNameNS('*', 'tblPr')[0];
+                            const firstRowAttr = tblPr ? tblPr.getAttribute('firstRow') : null;
+                            const bandRowAttr = tblPr ? tblPr.getAttribute('bandRow') : null;
+                            const gridCols = Array.from(tbl.getElementsByTagNameNS('*', 'gridCol'))
+                                .map((g) => parseInt(g.getAttribute('w') || '0', 10))
+                                .filter((w) => w > 0);
+                            const directSolidFill = (node) => node ? (Array.from(node.children).find((c) => c.localName === 'solidFill') || null) : null;
+                            const importedRows = [];
+                            let importedFontPx = 0;
+                            let bodyFontPx = 0;
+                            let importedRowHEmu = 0;
+                            const trs = tbl.getElementsByTagNameNS('*', 'tr');
+                            let rowIdx = 0;
+                            for (const tr of Array.from(trs)) {
+                                importedRowHEmu += parseInt(tr.getAttribute('h') || '0', 10) || 0;
+                                const tcs = tr.getElementsByTagNameNS('*', 'tc');
+                                const row = [];
+                                for (const tc of Array.from(tcs)) {
                                     const txBody = tc.getElementsByTagNameNS('*', 'txBody')[0];
-                                    if (!txBody) return '';
-                                    const ps = txBody.getElementsByTagNameNS('*', 'p');
-                                    return Array.from(ps).map(p => {
-                                        const rs = p.getElementsByTagNameNS('*', 'r');
-                                        return Array.from(rs).map(r => r.getElementsByTagNameNS('*', 't')[0]?.textContent || '').join('');
-                                    }).join(' ');
-                                }).join('\t');
-                                if (rowText.trim()) texts.push(rowText);
+                                    let cellHtml = '';
+                                    let cellColor = '';
+                                    let cellAlign = '';
+                                    if (txBody) {
+                                        const paragraphs = Array.from(txBody.getElementsByTagNameNS('*', 'p')).map((p) => {
+                                            const pPr = p.getElementsByTagNameNS('*', 'pPr')[0];
+                                            const algn = pPr ? String(pPr.getAttribute('algn') || '') : '';
+                                            if (!cellAlign && algn) {
+                                                if (algn === 'ctr') cellAlign = 'center';
+                                                else if (algn === 'r') cellAlign = 'right';
+                                                else if (algn === 'just') cellAlign = 'justify';
+                                            }
+                                            const rs = p.getElementsByTagNameNS('*', 'r');
+                                            return Array.from(rs).map((r) => {
+                                                const t = r.getElementsByTagNameNS('*', 't')[0];
+                                                let html = escapeHtml(t ? t.textContent : '');
+                                                const rPr = r.getElementsByTagNameNS('*', 'rPr')[0];
+                                                if (rPr) {
+                                                    if (rPr.getAttribute('b') === '1') html = `<b>${html}</b>`;
+                                                    if (rPr.getAttribute('i') === '1') html = `<i>${html}</i>`;
+                                                    if (rPr.getAttribute('u') && rPr.getAttribute('u') !== 'none') html = `<u>${html}</u>`;
+                                                    const sz = parseInt(rPr.getAttribute('sz') || '0', 10);
+                                                    if (sz > 0) {
+                                                        const px = clamp(Math.round((sz / 100) * (96 / 72) * scale), 8, 96);
+                                                        if (!importedFontPx) importedFontPx = px;
+                                                        if (rowIdx > 0 && !bodyFontPx) bodyFontPx = px;
+                                                    }
+                                                    if (!cellColor) {
+                                                        const rc = resolveColor(directSolidFill(rPr));
+                                                        if (rc) cellColor = rc;
+                                                    }
+                                                }
+                                                return html;
+                                            }).join('');
+                                        });
+                                        cellHtml = paragraphs.filter((p, i) => p || i < paragraphs.length - 1).join('<br>');
+                                    }
+                                    const tcPr = tc.getElementsByTagNameNS('*', 'tcPr')[0];
+                                    const fill = resolveColor(directSolidFill(tcPr)) || '';
+                                    const cell = makeTableCell(cellHtml);
+                                    cell.fill = fill && fill.toLowerCase() !== '#ffffff' ? fill : '';
+                                    if (cellColor) cell.color = cellColor;
+                                    if (cellAlign) cell.align = cellAlign;
+                                    if (!cell.color && cell.fill && /^#[0-9a-f]{6}$/i.test(cell.fill)) {
+                                        const r8 = parseInt(cell.fill.slice(1, 3), 16), g8 = parseInt(cell.fill.slice(3, 5), 16), b8 = parseInt(cell.fill.slice(5, 7), 16);
+                                        const lum = (0.299 * r8 + 0.587 * g8 + 0.114 * b8) / 255;
+                                        if (lum < 0.55) cell.color = '#ffffff';
+                                    }
+                                    row.push(cell);
+                                }
+                                importedRows.push(row);
+                                rowIdx++;
                             }
-                            if (texts.length) {
-                                const el = makeTextEl(emuToX(g0.x), emuToY(g0.y), emuToW(g0.cx), emuToH(g0.cy));
-                                el.html = texts.map(t => `<p>${escapeHtml(t)}</p>`).join('');
-                                el.fontSize = clamp(14, 8, 200);
+                            if (importedRows.length) {
+                                const maxCols = Math.max(1, importedRows.reduce((m, r) => Math.max(m, r.length), 1));
+                                importedRows.forEach((r) => {
+                                    while (r.length < maxCols) r.push(makeTableCell(''));
+                                });
+                                const frameW = emuToW(g0.cx);
+                                const frameH = emuToH(g0.cy);
+                                const needH = importedRowHEmu > 0 ? Math.round(emuToH(importedRowHEmu) * 1.1) : 0;
+                                const el = makeTableEl(importedRows.length, maxCols, emuToX(g0.x), emuToY(g0.y), frameW, Math.max(frameH, needH));
+                                el.rows = importedRows;
+                                el.style = 'plain';
+                                el.headerRow = firstRowAttr === '0' ? false : true;
+                                el.bandedRows = bandRowAttr === '1';
+                                el.fontSize = bodyFontPx || importedFontPx || 14;
+                                el.cellPad = 4;
+                                if (gridCols.length === maxCols) {
+                                    const sumW = gridCols.reduce((a, b) => a + b, 0);
+                                    if (sumW > 0) el.colWidths = gridCols.map((w) => w / sumW);
+                                }
                                 el.z = zCounter++;
                                 slide.elements.push(el);
                             }

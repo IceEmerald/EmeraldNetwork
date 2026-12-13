@@ -5863,6 +5863,14 @@ body.light-mode .esapp-card:hover {
     flex-shrink: 0;
 }
 
+.esapp-card--imported {
+    border-color: color-mix(in srgb, var(--esapp-accent, rgb(76, 175, 125)) 35%, var(--border));
+}
+
+.esapp-card--imported .esapp-card-arrow {
+    color: var(--esapp-accent, rgb(76, 175, 125));
+}
+
 .esapp-card--error {
     cursor: default;
     border-color: rgba(217, 48, 37, 0.25);

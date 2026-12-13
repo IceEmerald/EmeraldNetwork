@@ -1101,6 +1101,7 @@
         flex-direction: column;
         gap: 20px;
         flex: 1;
+        min-height: 0;
         overflow: hidden;
     }
     .section-title {
@@ -1153,6 +1154,10 @@
         overflow-y: auto;
         overflow-x: hidden;
         padding-right: 8px;
+        align-content: start;
+        grid-auto-rows: max-content;
+        flex: 1 1 0%;
+        min-height: 0;
     }
     .notes-list-display::-webkit-scrollbar {
         width: 8px;
@@ -1183,6 +1188,7 @@
         position: relative;
         overflow: hidden;
         min-height: 120px;
+        min-width: 0;
     }
     .note-card.pink {
         background: #ffe4e1;

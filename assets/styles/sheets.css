@@ -2691,6 +2691,7 @@ body.no-active-wb #app {
   display: flex;
   flex-direction: column;
   flex: 1 1 0%;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -2698,10 +2699,13 @@ body.no-active-wb #app {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 20px;
-  overflow: hidden auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 8px;
   align-content: start;
+  grid-auto-rows: max-content;
   flex: 1 1 0%;
+  min-height: 0;
 }
 
 .sheet-list-display::-webkit-scrollbar { width: 8px; }
@@ -2721,6 +2725,7 @@ body.no-active-wb #app {
   backdrop-filter: blur(3px);
   box-shadow: rgba(0, 0, 0, 0.06) 0 2px 8px;
   animation: wbCardFadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  min-width: 0;
 }
 
 @keyframes wbCardFadeIn {
@@ -2769,10 +2774,10 @@ body.no-active-wb #app {
   border-radius: 2px;
   box-shadow: rgba(15, 23, 42, 0.05) 0 1px 6px;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  grid-template-rows: repeat(4, 1fr);
-  gap: 2px;
-  padding: 5px;
+  grid-template-columns: 14px repeat(8, minmax(0, 1fr));
+  grid-template-rows: 10px repeat(12, minmax(0, 1fr));
+  gap: 1px;
+  padding: 3px;
   overflow: hidden;
 }
 
@@ -2781,6 +2786,25 @@ body.no-active-wb #app {
   border-radius: 1px;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  padding: 1px 2px;
+  color: #263238;
+  font: 6px/1.2 Arial, sans-serif;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.wb-axis {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3f4f6;
+  color: #64748b;
+  font: 6px/1 Arial, sans-serif;
+  border: 1px solid rgba(15, 23, 42, .06);
 }
 
 .wb-cell.hdr { background: rgba(35, 154, 77, 0.22); border-color: transparent; }

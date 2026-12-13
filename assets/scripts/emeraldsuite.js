@@ -76,6 +76,12 @@
     };
 
     let syncChannel = null;
+    let slidePreviewRefreshTimer = null;
+    let driveTrashCache = null;
+    let driveTrashCacheAt = 0;
+    let driveTrashPending = null;
+    let previewLoadToken = 0;
+    let refreshQueued = false;
     if (typeof BroadcastChannel !== 'undefined') {
         syncChannel = new BroadcastChannel('emeraldsuite-sync');
     }
@@ -91,30 +97,45 @@
     function storage() { return window.EmeraldIDBStorage || null; }
 
     async function driveTrashMap() {
+        if (driveTrashCache && Date.now() - driveTrashCacheAt < 5000) return driveTrashCache;
+        driveTrashCache = null;
+        if (driveTrashPending) return driveTrashPending;
         const s = storage();
-        const value = s && s.getJSON ? await s.getJSON('emerald.drive.trash') : {};
-        const map = value && typeof value === 'object' && !Array.isArray(value)
-            ? Object.assign(Object.create(null), value)
-            : Object.create(null);
-        // Drive stores trash state per file, one last-write-wins key each.
-        // Those flags are authoritative: a restore writes trashed:false and
-        // must hide any stale entry left in the legacy shared map.
-        if (s && typeof s.listKeys === 'function' && typeof s.getJSON === 'function') {
-            try {
-                const prefix = 'emerald.drive.flags.';
-                const keys = (await s.listKeys()).filter(k => typeof k === 'string' && k.indexOf(prefix) === 0);
-                for (const key of keys) {
-                    let flags = null;
-                    try { flags = await s.getJSON(key); } catch (e) { continue; }
-                    if (!flags || typeof flags !== 'object' || Array.isArray(flags)) continue;
-                    if (!Object.prototype.hasOwnProperty.call(flags, 'trashed')) continue;
-                    const itemKey = key.slice(prefix.length);
-                    if (flags.trashed) map[itemKey] = Number(flags.trashedAt) || Date.now();
-                    else delete map[itemKey];
-                }
-            } catch (e) {}
+        driveTrashPending = (async () => {
+            const value = s && s.getJSON ? await s.getJSON('emerald.drive.trash') : {};
+            const map = value && typeof value === 'object' && !Array.isArray(value)
+                ? Object.assign(Object.create(null), value)
+                : Object.create(null);
+            // Read the per-file flags once per refresh, in parallel. A restore
+            // flag takes precedence over a stale entry in the legacy trash map.
+            if (s && typeof s.listKeys === 'function' && typeof s.getJSON === 'function') {
+                try {
+                    const prefix = 'emerald.drive.flags.';
+                    const keys = (await s.listKeys()).filter(k => typeof k === 'string' && k.indexOf(prefix) === 0);
+                    const flagsList = await Promise.all(keys.map(key => s.getJSON(key, undefined, { noFetch: true }).catch(() => null)));
+                    keys.forEach((key, index) => {
+                        const flags = flagsList[index];
+                        if (!flags || typeof flags !== 'object' || Array.isArray(flags) || !Object.prototype.hasOwnProperty.call(flags, 'trashed')) return;
+                        const itemKey = key.slice(prefix.length);
+                        if (flags.trashed) map[itemKey] = Number(flags.trashedAt) || Date.now();
+                        else delete map[itemKey];
+                    });
+                } catch (e) {}
+            }
+            return map;
+        })();
+        try {
+            driveTrashCache = await driveTrashPending;
+            driveTrashCacheAt = Date.now();
+            return driveTrashCache;
+        } finally {
+            driveTrashPending = null;
         }
-        return map;
+    }
+
+    function invalidateDriveTrashCache() {
+        driveTrashCache = null;
+        driveTrashCacheAt = 0;
     }
 
     function toTs(v) {
@@ -170,14 +191,17 @@
         const arr = Array.isArray(raw) ? raw : [];
         return arr
             .filter(n => n && n.id && !n._isCollabNote && !trash['notes:' + n.id])
-            .map(n => ({
+            .map(n => {
+                const content = n.content || n.previewText || '';
+                return {
                 type: 'notes',
                 id: String(n.id),
                 title: (n.title || '').trim() || 'Untitled note',
-
                 updatedAt: toTs(n.modifiedAt || n.createdAt || n.updatedAt),
-                detail: ((n.content ? countWords(n.content) : (Number(n.wordCount) || 0))) + ' words'
-            }));
+                detail: ((Number(n.wordCount) || (content ? countWords(content) : 0))) + ' words',
+                previewText: plainSuiteText(content).slice(0, 420)
+                };
+            });
     }
 
     async function loadDocs() {
@@ -188,13 +212,15 @@
         const arr = Array.isArray(raw) ? raw : [];
         return arr
             .filter(m => m && m.id && !trash['docs:' + m.id])
-            .map(m => ({
+            .map(m => {
+                return {
                 type: 'docs',
                 id: String(m.id),
                 title: (m.title || '').trim() || 'Untitled document',
                 updatedAt: toTs(m.updatedAt),
                 detail: (m.wordCount || 0) + ' words'
-            }));
+                };
+            });
     }
 
     async function loadSlides() {
@@ -206,78 +232,118 @@
         return arr
             .filter(m => m && m.id && !trash['slides:' + m.id])
             .map(m => {
-
-                const n = Number(m.slideCount) || 0;
                 return {
                     type: 'slides',
                     id: String(m.id),
                     title: (m.title || '').trim() || 'Untitled presentation',
                     updatedAt: toTs(m.updatedAt),
-                    detail: n + (n === 1 ? ' slide' : ' slides')
+                    detail: (Number(m.slideCount) || 0) + ((Number(m.slideCount) || 0) === 1 ? ' slide' : ' slides')
                 };
             });
     }
 
     function sheetMini(data) {
         const sheets = (data && data.sheets) || [];
-        const visible = sheets.filter(s => !s.hidden);
-        const sh = visible[0] || sheets[0] || {};
-        const cells = (sh && sh.cells) || {};
-        const COLS = 6, ROWS = 4;
+        const hasData = s => Object.values((s && s.cells) || {}).some(c => c && (c.v != null || c.f || c.s));
+        const sh = sheets.find(s => s.id === data.activeSheetId && hasData(s)) || sheets.find(hasData) || sheets.find(s => s.id === data.activeSheetId) || sheets[0] || {};
+        const cells = sh.cells || {};
         let any = false;
         for (const k in cells) { any = true; break; }
         const out = [];
+        for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
+            const cell = cells[r + ',' + c];
+            const filled = !!(cell && (cell.v != null || cell.f));
+            out.push({ hdr: any && (r === 0 || c === 0) && filled, filled });
+        }
+        return out;
+    }
+
+    function sheetContentMini(data) {
+        const sheets = (data && data.sheets) || [];
+        const visible = sheets.filter(s => !s.hidden);
+        const hasData = s => Object.values((s && s.cells) || {}).some(c => c && (c.v != null || c.f || c.s));
+        const sh = visible.find(s => s.id === data.activeSheetId && hasData(s)) || visible.find(hasData) || visible.find(s => s.id === data.activeSheetId) || visible[0] || sheets[0] || {};
+        const cells = (sh && sh.cells) || {};
+        const COLS = 8, ROWS = 10;
+        const counts = Object.create(null), firstCols = Object.create(null);
+        for (const k in cells) {
+            const m = /^(\d+),(\d+)$/.exec(k);
+            if (!m) continue;
+            const r = +m[1], c = +m[2], cell = cells[k];
+            if (!cell || (cell.v == null && !cell.f && !cell.s)) continue;
+            counts[r] = (counts[r] || 0) + 1;
+            firstCols[r] = firstCols[r] == null ? c : Math.min(firstCols[r], c);
+        }
+        let anchor = 0, best = 0;
+        for (const r in counts) if (counts[r] > best) { anchor = +r; best = counts[r]; }
+        const startRow = Math.max(0, anchor - 2), startCol = firstCols[anchor] || 0;
+        const out = { cols: COLS, rows: ROWS, cells: [{ axis: '' }], startRow, startCol };
+        for (let c = 0; c < COLS; c++) out.cells.push({ axis: colLabel(startCol + c) });
         for (let r = 0; r < ROWS; r++) {
+            out.cells.push({ axis: String(startRow + r + 1) });
             for (let c = 0; c < COLS; c++) {
-                const cell = cells[r + ',' + c];
-                const filled = !!(cell && (cell.v != null || cell.f));
-                out.push({ hdr: any && (r === 0 || c === 0) && filled, filled });
+                const cell = cells[(startRow + r) + ',' + (startCol + c)] || {};
+                out.cells.push({
+                    value: cell.v == null ? (cell.f ? '=' + cell.f : '') : String(cell.v),
+                    style: cell.s || null,
+                    filled: cell.v != null || !!cell.f
+                });
             }
         }
         return out;
     }
 
+    function colLabel(n) {
+        let label = '';
+        for (n++; n; n = Math.floor((n - 1) / 26)) label = String.fromCharCode(65 + (n - 1) % 26) + label;
+        return label;
+    }
+
     async function loadSheets() {
         try {
-            const byId = new Map();
             const s = storage();
-            let sheetMeta = null;
-            if (s && s.listKeys && s.getJSON) {
-                try { sheetMeta = s.getSyncMeta ? await s.getSyncMeta() : null; } catch (_) {}
-                try {
-                    const sharedKeys = await s.listKeys();
-                    const sharedIds = sharedKeys.filter(k => typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0).map(k => k.slice('emerald.sheets.workbook.'.length));
-                    for (const sid of sharedIds) {
-                        let sdoc = null;
-                        try { sdoc = await s.getJSON('emerald.sheets.workbook.' + sid); } catch (_) {}
-                        if (sdoc) byId.set(sid, sdoc);
-                    }
-                    const index = await s.getJSON('emerald.sheets.index', undefined, { noFetch: true }).catch(() => null);
-                    if (Array.isArray(index)) {
-                        index.forEach(rec => {
-                            if (!rec || !rec.id || byId.has(String(rec.id))) return;
-                            byId.set(String(rec.id), { savedAt: Number(rec.updatedAt) || 0, data: { title: rec.title || '' } });
-                        });
-                    }
-                } catch (_) {}
-            }
-            const trash = await driveTrashMap();
-            const out = [];
-            for (const [id, d] of byId.entries()) {
-                if (!d || typeof d !== 'object' || trash['sheets:' + id]) continue;
-                if (sheetMeta && sheetMeta.deleted && Number(sheetMeta.deleted['emerald.sheets.workbook.' + id]) > 0) continue;
-                const data = (d && d.data) || {};
-                const sheets = (data.sheets || []);
-                out.push({
-                    type: 'sheets',
-                    id: String(id),
-                    title: (data.title || '').trim() || 'Untitled spreadsheet',
-                    updatedAt: toTs(d.savedAt || data.createdAt),
-                    detail: sheets.length + (sheets.length === 1 ? ' sheet' : ' sheets'),
-                    mini: sheetMini(data)
+            const [sheetMeta, sharedKeys, index] = s && s.listKeys && s.getJSON
+                ? await Promise.all([
+                    s.getSyncMeta ? s.getSyncMeta().catch(() => null) : Promise.resolve(null),
+                    s.listKeys().catch(() => []),
+                    s.getJSON('emerald.sheets.index').catch(() => null)
+                ])
+                : [null, [], null];
+            const records = new Map();
+            (Array.isArray(index) ? index : []).forEach(rec => {
+                if (rec && rec.id) records.set(String(rec.id), {
+                    type: 'sheets', id: String(rec.id),
+                    title: (rec.title || '').trim() || 'Untitled spreadsheet',
+                    updatedAt: toTs(rec.updatedAt),
+                    detail: Number(rec.sheetCount) ? Number(rec.sheetCount) + (Number(rec.sheetCount) === 1 ? ' sheet' : ' sheets') : ''
+                });
+            });
+            const sharedIds = sharedKeys.filter(k => typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0)
+                .map(k => k.slice('emerald.sheets.workbook.'.length)).filter(id => !records.has(String(id)));
+            // Older workbooks may not have an index entry. Read those cached
+            // records without triggering a network fetch; preview hydration
+            // below fetches content only for a visible recent workbook.
+            if (s && s.getJSON && sharedIds.length) {
+                const legacy = await Promise.all(sharedIds.map(async id => {
+                    try { return [id, await s.getJSON('emerald.sheets.workbook.' + id, undefined, { noFetch: true })]; }
+                    catch (_) { return [id, null]; }
+                }));
+                legacy.forEach(([id, d]) => {
+                    if (!d) return;
+                    const data = d.data || {};
+                    const sheets = Array.isArray(data.sheets) ? data.sheets : [];
+                    records.set(String(id), {
+                        type: 'sheets', id: String(id),
+                        title: (data.title || '').trim() || 'Untitled spreadsheet',
+                        updatedAt: toTs(d.savedAt || data.createdAt),
+                        detail: sheets.length + (sheets.length === 1 ? ' sheet' : ' sheets'),
+                        _previewData: d
+                    });
                 });
             }
-            return out;
+            const trash = await driveTrashMap();
+            return Array.from(records.values()).filter(f => !trash['sheets:' + f.id]
+                && !(sheetMeta && sheetMeta.deleted && Number(sheetMeta.deleted['emerald.sheets.workbook.' + f.id]) > 0));
         } catch (e) {
             return [];
         }
@@ -297,9 +363,52 @@
         state.syncing = on;
     }
 
+    async function hydrateRecentPreviews(token) {
+        const s = storage();
+        if (!s || !s.getJSON) return;
+        const recent = state.files.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 3);
+        await Promise.all(recent.map(async file => {
+            try {
+                if (file.type === 'notes') {
+                    const data = await s.getJSON('emeraldcore.storage.suite.notes.' + file.id);
+                    const content = data && data.content;
+                    if (!content) return;
+                    file.previewText = plainSuiteText(content).slice(0, 420);
+                    file.detail = countWords(content) + ' words';
+                } else if (file.type === 'docs') {
+                    file.preview = await s.getJSON('emeraldcore.storage.suite.docs.' + file.id);
+                } else if (file.type === 'slides') {
+                    const deck = await s.getJSON('emeraldcore.storage.suite.slides.' + file.id);
+                    let slide = Array.isArray(deck && deck.slides) ? deck.slides[0] : null;
+                    const slideIds = deck && Array.isArray(deck.slideIds) ? deck.slideIds : [];
+                    if (!slide && slideIds.length) {
+                        slide = await s.getJSON('emeraldcore.storage.suite.slides.' + file.id + '.slide.' + slideIds[0]);
+                    }
+                    file.previewSlide = slide;
+                    const count = Number(deck && deck.slideCount) || slideIds.length || (Array.isArray(deck && deck.slides) ? deck.slides.length : 0);
+                    if (count) file.detail = count + (count === 1 ? ' slide' : ' slides');
+                } else if (file.type === 'sheets') {
+                    const doc = file._previewData || await s.getJSON('emerald.sheets.workbook.' + file.id);
+                    const data = doc && doc.data;
+                    if (!data) return;
+                    const sheets = Array.isArray(data.sheets) ? data.sheets : [];
+                    file.detail = sheets.length + (sheets.length === 1 ? ' sheet' : ' sheets');
+                    file.mini = sheetMini(data);
+                    file.previewMini = sheetContentMini(data);
+                    delete file._previewData;
+                }
+            } catch (_) {}
+        }));
+        if (token !== previewLoadToken) return;
+        renderRecent();
+    }
+
     async function refresh(opts) {
         opts = opts || {};
-        if (state.syncing && opts.silent !== true) return;
+        if (state.syncing) {
+            refreshQueued = true;
+            return;
+        }
         setSyncing(true);
         let notes = [], docs = [], slides = [], sheets = [];
         try {
@@ -312,10 +421,19 @@
         let files = notes.concat(docs, slides, sheets);
         files.forEach(f => { if (!f.updatedAt) f.updatedAt = 0; });
         files.sort((a, b) => (b.updatedAt - a.updatedAt));
+        const recentKeys = new Set(files.slice(0, 3).map(f => f.type + ':' + f.id));
+        files.forEach(f => {
+            if (f.type === 'sheets' && !recentKeys.has(f.type + ':' + f.id)) delete f._previewData;
+        });
         state.files = files;
-
-        setSyncing(false);
         render();
+        const token = ++previewLoadToken;
+        hydrateRecentPreviews(token);
+        setSyncing(false);
+        if (refreshQueued) {
+            refreshQueued = false;
+            setTimeout(() => refresh({ silent: true }), 0);
+        }
     }
 
     function postSync() {
@@ -448,10 +566,11 @@
         return files;
     }
 
-    function thumbHTML(f) {
+    function thumbHTML(f, contentPreview) {
         const app = APPS[f.type];
         const style = '--c:' + app.color + ';--soft:' + app.soft + ';--border:' + app.border + ';--soft2:' + app.fill;
         if (f.type === 'notes') {
+            if (contentPreview && f.previewText) return notePreviewHTML(f);
             const widths = [62, 86, 72, 92, 60];
             const inner = widths.map((w, idx) =>
                 idx === 0 ? '<b style="width:' + w + '%"></b>' : '<i style="width:' + w + '%"></i>'
@@ -459,17 +578,328 @@
             return '<div class="mini-wrap"><div class="mini-note" style="' + style + '">' + inner + '</div></div>';
         }
         if (f.type === 'docs') {
+            if (contentPreview && f.preview && f.preview.content) return docPreviewHTML(f.preview);
             return '<div class="mini-wrap"><div class="mini-doc" style="' + style + '"><b></b><i></i><i></i><i></i><i></i><i></i></div></div>';
         }
         if (f.type === 'slides') {
+            if (contentPreview && f.previewSlide) return slidePreviewHTML(f.previewSlide);
             return '<div class="mini-wrap"><div class="mini-slide" style="' + style + '">' +
                 '<div class="slide-bar"><i></i></div><div class="slide-body"><i></i><i></i><i></i></div></div></div>';
         }
 
+        const mini = contentPreview ? f.previewMini : null;
+        if (mini && mini.cells) {
+            const cells = mini.cells.map(c => {
+                if (c.axis != null) return '<div class="suite-sheet-axis">' + esc(c.axis) + '</div>';
+                const s = c.style || {};
+                const css = [];
+                if (s.backgroundColor && /^#[\da-f]{3,8}$/i.test(s.backgroundColor)) css.push('background:' + s.backgroundColor);
+                if (s.color && /^#[\da-f]{3,8}$/i.test(s.color)) css.push('color:' + s.color);
+                if (s.bold) css.push('font-weight:700');
+                if (s.italic) css.push('font-style:italic');
+                return '<div class="suite-sheet-cell' + (c.filled ? ' filled' : '') + '" style="' + css.join(';') + '" title="' + esc(c.value) + '">' + esc(c.value) + '</div>';
+            }).join('');
+            return '<div class="suite-sheet-preview" style="--sheet-cols:' + (mini.cols + 1) + ';--sheet-rows:' + (mini.rows + 1) + '"><div class="suite-sheet-grid">' + cells + '</div></div>';
+        }
         const cells = (f.mini || []).map(c =>
             '<div class="wb-cell' + (c.hdr ? ' hdr' : '') + (c.filled ? ' filled' : '') + '"></div>'
         ).join('');
         return '<div class="mini-wrap" style="' + style + '"><div class="wb-mini">' + cells + '</div></div>';
+    }
+
+    function plainSuiteText(value) {
+        try {
+            const doc = new DOMParser().parseFromString(String(value || ''), 'text/html');
+            return (doc.body.innerText || doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+        } catch (_) { return String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
+    }
+
+    function notePreviewHTML(file) {
+        return '<div class="suite-note-preview"><div class="suite-note-page"><div class="suite-note-title">' + esc(file.title) + '</div><div class="suite-note-writing">' + esc(file.previewText) + '</div></div></div>';
+    }
+
+    function slidePreviewHTML(slide) {
+        const bg = slide && slide.background || {};
+        const background = safeSuiteBackground(bg.value, '#fff');
+        let backgroundImage = '';
+        if (bg.type === 'image') {
+            const src = safeSuiteImageSource(bg.value);
+            if (src) backgroundImage = '<img class="suite-slide-background-image" src="' + esc(src) + '" alt="">';
+        }
+        const elements = (slide && Array.isArray(slide.elements) ? slide.elements : [])
+            .filter(el => el && typeof el === 'object')
+            .slice()
+            .sort((a, b) => (Number(a.z) || 0) - (Number(b.z) || 0))
+            .map(slidePreviewElementHTML)
+            .join('');
+        return '<div class="suite-slide-preview" aria-hidden="true"><div class="suite-slide-page" style="background:' + esc(bg.type === 'image' && !backgroundImage ? '#fff' : background) + '">' + backgroundImage + elements + '</div></div>';
+    }
+
+    function slidePreviewElementHTML(el) {
+        const x = boundedNumber(el.x, 0, -1920, 1920);
+        const y = boundedNumber(el.y, 0, -1080, 1080);
+        const w = boundedNumber(el.w, 1, 1, 1920);
+        const h = boundedNumber(el.h, 1, 1, 1080);
+        const rotate = boundedNumber(el.r, 0, -3600, 3600);
+        const opacity = boundedNumber(el.opacity, 1, 0, 1);
+        const box = 'left:' + (x / 960 * 100) + '%;top:' + (y / 540 * 100) + '%;width:' + (w / 960 * 100) + '%;height:' + (h / 540 * 100) + '%;transform:rotate(' + rotate + 'deg);opacity:' + opacity + ';';
+
+        if (el.type === 'image') {
+            const src = safeSuiteImageSource(el.src);
+            return src ? '<img class="suite-slide-element suite-slide-image" style="' + box + '" src="' + esc(src) + '" alt="">' : '';
+        }
+        if (el.type === 'text') {
+            const color = safeSuiteColor(el.color, '#1a1a1a');
+            const align = ['left', 'center', 'right', 'justify'].includes(el.textAlign) ? el.textAlign : 'left';
+            const font = safeSuiteFont(el.fontFamily);
+            const size = boundedNumber(el.fontSize, 24, 4, 240);
+            const fallbackText = esc(String(el.text || el.value || ''));
+            const content = safeSlideHtml(el.html) || fallbackText;
+            const textStyle = box + 'color:' + color + ';text-align:' + align + ';font-family:' + font + ';--suite-slide-font:' + (size / 9.6) + 'cqw;font-weight:' + (el.bold ? '700' : '400') + ';font-style:' + (el.italic ? 'italic' : 'normal') + ';text-decoration:' + (el.underline ? 'underline' : 'none') + ';background:' + safeSuiteColor(el.highlight, 'transparent') + ';';
+            return '<div class="suite-slide-element suite-slide-text" style="' + textStyle + '">' + content + '</div>';
+        }
+        if (el.type === 'shape') {
+            return '<div class="suite-slide-element suite-slide-shape" style="' + box + '">' + slidePreviewShapeSVG(el) + '</div>';
+        }
+        if (el.type === 'table') return '<div class="suite-slide-element suite-slide-table" style="' + box + '">' + slidePreviewTableHTML(el) + '</div>';
+        if (el.type === 'video' || el.type === 'audio') {
+            return '<div class="suite-slide-element suite-slide-media" style="' + box + '"><span></span></div>';
+        }
+        return '';
+    }
+
+    function slidePreviewTableHTML(el) {
+        const rows = Array.isArray(el.rows) ? el.rows.slice(0, 12) : [];
+        const maxCols = rows.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0);
+        if (!rows.length || !maxCols) return '';
+        const fontSize = boundedNumber(el.fontSize, 16, 4, 100);
+        const color = safeSuiteColor(el.color, '#1f2937');
+        const body = rows.map((row, ri) => '<tr>' + Array.from({ length: Math.min(maxCols, 10) }, (_, ci) => {
+            const cell = Array.isArray(row) && row[ci] || {};
+            const tag = el.headerRow && ri === 0 ? 'th' : 'td';
+            const fill = safeSuiteColor(cell.fill, el.headerRow && ri === 0 ? '#f97316' : 'transparent');
+            const align = ['left', 'center', 'right'].includes(cell.align) ? cell.align : 'left';
+            return '<' + tag + ' style="background:' + fill + ';text-align:' + align + '">' + safeSlideHtml(cell.html || '') + '</' + tag + '>';
+        }).join('') + '</tr>').join('');
+        return '<table style="--suite-table-font:' + (fontSize / 9.6) + 'cqw;color:' + color + '"><tbody>' + body + '</tbody></table>';
+    }
+
+    function slidePreviewShapeSVG(el) {
+        const fill = safeSvgPaint(el.fill, 'none');
+        const stroke = safeSvgPaint(el.stroke, 'none');
+        const strokeWidth = boundedNumber(el.strokeWidth, 1, 0, 40);
+        const pad = strokeWidth / 2;
+        const attrs = 'fill="' + esc(fill) + '" stroke="' + esc(stroke) + '" stroke-width="' + strokeWidth + '"';
+        const shape = String(el.shape || '').toLowerCase();
+        let inner = '';
+        if (shape === 'custom' && typeof el.svgPath === 'string' && el.svgPath.length <= 20000 && /^[MmLlHhVvCcSsQqTtAaZz0-9,.\s+\-]+$/.test(el.svgPath)) {
+            inner = '<path d="' + esc(el.svgPath) + '" ' + attrs + '/>';
+        } else if (shape === 'ellipse') {
+            inner = '<ellipse cx="50" cy="50" rx="' + (50 - pad) + '" ry="' + (50 - pad) + '" ' + attrs + '/>';
+        } else if (shape === 'triangle') {
+            inner = '<polygon points="50,' + pad + ' ' + (100 - pad) + ',' + (100 - pad) + ' ' + pad + ',' + (100 - pad) + '" ' + attrs + '/>';
+        } else if (shape === 'righttriangle') {
+            inner = '<polygon points="' + pad + ',' + pad + ' ' + (100 - pad) + ',' + (100 - pad) + ' ' + pad + ',' + (100 - pad) + '" ' + attrs + '/>';
+        } else if (shape === 'diamond') {
+            inner = '<polygon points="50,' + pad + ' ' + (100 - pad) + ',50 50,' + (100 - pad) + ' ' + pad + ',50" ' + attrs + '/>';
+        } else if (shape === 'parallelogram') {
+            inner = '<polygon points="25,' + pad + ' ' + (100 - pad) + ',' + pad + ' ' + (100 - pad - 25) + ',' + (100 - pad) + ' ' + pad + ',' + (100 - pad) + '" ' + attrs + '/>';
+        } else if (shape === 'trapezoid') {
+            inner = '<polygon points="25,' + pad + ' ' + (100 - pad - 25) + ',' + pad + ' ' + (100 - pad) + ',' + (100 - pad) + ' ' + pad + ',' + (100 - pad) + '" ' + attrs + '/>';
+        } else if (shape === 'line' || shape === 'arc') {
+            inner = shape === 'line'
+                ? '<line x1="' + pad + '" y1="50" x2="' + (100 - pad) + '" y2="50" fill="none" stroke="' + esc(stroke === 'none' ? fill : stroke) + '" stroke-width="' + Math.max(strokeWidth, 3) + '" stroke-linecap="round"/>'
+                : '<path d="M50,' + pad + ' A' + (50 - pad) + ',' + (50 - pad) + ' 0 0 1 ' + (100 - pad) + ',50" fill="none" stroke="' + esc(stroke === 'none' ? fill : stroke) + '" stroke-width="' + Math.max(strokeWidth, 2) + '" stroke-linecap="round"/>';
+        } else if (shape === 'heart') {
+            inner = '<path d="M50,90 C25,70 ' + pad + ',55 ' + pad + ',35 C' + pad + ',15 20,' + pad + ' 35,' + pad + ' C45,' + pad + ' 50,10 50,25 C50,10 55,' + pad + ' 65,' + pad + ' C80,' + pad + ' ' + (100 - pad) + ',15 ' + (100 - pad) + ',35 C' + (100 - pad) + ',55 75,70 50,90 Z" ' + attrs + '/>';
+        } else if (shape === 'rounded' || shape === 'roundrect') {
+            const radius = boundedNumber(el.cornerRadius, 16.667, 0, 50);
+            inner = '<rect x="' + pad + '" y="' + pad + '" width="' + (100 - strokeWidth) + '" height="' + (100 - strokeWidth) + '" rx="' + radius + '" ry="' + radius + '" ' + attrs + '/>';
+        } else {
+            inner = '<rect x="' + pad + '" y="' + pad + '" width="' + (100 - strokeWidth) + '" height="' + (100 - strokeWidth) + '" ' + attrs + '/>';
+        }
+        return '<svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">' + inner + '</svg>';
+    }
+
+    function safeSvgPaint(value, fallback) {
+        const paint = String(value || '').trim();
+        if (paint === 'none') return paint;
+        if (!paint || /[;{}]|url\s*\(|expression\s*\(/i.test(paint)) return fallback;
+        try { return window.CSS && CSS.supports('color', paint) ? paint : fallback; } catch (_) { return fallback; }
+    }
+
+    function safeSlideHtml(value) {
+        if (!value) return '';
+        try {
+            const parsed = new DOMParser().parseFromString(String(value), 'text/html');
+            parsed.body.querySelectorAll('script,style,iframe,frame,object,embed,applet,form,input,button,select,textarea,noscript,svg,math').forEach(node => node.remove());
+            const allowed = new Set(['A', 'B', 'BR', 'DIV', 'EM', 'I', 'LI', 'OL', 'P', 'S', 'SPAN', 'STRONG', 'SUB', 'SUP', 'U', 'UL', 'IMG']);
+            parsed.body.querySelectorAll('*').forEach(node => {
+                if (!allowed.has(node.tagName)) {
+                    node.replaceWith(...Array.from(node.childNodes));
+                    return;
+                }
+                const imageSource = node.tagName === 'IMG' ? safeSuiteImageSource(node.getAttribute('src')) : '';
+                const alt = node.tagName === 'IMG' ? node.getAttribute('alt') || '' : '';
+                const style = safeSlideInlineStyle(node);
+                Array.from(node.attributes).forEach(attr => node.removeAttribute(attr.name));
+                if (style) node.setAttribute('style', style);
+                if (node.tagName === 'IMG') {
+                    if (imageSource) node.setAttribute('src', imageSource);
+                    node.setAttribute('alt', alt);
+                }
+            });
+            return parsed.body.innerHTML;
+        } catch (_) { return esc(plainSuiteText(value)); }
+    }
+
+    function safeSlideInlineStyle(node) {
+        const source = node.style;
+        const styles = [];
+        const add = (property, value) => { if (value) styles.push(property + ':' + value); };
+        const color = safeSuiteColor(source.color, '');
+        const backgroundColor = safeSuiteColor(source.backgroundColor, '');
+        if (color) add('color', color);
+        if (backgroundColor) add('background-color', backgroundColor);
+        if (['left', 'center', 'right', 'justify'].includes(source.textAlign)) add('text-align', source.textAlign);
+        if (/^(normal|bold|[1-9]00)$/.test(source.fontWeight)) add('font-weight', source.fontWeight);
+        if (['normal', 'italic', 'oblique'].includes(source.fontStyle)) add('font-style', source.fontStyle);
+        if (/^(none|underline|line-through|overline)$/.test(source.textDecoration)) add('text-decoration', source.textDecoration);
+        const family = safeSuiteFont(source.fontFamily);
+        if (source.fontFamily) add('font-family', family);
+        const fontSize = scaledSlideFontSize(source.fontSize);
+        if (fontSize) add('font-size', fontSize);
+        const lineHeight = String(source.lineHeight || '').trim();
+        if (/^(?:[0-9]*\.)?[0-9]+$/.test(lineHeight) && Number(lineHeight) >= 0.5 && Number(lineHeight) <= 3) add('line-height', lineHeight);
+        ['display', 'flexDirection', 'justifyContent', 'alignItems', 'verticalAlign'].forEach(property => {
+            const value = source[property];
+            const allowed = {
+                display: ['block', 'inline', 'inline-block', 'flex'],
+                flexDirection: ['column', 'row'],
+                justifyContent: ['flex-start', 'center', 'flex-end'],
+                alignItems: ['flex-start', 'center', 'flex-end', 'stretch'],
+                verticalAlign: ['baseline', 'middle', 'top', 'bottom']
+            }[property];
+            if (allowed.includes(value)) add(property.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value);
+        });
+        if (source.height === '100%') add('height', '100%');
+        const margin = scaledSlideLengths(source.margin);
+        if (margin) add('margin', margin);
+        const paddingLeft = scaledSlideLength(source.paddingLeft);
+        const textIndent = scaledSlideLength(source.textIndent);
+        const letterSpacing = scaledSlideLength(source.letterSpacing);
+        if (paddingLeft) add('padding-left', paddingLeft);
+        if (textIndent) add('text-indent', textIndent);
+        if (letterSpacing) add('letter-spacing', letterSpacing);
+        return styles.join(';');
+    }
+
+    function scaledSlideFontSize(value) {
+        const match = /^([\d.]+)(px|pt|cqw|em|rem|%)?$/i.exec(String(value || '').trim());
+        if (!match) return '';
+        const n = boundedNumber(match[1], 0, 0, 960);
+        const unit = (match[2] || 'px').toLowerCase();
+        if (unit === 'px') return (n / 9.6) + 'cqw';
+        if (unit === 'pt') return (n * 96 / 72 / 9.6) + 'cqw';
+        if (unit === 'cqw') return n + 'cqw';
+        return n + unit;
+    }
+
+    function scaledSlideLength(value) {
+        const match = /^(-?[\d.]+)(px|cqw|%)?$/i.exec(String(value || '').trim());
+        if (!match) return '';
+        const n = boundedNumber(match[1], 0, -960, 960);
+        const unit = (match[2] || 'px').toLowerCase();
+        if (unit === 'px') return (n / 9.6) + 'cqw';
+        return n + unit;
+    }
+
+    function scaledSlideLengths(value) {
+        const parts = String(value || '').trim().split(/\s+/);
+        if (!parts.length || parts.length > 4) return '';
+        const scaled = parts.map(scaledSlideLength);
+        return scaled.every(Boolean) ? scaled.join(' ') : '';
+    }
+
+    function safeSuiteImageSource(value) {
+        const src = String(value || '').trim();
+        if (!src || /^\/\//.test(src)) return '';
+        if (/^data:image\//i.test(src) || /^https?:\/\//i.test(src) || /^blob:/i.test(src)) return src;
+        return /^[a-z][a-z\d+.-]*:/i.test(src) ? '' : src;
+    }
+
+    function safeSuiteColor(value, fallback) {
+        const color = String(value || '').trim();
+        if (!color || /[;{}]|url\s*\(|expression\s*\(/i.test(color)) return fallback;
+        try { return window.CSS && CSS.supports('color', color) ? color : fallback; } catch (_) { return fallback; }
+    }
+
+    function safeSuiteBackground(value, fallback) {
+        const background = String(value || '').trim();
+        if (!background || /[;{}]|url\s*\(|var\s*\(|expression\s*\(/i.test(background)) return fallback;
+        try { return window.CSS && CSS.supports('background', background) ? background : fallback; } catch (_) { return fallback; }
+    }
+
+    function safeSuiteFont(value) {
+        const fonts = ['Arial', 'Arial Black', 'Aptos', 'Calibri', 'Calibri Light', 'Cambria', 'Cambria Math', 'Carlito', 'Comic Sans MS', 'Consolas', 'Courier New', 'DM Sans', 'Garamond', 'Georgia', 'Helvetica', 'Impact', 'Inter', 'Roboto', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
+        const raw = String(value || '').trim();
+        const family = raw.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+        const font = fonts.find(name => name.toLowerCase() === family.toLowerCase());
+        return font ? '"' + font + '",sans-serif' : 'Arial,sans-serif';
+    }
+
+    function boundedNumber(value, fallback, min, max) {
+        const number = Number(value);
+        return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+    }
+
+    function docPreviewHTML(data) {
+        let content = '';
+        try {
+            const parsed = new DOMParser().parseFromString(String(data.content || ''), 'text/html');
+            parsed.body.querySelectorAll('script,style,iframe,frame,object,embed,form,input,button,textarea,select,link,meta').forEach(n => n.remove());
+            parsed.body.querySelectorAll('*').forEach(node => {
+                [...node.attributes].forEach(attr => {
+                    const name = attr.name.toLowerCase(), value = String(attr.value || '').trim();
+                    if (/^on/i.test(name) || name === 'contenteditable' || name === 'spellcheck' || name === 'role') node.removeAttribute(attr.name);
+                    else if (/^(href|src|xlink:href)$/i.test(name) && /^\s*javascript:/i.test(value)) node.removeAttribute(attr.name);
+                });
+            });
+            const first = parsed.body.querySelector('.page-content');
+            content = first ? first.innerHTML : parsed.body.innerHTML;
+        } catch (_) {}
+        if (!content) return '<div class="mini-wrap"><div class="mini-doc"></div></div>';
+        const size = data.pageSize || {};
+        const margins = data.pageMargins || {};
+        let w = Number(size.w) || 816, h = Number(size.h) || 1056;
+        if (size.portrait === false) { const swap = w; w = h; h = swap; }
+        const scale = Math.min(.18, 210 / w, 150 / h);
+        const m = (key) => margins[key] == null ? 96 : Math.max(0, Number(margins[key]) || 0);
+        const drawing = docDrawingSvg(data.drawings && data.drawings[0]);
+        const docHtml = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/styles/docs.css?v=16"><style>' +
+            'html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent}body{--paper-bg:#fff;--page-margin-top:' + m('top') + 'px;--page-margin-right:' + m('right') + 'px;--page-margin-bottom:' + m('bottom') + 'px;--page-margin-left:' + m('left') + 'px}' +
+            '.pages-wrapper{position:static;display:block;width:100%;min-width:0;margin:0;transform:none!important;transition:none}.page{position:absolute!important;left:50%!important;top:50%!important;width:' + w + 'px!important;height:' + h + 'px!important;margin:0!important;transform:translate(-50%,-50%) scale(' + scale + ')!important;transform-origin:center!important;animation:none!important;box-shadow:0 1px 5px rgba(0,0,0,.12)!important}.page-content{position:relative;width:100%;height:100%;overflow:hidden;caret-color:transparent}.page-content img{max-width:100%;height:auto}.suite-doc-drawings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}</style></head><body><div class="pages-wrapper"><div class="page"><div class="page-content" contenteditable="false">' + content + drawing + '</div></div></div></body></html>';
+        return '<div class="suite-doc-preview"><iframe title="Document preview" aria-hidden="true" tabindex="-1" sandbox="allow-same-origin" srcdoc="' + esc(docHtml) + '"></iframe></div>';
+    }
+
+    function docDrawingSvg(strokes) {
+        if (!Array.isArray(strokes) || !strokes.length) return '';
+        const paths = [];
+        strokes.slice(0, 1000).forEach(stroke => {
+            if (!stroke || stroke.t === 'eraser' || !Array.isArray(stroke.pts) || !stroke.pts.length) return;
+            const points = stroke.pts.filter(p => Array.isArray(p) && p.length > 1).map(p => [Math.max(0, Math.min(1, Number(p[0]) || 0)), Math.max(0, Math.min(1, Number(p[1]) || 0))]);
+            if (!points.length) return;
+            const color = /^#[\da-f]{3,8}$/i.test(stroke.c || '') ? stroke.c : '#111';
+            const width = Math.max(.0005, Math.min(.1, Number(stroke.w) || .0025));
+            if (points.length === 1) {
+                paths.push('<circle cx="' + points[0][0] + '" cy="' + points[0][1] + '" r="' + width / 2 + '" fill="' + color + '"/>');
+                return;
+            }
+            let d = 'M' + points[0][0] + ' ' + points[0][1];
+            for (let i = 1; i < points.length; i++) d += ' L' + points[i][0] + ' ' + points[i][1];
+            paths.push('<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + width + '" stroke-linecap="round" stroke-linejoin="round"' + (stroke.t === 'highlighter' ? ' opacity=".4"' : '') + '/>');
+        });
+        return paths.length ? '<svg class="suite-doc-drawings" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">' + paths.join('') + '</svg>' : '';
     }
 
     function cardHTML(f, cls) {
@@ -485,11 +915,11 @@
                     '<button data-action="rename" title="Rename">' + SVG.pen + '</button>' +
                     '<button data-action="delete" title="Delete">' + SVG.trash + '</button>' +
                 '</div>' +
-                thumbHTML(f) +
+                thumbHTML(f, cls === 'recent-card') +
             '</div>' +
             '<div class="card-body">' +
                 '<div class="card-title" title="' + esc(f.title) + '">' + esc(f.title) + '</div>' +
-                '<div class="card-meta"><span class="dot"></span>' + esc(typ) + ' · ' + esc(f.detail) + ' · ' + esc(timeAgo(f.updatedAt)) + '</div>' +
+            '<div class="card-meta">' + esc([typ, f.detail, timeAgo(f.updatedAt)].filter(Boolean).join(' · ')) + '</div>' +
             '</div>' +
         '</article>';
     }
@@ -506,11 +936,11 @@
                     '<button data-action="rename" title="Rename">' + SVG.pen + '</button>' +
                     '<button data-action="delete" title="Delete">' + SVG.trash + '</button>' +
                 '</div>' +
-                thumbHTML(f) +
+                thumbHTML(f, false) +
             '</div>' +
             '<div class="row-main">' +
                 '<div class="row-title" title="' + esc(f.title) + '">' + esc(f.title) + '</div>' +
-                '<div class="row-meta">' + esc(typ) + ' · ' + esc(f.detail) + '</div>' +
+            '<div class="row-meta">' + esc([typ, f.detail].filter(Boolean).join(' · ')) + '</div>' +
             '</div>' +
             '<div class="row-time">' + esc(timeAgo(f.updatedAt)) + '</div>' +
         '</article>';
@@ -878,9 +1308,9 @@
 
     async function init() {
         if (window.EmeraldAuth && window.EmeraldAuth.ready) await window.EmeraldAuth.ready();
-        await renderAccountProfile();
         setGreeting();
         bindUI();
+        renderAccountProfile();
 
         window.addEventListener('focus', () => refresh({ silent: true }));
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh({ silent: true }); });
@@ -888,25 +1318,29 @@
         const s = storage();
         if (s && s.subscribe) {
             s.subscribe((change) => {
-                if (change && change.key && (KEY_TO_TYPE[change.key] || change.key === 'emerald.sheets.index' || change.key === 'emerald.drive.trash' || (typeof change.key === 'string' && change.key.indexOf('emerald.drive.flags.') === 0))) {
+                if (change && change.key && (KEY_TO_TYPE[change.key] || change.key === 'emerald.sheets.index' || (typeof change.key === 'string' && (change.key.indexOf('emerald.sheets.workbook.') === 0 || change.key.indexOf('emeraldcore.storage.suite.slides.') === 0)) || change.key === 'emerald.drive.trash' || (typeof change.key === 'string' && change.key.indexOf('emerald.drive.flags.') === 0))) {
+                    if (change.key === 'emerald.drive.trash' || (typeof change.key === 'string' && change.key.indexOf('emerald.drive.flags.') === 0)) invalidateDriveTrashCache();
                     // List-key changes come from the apps; Drive trash/flag
                     // changes come from Drive trashing/restoring/purging.
                     // The loaders already hide trashed items, so refresh.
-                    refresh({ silent: true });
+                    if (typeof change.key === 'string' && change.key.indexOf('emeraldcore.storage.suite.slides.') === 0) {
+                        clearTimeout(slidePreviewRefreshTimer);
+                        slidePreviewRefreshTimer = setTimeout(() => refresh({ silent: true }), 120);
+                    } else {
+                        refresh({ silent: true });
+                    }
                 }
             });
         }
 
         if (syncChannel) {
             syncChannel.onmessage = (e) => {
-                if (e.data && e.data.by !== TAB) refresh({ silent: true });
+                if (e.data && e.data.by !== TAB) {
+                    invalidateDriveTrashCache();
+                    refresh({ silent: true });
+                }
             };
         }
-
-        window.addEventListener('focus', () => refresh({ silent: true }));
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) refresh({ silent: true });
-        });
 
         setInterval(() => refresh({ silent: true }), 60000);
 

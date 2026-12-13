@@ -1756,6 +1756,30 @@ body {
 .recent-card .card-body { padding: 14px 16px 16px; }
 .recent-card .card-title { font-size: 16px; margin-bottom: 2px; }
 .recent-card .card-meta { font-size: 12px; }
+.suite-doc-preview { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.suite-doc-preview iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.suite-doc-preview-page { position: absolute; left: 50%; top: 50%; box-sizing: border-box; transform-origin: center; overflow: hidden; background: #fff; color: #222; box-shadow: 0 2px 8px rgba(15,23,42,.14); font: 11pt/1.3225 'DM Sans', Arial, sans-serif; }
+.suite-doc-preview-content { width: 100%; height: 100%; overflow: hidden; overflow-wrap: break-word; }
+.suite-doc-preview-content * { box-sizing: border-box; }
+.suite-doc-preview-content p { margin: 0 0 8px; }
+.suite-doc-preview-content h1 { font-size: 2em; margin: .67em 0; }
+.suite-doc-preview-content h2 { font-size: 1.5em; margin: .83em 0; }
+.suite-doc-preview-content h3 { font-size: 1.17em; margin: 1em 0; }
+.suite-doc-preview-content ul, .suite-doc-preview-content ol { padding-left: 28px; }
+.suite-doc-preview-content img { max-width: 100%; height: auto; }
+.suite-doc-preview-content table { border-collapse: collapse; max-width: 100%; }
+.suite-doc-preview-content th, .suite-doc-preview-content td { border: 1px solid #cbd5e1; padding: 3px 5px; }
+.suite-note-preview { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; }
+.suite-note-page { position: relative; width: 112px; height: 90%; overflow: hidden; padding: 13px 9px 8px 25px; box-sizing: border-box; border-radius: 5px; background: repeating-linear-gradient(to bottom, #fff 0, #fff 7px, #d8e6f2 7px, #d8e6f2 8px); box-shadow: 0 2px 8px rgba(15,23,42,.12); color: #344252; }
+.suite-note-page::before { position: absolute; top: 0; bottom: 0; left: 20px; width: 1px; background: #e7a6aa; content: ''; }
+.suite-note-title { position: relative; z-index: 1; margin-bottom: 4px; overflow: hidden; color: #263a35; font: 700 8px/1.2 'DM Sans', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.suite-note-writing { position: relative; z-index: 1; overflow: hidden; color: #43505e; font: 6px/8px 'DM Sans', sans-serif; overflow-wrap: anywhere; }
+.suite-sheet-preview { position: absolute; inset: 12px; z-index: 1; padding: 6px; overflow: hidden; background: #fff; border: 1px solid rgba(15,23,42,.1); box-shadow: 0 2px 8px rgba(15,23,42,.08); }
+.suite-sheet-grid { width: 100%; height: 100%; display: grid; grid-template-columns: 16px repeat(8, minmax(0, 1fr)); grid-template-rows: 11px repeat(10, minmax(0, 1fr)); gap: 1px; }
+.suite-sheet-axis, .suite-sheet-cell { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid #e5e7eb; }
+.suite-sheet-axis { display: flex; justify-content: center; align-items: center; color: #64748b; background: #f3f4f6; font-size: 6px; }
+.suite-sheet-cell { padding: 1px 2px; color: #263238; font: 6px/1.2 Arial, sans-serif; white-space: nowrap; }
+.suite-sheet-cell.filled { background: rgba(33,115,70,.08); }
 .recent-empty { font-size: 13px; color: #8a8886; padding: 26px 0; text-align: center; }
 .recent-empty[hidden] { display: none; }
 @media (max-width: 900px) {
@@ -1848,3 +1872,24 @@ body {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* Real slide content is rendered only in Recent Files; the file list keeps its app icon. */
+.suite-slide-preview { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 8px; pointer-events: none; }
+.suite-slide-page { position: relative; width: auto; height: calc(100% - 16px); max-width: 82%; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; box-sizing: border-box; background: #fff; box-shadow: 0 3px 12px rgba(15,23,42,.18); }
+.suite-slide-background-image { position: absolute; inset: 0; z-index: 0; display: block; width: 100% !important; height: 100% !important; max-width: none !important; object-fit: cover; opacity: 1 !important; }
+.suite-slide-element { position: absolute; z-index: 1; box-sizing: border-box; transform-origin: center; overflow: hidden; }
+.suite-slide-text { padding: .8cqw 1cqw; color: #1a1a1a; font-size: var(--suite-slide-font, 2.5cqw); line-height: 1.15; overflow-wrap: anywhere; white-space: pre-wrap; }
+.suite-slide-text p { margin: 0 0 .6cqw; }
+.suite-slide-text ul, .suite-slide-text ol { margin: 0; padding-left: 2.5cqw; }
+.suite-slide-text img { display: inline-block; width: auto !important; height: auto !important; max-width: 100% !important; max-height: 100% !important; vertical-align: middle; opacity: 1 !important; }
+.suite-slide-image { display: block; object-fit: contain; opacity: 1 !important; }
+.suite-slide-shape { overflow: visible; }
+.suite-slide-shape svg { display: block; width: 100%; height: 100%; }
+.suite-slide-table { overflow: hidden; }
+.suite-slide-table table { width: 100%; height: 100%; table-layout: fixed; border-collapse: collapse; color: inherit; font-size: var(--suite-table-font, 1.67cqw); line-height: 1.1; }
+.suite-slide-table td, .suite-slide-table th { overflow: hidden; padding: .3cqw .45cqw; border: .1cqw solid #d0d5dd; vertical-align: middle; }
+.suite-slide-media { display: flex; align-items: center; justify-content: center; background: #1e293b; }
+.suite-slide-media span { width: 0; height: 0; border-top: 1.5cqw solid transparent; border-bottom: 1.5cqw solid transparent; border-left: 2.4cqw solid #fff; }
+.recent-card .card-thumb .suite-slide-page img { opacity: 1; }
+.recent-card .card-thumb .suite-slide-element.suite-slide-image { width: auto; height: auto; opacity: 1; }
+.recent-card .card-thumb .suite-slide-shape svg { width: 100%; height: 100%; opacity: 1; }
