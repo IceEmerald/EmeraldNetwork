@@ -5310,7 +5310,19 @@ function startAutosaveSnapshots() {
           }
           return null;
         })(node) || "";
-        return { src: media, w: w, h: h, alt: name };
+        // Anchored (floating) pictures: keep their horizontal alignment
+        // as a float so the diagram sits beside the text like in Word.
+        var anchorAlign = null;
+        if (node.kids) {
+          for (var ai = 0; ai < node.kids.length; ai++) {
+            if (node.kids[ai].tag !== "anchor") continue;
+            var posH = firstChild(node.kids[ai], "positionH");
+            var al = posH ? firstChild(posH, "align") : null;
+            if (al && al.text) anchorAlign = al.text.trim().toLowerCase();
+            break;
+          }
+        }
+        return { src: media, w: w, h: h, alt: name, anchorAlign: anchorAlign };
       }
     }
 
@@ -5353,8 +5365,46 @@ function startAutosaveSnapshots() {
   }
 
   var docxMediaCache = null;
+
+  // Sniff the real image type from magic bytes (falling back to the file
+  // extension). Returns null for formats browsers cannot render
+  // (EMF/WMF), so those pictures are omitted instead of broken.
+  function docxSniffMime(bytes, name) {
+    var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    if (!b.length) return null;
+    if (b.length >= 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
+    if (b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
+    if (b.length >= 6 && b[0] === 71 && b[1] === 73 && b[2] === 70 && b[3] === 56) return "image/gif";
+    if (b.length >= 12 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 &&
+        b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) return "image/webp";
+    if (b.length >= 44 && b[40] === 32 && b[41] === 69 && b[42] === 77 && b[43] === 70) return null;
+    if (b.length >= 4 && ((b[0] === 0xD6 && b[1] === 0xCD && b[2] === 0xC9 && b[3] === 0x45) ||
+        (b[0] === 0xEF && b[1] === 0xD3 && b[2] === 0xCD && b[3] === 0x21))) return null;
+    var head = "";
+    for (var i = 0; i < Math.min(1024, b.length); i++) head += String.fromCharCode(b[i]);
+    if (/<svg[\s>]/i.test(head)) return "image/svg+xml";
+    var n = String(name || "");
+    if (/\.png$/i.test(n)) return "image/png";
+    if (/\.gif$/i.test(n)) return "image/gif";
+    if (/\.svg$/i.test(n)) return "image/svg+xml";
+    if (/\.webp$/i.test(n)) return "image/webp";
+    if (/\.(emf|wmf)$/i.test(n)) return null;
+    return "image/jpeg";
+  }
+
+  function docxBytesToDataUrl(bytes, mime) {
+    var arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    var bin = "";
+    for (var i = 0; i < arr.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, arr.subarray(i, Math.min(arr.length, i + 0x8000)));
+    }
+    return "data:" + mime + ";base64," + btoa(bin);
+  }
+
   async function docxPrimeMedia(arrayBuffer, rels) {
-    docxMediaCache = {};
+    // Accumulate across calls (body + header/footer parts): the caller
+    // resets docxMediaCache before a conversion.
+    if (!docxMediaCache) docxMediaCache = {};
     var targets = [];
     for (var id in rels) {
       if (!Object.prototype.hasOwnProperty.call(rels, id)) continue;
@@ -5369,10 +5419,9 @@ function startAutosaveSnapshots() {
       for (var c = 0; c < candidates.length && !url; c++) {
         var bytes = await zipReadEntry(arrayBuffer, candidates[c]);
         if (!bytes) continue;
-        var type = /png$/i.test(candidates[c]) ? "image/png"
-          : /gif$/i.test(candidates[c]) ? "image/gif"
-          : /svg$/i.test(candidates[c]) ? "image/svg+xml" : "image/jpeg";
-        try { url = URL.createObjectURL(new Blob([bytes], { type: type })); } catch (e) { url = null; }
+        var mime = docxSniffMime(bytes, candidates[c]);
+        if (!mime) break;
+        try { url = docxBytesToDataUrl(bytes, mime); } catch (e) { url = null; }
       }
       docxMediaCache[name] = url;
       docxMediaCache["word/" + name] = url;
@@ -5431,6 +5480,9 @@ function startAutosaveSnapshots() {
         }
 
         if (pic.rotation) style += "transform:rotate(" + pic.rotation + "deg);";
+        if (pic.anchorAlign === "right" || pic.anchorAlign === "end") style += "float:right;margin:2px 0 4px 10px;";
+        else if (pic.anchorAlign === "left" || pic.anchorAlign === "start") style += "float:left;margin:2px 10px 4px 0;";
+        else if (pic.anchorAlign === "center") style += "display:block;margin:4px auto;";
         return '<img src="' + pic.src + '" alt="' + escapeAttr(pic.alt || "") + '" style="' + style + '" />';
       }
     }
@@ -6060,7 +6112,17 @@ function startAutosaveSnapshots() {
         var entry = await zipReadEntry(ab, "word/" + String(target).replace(/^\.\.\//, ""));
         if (!entry) continue;
         var root = xmlParse(new TextDecoder("utf-8").decode(entry));
-        var partCtx = { styles: styles, theme: styles.theme, numbering: numbering, rels: rels, arrayBuffer: ab, counters: {} };
+        // Header/footer pictures resolve through the part's OWN rels
+        // (word/_rels/header1.xml.rels), not the document's.
+        var partBase = String(target).replace(/^\.\.\//, "").split("/").pop();
+        var partRels = rels;
+        var partRelsEntry = await zipReadEntry(ab, "word/_rels/" + partBase + ".rels");
+        if (partRelsEntry) {
+          var own = docxReadRels(xmlParse(new TextDecoder("utf-8").decode(partRelsEntry)));
+          await docxPrimeMedia(ab, own);
+          partRels = Object.assign({}, rels, own);
+        }
+        var partCtx = { styles: styles, theme: styles.theme, numbering: numbering, rels: partRels, arrayBuffer: ab, counters: {} };
         return docxBodyHtml(root, partCtx);
       }
       return "";
