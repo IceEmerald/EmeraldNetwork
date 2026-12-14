@@ -261,6 +261,7 @@
             var localChange = { key: qualifiedKey, type: options.type || 'delete' };
             broadcast(localChange);
             notifyLocal(localChange);
+            if (options.type === 'import') notify(localChange);
             return Promise.resolve();
         }
         var tx = db.transaction(STORE_NAME, 'readwrite');
@@ -270,6 +271,7 @@
                 var change = { key: qualifiedKey, type: options.type || 'delete' };
                 broadcast(change);
                 notifyLocal(change);
+                if (options.type === 'import') notify(change);
                 resolve();
             };
             tx.onerror = function () { reject(tx.error); };
@@ -643,8 +645,8 @@
             if (deletedAt >= updatedAt) {
                 var currentValue = await getJSON(key, scope);
                 if (currentValue !== null) {
+                    // deleteRaw notifies subscribers itself for import deletes.
                     await deleteRaw(key, scope, { preserveSyncMeta: true, type: 'import' });
-                    notify({ key: qualifyKey(key, scope), type: 'import', source: tabId, local: true });
                 }
             }
         }

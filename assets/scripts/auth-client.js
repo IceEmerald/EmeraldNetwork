@@ -1755,7 +1755,10 @@
                         continue;
                     }
                     if (JSON.stringify(mergedIndex) !== JSON.stringify(finalLocal)) {
-                        await storage.setJSON(inspectKey, mergedIndex);
+                        // Raw import write: unlike setJSON it notifies app
+                        // subscribers, so a list/index changed by this
+                        // background sync refreshes the already-painted UI.
+                        await storage.setRaw(inspectKey, JSON.stringify(mergedIndex), { type: 'import' });
                         startMeta.updated[inspectKey] = Date.now();
                         delete startMeta.deleted[inspectKey];
                     } else {
@@ -2443,6 +2446,39 @@
         try { window.EmeraldIDBStorage.setMissingKeyFetcher(fetchSyncKeyNow); } catch (_) {}
     }
 
+    // True when this device already holds synced account data. Existing
+    // devices can paint from IndexedDB immediately; a brand-new device has
+    // nothing local to show yet.
+    async function hasLocalAccountData() {
+        try {
+            var storage = window.EmeraldIDBStorage;
+            if (!storage || typeof storage.listKeys !== 'function') return false;
+            var keys = await storage.listKeys();
+            if (!Array.isArray(keys)) return false;
+            for (var index = 0; index < keys.length; index++) {
+                var key = keys[index];
+                if (!key || key === STORAGE_KEYS.syncMeta || shouldExcludeFromSync(key)) continue;
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    // A URL that points at one specific synced item (Drive file, Docs
+    // document, note, presentation, chat) must not open before the sync
+    // that may bring that item has settled. Plain app loads do not need
+    // this wait: they render local data and refresh from sync events.
+    function hasDeepLinkTarget() {
+        try {
+            var params = new URLSearchParams(window.location.search);
+            var names = ['owned', 'chat', 'file', 'folder', 'pres', 'collab'];
+            for (var index = 0; index < names.length; index++) {
+                if (params.has(names[index])) return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
     initializationPromise = (async function () {
         try {
             if (getAuthCallbackFromUrl()) {
@@ -2452,13 +2488,24 @@
             var session = await getSession();
             if (session && session.user && session.token) {
                 startAutoSync();
-                await new Promise(function (resolve) {
-                    var timeout = setTimeout(resolve, 5000);
-                    syncCurrentData().catch(function () {}).finally(function () {
-                        clearTimeout(timeout);
-                        resolve();
+                // Local-first boot: apps read their cached data as soon as
+                // this promise resolves. Blocking `ready()` on a network
+                // sync kept every Suite app on its skeleton until the round
+                // finished (up to 5s, longer on slow connections).
+                if (await hasLocalAccountData() && !hasDeepLinkTarget()) {
+                    syncCurrentData().catch(function () {});
+                } else {
+                    // First load on this device, or a link to one specific
+                    // synced item: wait for the initial pull (with a cap so
+                    // a slow/unreachable backend cannot block forever).
+                    await new Promise(function (resolve) {
+                        var timeout = setTimeout(resolve, 5000);
+                        syncCurrentData().catch(function () {}).finally(function () {
+                            clearTimeout(timeout);
+                            resolve();
+                        });
                     });
-                });
+                }
             }
         } catch (_) {}
     })();

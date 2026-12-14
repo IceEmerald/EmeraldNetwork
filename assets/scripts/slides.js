@@ -11551,6 +11551,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 app.loadIndex().then(() => app.renderWelcomeCards()).catch(() => {});
                 return;
             }
+            if (key === app.PRES_INDEX_KEY) {
+                // The index can arrive from the background sync after the
+                // app already painted its local (possibly empty) state.
+                Promise.resolve(app.ready).then(() => app.loadIndex()).then(() => {
+                    if (!app.pres || !app.pres.id) app.renderWelcomeCards();
+                }).catch(() => {});
+                return;
+            }
             if (!app.pres || !app.pres.id) return;
             if (key !== app.PRES_DATA_KEY(app.pres.id) && !(typeof key === 'string' && key.startsWith(app.PRES_DATA_KEY(app.pres.id) + '.slide.'))) return;
 
