@@ -293,6 +293,9 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     const sw = Math.max(0, Math.min(40, Number((stroke === 'none' || !stroke) ? 0 : (strokeWidth || 2)) || 0));
     const f = fill === 'none' ? 'none' : svgPaint(fill, '#f97316');
     const s = (stroke === 'none' || !stroke) ? 'none' : svgPaint(stroke, 'none');
+    const radius = Math.max(0, Math.min(50, Number(cornerRadius) || 16.667));
+    const safePath = typeof customPath === 'string' && customPath.length <= 20000 &&
+        /^[MmLlHhVvCcSsQqTtAaZz0-9,.\s+\-]+$/.test(customPath) ? customPath : '';
     const attrs = `fill="${f}" stroke="${s}" stroke-width="${sw}"`;
     const pad = sw / 2;
 
@@ -320,7 +323,7 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     const map = {
         
         rect:            `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" ${attrs}/>`,
-        rounded:         `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" rx="${cornerRadius || 16.667}" ry="${cornerRadius || 16.667}" ${attrs}/>`,
+        rounded:         `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" rx="${radius}" ry="${radius}" ${attrs}/>`,
         snipSame:        `<polygon points="${pad},12 12,${pad} ${100-pad},${pad} ${100-pad},${100-sw} ${pad},${100-sw}" ${attrs}/>`,
         snipDiagonal:    `<polygon points="${pad},${100-sw} 30,${pad} ${100-pad},${pad} ${100-pad},${100-sw}" ${attrs}/>`,
         roundSame:       `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" rx="18" ry="6" ${attrs}/>`,
@@ -453,11 +456,11 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         arc:             `<path d="M50,${pad} A${50-pad},${50-pad} 0 0 1 ${100-pad},50" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}" stroke-linecap="round"/>`,
     };
 
-    if (shape === 'custom' && customPath) {
-        return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block" xmlns="http://www.w3.org/2000/svg"><path d="${customPath}" ${attrs}/></svg>`;
+    if (shape === 'custom' && safePath) {
+        return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block" xmlns="http://www.w3.org/2000/svg"><path d="${escapeHtml(safePath)}" ${attrs}/></svg>`;
     }
 
-    const inner = map[shape] || map.rect;
+    const inner = typeof shape === 'string' && Object.prototype.hasOwnProperty.call(map, shape) ? map[shape] : map.rect;
     return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
 }
 
@@ -1924,12 +1927,12 @@ class SlidesApp {
 
     _cycleListInElement(el, tag, styles) {
         const temp = document.createElement('div');
-        temp.innerHTML = el.html || '';
+        temp.innerHTML = sanitizeUserHtml(el.html) || '';
         const lists = Array.from(temp.querySelectorAll(tag));
 
         if (!lists.length) {
             const built = document.createElement('div');
-            built.innerHTML = this._buildListHtml(el.html || '', tag);
+            built.innerHTML = sanitizeUserHtml(this._buildListHtml(el.html || '', tag)) || '';
             const root = built.firstElementChild;
             if (root) this._applyListStylesByDepth(root, styles, built);
             this.updateElement(el.id, { listType: tag, html: built.innerHTML });
@@ -9182,10 +9185,15 @@ class SlidesApp {
         if (this.presentations.length === 0) {
             container.innerHTML = '';
             container.removeAttribute('aria-busy');
+            // Hide the empty grid: it is a flex child with flex:1, so
+            // leaving it visible pushes the empty-state illustration to
+            // the bottom of the page (Docs/Sheets already hide theirs).
+            container.style.display = 'none';
             if (noContainer) noContainer.style.display = 'flex';
             return;
         }
 
+        container.style.display = '';
         if (noContainer) noContainer.style.display = 'none';
 
         

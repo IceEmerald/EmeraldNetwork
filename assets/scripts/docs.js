@@ -7039,14 +7039,14 @@ function startAutosaveSnapshots() {
     for (var li = 0; li < lines.length; li++) {
       var line = lines[li];
       line.items.sort(function (a, b) { return a.x - b.x; });
-      var html = "", prev = null, prevStyleKey = null;
+      var html = "", prev = null, prevStyleKey = null, lastVisibleText = "";
       for (var ii = 0; ii < line.items.length; ii++) {
         var cur = line.items[ii];
         var text = String(cur.text).replace(/\s+$/, "");
         if (!text) continue;
         var styleKey = [cur.fontKey, cur.family, cur.bold, cur.italic, cur.color.join(","), Math.round(cur.size * 2)].join("|");
         var gap = prev ? cur.x - (prev.x + prev.width) : 0;
-        if (prev && gap > cur.size * 0.14 && !/\s$/.test(html.replace(/<[^>]*>/g, "")) && !/^\s/.test(text)) {
+        if (prev && gap > cur.size * 0.14 && !/\s$/.test(lastVisibleText) && !/^\s/.test(text)) {
           text = " " + text;
         }
         if (styleKey === prevStyleKey) {
@@ -7056,6 +7056,7 @@ function startAutosaveSnapshots() {
           html += '<span style="' + pdfInlineRunStyle(cur, fit) + '">' + escapeHtml(text);
           prevStyleKey = styleKey;
         }
+        lastVisibleText = text;
         prev = cur;
       }
       if (prev) html += "</span>";

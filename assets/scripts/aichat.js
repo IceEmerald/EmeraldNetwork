@@ -3578,9 +3578,8 @@ const _SUGGEST_MAX_LEN = 140;
 const _SUGGEST_BLOCK_RE = /<suggestions(?:\s[^>]*)?>([\s\S]*?)(?:<\/suggestions\s*>|$)/i;
 const _SUGGEST_STRIP_RE = /<suggestions(?:\s[^>]*)?>[\s\S]*?(?:<\/suggestions\s*>|$)/gi;
 function _cleanSuggestion(raw) {
-  const t = String(raw == null ? "" : raw)
+  const t = _esStripHtmlTags(raw, " ")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/<[^>]*>/g, " ")
     .replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s+/, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -8347,7 +8346,17 @@ function _esSanitizeHtml(html) {
   return h;
 }
 function _esPlainText(s) {
-  return String(s == null ? "" : s).replace(/<[^>]*>/g, " ").replace(/[#*_>`~]/g, " ").replace(/\s+/g, " ").trim();
+  return _esStripHtmlTags(s, " ").replace(/[#*_>`~]/g, " ").replace(/\s+/g, " ").trim();
+}
+function _esStripHtmlTags(value, replacement) {
+  var text = String(value == null ? "" : value);
+  var repl = replacement == null ? "" : String(replacement);
+  var previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, repl);
+  } while (text !== previous);
+  return text;
 }
 
 const _ES_RIBBON_RUN_PROPS = new Set([
@@ -9238,7 +9247,7 @@ function _esDesignContent(title, items, p, notes, o) {
 
   if (layout === "comparison" && n >= 2) {
     const cardW = 400;
-    const cmpLines = (it) => Math.max(1, Math.ceil(String(it.text || "").replace(/<[^>]*>/g, "").length / Math.max(8, Math.floor((cardW - 84) / 8))));
+    const cmpLines = (it) => Math.max(1, Math.ceil(_esStripHtmlTags(it.text).length / Math.max(8, Math.floor((cardW - 84) / 8))));
     const cardH = Math.max(120, Math.min(320, availH, Math.max(cmpLines(list[0]), cmpLines(list[1])) * 22 + 58));
     const y = top + Math.max(0, Math.round((availH - cardH) / 2));
     list.slice(0, 2).forEach((it, i) => {
@@ -9258,7 +9267,7 @@ function _esDesignContent(title, items, p, notes, o) {
     const cardW = Math.round((832 - gap * (n - 1)) / n);
     const lineY = top + 62;
     els.push({ type: "shape", shape: "rect", x: 84, y: lineY + 16, w: 792, h: 4, z: z++, fill: p.accent, stroke: "none", strokeWidth: 0, opacity: 0.35 });
-    const tlLines = (it) => Math.max(1, Math.ceil(String(it.text || "").replace(/<[^>]*>/g, "").length / Math.max(8, Math.floor((cardW - 36) / 7))));
+    const tlLines = (it) => Math.max(1, Math.ceil(_esStripHtmlTags(it.text).length / Math.max(8, Math.floor((cardW - 36) / 7))));
     const cardH = Math.max(104, Math.min(availH - 130, Math.max.apply(null, list.map((it) => Math.round(34 + (it.label ? 19 : 0) + tlLines(it) * 20)))));
     list.forEach((it, i) => {
       const x = 64 + i * (cardW + gap);
@@ -9325,7 +9334,7 @@ function _esDesignContent(title, items, p, notes, o) {
   const estLines = (it, wCells, fs) => {
     const textW = Math.max(60, wCells);
     const cpl = Math.max(8, Math.floor(textW / (fs * 0.5)));
-    return Math.max(1, Math.ceil(String(it.text || "").replace(/<[^>]*>/g, "").length / cpl));
+    return Math.max(1, Math.ceil(_esStripHtmlTags(it.text).length / cpl));
   };
   const estH = (it) => {
     const indentEst = numbered ? 36 : (it.label ? 48 : 0);

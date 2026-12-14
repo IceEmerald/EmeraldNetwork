@@ -607,11 +607,65 @@
         return '<div class="mini-wrap" style="' + style + '"><div class="wb-mini">' + cells + '</div></div>';
     }
 
+    function decodeSuiteEntities(text) {
+        const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+        // Decode numeric entities first, then named ones, and finally &amp;
+        // so that "&amp;lt;" becomes "&lt;" rather than "<".
+        return String(text)
+            .replace(/&#x([0-9a-f]+);/gi, (match, hex) => {
+                const n = parseInt(hex, 16);
+                return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : match;
+            })
+            .replace(/&#(\d+);/g, (match, dec) => {
+                const n = parseInt(dec, 10);
+                return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : match;
+            })
+            .replace(/&(nbsp|lt|gt|quot|apos);/gi, (match, name) => named[name.toLowerCase()] || match)
+            .replace(/&amp;/gi, '&');
+    }
+
     function plainSuiteText(value) {
-        try {
-            const doc = new DOMParser().parseFromString(String(value || ''), 'text/html');
-            return (doc.body.innerText || doc.body.textContent || '').replace(/\s+/g, ' ').trim();
-        } catch (_) { return String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
+        // Strip tags with a small scanner instead of handing untrusted text
+        // to the HTML parser. The result is plain text only; callers escape
+        // it before placing it in markup.
+        const source = String(value == null ? '' : value);
+        let text = '';
+        let index = 0;
+        while (index < source.length) {
+            const open = source.indexOf('<', index);
+            if (open === -1) {
+                text += source.slice(index);
+                break;
+            }
+            text += source.slice(index, open);
+            if (source.slice(open, open + 4) === '<!--') {
+                const end = source.indexOf('-->', open + 4);
+                if (end === -1) break;
+                index = end + 3;
+                continue;
+            }
+            if (!/[a-zA-Z\/!?]/.test(source.charAt(open + 1))) {
+                text += '<';
+                index = open + 1;
+                continue;
+            }
+            let i = open + 1;
+            let quote = '';
+            while (i < source.length) {
+                const ch = source[i];
+                if (quote) {
+                    if (ch === quote) quote = '';
+                } else if (ch === '"' || ch === "'") {
+                    quote = ch;
+                } else if (ch === '>') {
+                    break;
+                }
+                i++;
+            }
+            if (i >= source.length) break;
+            index = i + 1;
+        }
+        return decodeSuiteEntities(text).replace(/\s+/g, ' ').trim();
     }
 
     function notePreviewHTML(file) {
