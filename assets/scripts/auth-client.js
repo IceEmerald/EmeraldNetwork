@@ -42,6 +42,13 @@
     var SYNC_REQUEST_TIMEOUT_MS = 15000;
     var SYNC_LOCK_TIMEOUT_MS = 12000;
     var SYNC_BATCH_MAX_BYTES = 4 * 1024 * 1024;
+    // Keep key-list GETs below common proxy/request-line limits. Cloudflare
+    // may reject an oversized OPTIONS preflight before the auth worker can
+    // attach CORS headers, which otherwise looks like a CORS configuration
+    // failure in the browser console.
+    var SYNC_MAX_GET_URL_CHARS = 6000;
+    // The auth worker caps a `keys` read at 200 entries.
+    var SYNC_MAX_KEYS_PER_REQUEST = 200;
     var SYNC_SINGLE_KEY_MAX_BYTES = Math.floor(7.5 * 1024 * 1024);
     var SYNC_SLICE_CHARS = 262144;
 
@@ -1485,11 +1492,13 @@
             var sorted = keys.slice().sort();
             var batch = [];
             var batchEstimate = 0;
+            var batchUrlLength = '/api/auth/sync?keys='.length;
             async function flushBatch() {
                 if (!batch.length) return;
                 var keysToFetch = batch.slice();
                 batch = [];
                 batchEstimate = 0;
+                batchUrlLength = '/api/auth/sync?keys='.length;
                 try {
                     var response = await fetchJson('/api/auth/sync?keys=' + keysToFetch.map(encodeURIComponent).join(','), {
                         method: 'GET',
@@ -1508,6 +1517,7 @@
             for (var index = 0; index < sorted.length; index++) {
                 var key = sorted[index];
                 var estimate = (Number(manifest[key] && manifest[key].size) || 0) * 2 + 128;
+                var encodedKeyLength = encodeURIComponent(key).length;
                 if (estimate > SYNC_BATCH_MAX_BYTES) {
                     await flushBatch();
                     try {
@@ -1517,9 +1527,14 @@
                     }
                     continue;
                 }
-                if (batch.length && batchEstimate + estimate > SYNC_BATCH_MAX_BYTES) await flushBatch();
+                if (batch.length && (
+                    batchEstimate + estimate > SYNC_BATCH_MAX_BYTES
+                    || batch.length >= SYNC_MAX_KEYS_PER_REQUEST
+                    || batchUrlLength + 1 + encodedKeyLength > SYNC_MAX_GET_URL_CHARS
+                )) await flushBatch();
                 batch.push(key);
                 batchEstimate += estimate;
+                batchUrlLength += (batch.length > 1 ? 1 : 0) + encodedKeyLength;
             }
             await flushBatch();
         }
