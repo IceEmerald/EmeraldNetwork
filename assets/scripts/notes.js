@@ -43,27 +43,14 @@ class NotesApp {
         this._portalMenu = null;
         this._portalDropdown = null;
         this._portalBtn = null;
-        this.collabSessionId = null;
-        this.collabSessionRef = null;
-        this.collabDb = null;
-        this.collabUser = null;
-        this.collabIsOwner = false;
-        this.collabPermission = 'edit';
-        this.collabMode = false;
-        this.collabNoteData = null;
-        this.collabNoteId = null;
-        this.collabNoteVisible = false;
-
         this.isViewOnly = false;
-        this.collabSessions = new Map();
-        this._activeCollabSessionId = null;
-        this._collabMergeBaseContent = '';
+        this._ecShared = false;
+        this._ecApplying = false;
         this.ready = this.init();
     }
     async init() {
         if (window.EmeraldAuth && window.EmeraldAuth.ready) await window.EmeraldAuth.ready();
         await this.loadNotesFromStorage();
-        this.initializeCollaboration();
         this.setupEventListeners();
         this.setupStorageSync();
         this.setupRibbon();
@@ -77,9 +64,9 @@ class NotesApp {
         this.setupFindReplace();
         this.renderNotesList();
         this.renderNotesCards();
-        this.showWelcomeScreenIfNeeded();
+        var sharedStartup = !!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('notes'));
+        if (!sharedStartup) this.showWelcomeScreenIfNeeded();
         this.updateRibbonAvailability();
-        this.checkShareSessionFromURL();
         this.setupMobileUI();
         this.setupSwipeGesture();
         this.isInitialized = true;
@@ -333,7 +320,7 @@ class NotesApp {
         });
     }
     async handleExternalNotesChange() {
-        if (this._handlingExternalNotesChange) return;
+        if (this._handlingExternalNotesChange || this._ecShared) return;
         this._handlingExternalNotesChange = true;
         const previousId = this.currentNoteId;
         const titleInput = document.getElementById('noteTitle');
@@ -414,1025 +401,12 @@ class NotesApp {
         clearTimeout(this._toastTimer);
         this._toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
     }
-    initializeCollaboration() {
-        // Cloudflare Worker + Durable Object backend (cloudflare/notes-collab.mjs).
-        // Local: `wrangler dev --port 8788`; production: the deployed worker.
-        const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-        this.collabApiUrl = isLocalHost
-            ? 'http://localhost:8788'
-            : 'https://emeraldnetwork-notes-collab.iceemerald.workers.dev';
-        this.collabDb = true;
-        this.collabUser = this.loadCollaboratorInfo();
-        this.refreshCollaboratorProfile().catch(() => {});
-        try {
-            window.addEventListener('emerald-auth-changed', () => { this.refreshCollaboratorProfile().catch(() => {}); });
-            const collabStorage = window.EmeraldIDBStorage;
-            if (collabStorage && typeof collabStorage.subscribe === 'function') {
-                collabStorage.subscribe((change) => {
-                    if (change && change.key === 'emerald.account.profile') this.refreshCollaboratorProfile().catch(() => {});
-                });
-            }
-        } catch (_) {}
-        this._setupConnectionMonitor();
-        window.addEventListener('visibilitychange', () => {
-            if (document.hidden) this.leaveCollaboration();
-            else if (this.collabSessionId) this.updateActiveUserPresence();
-        });
-        window.addEventListener('beforeunload', () => {
-            if (this.collabSessionId && this.collabUser) {
-                // sendBeacon cannot set headers/methods, so the worker exposes
-                // a POST beacon endpoint: { note?, leaveUserId? } + ?userId=.
-                const payload = {};
-                if (this.collabMode && (this.collabPermission === 'edit' || this.collabIsOwner) && this.collabNoteData) {
-                    payload.note = this.collabNoteData;
-                }
-                payload.leaveUserId = this.collabUser.id;
-                try {
-                    navigator.sendBeacon(
-                        `${this.collabApiUrl}/api/collab/${this.collabSessionId}/beacon?userId=${encodeURIComponent(this.collabUser.id)}`,
-                        new Blob([JSON.stringify(payload)], { type: 'application/json' })
-                    );
-                } catch (err) {
-                    console.warn('Failed to flush collab note before unload', err);
-                }
-            }
-        });
-    }
-    _sessionUrl(path = '') {
-        return `${this.collabApiUrl}/api/collab/${this.collabSessionId}${path}`;
-    }
-    _getSessionByNoteId(noteId) {
-        for (const s of this.collabSessions.values()) {
-            if (s.noteId === noteId) return s;
-        }
-        return null;
-    }
-    _isCollabNoteId(noteId) {
-        for (const s of this.collabSessions.values()) {
-            if (s.noteId === noteId) return true;
-        }
-        return false;
-    }
-    _registerSession(sessionId, data) {
-        const existing = this.collabSessions.get(sessionId) || {};
-        this.collabSessions.set(sessionId, {
-            sessionId,
-            noteId: data.noteId ?? existing.noteId ?? null,
-            isOwner: data.isOwner ?? existing.isOwner ?? false,
-            permission: data.permission ?? existing.permission ?? 'edit',
-            noteData: data.noteData ?? existing.noteData ?? null,
-            activeUsers: data.activeUsers ?? existing.activeUsers ?? {},
-            socket: data.socket ?? existing.socket ?? null,
-            socketReconnectAttempts: data.socketReconnectAttempts ?? existing.socketReconnectAttempts ?? 0,
-            lastPushedModifiedAt: existing.lastPushedModifiedAt ?? null
-        });
-        this._persistAllSessions();
-    }
-    _unregisterSession(sessionId) {
-        const s = this.collabSessions.get(sessionId);
-        if (s && s.socket) { try { s.socket.close(); } catch (_) {} }
-        this.collabSessions.delete(sessionId);
-        this._persistAllSessions();
-    }
-    _switchActiveSession(sessionId) {
-        if (this._activeCollabSessionId && this.collabSessions.has(this._activeCollabSessionId)) {
-            const old = this.collabSessions.get(this._activeCollabSessionId);
-            old.noteData = this.collabNoteData;
-            old.activeUsers = this._activeUsers || {};
-            old.permission = this.collabPermission;
-            old.lastPushedModifiedAt = this._lastPushedModifiedAt;
-        }
-        const sess = this.collabSessions.get(sessionId);
-        if (!sess) return false;
-        this._activeCollabSessionId = sessionId;
-        this.collabMode = true;
-        this.collabIsOwner = sess.isOwner;
-        this.collabSessionId = sess.sessionId;
-        this.collabNoteId = sess.noteId;
-        this.collabPermission = sess.permission;
-        this.collabNoteData = sess.noteData;
-        this._activeUsers = sess.activeUsers || {};
-        this._lastPushedModifiedAt = sess.lastPushedModifiedAt || null;
-        return true;
-    }
-    _persistAllSessions() {
-        const sessions = [];
-        for (const s of this.collabSessions.values()) {
-            sessions.push({ sessionId: s.sessionId, noteId: s.noteId, isOwner: s.isOwner });
-        }
-        try {
-            if (sessions.length > 0) {
-                this.setStoredValue('emeraldcore.storage.suite.notes.collab_sessions', sessions);
-            } else {
-                this.removeStoredValue('emeraldcore.storage.suite.notes.collab_sessions');
-            }
-        } catch (_) {}
-    }
-    _clearAllSessions() {
-        for (const s of this.collabSessions.values()) {
-            if (s.socket) { try { s.socket.close(); } catch (_) {} }
-        }
-        this.collabSessions.clear();
-        this._activeCollabSessionId = null;
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_sessions');
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_owner');
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_non_owner');
-    }
-    _setupConnectionMonitor() {
-        this._disconnected = false;
-        this._reconnectTimer = null;
-        this._disconnectModalEl = null;
-        const onOffline = () => {
-            if (this._disconnected) return;
-            this._disconnected = true;
-            this.showToast('Reconnecting…', 99999);
-            this._reconnectTimer = setTimeout(() => {
-                if (this._disconnected) this._showDisconnectModal();
-            }, 15000);
-        };
-        const onOnline = () => {
-            if (!this._disconnected) return;
-            this._disconnected = false;
-            clearTimeout(this._reconnectTimer);
-            this._reconnectTimer = null;
-
-            if (!this._disconnectModalEl) this.showToast('Reconnected!', 4000);
-        };
-        window.addEventListener('offline', onOffline);
-        window.addEventListener('online', onOnline);
-    }
-    _showDisconnectModal() {
-        if (this._disconnectModalEl) return;
-        const overlay = document.createElement('div');
-        overlay.id = 'disconnectModal';
-        overlay.className = 'link-modal';
-        overlay.innerHTML = `
-            <div class="link-modal-content" style="max-width:380px;text-align:center;">
-                <div class="link-modal-header">
-                    <div class="link-modal-icon" style="background:#ee5a52;">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="1" y1="1" x2="23" y2="23"/>
-                            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/>
-                            <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/>
-                            <path d="M10.71 5.05A16 16 0 0 1 22.56 9"/>
-                            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/>
-                            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
-                            <line x1="12" y1="20" x2="12.01" y2="20"/>
-                        </svg>
-                    </div>
-                    <h3 class="link-modal-title">Connection Lost</h3>
-                </div>
-                <div class="link-modal-body">
-                    <p style="font-size:14px;color:#383838;text-align:center;margin:0;font-family:'DM Sans',sans-serif;line-height:1.6;">
-                        Your internet connection was lost. Check your connection then reload to continue working.
-                    </p>
-                </div>
-                <div class="link-modal-actions" style="justify-content:center;">
-                    <button class="link-modal-btn link-modal-btn-create" id="disconnectReloadBtn" style="background:#a21caf;border-color:rgba(162,28,175,0.3);">Reload</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
-        requestAnimationFrame(() => overlay.classList.add('show'));
-        this._disconnectModalEl = overlay;
-        const reloadBtn = overlay.querySelector('#disconnectReloadBtn');
-        reloadBtn.addEventListener('click', () => window.location.reload());
-        reloadBtn.addEventListener('mouseover', function() { this.style.background = '#86198f'; });
-        reloadBtn.addEventListener('mouseout', function() { this.style.background = '#a21caf'; });
-    }
-    _hideDisconnectModal() {
-        if (this._disconnectModalEl) {
-            this._disconnectModalEl.remove();
-            this._disconnectModalEl = null;
-        }
-    }
-    // --- Collaboration transport (Cloudflare Worker + Durable Object) ---
-    // Call sites keep the old Firebase-style paths
-    // (`/sharednotes/<sid>[/activeUsers/<uid>]`); these helpers translate
-    // them to the worker API and attach the caller identity header the
-    // worker uses to enforce owner / view-only rules.
-    _collabApiPath(path = '') {
-        const match = String(path).match(/^\/sharednotes\/([^/]+)(?:\/activeUsers\/([^/]+))?\/?$/);
-        if (!match) return null;
-        const sid = encodeURIComponent(match[1]);
-        return match[2]
-            ? `/api/collab/${sid}/presence/${encodeURIComponent(match[2])}`
-            : `/api/collab/${sid}`;
-    }
-    _collabHeaders(extra = {}) {
-        const headers = { ...extra };
-        if (this.collabUser && this.collabUser.id) headers['X-Collab-User-Id'] = this.collabUser.id;
-        return headers;
-    }
-    async _dbGet(path = '') {
-        const apiPath = this._collabApiPath(path);
-        if (!apiPath) throw new Error(`DB GET failed: bad path ${path}`);
-        const res = await fetch(`${this.collabApiUrl}${apiPath}`, { headers: this._collabHeaders() });
-        if (res.status === 404) return null;
-        if (!res.ok) throw new Error(`DB GET failed: ${res.status}`);
-        return res.json();
-    }
-    async _dbPut(path = '', data) {
-        const apiPath = this._collabApiPath(path);
-        if (!apiPath) return;
-        const res = await fetch(`${this.collabApiUrl}${apiPath}`, {
-            method: 'PUT',
-            headers: this._collabHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify(data)
-        });
-        if (!res.ok) console.warn(`Collab PUT failed: ${res.status} ${path}`);
-    }
-    async _dbPatch(path = '', data) {
-        const apiPath = this._collabApiPath(path);
-        if (!apiPath) return;
-        const res = await fetch(`${this.collabApiUrl}${apiPath}`, {
-            method: 'PATCH',
-            headers: this._collabHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify(data)
-        });
-        if (!res.ok) console.warn(`Collab PATCH failed: ${res.status} ${path}`);
-    }
-    async _dbDelete(path = '') {
-        const apiPath = this._collabApiPath(path);
-        if (!apiPath) return;
-        const res = await fetch(`${this.collabApiUrl}${apiPath}`, {
-            method: 'DELETE',
-            headers: this._collabHeaders()
-        });
-        if (!res.ok) console.warn(`Collab DELETE failed: ${res.status} ${path}`);
-    }
-    loadCollaboratorInfo() {
-        try {
-            const parsed = this.getStoredValue('emeraldcore.storage.suite.notes.collaborator');
-            if (parsed) {
-                if (parsed && parsed.id && parsed.name && parsed.color) {
-                    return parsed;
-                }
-            }
-        } catch (error) {
-            console.warn('Failed to load collaborator info', error);
-        }
-        const names = ['Jade', 'Nova', 'Luna', 'Kai', 'Aria', 'Echo', 'Onyx', 'Ariel', 'Zara', 'Orion'];
-        const colors = ['#00b894', '#0984e3', '#6c5ce7', '#e17055', '#00cec9', '#fdcb6e', '#ff7675', '#74b9ff', '#55efc4', '#ffeaa7'];
-        const _rnd = (n) => {
-            const max = Math.floor(0x100000000 / n) * n;
-            let x;
-            do { x = crypto.getRandomValues(new Uint32Array(1))[0]; } while (x >= max);
-            return x % n;
-        };
-        const randomName = names[_rnd(names.length)];
-        const randomNumber = _rnd(90) + 10;
-        const collaborator = {
-            id: this.generateSecureId(16),
-            name: `${randomName} ${randomNumber}`,
-            color: colors[_rnd(colors.length)]
-        };
-        if (!collaborator.name || collaborator.name.trim() === '') {
-            collaborator.name = 'User ' + _rnd(9999);
-        }
-        this.setStoredValue('emeraldcore.storage.suite.notes.collaborator', collaborator);
-        return collaborator;
-    }
-    async _loadAccountProfile() {
-        try {
-            const storage = window.EmeraldIDBStorage;
-            if (storage && typeof storage.getJSON === 'function') {
-                const p = await storage.getJSON('emerald.account.profile', undefined, { noFetch: true });
-                if (p && typeof p === 'object') return p;
-            }
-        } catch (_) {}
-        return null;
-    }
-    _profileDisplayName(profile) {
-        if (profile && typeof profile.name === 'string' && profile.name.trim()) {
-            return profile.name.trim().slice(0, 60);
-        }
-        try {
-            const storage = window.EmeraldIDBStorage;
-            const session = storage && typeof storage.getJSONSync === 'function'
-                ? storage.getJSONSync('emerald.auth.session') : null;
-            const email = session && session.user && session.user.email ? String(session.user.email) : '';
-            if (email.indexOf('@') > 0) {
-                const words = email.split('@')[0].trim().replace(/[._-]+/g, ' ').trim().split(/\s+/).filter(Boolean)
-                    .map(w => w.charAt(0).toUpperCase() + w.slice(1));
-                const derived = words.join(' ').trim();
-                if (derived) return derived.slice(0, 60);
-            }
-        } catch (_) {}
-        return '';
-    }
-    _profilePhoto(profile) {
-        const photo = profile && typeof profile.photo === 'string' ? profile.photo : '';
-        return photo.indexOf('data:image/') === 0 && photo.length <= 200 * 1024 ? photo : '';
-    }
-    async _refreshIdentityFromProfile() {
-        if (!this.collabUser) return false;
-        const profile = await this._loadAccountProfile();
-        const displayName = this._profileDisplayName(profile);
-        const photo = this._profilePhoto(profile);
-        let changed = false;
-        if (displayName && this.collabUser.name !== displayName) { this.collabUser.name = displayName; changed = true; }
-        if ((this.collabUser.photo || '') !== photo) { this.collabUser.photo = photo; changed = true; }
-        if (changed) {
-            try { this.setStoredValue('emeraldcore.storage.suite.notes.collaborator', this.collabUser); } catch (_) {}
-        }
-        return changed;
-    }
-    async refreshCollaboratorProfile() {
-        const changed = await this._refreshIdentityFromProfile().catch(() => false);
-        if (!changed) return;
-        if (this.collabSessionId) this.updateActiveUserPresence();
-        if (this._activeUsers && this.collabUser && this._activeUsers[this.collabUser.id]) {
-            this._activeUsers[this.collabUser.id].name = this.collabUser.name;
-            this._activeUsers[this.collabUser.id].photo = this.collabUser.photo || '';
-            this.renderCollabBar(this._activeUsers);
-            this.renderShareCollaborators(this._activeUsers);
-        }
-    }
-    checkShareSessionFromURL() {
-        const params = new URLSearchParams(window.location.search);
-        const sessionId = params.get('collab');
-        if (sessionId) {
-            this.joinCollabSession(sessionId);
-
-            return;
-        }
-        let restored = [];
-        try {
-            const saved = this.getStoredValue('emeraldcore.storage.suite.notes.collab_sessions');
-            if (saved) restored = saved;
-        } catch (_) {}
-        if (restored.length === 0) {
-            try {
-                const legacyOwner = this.getStoredValue('emeraldcore.storage.suite.notes.collab_owner');
-                if (legacyOwner) {
-                    const { sessionId: sid, noteId } = legacyOwner;
-                    if (sid) restored.push({ sessionId: sid, noteId, isOwner: true });
-                }
-            } catch (_) {}
-            try {
-                const legacyNO = this.getStoredValue('emeraldcore.storage.suite.notes.collab_non_owner');
-                if (legacyNO) {
-                    const { sessionId: sid } = legacyNO;
-                    if (sid && !restored.some(r => r.sessionId === sid)) {
-                        restored.push({ sessionId: sid, noteId: null, isOwner: false });
-                    }
-                }
-            } catch (_) {}
-            this.removeStoredValue('emeraldcore.storage.suite.notes.collab_owner');
-            this.removeStoredValue('emeraldcore.storage.suite.notes.collab_non_owner');
-        }
-        if (restored.length === 0) return;
-        const ownerSessions = restored.filter(r => r.isOwner);
-        const nonOwnerSessions = restored.filter(r => !r.isOwner);
-        for (const sess of ownerSessions) {
-            const { sessionId: sid, noteId } = sess;
-            if (!sid) continue;
-            this._dbGet(`/sharednotes/${sid}`).then(data => {
-                if (!data || data.status === 'closed' || data.ownerId !== this.collabUser.id) {
-                    this.collabSessions.delete(sid);
-                    this._persistAllSessions();
-                    return;
-                }
-                const resolvedNoteId = noteId || data.noteId || null;
-                const noteData = data.note || { title: 'Untitled Note', content: '', color: '#ffffff', modifiedAt: new Date().toISOString() };
-                const activeUsers = data.activeUsers || {};
-                const isFirstActive = !this._activeCollabSessionId;
-                this._registerSession(sid, {
-                    noteId: resolvedNoteId,
-                    isOwner: true,
-                    permission: data.permission || 'edit',
-                    noteData,
-                    activeUsers
-                });
-                if (isFirstActive) {
-                    this._activeCollabSessionId = sid;
-                    this.collabSessionId = sid;
-                    this.collabNoteId = resolvedNoteId;
-                    this.collabIsOwner = true;
-                    this.collabPermission = data.permission || 'edit';
-                    this.collabMode = true;
-                    this.collabNoteData = noteData;
-                    this._activeUsers = activeUsers;
-                    this.collabNoteVisible = false;
-                    this._setOwnerOnlyButtonsVisible(true);
-                    if (resolvedNoteId && this.notes.some(n => n.id === resolvedNoteId)) {
-                        this.renderNotesList();
-                    }
-                }
-                this.setupSessionListener(sid);
-                if (isFirstActive) this.updateActiveUserPresence();
-            }).catch(() => {
-                this.collabSessions.delete(sid);
-                this._persistAllSessions();
-            });
-        }
-        for (const sess of nonOwnerSessions) {
-            const { sessionId: sid } = sess;
-            if (!sid) continue;
-            this.joinCollabSession(sid, true).catch(() => {
-                this.collabSessions.delete(sid);
-                this._persistAllSessions();
-            });
-        }
-    }
-    async joinCollabSession(sessionId, silent = false) {
-        try {
-            const data = await this._dbGet(`/sharednotes/${sessionId}`);
-            if (!data) {
-                if (!silent) this.showShareModal({ title: 'Invalid Session', message: 'This live collaboration link is no longer valid.' });
-                return;
-            }
-            if (data.status === 'closed') {
-                if (!silent) this.showShareModal({ title: 'Session Closed', message: 'This shared note session has ended.' });
-                return;
-            }
-            if (!this.collabSessions.has(sessionId) && this.collabSessions.size >= 1) {
-                if (!silent) this.showShareModal({ title: 'Limit Reached', message: 'You already have an active collaboration note. You can only participate in 1 at a time. Leave your current session to join another.' });
-                return;
-            }
-            const isOwner = data.ownerId === this.collabUser.id;
-            const permission = data.permission || 'edit';
-            const noteData = data.note || { title: 'Untitled Note', content: '', color: '#ffffff', modifiedAt: new Date().toISOString() };
-            const ownerNoteId = data.noteId || null;
-            let noteId;
-            if (ownerNoteId && this.notes.some(n => n.id === ownerNoteId && !n._isCollabNote)) {
-                noteId = ownerNoteId;
-            } else {
-                noteId = '_collab_' + sessionId;
-                this.notes = this.notes.filter(n => !(n._isCollabNote && n._collabSessionId === sessionId));
-                this.notes.unshift({
-                    id: noteId,
-                    title: noteData.title || 'Shared Note',
-                    content: noteData.content || '',
-                    color: noteData.color || '#ffffff',
-                    modifiedAt: noteData.modifiedAt || new Date().toISOString(),
-                    _isCollabNote: true,
-                    _collabSessionId: sessionId
-                });
-            }
-            this._registerSession(sessionId, {
-                noteId,
-                isOwner,
-                permission,
-                noteData,
-                activeUsers: data.activeUsers || {}
-            });
-            if (!silent) {
-                this._activeCollabSessionId = sessionId;
-                this.collabSessionId = sessionId;
-                this.collabNoteId = noteId;
-                this.collabIsOwner = isOwner;
-                this.collabPermission = permission;
-                this.collabMode = true;
-                this.collabNoteData = noteData;
-                this._activeUsers = data.activeUsers || {};
-                this.collabNoteVisible = true;
-                this.currentNoteId = noteId;
-                this.setEditorForSession(noteData);
-                if (!this.collabIsOwner) {
-                    this._showLeaveButton();
-                }
-                this.renderNotesList();
-                this.renderNotesCards();
-                this.renderShareCollaborators(data.activeUsers || {});
-                this.setupSessionListener(sessionId);
-                this.updateActiveUserPresence();
-                this.renderCollabBar(data.activeUsers || {});
-                this._updateLeaveButtonVisibility();
-                this.showToast(`Joined shared note as ${this.collabUser.name || 'Guest'}`);
-            } else {
-                this.setupSessionListener(sessionId);
-                this.renderNotesList();
-                this.renderNotesCards();
-            }
-        } catch (err) {
-            console.error('Failed to join collab session', err);
-            if (!silent) this.showToast('Failed to join session. Please try again.');
-        }
-    }
-    async openShareModal() {
-        await this._refreshIdentityFromProfile().catch(() => {});
-        if (!this.currentNoteId && !this.collabMode) return;
-        const note = this.notes.find(n => n.id === this.currentNoteId);
-        const existingSess = note ? this._getSessionByNoteId(note.id) : null;
-        if (existingSess && this._activeCollabSessionId !== existingSess.sessionId) {
-            this._switchActiveSession(existingSess.sessionId);
-            this.collabNoteVisible = true;
-            this.renderCollabBar(this._activeUsers || {});
-        }
-        if (!existingSess && this.collabSessions.size >= 1) {
-            this.showToast('You already have an active collaboration note. You can only have 1 at a time.');
-            return;
-        }
-        if (!this.collabSessionId || !this.collabMode) {
-            this.collabSessionId = this.collabSessionId || this.generateSecureId(16);
-            this.collabNoteId = note ? note.id : null;
-            this.collabIsOwner = true;
-            this.collabMode = true;
-            this.collabPermission = 'edit';
-            this.collabNoteVisible = true;
-            this.collabNoteData = note ? { ...note } : { title: 'Untitled Note', content: '', color: '#ffffff', modifiedAt: new Date().toISOString() };
-            const safeName = (this.collabUser.name && this.collabUser.name !== 'undefined')
-                ? this.collabUser.name
-                : ('User ' + (this.collabUser.id || '').slice(0, 4));
-            const ownerEntry = {
-                id: this.collabUser.id,
-                name: safeName,
-                photo: this.collabUser.photo || '',
-                color: this.collabUser.color || '#00b894',
-                cursor: null,
-                updatedAt: new Date().toISOString(),
-                isOwner: true
-            };
-            this._activeUsers = { [this.collabUser.id]: ownerEntry };
-            this._registerSession(this.collabSessionId, {
-                noteId: this.collabNoteId,
-                isOwner: true,
-                permission: this.collabPermission,
-                noteData: this.collabNoteData,
-                activeUsers: this._activeUsers
-            });
-            this._activeCollabSessionId = this.collabSessionId;
-            this._dbPut(`/sharednotes/${this.collabSessionId}`, {
-                ownerId: this.collabUser.id,
-                noteId: this.collabNoteId,
-                permission: this.collabPermission,
-                status: 'open',
-                createdAt: new Date().toISOString(),
-                note: this.collabNoteData,
-                activeUsers: this._activeUsers
-            });
-            this.setupSessionListener(this.collabSessionId);
-            this.renderCollabBar(this._activeUsers);
-            this._setOwnerOnlyButtonsVisible(true);
-        }
-        const shareModal = document.getElementById('shareModal');
-        const shareLink = document.getElementById('shareLink');
-        const permissionSelect = document.getElementById('sharePermission');
-        const permissionGroup = document.getElementById('sharePermissionGroup');
-        const collaboratorsGroup = document.getElementById('shareCollaboratorsList');
-        const cancelBtn = document.getElementById('shareModalCancel');
-        const copyBtn = document.getElementById('shareModalCopy');
-        const closeBtn = document.getElementById('shareModalClose');
-        if (!shareModal || !shareLink || !permissionSelect) return;
-        shareLink.value = `${window.location.origin}${window.location.pathname}?collab=${this.collabSessionId}`;
-        const updatePermButtons = () => {
-            permissionSelect.querySelectorAll('.perm-btn').forEach(b => {
-                b.classList.toggle('active', b.dataset.perm === this.collabPermission);
-            });
-        };
-        updatePermButtons();
-        if (permissionGroup) permissionGroup.style.display = this.collabIsOwner ? '' : 'none';
-        if (collaboratorsGroup) collaboratorsGroup.style.display = this.collabIsOwner ? '' : 'none';
-        if (closeBtn) closeBtn.style.display = this.collabIsOwner ? 'inline-flex' : 'none';
-        if (copyBtn) copyBtn.style.display = 'inline-flex';
-        shareModal.classList.add('show');
-        const cleanup = () => {
-            shareModal.classList.remove('show');
-            cancelBtn.removeEventListener('click', cleanup);
-            if (copyBtn) copyBtn.removeEventListener('click', handleCopy);
-            if (closeBtn) closeBtn.removeEventListener('click', handleCloseSession);
-            permissionSelect.removeEventListener('click', handlePermissionClick);
-        };
-        const handleCopy = () => {
-            shareLink.select();
-            try {
-                if (navigator.clipboard && window.isSecureContext) {
-                    navigator.clipboard.writeText(shareLink.value);
-                } else {
-                    document.execCommand('copy');
-                }
-                this.showToast('Link copied to clipboard');
-                cleanup();
-            } catch (error) {
-                console.warn('Copy failed', error);
-            }
-        };
-        const handlePermissionClick = (e) => {
-            const btn = e.target && e.target.closest ? e.target.closest('.perm-btn') : null;
-            if (!btn) return;
-            this.collabPermission = btn.dataset.perm;
-            updatePermButtons();
-            if (this.collabSessionId) {
-                this._dbPatch(`/sharednotes/${this.collabSessionId}`, { permission: this.collabPermission });
-            }
-        };
-        const handleCloseSession = async () => {
-            if (!this.collabIsOwner || !this.collabSessionId) return;
-            await this._dbPatch(`/sharednotes/${this.collabSessionId}`, { status: 'closed', closedAt: new Date().toISOString() });
-            this.showToast('Session closed');
-            cleanup();
-            this._resetCollabState();
-        };
-        cancelBtn.addEventListener('click', cleanup);
-        if (closeBtn) closeBtn.addEventListener('click', handleCloseSession);
-        if (copyBtn) copyBtn.addEventListener('click', handleCopy);
-        permissionSelect.addEventListener('click', handlePermissionClick);
-    }
-    showShareModal({ title = 'Live Collaboration', message = '', collaborators = [] } = {}) {
-        const modal = document.getElementById('shareModal');
-        const shareLink = document.getElementById('shareLink');
-        const permissionGroup = document.getElementById('sharePermissionGroup');
-        const collaboratorsGroup = document.getElementById('shareCollaboratorsList');
-        const copyBtn = document.getElementById('shareModalCopy');
-        const closeBtn = document.getElementById('shareModalClose');
-        if (!modal) return;
-        if (title) modal.querySelector('.link-modal-title').textContent = title;
-        if (shareLink) shareLink.value = message;
-        if (permissionGroup) permissionGroup.style.display = 'none';
-        if (collaboratorsGroup) collaboratorsGroup.style.display = 'none';
-        if (closeBtn) closeBtn.style.display = 'none';
-        if (copyBtn) copyBtn.style.display = 'none';
-        modal.classList.add('show');
-        const cancelBtn = document.getElementById('shareModalCancel');
-        if (cancelBtn) cancelBtn.onclick = () => {
-            modal.classList.remove('show');
-        };
-    }
-    async updateActiveUserPresence() {
-        if (!this.collabSessionId || !this.collabUser) return;
-        await this._refreshIdentityFromProfile().catch(() => {});
-        const safeName = (this.collabUser.name && this.collabUser.name !== 'undefined')
-            ? this.collabUser.name
-            : ('User ' + (this.collabUser.id || '').slice(0, 4));
-        await this._dbPatch(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`, {
-            id: this.collabUser.id,
-            name: safeName,
-            photo: this.collabUser.photo || '',
-            color: this.collabUser.color || '#00b894',
-            cursor: null,
-            updatedAt: new Date().toISOString(),
-            isOwner: this.collabIsOwner
-        });
-    }
-    setupSessionListener(sessionId) {
-        const sid = sessionId || this.collabSessionId;
-        if (!sid) return;
-        const existingSess = this.collabSessions.get(sid);
-        if (existingSess && existingSess.socket) {
-            try { existingSess.socket.close(); } catch (_) {}
-        }
-        const isActive = () => this._activeCollabSessionId === sid;
-        const getSess = () => this.collabSessions.get(sid);
-        // WebSocket to the session's Durable Object. Unlike EventSource it
-        // does not reconnect by itself, so onclose re-opens it below (the
-        // worker sends a full `put` snapshot on every connect, which also
-        // heals any updates missed while disconnected).
-        const wsBase = this.collabApiUrl.replace(/^https?:\/\//, (scheme) => scheme.startsWith('https') ? 'wss://' : 'ws://');
-        const ws = new WebSocket(`${wsBase}/api/collab/${encodeURIComponent(sid)}/ws`);
-        this._registerSession(sid, { socket: ws });
-        const applyNoteUpdate = (note) => {
-            if (!note) return;
-            const sess = getSess();
-            if (!sess) return;
-            const lastPushed = isActive() ? this._lastPushedModifiedAt : sess.lastPushedModifiedAt;
-            if (lastPushed && lastPushed === note.modifiedAt) {
-                sess.noteData = note;
-                if (isActive()) this._collabMergeBaseContent = note.content || '';
-                return;
-            }
-            const prevData = isActive() ? this.collabNoteData : sess.noteData;
-            if (!prevData || note.modifiedAt !== prevData.modifiedAt) {
-                if (isActive()) { this.collabNoteData = note; }
-                sess.noteData = note;
-                const virtualNote = this.notes.find(n => n._isCollabNote && n._collabSessionId === sid);
-                if (virtualNote) {
-                    virtualNote.title = note.title || 'Shared Note';
-                    virtualNote.content = note.content || '';
-                    virtualNote.color = note.color || '#ffffff';
-                    virtualNote.modifiedAt = note.modifiedAt;
-                    this.renderNotesList();
-                }
-                if (isActive() && this.collabNoteVisible) {
-                    const textEditor = document.getElementById('textEditor');
-                    const editorHasFocus = textEditor && document.activeElement === textEditor;
-                    const msSinceLocalEdit = this._lastLocalEditAt ? (Date.now() - this._lastLocalEditAt) : Infinity;
-                    const remoteContent = note.content || '';
-                    const localContent = textEditor ? (this.isEditorEmpty(textEditor) ? '' : textEditor.innerHTML.trim()) : '';
-                    const mergeBase = this._collabMergeBaseContent ?? prevData?.content ?? '';
-                    const hasUnpushedLocalContent = localContent !== mergeBase && localContent !== remoteContent;
-
-                    if (hasUnpushedLocalContent && this.collabPermission === 'edit') {
-                        const merged = this._mergeNonOverlappingChanges(mergeBase, localContent, remoteContent);
-                        if (merged.clean) {
-                            const mergedNote = {
-                                ...note,
-                                content: merged.value,
-                                title: this.collabNoteData?.title || note.title || 'Untitled Note',
-                                color: this.collabNoteData?.color || note.color || '#ffffff',
-                                modifiedAt: new Date().toISOString()
-                            };
-                            this.collabNoteData = mergedNote;
-                            sess.noteData = mergedNote;
-                            this._collabMergeBaseContent = mergedNote.content || '';
-                            if (virtualNote) {
-                                virtualNote.title = mergedNote.title || 'Shared Note';
-                                virtualNote.content = mergedNote.content || '';
-                                virtualNote.color = mergedNote.color || '#ffffff';
-                                virtualNote.modifiedAt = mergedNote.modifiedAt;
-                                this.renderNotesList();
-                            }
-                            this.setEditorForSession(mergedNote, false);
-                            this._pushCollabNoteNow(mergedNote);
-                            return;
-                        }
-                    }
-
-                    if (editorHasFocus && msSinceLocalEdit < 1500) {
-                        if (this._pendingRemoteNote) clearTimeout(this._pendingRemoteNoteTimer);
-                        this._pendingRemoteNote = note;
-                        this._pendingRemoteNoteTimer = setTimeout(() => {
-                            if (this._pendingRemoteNote) {
-                                this.collabNoteData = this._pendingRemoteNote;
-                                sess.noteData = this._pendingRemoteNote;
-                                this.setEditorForSession(this._pendingRemoteNote, false);
-                                this._pendingRemoteNote = null;
-                            }
-                        }, 1500);
-                    } else {
-                        if (this._pendingRemoteNoteTimer) {
-                            clearTimeout(this._pendingRemoteNoteTimer);
-                            this._pendingRemoteNote = null;
-                        }
-                        this.setEditorForSession(note, false);
-                    }
-                }
-            }
-        };
-        const applyPermissionUpdate = (perm) => {
-            if (!perm) return;
-            const sess = getSess();
-            if (!sess) return;
-            const prev = isActive() ? this.collabPermission : sess.permission;
-            if (perm === prev) return;
-            sess.permission = perm;
-            if (isActive()) {
-                this.collabPermission = perm;
-                const nd = isActive() ? this.collabNoteData : sess.noteData;
-                if (nd) this.setEditorForSession(nd, false);
-                this.renderCollabBar(this._activeUsers || {});
-                if (!this.collabIsOwner) {
-                    this.showToast(perm === 'edit' ? 'Permission changed: You can now edit' : 'Permission changed: View only');
-                }
-            }
-        };
-        const applyClose = () => {
-            const sess = getSess();
-            if (!sess) return;
-            if (sess.isOwner) return;
-            if (isActive()) {
-                const msg = 'The owner has ended this session.';
-                this._resetCollabState();
-                this.showToast(msg, 5000);
-            } else {
-                const virtualNote = this.notes.find(n => n._isCollabNote && n._collabSessionId === sid);
-                if (virtualNote) {
-                    this.notes = this.notes.filter(n => !(n._isCollabNote && n._collabSessionId === sid));
-                    this.renderNotesList();
-                }
-                this._unregisterSession(sid);
-            }
-        };
-        const applyActiveUsers = (activeUsers) => {
-            const sess = getSess();
-            if (!sess) return;
-            sess.activeUsers = activeUsers;
-            if (isActive()) {
-                this._activeUsers = activeUsers;
-                this.renderShareCollaborators(activeUsers);
-                this.renderCollabBar(activeUsers);
-            }
-        };
-        const handleMessage = (msg) => {
-            if (!msg || typeof msg !== 'object') return;
-            if (msg.type === 'put') {
-                const data = msg.data;
-                if (!data) return;
-                const users = data.activeUsers || {};
-                applyActiveUsers(users);
-                if (data.status === 'closed') { applyClose(); return; }
-                applyNoteUpdate(data.note);
-            } else if (msg.type === 'patch') {
-                const path = msg.path || '/';
-                const data = msg.data;
-                if ((path === '/' || path === '') && !data) return;
-                if (path === '/' || path === '') {
-                    if (data.note) applyNoteUpdate(data.note);
-                    if (data.permission) applyPermissionUpdate(data.permission);
-                    if (data.activeUsers !== undefined) applyActiveUsers(data.activeUsers || {});
-                    if (data.status === 'closed') applyClose();
-                } else if (path === '/note') {
-                    applyNoteUpdate(data);
-                } else if (path === '/permission') {
-                    applyPermissionUpdate(data);
-                } else if (path === '/status') {
-                    if (data === 'closed') applyClose();
-                } else if (path.startsWith('/activeUsers')) {
-                    const sess = getSess();
-                    if (!sess) return;
-                    const parts = path.split('/').filter(Boolean);
-                    const users = isActive() ? (this._activeUsers || {}) : (sess.activeUsers || {});
-                    if (parts.length === 1) {
-                        applyActiveUsers(data || {});
-                    } else if (parts.length >= 2) {
-                        const uid = parts[1];
-                        const updated = { ...users };
-                        if (data === null) { delete updated[uid]; } else { updated[uid] = { ...(updated[uid] || {}), ...data }; }
-                        applyActiveUsers(updated);
-                    }
-                }
-            }
-        };
-        ws.onopen = () => {
-            const sess = getSess();
-            if (sess) sess.socketReconnectAttempts = 0;
-        };
-        ws.onmessage = (event) => {
-            try { handleMessage(JSON.parse(event.data)); } catch (e) { console.warn('Collab message parse error', e); }
-        };
-        ws.onclose = () => {
-            const sess = getSess();
-            // Intentional close (session unregistered or socket replaced):
-            // the stored socket no longer refers to this one, so stay closed.
-            if (!sess || sess.socket !== ws) return;
-            const attempts = (sess.socketReconnectAttempts || 0) + 1;
-            sess.socketReconnectAttempts = attempts;
-            const delay = Math.min(1000 * 2 ** (attempts - 1), 15000);
-            console.warn(`Collab socket closed for session ${sid}, reconnecting in ${delay}ms`);
-            setTimeout(() => {
-                const current = this.collabSessions.get(sid);
-                if (current && current.socket === ws) this.setupSessionListener(sid);
-            }, delay);
-        };
-        ws.onerror = () => { console.warn(`Collab socket error for session ${sid}`); };
-    }
-    _safeUserName(user) {
-        return (user.name && user.name !== 'undefined' && user.name.trim())
-            ? user.name
-            : ('User ' + (user.id || '???').slice(0, 4));
-    }
-    _renderCollabCursors() {
-        const cursors = document.getElementById('collabCursors');
-        if (!cursors) return;
-        if (!this.collabNoteVisible) {
-            cursors.innerHTML = '';
-            return;
-        }
-        const editor = document.getElementById('textEditor');
-        if (!editor) return;
-        if (!this._labelTimers) this._labelTimers = new Map();
-        const cursorsRect = cursors.getBoundingClientRect();
-        const users = Object.values(this._activeUsers || {});
-        const activeIds = new Set();
-        users.forEach(user => {
-            if (user.id === this.collabUser.id || !user.cursor) return;
-            let rect = null;
-            if (user.cursor.charOffset !== undefined) {
-                try {
-                    const range = this._getRangeFromTextOffset(editor, user.cursor.charOffset);
-                    rect = range.getBoundingClientRect();
-                } catch (e) {}
-            } else if (user.cursor.top !== undefined) {
-                const editorRect = editor.getBoundingClientRect();
-                rect = {
-                    top: user.cursor.top - editor.scrollTop + editorRect.top,
-                    left: user.cursor.left - editor.scrollLeft + editorRect.left,
-                    height: user.cursor.height || 18
-                };
-            }
-            if (!rect || (rect.width === 0 && rect.height === 0 && rect.top === 0)) return;
-            const visualTop = rect.top - cursorsRect.top;
-            const visualLeft = rect.left - cursorsRect.left;
-            const height = rect.height || 18;
-            activeIds.add(user.id);
-            let cursorEl = cursors.querySelector(`[data-user-id="${user.id}"]`);
-            if (cursorEl) {
-                cursorEl.style.top = `${visualTop}px`;
-                cursorEl.style.left = `${visualLeft}px`;
-                cursorEl.style.height = `${height}px`;
-            } else {
-                cursorEl = document.createElement('div');
-                cursorEl.className = 'collab-cursor';
-                cursorEl.dataset.userId = user.id;
-                cursorEl.style.cssText = `top:${visualTop}px;left:${visualLeft}px;height:${height}px;--cursor-color:${user.color || '#005fa3'}`;
-                const label = document.createElement('div');
-                label.className = 'collab-cursor-label';
-                label.textContent = this._safeUserName(user);
-                label.style.background = user.color || '#005fa3';
-                cursorEl.appendChild(label);
-                cursors.appendChild(cursorEl);
-                cursorEl.addEventListener('mouseenter', () => {
-                    if (this._labelTimers.has(user.id)) {
-                        clearTimeout(this._labelTimers.get(user.id));
-                        this._labelTimers.delete(user.id);
-                    }
-                    label.classList.add('label-visible');
-                });
-                cursorEl.addEventListener('mouseleave', () => {
-                    const t = setTimeout(() => {
-                        label.classList.remove('label-visible');
-                        this._labelTimers.delete(user.id);
-                    }, 5000);
-                    this._labelTimers.set(user.id, t);
-                });
-            }
-        });
-        cursors.querySelectorAll('.collab-cursor').forEach(el => {
-            if (!activeIds.has(el.dataset.userId)) el.remove();
-        });
-    }
-    _setupCollabCursorScrollSync() {
-        if (this._collabCursorScrollBound) return;
-        const editor = document.getElementById('textEditor');
-        if (!editor) return;
-        this._collabCursorScrollBound = () => this._renderCollabCursors();
-        editor.addEventListener('scroll', this._collabCursorScrollBound, { passive: true });
-    }
-    renderShareCollaborators(activeUsers) {
-        const users = Object.values(activeUsers || {});
-        const container = document.getElementById('shareCollaborators');
-        if (container) {
-            container.innerHTML = '';
-            users.forEach(user => {
-                const badge = document.createElement('span');
-                const badgePhoto = (typeof user.photo === 'string' && user.photo.indexOf('data:image/') === 0 && user.photo.length <= 250000)
-                    ? user.photo.replace(/"/g, '') : '';
-                if (badgePhoto) {
-                    const badgeImg = document.createElement('img');
-                    badgeImg.src = badgePhoto;
-                    badgeImg.alt = '';
-                    badgeImg.className = 'collab-badge-img';
-                    badge.appendChild(badgeImg);
-                }
-                badge.appendChild(document.createTextNode(this._safeUserName(user) + (user.isOwner ? ' (Owner)' : '')));
-                badge.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:' + (user.color || '#00b894') + ';color:#fff;padding:6px 10px;border-radius:999px;font-size:13px;';
-                container.appendChild(badge);
-            });
-        }
-        this._setupCollabCursorScrollSync();
-        this._renderCollabCursors();
-        this.renderCollabBar(activeUsers);
-    }
-    renderCollabBar(activeUsers) {
-        const old = document.getElementById('collabPresenceBar');
-        if (old) old.remove();
-        const navAvatars = document.getElementById('collabNavAvatars');
-        const statbarPerm = document.getElementById('statbar-perm');
-        const statbarSepPerm = document.getElementById('statbar-sep-perm');
-        const editorArea = document.querySelector('.editor-area');
-        if (!editorArea || !this.collabMode || !this.collabNoteVisible) {
-            if (navAvatars) navAvatars.innerHTML = '';
-            if (statbarPerm) { statbarPerm.innerHTML = ''; statbarPerm.style.display = 'none'; }
-            if (statbarSepPerm) statbarSepPerm.style.display = 'none';
-            return;
-        }
-        const users = Object.values(activeUsers || {});
-        const MAX_VISIBLE = 4;
-        const visibleUsers = users.slice(0, MAX_VISIBLE);
-        const overflowCount = users.length - MAX_VISIBLE;
-        let avatarsHtml = visibleUsers.map(user => {
-            const displayName = this._safeUserName(user);
-            const initial = displayName[0].toUpperCase();
-            const isMe = user.id === this.collabUser.id;
-            const photo = (typeof user.photo === 'string' && user.photo.indexOf('data:image/') === 0 && user.photo.length <= 250000)
-                ? user.photo.replace(/"/g, '') : '';
-            const avatarInner = photo
-                ? `<img class="collab-avatar-img" src="${photo}" alt="">`
-                : initial;
-            return `<div class="collab-avatar${isMe ? ' collab-avatar-me' : ''}" style="background:${user.color || '#00b894'}" title="${this.escapeHtml(displayName).replace(/"/g, '&quot;')}${isMe ? ' (You)' : ''}${user.isOwner ? ' · Owner' : ''}">
-                ${avatarInner}
-                ${user.isOwner ? `<span class="collab-avatar-crown" title="Session Owner"><svg width="13" height="10" viewBox="0 0 13 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 8.5L2.5 3.5L5.5 6.5L6.5 1L7.5 6.5L10.5 3.5L12 8.5H1Z" stroke="#FFD700" stroke-width="1.4" stroke-linejoin="round" fill="rgba(255,215,0,0.15)"/></svg></span>` : ''}
-            </div>`;
-        }).join('');
-        if (overflowCount > 0) {
-            avatarsHtml += `<div class="collab-avatar collab-avatar-overflow" title="${overflowCount} more collaborator${overflowCount > 1 ? 's' : ''}">+${overflowCount}</div>`;
-        }
-        if (navAvatars) navAvatars.innerHTML = avatarsHtml;
-        const permText = this.collabIsOwner
-            ? 'Owner'
-            : this.collabPermission === 'edit'
-                ? 'Can Edit'
-                : 'Can View';
-        const permClass = this.collabIsOwner
-            ? 'collab-perm-owner'
-            : this.collabPermission === 'edit'
-                ? 'collab-perm-edit'
-                : 'collab-perm-view';
-        if (statbarPerm) {
-            statbarPerm.innerHTML = `<span class="collab-perm-badge ${permClass}">${permText}</span>`;
-            statbarPerm.style.display = '';
-        }
-        if (statbarSepPerm) statbarSepPerm.style.display = '';
-    }
     _setOwnerOnlyButtonsVisible(visible) {
         ['exportNoteBtn', 'deleteNoteBtn', 'noteColorDropdown'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.style.display = visible ? '' : 'none';
         });
-
         this.updateRibbonAvailability();
-        this._updateLeaveButtonVisibility();
     }
     _hideLeaveButton() {
         const leaveBtn = document.getElementById('leaveCollabBtn');
@@ -1440,414 +414,12 @@ class NotesApp {
         leaveBtn.classList.remove('visible');
         leaveBtn.style.display = 'none';
     }
-    _showLeaveButton() {
-        const leaveBtn = document.getElementById('leaveCollabBtn');
-        if (!leaveBtn) return;
-        leaveBtn.classList.add('visible');
-        leaveBtn.style.display = 'inline-flex';
-    }
-    _updateLeaveButtonVisibility() {
-        const leaveBtn = document.getElementById('leaveCollabBtn');
-        if (!leaveBtn) return;
-        if (!this.collabMode || this.collabIsOwner || !this.collabNoteVisible) {
-            leaveBtn.style.display = 'none';
-            return;
-        }
-        const currentSession = this._activeCollabSessionId ? this.collabSessions.get(this._activeCollabSessionId) : null;
-        const note = this.notes.find(n => n.id === this.currentNoteId);
-        const isSessionNote = currentSession && this.currentNoteId && currentSession.noteId === this.currentNoteId;
-        const isVirtualSharedNote = note && note._isCollabNote && note._collabSessionId === currentSession?.sessionId;
-        if (currentSession && !currentSession.isOwner && (isSessionNote || isVirtualSharedNote)) {
-            leaveBtn.style.display = 'inline-flex';
-        } else {
-            leaveBtn.style.display = 'none';
-        }
-    }
-    setEditorForSession(noteData, focus = true) {
-        const titleInput = document.getElementById('noteTitle');
-        const textEditor = document.getElementById('textEditor');
-        const isViewOnly = !this.collabIsOwner && this.collabPermission === 'view';
-        const isNonOwner = !this.collabIsOwner;
-
-        this.isViewOnly = isViewOnly;
-        this.collabNoteVisible = true;
-        if (titleInput) {
-            titleInput.value = noteData.title || 'Untitled Note';
-            titleInput.disabled = isViewOnly;
-        }
-
-        this.updateRibbonAvailability();
-        if (textEditor) {
-            const editorHasFocus = document.activeElement === textEditor;
-            let savedOffset = null;
-            let oldText = null;
-            if (editorHasFocus) {
-                const sel = window.getSelection();
-                if (sel && sel.rangeCount > 0) {
-                    const range = sel.getRangeAt(0);
-                    if (textEditor.contains(range.startContainer)) {
-                        savedOffset = this._getCharOffset(textEditor, range.startContainer, range.startOffset);
-                        oldText = textEditor.textContent;
-                    }
-                }
-            }
-            this._applySanitizedHtml(textEditor, noteData.content || '');
-            this._collabMergeBaseContent = noteData.content || '';
-            textEditor.contentEditable = this.collabIsOwner || this.collabPermission === 'edit';
-            if (noteData.color && noteData.color !== '#ffffff') {
-                textEditor.style.backgroundColor = noteData.color;
-            } else {
-                textEditor.style.backgroundColor = 'rgba(255, 255, 255, 0.5)';
-            }
-            if (editorHasFocus && savedOffset !== null && oldText !== null) {
-                const newText = textEditor.textContent;
-                let adjustedOffset = savedOffset;
-                if (oldText !== newText) {
-                    const change = this._findTextChangeRange(oldText, newText);
-                    if (change.start <= savedOffset) {
-                        adjustedOffset = savedOffset + (change.newAdded - change.oldRemoved);
-                    }
-                }
-                adjustedOffset = Math.max(0, Math.min(adjustedOffset, newText.length));
-                this._restoreCharOffset(textEditor, adjustedOffset);
-            }
-        }
-        document.body.classList.toggle('collab-view-only', isViewOnly);
-        document.body.classList.toggle('collab-non-owner', isNonOwner);
-        if (isNonOwner) {
-            this._setOwnerOnlyButtonsVisible(false);
-            this._showLeaveButton();
-        } else {
-            this._setOwnerOnlyButtonsVisible(true);
-            this._hideLeaveButton();
-        }
-        const welcomeScreen = document.getElementById('welcomeScreen');
-        if (welcomeScreen) welcomeScreen.classList.add('hidden');
-        const editorHeader = document.querySelector('.editor-header');
-        if (editorHeader) editorHeader.style.display = 'flex';
-        const editorContent = document.querySelector('.editor-content');
-        if (editorContent) editorContent.style.display = 'flex';
-        const editorStatusbar = document.getElementById('editorStatusbar');
-        if (editorStatusbar) editorStatusbar.style.display = '';
-        document.body.classList.remove('no-active-note');
-        if (focus && textEditor && (this.collabIsOwner || this.collabPermission === 'edit')) {
-            textEditor.focus();
-        }
-
-        this.updateOwnedLinkBar(noteData);
-    }
-    updateCollabNoteTitle(title) {
-        if (!this.collabMode || !this.collabNoteVisible) return;
-        this.collabNoteData = this.collabNoteData || {};
-        this.collabNoteData.title = title.slice(0, 40) || 'Untitled Note';
-        this.collabNoteData.modifiedAt = new Date().toISOString();
-        if (this.currentNoteId) {
-            const note = this.notes.find(n => n.id === this.currentNoteId);
-            if (note) {
-                note.title = this.collabNoteData.title;
-                note.modifiedAt = this.collabNoteData.modifiedAt;
-                this.renderNotesList();
-                if (!note._isCollabNote) {
-                    this.renderNotesCards();
-                    this.debouncedSave();
-                }
-            }
-        }
-        this._debouncedCollabPush();
-    }
-    _getCharOffset(root, node, offset) {
-        let charCount = 0;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-        while (walker.nextNode()) {
-            const n = walker.currentNode;
-            if (n === node) return charCount + offset;
-            charCount += n.textContent.length;
-        }
-        return charCount;
-    }
-    _findTextChangeRange(oldText, newText) {
-        const oldLen = oldText.length;
-        const newLen = newText.length;
-        let start = 0;
-        while (start < oldLen && start < newLen && oldText[start] === newText[start]) start++;
-        let oldEnd = oldLen - 1;
-        let newEnd = newLen - 1;
-        while (oldEnd >= start && newEnd >= start && oldText[oldEnd] === newText[newEnd]) {
-            oldEnd--;
-            newEnd--;
-        }
-        return {
-            start,
-            oldRemoved: Math.max(0, oldEnd - start + 1),
-            newAdded: Math.max(0, newEnd - start + 1)
-        };
-    }
-    _getSingleChange(base, changed) {
-        if (base === changed) {
-            return { start: 0, end: 0, text: '', changed: false };
-        }
-        let start = 0;
-        while (start < base.length && start < changed.length && base[start] === changed[start]) start++;
-
-        let baseEnd = base.length;
-        let changedEnd = changed.length;
-        while (
-            baseEnd > start &&
-            changedEnd > start &&
-            base[baseEnd - 1] === changed[changedEnd - 1]
-        ) {
-            baseEnd--;
-            changedEnd--;
-        }
-
-        return {
-            start,
-            end: baseEnd,
-            text: changed.slice(start, changedEnd),
-            changed: true
-        };
-    }
-    _mergeNonOverlappingChanges(base, local, remote) {
-        if (local === remote) return { clean: true, value: local };
-        if (base === local) return { clean: true, value: remote };
-        if (base === remote) return { clean: true, value: local };
-
-        const localChange = this._getSingleChange(base, local);
-        const remoteChange = this._getSingleChange(base, remote);
-        if (!localChange.changed) return { clean: true, value: remote };
-        if (!remoteChange.changed) return { clean: true, value: local };
-
-        const overlaps = localChange.start < remoteChange.end && remoteChange.start < localChange.end;
-        if (overlaps) return { clean: false, value: local };
-
-        const changes = [localChange, remoteChange].sort((a, b) => b.start - a.start);
-        let merged = base;
-        changes.forEach(change => {
-            merged = merged.slice(0, change.start) + change.text + merged.slice(change.end);
-        });
-        return { clean: true, value: merged };
-    }
-    _restoreCharOffset(root, targetOffset) {
-        if (targetOffset == null || targetOffset < 0) return;
-        let remaining = targetOffset;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-        while (walker.nextNode()) {
-            const n = walker.currentNode;
-            if (remaining <= n.textContent.length) {
-                try {
-                    const range = document.createRange();
-                    const sel = window.getSelection();
-                    range.setStart(n, remaining);
-                    range.collapse(true);
-                    sel.removeAllRanges();
-                    sel.addRange(range);
-                } catch (_) {}
-                return;
-            }
-            remaining -= n.textContent.length;
-        }
-        try {
-            const range = document.createRange();
-            const sel = window.getSelection();
-            range.selectNodeContents(root);
-            range.collapse(false);
-            sel.removeAllRanges();
-            sel.addRange(range);
-        } catch (_) {}
-    }
-    updateCollabNoteContent() {
-        if (!this.collabMode || !this.collabNoteVisible) return;
-        if (this.collabNoteId && this.currentNoteId && this.currentNoteId !== this.collabNoteId) return;
-        const textEditor = document.getElementById('textEditor');
-        if (!textEditor) return;
-        this._lastLocalEditAt = Date.now();
-        const content = textEditor.innerHTML.trim();
-        this.collabNoteData = this.collabNoteData || {};
-        this.collabNoteData.content = this.isEditorEmpty(textEditor) ? '' : content;
-        this.collabNoteData.modifiedAt = new Date().toISOString();
-        if (this.currentNoteId) {
-            const note = this.notes.find(n => n.id === this.currentNoteId);
-            if (note) {
-                note.content = this.collabNoteData.content;
-                note.modifiedAt = this.collabNoteData.modifiedAt;
-                this.renderNotesList();
-                if (!note._isCollabNote) {
-                    this.renderNotesCards();
-                    this.debouncedSave();
-                }
-            }
-        }
-        this._debouncedCollabPush();
-    }
-    _debouncedCollabPush() {
-        if (this._collabPushTimer) clearTimeout(this._collabPushTimer);
-        this._collabPushTimer = setTimeout(() => {
-            if (this.collabSessionId && (this.collabPermission === 'edit' || this.collabIsOwner) && this.collabNoteData) {
-                this._pushCollabNoteNow(this.collabNoteData);
-            }
-        }, 400);
-    }
-    _pushCollabNoteNow(noteData = this.collabNoteData) {
-        if (!this.collabSessionId || (this.collabPermission !== 'edit' && !this.collabIsOwner) || !noteData) return;
-        this._lastPushedModifiedAt = noteData.modifiedAt;
-        this._dbPatch(`/sharednotes/${this.collabSessionId}`, { note: noteData });
-    }
-    _getTextOffset(editor, node, offset) {
-        let count = 0;
-        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
-        let current;
-        while ((current = walker.nextNode())) {
-            if (current === node) return count + offset;
-            count += current.textContent.length;
-        }
-        return count;
-    }
-    _getRangeFromTextOffset(editor, charOffset) {
-        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
-        let count = 0;
-        let current;
-        while ((current = walker.nextNode())) {
-            const len = current.textContent.length;
-            if (count + len >= charOffset) {
-                const range = document.createRange();
-                const pos = Math.min(charOffset - count, len);
-                range.setStart(current, pos);
-                range.setEnd(current, pos);
-                return range;
-            }
-            count += len;
-        }
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
-        return range;
-    }
-    handleSelectionChange() {
-        if (!this.collabMode || !this.collabSessionId || !this.collabUser) return;
-        if (!this.collabNoteVisible) return;
-        const editor = document.getElementById('textEditor');
-        const selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0 || !editor.contains(selection.focusNode)) return;
-        const charOffset = this._getTextOffset(editor, selection.focusNode, selection.focusOffset);
-        const position = { charOffset };
-        if (this._cursorDebounce) clearTimeout(this._cursorDebounce);
-        this._cursorDebounce = setTimeout(() => {
-            this._dbPatch(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`, { cursor: position, updatedAt: new Date().toISOString() });
-        }, 200);
-    }
-    leaveCollaboration() {
-        if (!this.collabUser) return;
-        for (const sess of this.collabSessions.values()) {
-            const sid = sess.sessionId;
-            if (!sid) continue;
-            if (!sess.isOwner) {
-                this._dbPatch(`/sharednotes/${sid}/activeUsers/${this.collabUser.id}`, {
-                    id: this.collabUser.id,
-                    name: this.collabUser.name,
-                    photo: this.collabUser.photo || '',
-                    color: this.collabUser.color,
-                    cursor: null,
-                    updatedAt: new Date().toISOString(),
-                    isOwner: false,
-                    reconnectTimeout: new Date(Date.now() + 30000).toISOString()
-                }).catch(() => {});
-                setTimeout(() => {
-                    this._dbDelete(`/sharednotes/${sid}/activeUsers/${this.collabUser.id}`).catch(() => {});
-                }, 30000);
-            } else {
-                this._dbDelete(`/sharednotes/${sid}/activeUsers/${this.collabUser.id}`).catch(() => {});
-            }
-        }
-    }
-    leaveCollabNote() {
-        if (this.collabIsOwner) return;
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_non_owner');
-        if (this.collabSessionId) {
-            this._unregisterSession(this.collabSessionId);
-        }
-        if (this.collabSessionId && this.collabUser) {
-            this._dbDelete(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`).catch(() => {});
-        }
-        this._activeCollabSessionId = null;
-        this.collabMode = false;
-        this.collabIsOwner = false;
-        this.collabSessionId = null;
-        this.collabNoteId = null;
-        this.collabPermission = 'edit';
-        this.collabNoteData = null;
-        this.collabNoteVisible = false;
-        this.isViewOnly = false;
-        this._activeUsers = {};
-        this.notes = this.notes.filter(n => !n._isCollabNote);
-        if (this.currentNoteId && !this.notes.some(n => n.id === this.currentNoteId)) {
-            this.currentNoteId = null;
-        }
-        const navAvatars = document.getElementById('collabNavAvatars');
-        if (navAvatars) navAvatars.innerHTML = '';
-        const statbarPerm = document.getElementById('statbar-perm');
-        if (statbarPerm) { statbarPerm.innerHTML = ''; statbarPerm.style.display = 'none'; }
-        const statbarSepPerm = document.getElementById('statbar-sep-perm');
-        if (statbarSepPerm) statbarSepPerm.style.display = 'none';
-        document.body.classList.remove('collab-view-only', 'collab-non-owner');
-        const cursors = document.getElementById('collabCursors');
-        if (cursors) cursors.innerHTML = '';
-        this._setOwnerOnlyButtonsVisible(true);
-        this._hideLeaveButton();
-        const textEditor = document.getElementById('textEditor');
-        if (textEditor) textEditor.contentEditable = 'true';
-        const titleInput = document.getElementById('noteTitle');
-        if (titleInput) titleInput.disabled = false;
-        this.renderNotesList();
-        this.renderNotesCards();
-        this.showWelcomeScreenIfNeeded();
-    }
-    _resetCollabState() {
-        if (this.collabSessionId && this.collabUser) {
-            this._dbDelete(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`).catch(() => {});
-        }
-        this.collabMode = false;
-        this.collabIsOwner = false;
-        this.collabSessionId = null;
-        this.collabNoteId = null;
-        this.collabPermission = 'edit';
-        this.collabNoteData = null;
-        this.collabNoteVisible = false;
-        this.isViewOnly = false;
-        this._activeUsers = {};
-        this._lastPushedModifiedAt = null;
-        this.notes = this.notes.filter(n => !n._isCollabNote);
-        if (this.currentNoteId && !this.notes.some(n => n.id === this.currentNoteId)) {
-            this.currentNoteId = null;
-        }
-        const bar = document.getElementById('collabPresenceBar');
-        if (bar) bar.remove();
-        const navAvatars = document.getElementById('collabNavAvatars');
-        if (navAvatars) navAvatars.innerHTML = '';
-        const statbarPerm = document.getElementById('statbar-perm');
-        if (statbarPerm) { statbarPerm.innerHTML = ''; statbarPerm.style.display = 'none'; }
-        const statbarSepPerm = document.getElementById('statbar-sep-perm');
-        if (statbarSepPerm) statbarSepPerm.style.display = 'none';
-        document.body.classList.remove('collab-view-only', 'collab-non-owner');
-        const cursors = document.getElementById('collabCursors');
-        if (cursors) cursors.innerHTML = '';
-        this._hideLeaveButton();
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_owner');
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_non_owner');
-        this.removeStoredValue('emeraldcore.storage.suite.notes.collab_sessions');
-        for (const s of this.collabSessions.values()) {
-            if (s.socket) { try { s.socket.close(); } catch (_) {} }
-        }
-        this.collabSessions.clear();
-        this._activeCollabSessionId = null;
-        this._setOwnerOnlyButtonsVisible(true);
-        const textEditor = document.getElementById('textEditor');
-        if (textEditor) textEditor.contentEditable = 'true';
-        const titleInput = document.getElementById('noteTitle');
-        if (titleInput) titleInput.disabled = false;
-        this.renderNotesList();
-        this.renderNotesCards();
-        this.showWelcomeScreenIfNeeded();
-    }
+    _showLeaveButton() { this._hideLeaveButton(); }
+    _updateLeaveButtonVisibility() { this._hideLeaveButton(); }
+    updateCollabNoteContent() {}
+    updateCollabNoteTitle() {}
+    handleSelectionChange() {}
+    leaveCollabNote() {}
     showSaveIndicator(status) {
         const indicator = document.getElementById('saveIndicator');
         if (!indicator) {
@@ -1881,36 +453,23 @@ class NotesApp {
         if (welcomeNewNoteBtn) welcomeNewNoteBtn.addEventListener('click', () => this.createNewNote());
         const deleteNoteBtn = document.getElementById('deleteNoteBtn');
         if (deleteNoteBtn) deleteNoteBtn.addEventListener('click', () => this.deleteCurrentNote());
-        const leaveCollabBtn = document.getElementById('leaveCollabBtn');
-        if (leaveCollabBtn) leaveCollabBtn.addEventListener('click', () => this.leaveCollabNote());
         const exportNoteBtn = document.getElementById('exportNoteBtn');
         if (exportNoteBtn) exportNoteBtn.addEventListener('click', () => this.exportNoteAsLink());
-        const shareNoteBtn = document.getElementById('shareNoteBtn');
-        if (shareNoteBtn) shareNoteBtn.addEventListener('click', () => this.openShareModal());
         const noteTitle = document.getElementById('noteTitle');
         if (noteTitle) {
             noteTitle.addEventListener('input', (e) => {
-                if (this.collabMode && this.collabNoteVisible) {
-                    this.updateCollabNoteTitle(e.target.value);
-                } else if (this.currentNoteId && !this.collabNoteVisible) {
-                    this.updateNoteTitle(e.target.value);
-                }
+                if (this.currentNoteId) this.updateNoteTitle(e.target.value);
             });
         }
         const textEditor = document.getElementById('textEditor');
         if (textEditor) {
             textEditor.addEventListener('input', () => {
                 this.updatePlaceholderState(textEditor);
-                if (this.collabMode && this.collabNoteVisible) {
-                    this.updateCollabNoteContent();
-                } else if (this.currentNoteId && !this.collabNoteVisible) {
-                    this.updateNoteContent();
-                }
+                if (this.currentNoteId) this.updateNoteContent();
                 this.updateRibbonAvailability();
             });
         }
         document.addEventListener('selectionchange', () => {
-            this.handleSelectionChange();
             this.updateRibbonAvailability();
         });
         document.addEventListener('keydown', (e) => this.handleKeyboardShortcuts(e));
@@ -2708,7 +1267,6 @@ class NotesApp {
             console.error('Error executing command:', command, error);
         }
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
         this.updateRibbonAvailability();
     }
     getSelectedLists(tagName) {
@@ -2807,7 +1365,6 @@ class NotesApp {
         }
 
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
         this.updateButtonStates();
     }
     cycleList(kind) {
@@ -2842,7 +1399,6 @@ class NotesApp {
             }
         }
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
         this.updateButtonStates();
         this.updateRibbonAvailability();
     }
@@ -3167,53 +1723,6 @@ class NotesApp {
         } else {
             textEditor.style.backgroundColor = 'rgba(255, 255, 255, 0.5)';
         }
-        const sessionForNote = this._getSessionByNoteId(noteId);
-        if (sessionForNote) {
-            if (!this._activeCollabSessionId || this._activeCollabSessionId !== sessionForNote.sessionId) {
-                this._switchActiveSession(sessionForNote.sessionId);
-            }
-            this.collabNoteVisible = true;
-            this.setEditorForSession(this.collabNoteData || sessionForNote.noteData || note, false);
-            this.updateActiveUserPresence();
-            this.renderShareCollaborators(sessionForNote.activeUsers || {});
-            this.renderCollabBar(sessionForNote.activeUsers || {});
-            if (!sessionForNote.isOwner) {
-                this._showLeaveButton();
-            } else {
-                this._hideLeaveButton();
-            }
-        } else if (this.collabMode && noteId === this.collabNoteId) {
-
-            this.collabNoteVisible = true;
-            if (this.collabNoteData) {
-                this.setEditorForSession(this.collabNoteData, false);
-            } else {
-                this.setEditorForSession(note, false);
-            }
-            this.renderCollabBar(this._activeUsers || {});
-        } else if (this.collabMode) {
-
-            this.collabNoteVisible = false;
-
-            if (this.collabSessionId && this.collabUser) {
-                this._dbPatch(`/sharednotes/${this.collabSessionId}/activeUsers/${this.collabUser.id}`, { cursor: null }).catch(() => {});
-            }
-            this.renderCollabBar({});
-            const cursors = document.getElementById('collabCursors');
-            if (cursors) cursors.innerHTML = '';
-            if (!this.collabIsOwner) {
-                this._setOwnerOnlyButtonsVisible(true);
-                document.body.classList.remove('collab-non-owner', 'collab-view-only');
-
-                this.isViewOnly = false;
-                this.updateRibbonAvailability();
-            }
-            this._hideLeaveButton();
-            const textEditor = document.getElementById('textEditor');
-            if (textEditor) textEditor.contentEditable = 'true';
-            const titleInput = document.getElementById('noteTitle');
-            if (titleInput) titleInput.disabled = false;
-        }
         const noteColorDropdown = document.getElementById('noteColorDropdown');
         if (noteColorDropdown) {
             const colorPreview = noteColorDropdown.querySelector('.color-preview');
@@ -3264,7 +1773,6 @@ class NotesApp {
         if (this.isDrawMode) this.finishDrawing();
         this.loadDrawing();
         this.updateStatusBar();
-        this._setOwnerOnlyButtonsVisible(!this.collabMode || this.collabIsOwner || !this.collabNoteVisible || this.currentNoteId !== this.collabNoteId);
         this._updateLeaveButtonVisibility();
         this.updateRibbonAvailability();
         setTimeout(() => {
@@ -3293,14 +1801,10 @@ class NotesApp {
         }
     }
     updateNoteContent() {
-        if (this.collabMode && this.collabNoteVisible) {
-            this.updateCollabNoteContent();
-            return;
-        }
         const note = this.notes.find(n => n.id === this.currentNoteId);
         if (note) {
             const textEditor = document.getElementById('textEditor');
-            const content = textEditor.innerHTML.trim();
+            const content = textEditor.innerHTML.trim().replace(/\sdata-ec-block="[^"]*"/g, '');
             note.content = this.isEditorEmpty(textEditor) ? '' : content;
             note.modifiedAt = new Date().toISOString();
             this.renderNotesList();
@@ -3312,13 +1816,8 @@ class NotesApp {
         if (!this.currentNoteId) return;
         const currentNote = this.notes.find(n => n.id === this.currentNoteId);
         if (!currentNote) return;
-        if (currentNote._isCollabNote) return;
         const title = currentNote.title || 'Untitled Note';
         this.showDeleteModal(title, async () => {
-            if (this.collabMode && this.collabIsOwner && this.currentNoteId === this.collabNoteId) {
-                this._dbPatch(`/sharednotes/${this.collabSessionId}`, { status: 'closed', closedAt: new Date().toISOString() }).catch(() => {});
-                this._resetCollabState();
-            }
             const deletedNoteId = this.currentNoteId;
             const deletedNote = this.notes.find(n => n.id === deletedNoteId) || null;
             if (deletedNote) {
@@ -3328,8 +1827,8 @@ class NotesApp {
                     const titleEl = document.getElementById('noteTitle');
                     if (titleEl) deletedNote.title = titleEl.value || deletedNote.title;
                     const textEditor = document.getElementById('textEditor');
-                    if (textEditor && !(this.collabMode && this.collabNoteVisible)) {
-                        deletedNote.content = this.isEditorEmpty(textEditor) ? '' : textEditor.innerHTML.trim();
+                    if (textEditor) {
+                        deletedNote.content = this.isEditorEmpty(textEditor) ? '' : textEditor.innerHTML.trim().replace(/\sdata-ec-block="[^"]*"/g, '');
                     }
                     deletedNote.modifiedAt = new Date().toISOString();
                 } catch (_) {}
@@ -3390,7 +1889,7 @@ class NotesApp {
         const plainText = (note.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
         const preview = plainText.substring(0, 150);
         const date = new Date(note.modifiedAt);
-        const isLiveNote = note._isCollabNote || this._isCollabNoteId(note.id);
+        const isLiveNote = false;
         div.innerHTML = `
             <div class="note-item-title">${this.escapeHtml(note.title)}</div>
             <div class="note-item-preview">${this.escapeHtml(preview)}${preview.length === 150 ? '...' : ''}</div>
@@ -4222,19 +2721,6 @@ class NotesApp {
     _persistDrawingStrokes() {
         if (!this.currentNoteId) return;
         const note = this.notes.find(n => n.id === this.currentNoteId);
-        if (this.collabMode && this.collabNoteVisible) {
-            this.collabNoteData = this.collabNoteData || {};
-            this.collabNoteData.drawingStrokes = this.drawStrokes;
-            this.collabNoteData.drawingStrokesV = 2;
-            this.collabNoteData.modifiedAt = new Date().toISOString();
-            if (note) {
-                note.drawingStrokes = this.drawStrokes;
-                note.drawingStrokesV = 2;
-                note.modifiedAt = this.collabNoteData.modifiedAt;
-            }
-            this._debouncedCollabPush();
-            return;
-        }
         if (!note) return;
         note.drawingStrokes = this.drawStrokes;
         note.drawingStrokesV = 2;
@@ -4932,11 +3418,6 @@ class NotesApp {
         if (textEditor) {
             textEditor.style.backgroundColor = color === '#ffffff' ? 'rgba(255, 255, 255, 0.5)' : color;
         }
-        if (this.collabMode && this.collabIsOwner && this.collabNoteData && this.currentNoteId === this.collabNoteId) {
-            this.collabNoteData.color = color;
-            this.collabNoteData.modifiedAt = new Date().toISOString();
-            this._debouncedCollabPush();
-        }
         this.renderNotesList();
         this.renderNotesCards();
         if (!note._isCollabNote) this.debouncedSave();
@@ -5226,7 +3707,6 @@ class NotesApp {
             } catch { document.execCommand('fontName', false, font); }
         }
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
     }
     modernFontSize(size) {
         this.restoreSelection();
@@ -5258,7 +3738,6 @@ class NotesApp {
             } catch { document.execCommand('fontSize', false, size); }
         }
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
     }
     modernTextColor(color) {
         this.restoreSelection();
@@ -5291,7 +3770,6 @@ class NotesApp {
             } catch { document.execCommand('foreColor', false, color); }
         }
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
     }
     modernHighlightColor(color) {
         this.restoreSelection();
@@ -5347,7 +3825,6 @@ class NotesApp {
             }
         }
         this.updateNoteContent();
-        if (this.collabMode) this.updateCollabNoteContent();
     }
 
     _stripInlineFormat(root, kind) {
@@ -5630,6 +4107,7 @@ class NotesApp {
     }
 
     openOwnedNoteFromUrl() {
+        if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('notes')) return true;
         const params = new URLSearchParams(window.location.search);
         const ownedId = params.get('owned');
         if (!ownedId) return false;
@@ -5659,12 +4137,6 @@ class NotesApp {
 
     updateOwnedLinkBar(note) {
 
-        if (this.collabMode && this.collabNoteVisible && this.collabSessionId) {
-            const collabUrl = `${window.location.origin}${window.location.pathname}?collab=${encodeURIComponent(this.collabSessionId)}`;
-            window.history.replaceState({}, document.title, collabUrl);
-            return;
-        }
-
         if (note && !note._isCollabNote) {
             const ownedUrl = `${window.location.origin}${window.location.pathname}?owned=${encodeURIComponent(note.id)}`;
             window.history.replaceState({}, document.title, ownedUrl);
@@ -5676,6 +4148,7 @@ class NotesApp {
         }
     }
     async importNoteFromUrl() {
+        if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('notes')) return;
         const params = new URLSearchParams(window.location.search);
 
         const token = params.get('share') || params.get('s');
@@ -5925,3 +4398,379 @@ window.addEventListener('beforeunload', () => {
     const app = window.notesApp;
     if (app && app.saveTimeout) { clearTimeout(app.saveTimeout); app.saveNotesToStorage(); }
 });
+
+/* EmeraldSuite live collaboration (Notes adapter). */
+(function () {
+    'use strict';
+    if (!window.EmeraldCollab || !window.EmeraldCollabDom) return;
+    function boot() {
+        var app = window.notesApp;
+        if (!app || app._ecBooted) return;
+        app._ecBooted = true;
+        var collab = null;
+        var held = new Set();
+        var Dom = window.EmeraldCollabDom;
+        var host = document.querySelector('.editor-actions') || document.querySelector('.ribbon-tabs-right') || document.querySelector('.nav-links');
+        var viewingGuestCopy = false;
+        var endedApplied = false;
+        document.querySelectorAll('#shareNoteBtn, #leaveCollabBtn').forEach(function (el) { el.style.display = 'none'; });
+        // Keep the shared note on screen even when this account also has local
+        // notes: the normal welcome check keys off currentNoteId, which is
+        // intentionally empty for a guest copy.
+        var origShowWelcomeIfNeeded = app.showWelcomeScreenIfNeeded.bind(app);
+        app.showWelcomeScreenIfNeeded = function () {
+            if (viewingGuestCopy && collab && collab.isShared()) { showEditor(); return; }
+            return origShowWelcomeIfNeeded();
+        };
+
+        function editor() { return document.getElementById('textEditor'); }
+        function titleInput() { return document.getElementById('noteTitle'); }
+        function showEditor() {
+            var welcome = document.getElementById('welcomeScreen');
+            var header = document.querySelector('.editor-header');
+            var content = document.querySelector('.editor-content');
+            var status = document.getElementById('editorStatusbar');
+            var ribbon = document.querySelector('.ribbon');
+            if (welcome) welcome.classList.add('hidden');
+            if (header) header.style.display = 'flex';
+            if (content) content.style.display = 'flex';
+            if (status) status.style.display = '';
+            document.body.classList.remove('no-active-note');
+            if (ribbon) { ribbon.classList.remove('entering'); void ribbon.offsetWidth; ribbon.classList.add('entering'); }
+        }
+        function focusedBlock() {
+            var ed = editor(); if (!ed) return null;
+            var sel = window.getSelection();
+            if (!sel || !sel.anchorNode || !ed.contains(sel.anchorNode)) return null;
+            return Dom.editableBlockAt(ed, sel.anchorNode);
+        }
+        function readState() {
+            var ed = editor();
+            var base = ed ? Dom.read(ed) : { blocks: {}, order: [] };
+            return { title: (titleInput() && titleInput().value) || 'Untitled Note', blocks: base.blocks, order: base.order };
+        }
+        function releaseUnheld() {
+            if (!held.size) return;
+            var fb = focusedBlock();
+            var changed = false;
+            var base = collab && collab.getBase ? collab.getBase() : null;
+            held.forEach(function (id) {
+                if (!fb || fb.getAttribute('data-ec-block') !== id) {
+                    held.delete(id); changed = true;
+                    if (base && base.blocks && !base.blocks[id]) {
+                        var el = editor() && editor().querySelector('[data-ec-block="' + id + '"]');
+                        if (el) el.remove();
+                        if (!editor().children.length) {
+                            var p = document.createElement('p'); p.innerHTML = '<br>'; Dom.ensureIds(editor()); editor().appendChild(p);
+                        }
+                    }
+                }
+            });
+            if (changed && collab) collab.refresh();
+        }
+        function setTitleValue(value) {
+            var ti = titleInput();
+            if (ti && ti.value !== value) {
+                var active = document.activeElement === ti;
+                var start = null, end = null;
+                if (active) { try { start = ti.selectionStart; end = ti.selectionEnd; } catch (_) {} }
+                ti.value = value;
+                if (active && start != null) { try { ti.setSelectionRange(Math.min(start, ti.value.length), Math.min(end, ti.value.length)); } catch (_) {} }
+            }
+            // Keep the owner's local note index in step with a remotely edited title.
+            if (!viewingGuestCopy && app.currentNoteId) {
+                var note = app.notes.find(function (n) { return n.id === app.currentNoteId; });
+                if (note && note.title !== value) {
+                    note.title = value;
+                    note.modifiedAt = new Date().toISOString();
+                    try { app.renderNotesList(); app.renderNotesCards(); app.debouncedSave(); } catch (_) {}
+                }
+            }
+        }
+        function snapshotState(state, meta) {
+            if (!state || !state.blocks) return;
+            var ed = editor(); if (!ed) return;
+            meta = meta || {};
+            var savedBlockId = null, savedOffset = 0;
+            var scrollBox = document.querySelector('.editor-content');
+            var savedScroll = null;
+            if (meta.reconnect) {
+                try {
+                    var oldFb = focusedBlock();
+                    if (oldFb) {
+                        savedBlockId = oldFb.getAttribute('data-ec-block');
+                        var sel = window.getSelection();
+                        if (sel && sel.rangeCount && oldFb.contains(sel.anchorNode)) savedOffset = textOffset(oldFb, sel.anchorNode, sel.anchorOffset);
+                    }
+                    if (scrollBox) savedScroll = scrollBox.scrollTop;
+                } catch (_) {}
+            }
+            held.clear(); app._ecApplying = true;
+            setTitleValue(state.title || 'Untitled Note');
+            if (meta.reconnect && ed.children.length) {
+                var skipNow = {};
+                var fbNow = focusedBlock();
+                if (fbNow) skipNow[fbNow.getAttribute('data-ec-block')] = 1;
+                Dom.apply(ed, state, { skip: skipNow });
+                Dom.ensureIds(ed);
+            } else {
+                ed.innerHTML = '';
+                (state.order || []).forEach(function (id) {
+                    var b = state.blocks && state.blocks[id]; if (!b) return;
+                    ed.appendChild(Dom.createBlock(b, id, true));
+                });
+                Dom.ensureIds(ed);
+            }
+            showEditor();
+            if (meta.reconnect) {
+                try {
+                    var selNow = window.getSelection();
+                    var lostSelection = !selNow || !selNow.rangeCount || !ed.contains(selNow.anchorNode);
+                    if (savedBlockId && lostSelection) {
+                        var blk = ed.querySelector('[data-ec-block="' + savedBlockId + '"]');
+                        if (blk) {
+                            var r = rangeForOffset(blk, savedOffset);
+                            if (r) { var s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(r); }
+                        }
+                    }
+                    if (scrollBox && savedScroll != null) scrollBox.scrollTop = savedScroll;
+                } catch (_) {}
+            }
+            setTimeout(function () { app._ecApplying = false; }, 0);
+        }
+        function applyActiveView() {
+            if (!collab) return;
+            var shared = collab.isShared();
+            var editable = !shared || collab.getRole() === 'edit';
+            var ed = editor(); var ti = titleInput();
+            if (ed) ed.setAttribute('contenteditable', editable ? 'true' : 'false');
+            if (ti) ti.disabled = shared && !editable;
+            app.isViewOnly = shared && !editable;
+            document.body.classList.toggle('ec-view-only', shared && !editable);
+            var cb = document.getElementById('collabCursors'); if (cb) cb.style.display = 'none';
+            var nav = document.getElementById('collabNavAvatars'); if (nav) nav.innerHTML = '';
+            var bar = document.getElementById('statbar-perm');
+            var sep = document.getElementById('statbar-sep-perm');
+            if (bar) {
+                if (shared) { bar.style.display = ''; bar.textContent = editable ? (collab.getRoomInfo().isOwner ? 'Owner' : 'Can edit') : 'View only'; if (sep) sep.style.display = ''; }
+                else { bar.style.display = 'none'; if (sep) sep.style.display = 'none'; }
+            }
+            try { app._setOwnerOnlyButtonsVisible(!shared || collab.getRoomInfo().isOwner); } catch (_) {}
+            try { app.updateRibbonAvailability(); } catch (_) {}
+        }
+        function textOffset(block, node, offset) {
+            try {
+                var r = document.createRange(); r.selectNodeContents(block); r.setEnd(node, offset);
+                return r.toString().length;
+            } catch (_) { return 0; }
+        }
+        function rangeForOffset(block, offset) {
+            var remain = Math.max(0, offset || 0), target = null, targetOffset = 0, done = false;
+            var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
+            var n, texts = [];
+            while ((n = walker.nextNode())) {
+                texts.push(n);
+                var len = n.nodeValue.length;
+                if (!done && remain <= len) { target = n; targetOffset = remain; done = true; }
+                if (!done) remain -= len;
+            }
+            if (!done) {
+                if (texts.length) { target = texts[texts.length - 1]; targetOffset = target.nodeValue.length; }
+                else return null;
+            }
+            var r = document.createRange(); r.setStart(target, targetOffset); r.collapse(true); return r;
+        }
+        var adapter = {
+            app: 'notes', apiBase: window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES.notes,
+            buttonHost: host,
+            toast: function (m, k) { try { app.showToast(m); } catch (_) {} },
+            canShare: function () { return !!(app.currentNoteId && document.getElementById('textEditor')); },
+            shareUnavailableMessage: 'Open a note before sharing',
+            getTitle: function () { return (titleInput() && titleInput().value) || 'Untitled Note'; },
+            getDocId: function () { return app.currentNoteId || (collab && collab.getRoomInfo && collab.getRoomInfo().roomId ? 'shared-' + collab.getRoomInfo().roomId : ''); },
+            getState: function (base) {
+                var out = readState();
+                if (base && collab && collab.isShared() && held.size && base.blocks) {
+                    held.forEach(function (id) {
+                        if (base.blocks[id]) out.blocks[id] = JSON.parse(JSON.stringify(base.blocks[id]));
+                        else { delete out.blocks[id]; out.order = out.order.filter(function (x) { return x !== id; }); }
+                    });
+                }
+                return out;
+            },
+            applySnapshot: function (state, meta) {
+                meta = meta || {};
+                if (typeof meta.isOwner === 'boolean') viewingGuestCopy = !meta.isOwner;
+                snapshotState(state, meta);
+                applyActiveView();
+            },
+            applyRemote: function (ctx) {
+                var state = ctx.state || {};
+                var ed = editor(); if (!ed || !state.blocks) return;
+                var ops = ctx.ops || [];
+                var focused = focusedBlock();
+                var focusedId = focused && focused.getAttribute('data-ec-block');
+                var touched = {};
+                ops.forEach(function (op) { var p = String(op.path || '').split('.'); if (p[0] === 'blocks' && p[1]) touched[p[1]] = 1; });
+                if (focusedId && touched[focusedId]) held.add(focusedId);
+                var savedOffset = 0, savedScroll = null;
+                try {
+                    var selBefore = window.getSelection();
+                    if (focused && selBefore && selBefore.rangeCount && focused.contains(selBefore.anchorNode)) {
+                        savedOffset = textOffset(focused, selBefore.anchorNode, selBefore.anchorOffset);
+                    }
+                    var scrollBox = document.querySelector('.editor-content');
+                    if (scrollBox) savedScroll = scrollBox.scrollTop;
+                } catch (_) {}
+                app._ecApplying = true;
+                setTitleValue(state.title || 'Untitled Note');
+                var skip = {}; held.forEach(function (id) { skip[id] = true; });
+                var changed = Dom.apply(ed, state, { skip: skip });
+                if (changed && focusedId) {
+                    try {
+                        var keep = ed.querySelector('[data-ec-block="' + focusedId + '"]');
+                        if (keep) {
+                            var selNow = window.getSelection();
+                            var intact = selNow && selNow.rangeCount && keep.contains(selNow.anchorNode) && textOffset(keep, selNow.anchorNode, selNow.anchorOffset) === savedOffset;
+                            if (!intact) {
+                                var rr = rangeForOffset(keep, savedOffset);
+                                if (rr) { selNow.removeAllRanges(); selNow.addRange(rr); }
+                            }
+                        }
+                        var sb = document.querySelector('.editor-content');
+                        if (sb && savedScroll != null) sb.scrollTop = savedScroll;
+                    } catch (_) {}
+                }
+                setTimeout(function () {
+                    app._ecApplying = false;
+                    if (app.currentNoteId && !viewingGuestCopy) { try { app.updateNoteContent(); } catch (_) {} }
+                }, 0);
+            },
+            setRole: function (role, meta) {
+                if (meta && meta.local) app._ecShared = false;
+                applyActiveView();
+            },
+            saveFinal: async function (state) {
+                snapshotState(state, { initial: false, reconnect: false });
+                var id = app.currentNoteId;
+                var note = app.notes.find(function (n) { return n.id === id; });
+                var html = '';
+                (state.order || []).forEach(function (bid) {
+                    var b = state.blocks && state.blocks[bid]; if (b) html += Dom.createBlock(b, null, false).outerHTML;
+                });
+                if (!note) {
+                    note = { id: id || ('note_' + Date.now()), title: state.title || 'Untitled Note', content: html, color: '#ffffff', modifiedAt: new Date().toISOString() };
+                    app.notes.unshift(note); app.currentNoteId = note.id;
+                } else {
+                    note.title = state.title || 'Untitled Note';
+                    note.content = html;
+                    note.modifiedAt = new Date().toISOString();
+                }
+                try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
+                try { app.saveNotesToStorage(); return true; } catch (_) { return false; }
+            },
+            onShareOpened: async function (meta) {
+                endedApplied = false;
+                app._ecShared = true;
+                if (!meta.isOwner) {
+                    viewingGuestCopy = true;
+                    if (app.currentNoteId) {
+                        try { app.updateNoteContent(); app.saveNotesToStorage(); } catch (_) {}
+                    }
+                    app.currentNoteId = null;
+                } else {
+                    viewingGuestCopy = false;
+                    if (meta.docId) app.currentNoteId = meta.docId;
+                }
+                document.querySelectorAll('.collab-cursors').forEach(function (x) { x.style.display = 'none'; });
+            },
+            onEnded: function (meta) {
+                if (endedApplied) return;
+                endedApplied = true;
+                meta = meta || {};
+                held.clear(); app._ecApplying = false; app._ecShared = false;
+                viewingGuestCopy = false;
+                document.body.classList.remove('ec-view-only');
+                var ed = editor(); var ti = titleInput();
+                if (meta.wasOwner === false) {
+                    app.currentNoteId = null;
+                    if (ed) { ed.innerHTML = ''; ed.setAttribute('contenteditable', 'true'); }
+                    if (ti) { ti.value = ''; ti.disabled = false; }
+                    try { app.showWelcomeScreenIfNeeded(); } catch (_) {}
+                } else {
+                    if (ed) ed.setAttribute('contenteditable', 'true');
+                    if (ti) ti.disabled = false;
+                    applyActiveView();
+                }
+                app.isViewOnly = false;
+                var bar = document.getElementById('statbar-perm'); if (bar) bar.style.display = 'none';
+                try { app.updateRibbonAvailability(); } catch (_) {}
+            },
+            getPresence: function () {
+                var ed = editor(); if (!ed) return null;
+                if (titleInput() && document.activeElement === titleInput()) return { title: true };
+                var sel = window.getSelection();
+                if (!sel || !sel.rangeCount || !sel.anchorNode || !ed.contains(sel.anchorNode)) return { viewing: true };
+                var blk = Dom.editableBlockAt(ed, sel.anchorNode); if (!blk) return { viewing: true };
+                return { blockId: blk.getAttribute('data-ec-block'), offset: textOffset(blk, sel.anchorNode, sel.anchorOffset) };
+            },
+            getCursorRect: function (p) {
+                if (!p || !p.blockId) return null;
+                var ed = editor(); var blk = ed && ed.querySelector('[data-ec-block="' + p.blockId + '"]');
+                if (!blk) return null;
+                var r = rangeForOffset(blk, p.offset || 0); var rect = r ? r.getBoundingClientRect() : blk.getBoundingClientRect();
+                if (!rect || (!rect.width && !rect.height && !r)) return null;
+                return { x: rect.left, y: rect.top };
+            }
+        };
+        collab = window.EmeraldCollab.mount(adapter);
+        if (!collab) return;
+        var ed = editor();
+        if (ed) {
+            ed.addEventListener('input', function () { if (!app._ecApplying && collab.isShared()) collab.refresh(); });
+            document.addEventListener('selectionchange', releaseUnheld);
+            ed.addEventListener('focusout', function () { setTimeout(function () { var fb = focusedBlock(); if (!fb) { held.clear(); collab.refresh(); } }, 0); });
+        }
+        if (titleInput()) {
+            titleInput().addEventListener('input', function () { if (collab.isShared()) collab.refresh(); });
+            titleInput().addEventListener('focusout', function () { if (collab.isShared()) collab.refresh(); });
+        }
+        document.addEventListener('selectionchange', function () { if (collab.isShared()) collab.notifyPresence(); });
+        function readOnlyTarget(e) {
+            if (!collab || !collab.isShared() || collab.getRole() === 'edit') return false;
+            var t = e.target; if (!t || !t.closest) return false;
+            return !!(t.closest('#textEditor') || t.id === 'noteTitle');
+        }
+        document.addEventListener('beforeinput', function (e) { if (readOnlyTarget(e)) e.preventDefault(); }, true);
+        document.addEventListener('paste', function (e) { if (readOnlyTarget(e)) e.preventDefault(); }, true);
+        document.addEventListener('cut', function (e) { if (readOnlyTarget(e)) e.preventDefault(); }, true);
+        document.addEventListener('drop', function (e) { if (readOnlyTarget(e)) e.preventDefault(); }, true);
+        document.addEventListener('keydown', function (e) {
+            if (!readOnlyTarget(e)) return;
+            if ((e.ctrlKey || e.metaKey) && /^(b|i|u|z|y|x|v|a|k)$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); }
+            else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
+        }, true);
+        // Sharing is bound to the note that is open. Switching to another
+        // note would silently replace the shared document, so ask the owner to
+        // stop sharing first. Read-only guests stay on the shared note.
+        document.addEventListener('click', function (e) {
+            if (!collab.isShared()) return;
+            var t = e.target; if (!t || !t.closest) return;
+            var item = t.closest('.note-item, .note-card');
+            if (item) {
+                if (item.dataset.noteId === app.currentNoteId) return;
+                e.preventDefault(); e.stopPropagation();
+                app.showToast('Stop sharing before opening another note.'); return;
+            }
+            if (t.closest('#newNoteBtn, #welcomeNewNoteBtn')) {
+                e.preventDefault(); e.stopPropagation();
+                app.showToast('Stop sharing before creating another note.');
+            }
+        }, true);
+        document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+        window.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+        app._ecCollab = collab;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { if (window.notesApp) window.notesApp.ready.then(boot); });
+    else if (window.notesApp) window.notesApp.ready.then(boot);
+})();

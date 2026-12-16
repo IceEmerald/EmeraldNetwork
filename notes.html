@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: https: wss: http://localhost:8787 http://127.0.0.1:8787 http://localhost:8788 http://127.0.0.1:8788 ws://localhost:8788 ws://127.0.0.1:8788; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: https: wss: http://localhost:8787 http://127.0.0.1:8787 http://localhost:8788 http://127.0.0.1:8788 http://localhost:8789 http://127.0.0.1:8789 http://localhost:8790 http://127.0.0.1:8790 http://localhost:8791 http://127.0.0.1:8791 ws://localhost:8788 ws://127.0.0.1:8788 ws://localhost:8789 ws://127.0.0.1:8789 ws://localhost:8790 ws://127.0.0.1:8790 ws://localhost:8791 ws://127.0.0.1:8791; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
     <meta name="referrer" content="origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EmeraldSuite | Notes</title>
@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="/assets/styles/suite-rail.css" />
     <link rel="stylesheet" href="/assets/styles/app-skeleton.css" />
     <link rel="icon" type="image/x-icon" href="/assets/images/notesicon.webp">
+    <link rel="stylesheet" href="/assets/styles/collab.css?v=7">
 </head>
 
 <body class="no-active-note">
@@ -35,7 +36,6 @@
                     <span class="logo-text">EmeraldSuite</span>
                 </a>
                 <nav class="nav-links">
-                    <div id="collabNavAvatars" class="collab-nav-avatars"></div>
                     <button class="save-indicator" id="saveIndicator">
                         <span class="save-text">All changes saved</span>
                     </button>
@@ -707,15 +707,17 @@
                                 <line x1="3" y1="22" x2="21" y2="22" />
                             </svg>
                         </button>
-                        <button class="action-btnthree" id="shareNoteBtn" title="Share Note (Live Collaboration)">
+                        <button class="action-btnthree ec-share-btn" id="ec-share-btn" type="button"
+                            title="Share (live collaboration)" aria-label="Share (live collaboration)">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <circle cx="18" cy="5" r="3" />
                                 <circle cx="6" cy="12" r="3" />
                                 <circle cx="18" cy="19" r="3" />
                                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                             </svg>
+                            <i class="ec-share-dot" aria-hidden="true"></i>
                         </button>
                         <button class="action-btntwo" id="exportNoteBtn" title="Export Note as Link">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -733,21 +735,12 @@
                                     d="M19,6v14a2,2 0,0,1-2,2H7a2,2,0,0,1-2-2V6m3,0V4a2,2,0,0,1,2-2h4a2,2,0,0,1,2,2v2" />
                             </svg>
                         </button>
-                        <button class="action-btn" id="leaveCollabBtn" title="Leave shared note" style="display:none;">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                                <polyline points="16 17 21 12 16 7" />
-                                <line x1="21" y1="12" x2="9" y2="12" />
-                            </svg>
-                        </button>
                     </div>
                 </div>
                 <div class="editor-content">
                     <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;">
                         <div class="text-editor" id="textEditor" contenteditable="true" spellcheck="true">
                         </div>
-                        <div id="collabCursors" class="collab-cursors"></div>
                         <input type="file" id="insertImageInput" accept="image/*" style="display:none;">
                         <canvas id="drawingCanvas"
                             style="display:none;position:absolute;top:0;left:0;pointer-events:none;z-index:10;outline:none;"></canvas>
@@ -933,43 +926,6 @@
             </div>
         </div>
     </div>
-    <div class="link-modal" id="shareModal">
-        <div class="link-modal-content">
-            <div class="link-modal-header">
-                <div class="link-modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                    </svg></div>
-                <h3 class="link-modal-title">Live Collaboration</h3>
-            </div>
-            <div class="link-modal-body">
-                <div class="link-input-group">
-                    <label>Collaboration Link</label>
-                    <input type="text" id="shareLink" class="link-input" readonly>
-                </div>
-                <div class="link-input-group" id="sharePermissionGroup">
-                    <label>Permissions</label>
-                    <div id="sharePermission" class="perm-toggle" role="group" aria-label="Permissions">
-                        <button type="button" class="perm-btn" data-perm="edit">Can edit</button>
-                        <button type="button" class="perm-btn" data-perm="view">Can view</button>
-                    </div>
-                </div>
-                <div class="link-input-group" id="shareCollaboratorsList" style="margin-bottom:0;">
-                    <label>Active collaborators</label>
-                    <div id="shareCollaborators"
-                        style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:#2c3e50;"></div>
-                </div>
-            </div>
-            <div class="link-modal-actions">
-                <button class="link-modal-btn link-modal-btn-cancel" id="shareModalCancel">Close</button>
-                <button class="link-modal-btn link-modal-btn-create" id="shareModalClose">Close Session</button>
-                <button class="link-modal-btn link-modal-btn-create" id="shareModalCopy">Copy Link</button>
-            </div>
-        </div>
-    </div>
     <div class="draw-toolbar" id="drawToolbar">
         <button class="draw-tool-btn active" id="drawPenBtn" title="Pen">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1087,6 +1043,8 @@
     <script src="/assets/scripts/tablekit.js?v=4"></script>
 
     <script src="/assets/scripts/tablestyles.js"></script>
+    <script src="/assets/scripts/collab-dom.js?v=1"></script>
+    <script src="/assets/scripts/collab-client.js?v=9"></script>
     <script src="/assets/scripts/notes.js?v=18"></script>
     <script src="/assets/scripts/dropdown.js"></script>
     <script src="/assets/scripts/rightclick.js"></script>

@@ -9623,7 +9623,11 @@ async function renderWelcomeCards() {
   container.appendChild(frag);
   container.removeAttribute('aria-busy');
 }
+function ecSheetsSharedActive() {
+  try { return !!(window.__ecSheetsCollab && window.__ecSheetsCollab.isShared()); } catch (_) { return false; }
+}
 async function openWorkbook(id, logOpen) {
+  if (ecSheetsSharedActive()) { toast('Stop sharing before opening another workbook', 'info'); return; }
   try {
     await flushIfDirty();
     const doc = await IO.loadDoc(id);
@@ -9641,6 +9645,7 @@ async function openWorkbook(id, logOpen) {
   } catch (e) { toast('Could not open workbook', 'error'); }
 }
 function welcomeNew() {
+  if (ecSheetsSharedActive()) { toast('Stop sharing before creating another workbook', 'info'); return; }
   flushIfDirty();
   const wb = newWorkbookData('Untitled workbook');
   deserializeWorkbook(wb);
@@ -9654,7 +9659,7 @@ function welcomeNew() {
   try { window.EmeraldHistory.action('Created spreadsheet'); } catch (_) {}
 }
 function welcomeImport() {
-
+  if (ecSheetsSharedActive()) { toast('Stop sharing before importing a workbook', 'info'); return; }
   flushIfDirty();
   deserializeWorkbook(newWorkbookData('Untitled workbook'));
   Persistence.setDocId(WB.id);
@@ -12378,8 +12383,18 @@ async function boot() {
   if (window.EmeraldAuth && window.EmeraldAuth.ready) await window.EmeraldAuth.ready();
   setupChrome();
   setupConnectionMonitor();
-  await loadLastOrNew();
-  showWelcomeScreen(true);
+  const sharedStartup = !!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('sheets'));
+  if (sharedStartup) {
+    // A shared-room join is about to replace the editor state. Keep a neutral
+    // placeholder workbook so local boot cannot overwrite the shared snapshot
+    // or push stale local data back to the room.
+    deserializeWorkbook(newWorkbookData());
+    WB._persist = false;
+    Persistence.docId = WB.id;
+  } else {
+    await loadLastOrNew();
+    showWelcomeScreen(true);
+  }
 
   if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
     window.EmeraldIDBStorage.subscribe(({ key }) => {
@@ -12389,7 +12404,7 @@ async function boot() {
     });
   }
 
-  const ownedParam = (() => { try { return new URLSearchParams(location.search).get('owned'); } catch (e) { return null; } })();
+  const ownedParam = sharedStartup ? null : (() => { try { return new URLSearchParams(location.search).get('owned'); } catch (e) { return null; } })();
   if (ownedParam) {
     try {
       const doc = await IO.loadDoc(ownedParam);
@@ -12501,4 +12516,549 @@ async function boot() {
 }
 document.addEventListener('DOMContentLoaded', () => { boot(); });
 if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.error(e); } }
+
+/* EmeraldSuite live collaboration (Sheets adapter). */
+(function () {
+  if (!window.EmeraldCollab) return;
+  var collab = null, applying = false, bootedAdapter = false, guestSession = false, endedApplied = false;
+  var origMarkDirty = Persistence.markDirty.bind(Persistence);
+  var origFlush = Persistence.flush.bind(Persistence);
+  Persistence.markDirty = function () {
+    if (collab && collab.isShared() && !applying && collab.canEdit()) {
+      try { collab.refresh(); } catch (_) {}
+    }
+    if (guestSession) { Persistence.state = 'saved'; try { updateSaveStatus(); } catch (_) {} return; }
+    return origMarkDirty();
+  };
+  Persistence.flush = function () {
+    if (guestSession) { Persistence.state = 'saved'; try { updateSaveStatus(); } catch (_) {} return Promise.resolve(); }
+    return origFlush();
+  };
+  function isViewer() { return !!(collab && collab.isShared() && collab.getRole() !== 'edit'); }
+  function stateFromWorkbook() {
+    if (!WB) return null;
+    var wb = serializeWorkbook();
+    var sheets = {}, order = [];
+    (wb.sheets || []).forEach(function (sh) { sheets[sh.id] = JSON.parse(JSON.stringify(sh)); order.push(sh.id); });
+    return { title: wb.title || 'Untitled workbook', sheets: sheets, order: order, names: JSON.parse(JSON.stringify(wb.names || {})), calcMode: wb.calcMode || 'auto', createdAt: wb.createdAt || nowTs() };
+  }
+  function dataFromState(state, id) {
+    var active = (WB && WB.activeSheetId) || null;
+    if (!active || !state.sheets || !state.sheets[active]) active = (state.order || [])[0] || null;
+    var oldView = WB ? { zoom: VIEW.zoom, showFormulaBar: VIEW.showFormulaBar, showHeadings: VIEW.showHeadings, showFormulas: VIEW.showFormulas } : {};
+    return { v: 1, id: id || (WB && WB.id) || newWorkbookId(), title: state.title || 'Untitled workbook', createdAt: state.createdAt || nowTs(), sheets: (state.order || []).map(function (sid) { return state.sheets[sid]; }).filter(Boolean), activeSheetId: active, names: state.names || {}, calcMode: state.calcMode || 'auto', view: oldView };
+  }
+  function axisEntriesFromModel(axis) {
+    return Array.from(axis.meta.entries())
+      .filter(function (e) { var m = e[1]; return m && (m.size != null || m.hidden || m.fhidden); })
+      .map(function (e) { var m = e[1]; return [e[0], m.size == null ? null : m.size, m.hidden ? 1 : 0, m.fhidden ? 1 : 0]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+  }
+  function axisEntriesFromSpec(spec) {
+    return Object.keys(spec || {}).map(function (k) {
+      var m = spec[k] || {};
+      return [+k, m.s == null ? null : m.s, m.h ? 1 : 0, m.fh ? 1 : 0];
+    }).filter(function (e) { return e[1] != null || e[2] || e[3]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+  }
+  function applyAxisEntries(axis, entries) {
+    axis.meta.clear();
+    entries.forEach(function (e) { axis.set(e[0], { size: e[1] == null ? undefined : e[1], hidden: !!e[2], fhidden: !!e[3] }); });
+    axis._dirty = true;
+  }
+  function cellEqual(local, rc) {
+    if (!local) return false;
+    var lv = local.v === undefined ? null : local.v;
+    var rv = rc.v === undefined ? null : rc.v;
+    if (lv !== rv) return false;
+    if ((local.f || null) !== (rc.f || null)) return false;
+    var ls = local.s || null, rs = rc.s || null;
+    if (ls === rs) return true;
+    if (!ls || !rs) return false;
+    try { return JSON.stringify(ls) === JSON.stringify(rs); } catch (_) { return false; }
+  }
+  function currentNotesSpec(sh) {
+    return Array.from(sh.notes.entries()).map(function (e) {
+      return [e[0], noteThreadsFromValue(e[1]).map(function (n) {
+        return { id: n.id, t: n.text, a: n.author, ts: n.ts, r: noteReplies(n), rs: n.resolved ? 1 : 0 };
+      })];
+    });
+  }
+  function parseNotesSpec(notesList) {
+    var m = new Map();
+    (notesList || []).forEach(function (entry) {
+      if (!entry || !entry[0]) return;
+      var stored = entry[1];
+      var threads = Array.isArray(stored) ? stored : stored ? [stored] : [];
+      m.set(entry[0], threads.map(function (n) {
+        return {
+          id: String(n.id || uid()), text: String(n.t || ''), author: n.a || '', ts: n.ts || null,
+          resolved: !!n.rs, replies: Array.isArray(n.r) ? n.r.map(function (rp) { return { a: String(rp.a || 'Me'), t: String(rp.t || ''), ts: rp.ts || null }; }) : []
+        };
+      }));
+    });
+    return m;
+  }
+  function reconcileCells(sh, remoteCells, stats) {
+    var rc = remoteCells || {};
+    var any = false, usedDirty = false;
+    var maxR = 0, maxC = 0;
+    Object.keys(rc).forEach(function (k) {
+      var ci = k.indexOf(','); if (ci < 0) return;
+      var r = +k.slice(0, ci), c = +k.slice(ci + 1);
+      if (!(r >= 0) || !(c >= 0)) return;
+      if (r > maxR) maxR = r; if (c > maxC) maxC = c;
+      var spec = rc[k] || {};
+      var local = sh.cells.get(k);
+      if (cellEqual(local, spec)) return;
+      var existed = !!local;
+      if (!local) local = { v: null, f: null, s: null, cv: undefined, ast: undefined };
+      var rv = spec.v === undefined ? null : spec.v;
+      var rf = spec.f || null;
+      var rs = spec.s ? normStyle(spec.s) : null;
+      var fChanged = (local.f || null) !== rf;
+      if (local.v !== rv) local.v = rv;
+      if (fChanged) { local.f = rf; local.cv = undefined; local.ast = undefined; stats.formulaTouched = true; }
+      if (local.s !== rs) local.s = rs;
+      if (isCellEmpty(local)) {
+        sh.cells.delete(k);
+        if (r === sh.usedMax.r || c === sh.usedMax.c) usedDirty = true;
+      } else {
+        sh.cells.set(k, local);
+        if (r > sh.usedMax.r) sh.usedMax.r = r;
+        if (c > sh.usedMax.c) sh.usedMax.c = c;
+        if (!existed || fChanged) stats.dirty.push([sh.id, r, c]);
+        else stats.dirty.push([sh.id, r, c]);
+      }
+      any = true;
+    });
+    var remove = [];
+    sh.cells.forEach(function (_cell, k) {
+      if (!Object.prototype.hasOwnProperty.call(rc, k)) remove.push(k);
+    });
+    if (remove.length) {
+      remove.forEach(function (k) {
+        var ci = k.indexOf(','); if (ci < 0) return;
+        var r = +k.slice(0, ci), c = +k.slice(ci + 1);
+        var cell = sh.cells.get(k);
+        if (cell && cell.f) stats.formulaTouched = true;
+        sh.cells.delete(k);
+        if (r === sh.usedMax.r || c === sh.usedMax.c) usedDirty = true;
+        stats.dirty.push([sh.id, r, c]);
+      });
+      any = true;
+    }
+    if (maxR + 2 > sh.rows.max || maxC + 2 > sh.cols.max) { growExtent(sh, maxR + 2, maxC + 2); stats.layout = true; }
+    if (usedDirty) {
+      var ur = 0, uc = 0;
+      sh.cells.forEach(function (_cell, k) {
+        var ci = k.indexOf(','); if (ci < 0) return;
+        var r = +k.slice(0, ci), c = +k.slice(ci + 1);
+        if (r > ur) ur = r; if (c > uc) uc = c;
+      });
+      sh.usedMax = { r: ur, c: uc };
+    }
+    return any;
+  }
+  function reconcileSheet(sh, spec, stats) {
+    var changed = reconcileCells(sh, spec.cells, stats);
+    var extR = sh.usedMax.r, extC = sh.usedMax.c;
+    var remMerges = Array.isArray(spec.merges) ? spec.merges.map(function (a) { return [+a[0], +a[1], +a[2], +a[3]]; }) : [];
+    remMerges.forEach(function (a) { if (a[2] > extR) extR = a[2]; if (a[3] > extC) extC = a[3]; });
+    var rowEntries = axisEntriesFromSpec(spec.rows);
+    rowEntries.forEach(function (e) { if (e[0] > extR) extR = e[0]; });
+    var colEntries = axisEntriesFromSpec(spec.cols);
+    colEntries.forEach(function (e) { if (e[0] > extC) extC = e[0]; });
+    if (extR + 2 > sh.rows.max || extC + 2 > sh.cols.max) { growExtent(sh, extR + 2, extC + 2); stats.layout = true; }
+    var curRows = axisEntriesFromModel(sh.rows);
+    if (!(typeof Mouse !== 'undefined' && Mouse.mode === 'resizeRow') && JSON.stringify(rowEntries) !== JSON.stringify(curRows)) {
+      applyAxisEntries(sh.rows, rowEntries);
+      changed = true; stats.layout = true;
+    }
+    var curCols = axisEntriesFromModel(sh.cols);
+    if (!(typeof Mouse !== 'undefined' && Mouse.mode === 'resizeCol') && JSON.stringify(colEntries) !== JSON.stringify(curCols)) {
+      applyAxisEntries(sh.cols, colEntries);
+      changed = true; stats.layout = true;
+    }
+    var curMerges = sh.merges.map(function (m) { return [m.r1, m.c1, m.r2, m.c2]; });
+    if (JSON.stringify(remMerges) !== JSON.stringify(curMerges)) {
+      sh.merges = remMerges.map(function (a) { return { r1: a[0], c1: a[1], r2: a[2], c2: a[3] }; });
+      rebuildMergeMap(sh);
+      changed = true; stats.layout = true;
+    }
+    if ((spec.name != null) && spec.name !== sh.name) {
+      sh.name = String(spec.name);
+      changed = true; stats.tabs = true; stats.recalcAll = true; stats.formulaTouched = true;
+    }
+    if ((spec.tabColor || null) !== (sh.tabColor || null)) { sh.tabColor = spec.tabColor || null; changed = true; stats.tabs = true; }
+    if (!!spec.showGridlines !== !!sh.showGridlines) { sh.showGridlines = spec.showGridlines !== false; changed = true; stats.layout = true; }
+    var fr = Math.max(0, Math.min(extR, Math.floor(+((spec.freeze && spec.freeze.r) || 0))));
+    var fc = Math.max(0, Math.min(extC, Math.floor(+((spec.freeze && spec.freeze.c) || 0))));
+    if (!sh.freeze || sh.freeze.r !== fr || sh.freeze.c !== fc) { sh.freeze = { r: fr, c: fc }; changed = true; stats.layout = true; }
+    var remCharts = Array.isArray(spec.charts) ? spec.charts : [];
+    if (JSON.stringify(sh.charts || []) !== JSON.stringify(remCharts)) { sh.charts = JSON.parse(JSON.stringify(remCharts)); changed = true; stats.charts = true; }
+    var remNotes = Array.isArray(spec.notes) ? spec.notes : [];
+    if (JSON.stringify(currentNotesSpec(sh)) !== JSON.stringify(remNotes)) { sh.notes = parseNotesSpec(remNotes); changed = true; }
+    return changed;
+  }
+  function reconcileState(state) {
+    if (!state || !WB) return false;
+    applying = true;
+    var stats = { any: false, tabs: false, layout: false, charts: false, formulaTouched: false, recalcAll: false, dirty: [] };
+    try {
+      if (state.title != null && state.title !== WB.title) {
+        WB.title = String(state.title); stats.any = true;
+        var nameInput = document.getElementById('fileModalNameInput');
+        if (nameInput && document.activeElement !== nameInput) nameInput.value = WB.title || 'Untitled workbook';
+      }
+      if (JSON.stringify(state.names || {}) !== JSON.stringify(WB.names || {})) {
+        WB.names = JSON.parse(JSON.stringify(state.names || {})); stats.any = true; stats.recalcAll = true; stats.formulaTouched = true;
+      }
+      var mode = state.calcMode === 'manual' ? 'manual' : 'auto';
+      if (Calc.mode !== mode) { Calc.mode = mode; stats.any = true; stats.recalcAll = true; }
+      var remoteOrder = Array.isArray(state.order) ? state.order.map(String) : [];
+      var remoteSheets = state.sheets || {};
+      var existing = {};
+      WB.sheets.forEach(function (sh) { existing[sh.id] = sh; });
+      var next = [];
+      remoteOrder.forEach(function (sid) {
+        var spec = remoteSheets[sid]; if (!spec) return;
+        var sh = existing[sid];
+        if (!sh) {
+          try { sh = deserializeSheet(spec); } catch (e) { return; }
+          next.push(sh); stats.any = true; stats.tabs = true; stats.layout = true;
+          stats.recalcAll = true; stats.formulaTouched = true;
+        } else {
+          if (reconcileSheet(sh, spec, stats)) stats.any = true;
+          next.push(sh);
+        }
+        delete existing[sid];
+      });
+      if (!next.length) next = WB.sheets.slice();
+      if (next.length && (next.length !== WB.sheets.length || next.some(function (sh, i) { return WB.sheets[i] !== sh; }))) {
+        WB.sheets = next; stats.any = true; stats.tabs = true; stats.layout = true;
+        stats.recalcAll = true; stats.formulaTouched = true;
+      }
+      if (WB.sheets.length && !WB.sheets.some(function (sh) { return sh.id === WB.activeSheetId; })) {
+        WB.activeSheetId = WB.sheets[0].id;
+        SEL.sheetId = WB.activeSheetId;
+        SEL.ranges = [normalizeSelRange(0, 0, 0, 0)]; SEL.active = { r: 0, c: 0 }; SEL.activeIdx = 0;
+        Scroll.x = 0; Scroll.y = 0;
+        stats.any = true; stats.tabs = true; stats.layout = true;
+      }
+      if (stats.any) {
+        if (stats.formulaTouched) { try { rebuildAllDeps(); } catch (_) {} }
+        try {
+          if (stats.recalcAll) markAllDirty();
+          else for (var di = 0; di < stats.dirty.length; di++) { var d = stats.dirty[di]; markDirty(d[0], d[1], d[2]); }
+        } catch (_) {}
+        if (stats.tabs) { try { updateSheetTabBar(); } catch (_) {} }
+        if (stats.layout) { try { resizeCanvas(); } catch (_) {} }
+        try { requestPaint(); } catch (_) {}
+        try { renderChartsLayer(); } catch (_) {}
+        try { updateStatusBar(); } catch (_) {}
+        try { updateRibbonState(); } catch (_) {}
+        try { updateNameBox(); } catch (_) {}
+        if (!Edit.active) { try { updateFormulaBar(); } catch (_) {} }
+        try { document.body.classList.remove('no-active-wb'); } catch (_) {}
+        try { if (isWelcomeVisible()) showWelcomeScreen(false); } catch (_) {}
+      }
+    } catch (e) { console.warn('[Collab sheets] reconcile', e); }
+    applying = false;
+    if (stats.any && !guestSession && WB && WB._persist !== false) {
+      try { origMarkDirty(); } catch (_) {}
+    }
+    return stats.any;
+  }
+  function initialSnapshot(state, meta) {
+    if (!state) return;
+    applying = true;
+    try {
+      if (meta && Object.prototype.hasOwnProperty.call(meta, 'isOwner')) guestSession = !meta.isOwner;
+      endedApplied = false;
+      var id = (meta && meta.docId) ? meta.docId : ((WB && WB.id) || newWorkbookId());
+      var doc = dataFromState(state, id);
+      var view = { zoom: VIEW.zoom, showFormulaBar: VIEW.showFormulaBar, showHeadings: VIEW.showHeadings, showFormulas: VIEW.showFormulas };
+      try { deserializeWorkbook(doc); } catch (e) { console.warn('[Collab sheets] snapshot', e); }
+      if (!WB) return;
+      VIEW.zoom = clamp(view.zoom || 1, ZOOM_MIN, ZOOM_MAX);
+      VIEW.showFormulaBar = view.showFormulaBar !== false;
+      VIEW.showHeadings = view.showHeadings !== false;
+      VIEW.showFormulas = !!view.showFormulas;
+      if (guestSession) {
+        WB._persist = false;
+        if (Persistence.timer) { clearTimeout(Persistence.timer); Persistence.timer = 0; }
+        Persistence.state = 'saved';
+      } else {
+        WB._persist = true;
+        try { Persistence.setDocId(WB.id); origMarkDirty(); } catch (_) {}
+      }
+      try { H.undo.length = 0; H.redo.length = 0; updateUndoRedoUI(); } catch (_) {}
+      try { Calc.dirty.clear(); } catch (_) {}
+      try { activateEditor(); } catch (e) { console.warn('[Collab sheets] activate', e); }
+      try {
+        document.body.classList.remove('no-active-wb');
+        showWelcomeScreen(false);
+        updateSheetTabBar();
+        updateStatusBar();
+        updateNameBox();
+        updateRibbonState();
+        updateUndoRedoUI();
+        requestPaint();
+        resizeCanvas();
+      } catch (_) {}
+      try { updateSaveStatus(); updateOwnedUrl(guestSession ? true : false); } catch (_) {}
+      var nameInput = document.getElementById('fileModalNameInput');
+      if (nameInput && document.activeElement !== nameInput) nameInput.value = (WB && WB.title) || 'Untitled workbook';
+    } finally {
+      setTimeout(function () { applying = false; }, 0);
+    }
+  }
+  function snapshot(state, meta) {
+    meta = meta || {};
+    if (Object.prototype.hasOwnProperty.call(meta, 'isOwner')) guestSession = !meta.isOwner;
+    if (!WB || (meta.initial && !meta.reconnect)) { initialSnapshot(state, meta); return; }
+    if (meta.initial && meta.reconnect) {
+      reconcileState(state);
+    } else {
+      reconcileState(state);
+    }
+    if (meta.reconnect) {
+      if (guestSession) {
+        WB._persist = false;
+        if (Persistence.timer) { clearTimeout(Persistence.timer); Persistence.timer = 0; }
+        Persistence.state = 'saved';
+        try { updateSaveStatus(); updateOwnedUrl(true); } catch (_) {}
+      } else {
+        WB._persist = true;
+        try { Persistence.setDocId(WB.id); updateOwnedUrl(); } catch (_) {}
+      }
+    }
+  }
+  function applyActiveView() {
+    var view = isViewer();
+    document.body.classList.toggle('ec-view-only', view);
+    var nameInput = document.getElementById('fileModalNameInput');
+    if (nameInput) nameInput.disabled = view;
+    if (UI.formulaInput) UI.formulaInput.readOnly = view;
+    if (view) {
+      try { if (Edit.active) cancelEdit(); } catch (_) {}
+      if (UI.editor) UI.editor.style.display = 'none';
+    }
+  }
+  var adapter = {
+    app: 'sheets', apiBase: window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES.sheets,
+    buttonHost: document.querySelector('.navbar .nav-links'),
+    canShare: function () { return !!(WB && WB.id && !guestSession); },
+    shareUnavailableMessage: 'Open a workbook before sharing',
+    toast: function (m, k) { try { toast(m, k || 'info'); } catch (_) {} },
+    getTitle: function () { return (WB && WB.title) || 'Untitled workbook'; },
+    getDocId: function () { return (WB && WB.id) || ''; },
+    getState: function () { return stateFromWorkbook(); },
+    applySnapshot: function (state, meta) { snapshot(state, meta || {}); applyActiveView(); },
+    applyRemote: function (ctx) {
+      if (!ctx || !ctx.state) return;
+      if (!WB) { initialSnapshot(ctx.state, { initial: false }); }
+      else reconcileState(ctx.state);
+      if (isViewer()) applyActiveView();
+    },
+    setRole: function () { applyActiveView(); },
+    saveFinal: async function (state) {
+      endedApplied = false;
+      try {
+        if (state && WB) reconcileState(state);
+        if (!WB) return false;
+        guestSession = false;
+        WB._persist = true;
+        try { Persistence.setDocId(WB.id); } catch (_) {}
+        var data = serializeWorkbook();
+        await IO.saveDoc(WB.id, { id: WB.id, data: data, savedAt: nowTs() });
+        WB.savedAt = nowTs();
+        if (Persistence.timer) { clearTimeout(Persistence.timer); Persistence.timer = 0; }
+        Persistence.state = 'saved';
+        try { updateSaveStatus(); updateOwnedUrl(); document.body.classList.remove('ec-view-only'); } catch (_) {}
+        return true;
+      } catch (e) { console.warn('[Collab sheets] final save', e); return false; }
+    },
+    onShareOpened: async function (meta) {
+      meta = meta || {};
+      endedApplied = false;
+      if (!meta.isOwner) {
+        if (!guestSession && WB && WB._persist !== false) { try { await flushIfDirty(); } catch (_) {} }
+        guestSession = true;
+        if (WB) WB._persist = false;
+        if (Persistence.timer) { clearTimeout(Persistence.timer); Persistence.timer = 0; }
+        Persistence.state = 'saved';
+        try { updateSaveStatus(); } catch (_) {}
+      } else {
+        guestSession = false;
+        if (WB) {
+          if (meta.docId && WB.id !== meta.docId) WB.id = meta.docId;
+          WB._persist = true;
+          try { Persistence.setDocId(WB.id); } catch (_) {}
+          try { updateOwnedUrl(); } catch (_) {}
+          // Save the local workspace copy only after the opening snapshot is
+          // in place (or when sharing started from an already-open workbook),
+          // never while the placeholder document is waiting for the room.
+          if (meta.ready) { try { origMarkDirty(); } catch (_) {} }
+        }
+      }
+    },
+    onEnded: function (meta) {
+      if (endedApplied) return;
+      endedApplied = true;
+      meta = meta || {};
+      applying = false;
+      try { if (Edit.active) cancelEdit(); } catch (_) {}
+      document.body.classList.remove('ec-view-only');
+      if (meta.wasOwner) {
+        guestSession = false;
+        if (WB) { WB._persist = true; try { origMarkDirty(); } catch (_) {} }
+        try { document.body.classList.remove('no-active-wb'); showWelcomeScreen(false); updateSaveStatus(); } catch (_) {}
+        applyActiveView();
+        return;
+      }
+      guestSession = false;
+      try {
+        if (Persistence.timer) { clearTimeout(Persistence.timer); Persistence.timer = 0; }
+        Persistence.state = 'saved';
+        Persistence.docId = null;
+        deserializeWorkbook(newWorkbookData('Untitled workbook'));
+        WB._persist = false;
+        H.undo.length = 0; H.redo.length = 0; updateUndoRedoUI();
+        try { Calc.dirty.clear(); } catch (_) {}
+        rebuildAllDeps();
+        updateSheetTabBar(); resizeCanvas(); requestPaint(); updateStatusBar(); updateNameBox(); updateRibbonState(); updateSaveStatus();
+        updateOwnedUrl(true);
+        showWelcomeScreen(true);
+      } catch (e) { console.warn('[Collab sheets] ended', e); }
+      applyActiveView();
+    },
+    getPresence: function () {
+      if (!WB) return null;
+      return { sheetId: WB.activeSheetId, r: SEL.active.r, c: SEL.active.c, ranges: SEL.ranges.slice(0, 1) };
+    },
+    getCursorRect: function (p) {
+      if (!p || !WB || p.sheetId !== WB.activeSheetId) return null;
+      try {
+        var sh = sheetById(p.sheetId); if (!sh || !R.layout) return null;
+        var rc = cellScreenRect(sh, p.r || 0, p.c || 0);
+        var cv = document.getElementById('grid-canvas'); if (!cv) return null;
+        var cr = cv.getBoundingClientRect();
+        if (rc.x < 0 || rc.y < 0 || rc.x > cr.width || rc.y > cr.height) return null;
+        return { x: cr.left + rc.x + 5, y: cr.top + rc.y + 2 };
+      } catch (_) { return null; }
+    }
+  };
+  function mutationSurface(t) {
+    if (!t || !t.closest) return false;
+    return !!(
+      t.closest('#grid-area') ||
+      t.closest('#formula-input') ||
+      t.closest('#cell-editor') ||
+      t.closest('#fileModalNameInput') ||
+      t.closest('.popup') ||
+      t.closest('.modal-overlay') ||
+      t.closest('#sheet-tabs')
+    );
+  }
+  function bootAdapter() {
+    if (bootedAdapter || !window.EmeraldCollab) return; bootedAdapter = true;
+    collab = window.EmeraldCollab.mount(adapter);
+    if (!collab) return;
+    document.addEventListener('input', function (e) {
+      if (isViewer()) return;
+      if (!applying && collab.isShared() && e.target && e.target.closest && (e.target.closest('#formula-row') || e.target.closest('#fileModal'))) collab.refresh();
+    }, true);
+    document.addEventListener('keyup', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
+    document.addEventListener('pointerup', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
+    document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+    document.addEventListener('selectionchange', function () { if (collab.isShared()) collab.notifyPresence(); });
+    document.addEventListener('focus', function (e) {
+      if (!isViewer()) return;
+      if (e.target === UI.formulaInput || e.target === UI.editor) { e.stopPropagation(); try { e.target.blur(); } catch (_) {} }
+    }, true);
+    document.addEventListener('focusin', function (e) {
+      if (!isViewer()) return;
+      if (e.target === UI.formulaInput || e.target === UI.editor) {
+        try { if (Edit.active) cancelEdit(); } catch (_) {}
+        try { e.target.blur(); } catch (_) {}
+        e.stopPropagation();
+      }
+    }, true);
+    document.addEventListener('beforeinput', function (e) {
+      if (isViewer() && mutationSurface(e.target)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('paste', function (e) {
+      if (isViewer() && mutationSurface(e.target)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('cut', function (e) {
+      if (isViewer()) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('drop', function (e) {
+      if (isViewer() && e.target && e.target.closest && (e.target.closest('#grid-area') || e.target.closest('#sheet-tabs'))) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('dragstart', function (e) {
+      if (isViewer() && e.target && e.target.closest && e.target.closest('#sheet-tabs, #grid-area')) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('dblclick', function (e) {
+      if (isViewer() && e.target && e.target.closest && (e.target.closest('#grid-area') || e.target.closest('#sheet-tabs'))) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('contextmenu', function (e) {
+      if (isViewer() && e.target && e.target.closest && (e.target.closest('#grid-area') || e.target.closest('#sheet-tabs'))) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('mousedown', function (e) {
+      if (!isViewer()) return;
+      if (e.target === R.canvas) {
+        var p = gridPos(e);
+        var hit = hitTest(p.x, p.y);
+        if (e.button === 2) { e.preventDefault(); e.stopPropagation(); return; }
+        if (hit.zone === 'colhdr' || hit.zone === 'rowhdr') {
+          if (hitHeaderEdge(p.x, p.y)) { e.preventDefault(); e.stopPropagation(); }
+          return;
+        }
+        if (hit.zone === 'grid') {
+          if (onFillHandle(p.x, p.y)) { e.preventDefault(); e.stopPropagation(); return; }
+          if (!e.shiftKey && !e.ctrlKey && !e.metaKey && nearSelectionBorder(p.x, p.y)) { e.preventDefault(); e.stopPropagation(); }
+        }
+      }
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (!isViewer()) return;
+      var t = e.target;
+      if (t && t.closest && (t.closest('#ec-share-btn') || t.closest('.ec-modal'))) return;
+      if (t && t.id === 'name-box') return;
+      var k = e.key || '';
+      if (e.ctrlKey || e.metaKey) {
+        if (/^(z|y|x|v|d|b|i|u|r|m|k)$/i.test(k)) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
+      if (e.altKey) { e.preventDefault(); e.stopPropagation(); return; }
+      if (k === 'Delete' || k === 'Backspace' || k === 'F2' || k === 'Enter') { e.preventDefault(); e.stopPropagation(); return; }
+      if (k.length === 1) {
+        var typing = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+        if (!typing || t.id !== 'name-box') { e.preventDefault(); e.stopPropagation(); }
+      }
+    }, true);
+    document.addEventListener('click', function (e) {
+      if (!collab.isShared()) return;
+      var t = e.target; if (!t || !t.closest) return;
+      if (t.closest('#ec-share-btn') || t.closest('.ec-modal')) return;
+      if (t.closest('#welcomeNewBtn, #welcomeImportBtn, .workbook-card, #fileCloseBtn, #fileDeleteBtn, #fileImportBtn')) {
+        e.preventDefault(); e.stopPropagation();
+        try { toast('Stop sharing before opening another workbook', 'info'); } catch (_) {}
+        return;
+      }
+      if (!isViewer()) return;
+      if (t.closest('#ribbon .ribbon-tab, #ribbon .ribbon-tab-action, .navbar .nav-links, #saveIndicator, #fileModalCloseXBtn, .file-overlay-action-btn')) return;
+      if (t.closest('#ribbon .ribbon-btn, #ribbon .ms-dropdown-item, .popup button, .popup input, .popup .sw, #add-sheet, .sheet-tab-del, .sheet-tab-rename, .sheet-tab-menu, .modal-overlay button, .modal-overlay input')) {
+        e.preventDefault(); e.stopPropagation();
+      }
+    }, true);
+    window.addEventListener('resize', function () { if (collab.isShared()) collab.notifyPresence(); });
+    document.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
+    window.__ecSheetsCollab = collab;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootAdapter); else bootAdapter();
+})();
 })();

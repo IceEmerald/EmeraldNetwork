@@ -3391,7 +3391,7 @@ function startAutosaveSnapshots() {
     var out = {
       id: currentDocId,
       title: currentTitle,
-      content: combined.innerHTML,
+      content: combined.innerHTML.replace(/\sdata-ec-block="[^"]*"/g, ""),
       savedAt: Date.now(),
       theme: theme,
       header: headerActive && hfHasContent(headerHTML) ? headerHTML : "",
@@ -3862,7 +3862,15 @@ function startAutosaveSnapshots() {
     }
   }
 
+  function ecDocsSharedActive() {
+    try {
+      var c = window.__ecDocsCollab || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive("docs"));
+      return !!(c && c.isShared());
+    } catch (_) { return false; }
+  }
+
   async function openDocument(id, logOpen) {
+    if (ecDocsSharedActive()) { try { toast("Stop sharing before opening another document.", "info"); } catch (_) {} return; }
     var data = await loadDocData(id);
     if (!data) { toast("Could not open document", "error"); return; }
     if (window.EmeraldAuth && typeof window.EmeraldAuth.fetchSyncKeyNow === "function") {
@@ -4042,6 +4050,7 @@ function startAutosaveSnapshots() {
   }
 
   function showWelcomeScreen(show) {
+    if (show && ecDocsSharedActive()) return;
     var ws = $("welcomeScreen");
     if (!ws) return;
     ws.style.display = show ? "flex" : "none";
@@ -11400,6 +11409,7 @@ function startAutosaveSnapshots() {
 
   async function init() {
     if (window.EmeraldAuth && window.EmeraldAuth.ready) await window.EmeraldAuth.ready();
+    var sharedStartup = !!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent("docs"));
 
     idb = window.EmeraldIDBStorage || null;
     if (idb) {
@@ -11445,10 +11455,10 @@ function startAutosaveSnapshots() {
     loadEndnotes();
 
     await loadIndex();
-    showWelcomeScreen(true);
+    if (!sharedStartup) showWelcomeScreen(true);
 
     var ownedParam = null;
-    try { ownedParam = new URLSearchParams(location.search).get("owned"); } catch (e) {}
+    if (!sharedStartup) { try { ownedParam = new URLSearchParams(location.search).get("owned"); } catch (e) {} }
     if (ownedParam) {
       var meta = null;
       for (var mi = 0; mi < documents.length; mi++) {
@@ -14330,7 +14340,443 @@ function startAutosaveSnapshots() {
     el.style.transition = "color 0.3s";
     el.style.color = "var(--ui-accent)";
     setTimeout(function () { el.style.color = ""; }, 400);
+
     lastWordCount = newCount;
   }
+
+  /* EmeraldSuite live collaboration (Docs adapter). */
+  (function () {
+    if (!window.EmeraldCollab || !window.EmeraldCollabDom) return;
+    var collab = null, held = new Set(), applying = false, booted = false, viewingGuestCopy = false, endedApplied = false;
+    function pages() { try { return getPages(); } catch (_) { return []; } }
+    function contentEls() { return pages().map(function (p) { return getContent(p); }).filter(Boolean); }
+    function ensureAllIds() {
+      var counter = 0;
+      contentEls().forEach(function (c) {
+        Array.prototype.forEach.call(c.children, function (el) {
+          if (!el.getAttribute('data-ec-block')) {
+            counter++;
+            el.setAttribute('data-ec-block', 'd' + Date.now().toString(36) + counter.toString(36) + Math.random().toString(36).slice(2, 7));
+          }
+        });
+      });
+    }
+    function blockEls() {
+      var out = [];
+      contentEls().forEach(function (c) {
+        Array.prototype.forEach.call(c.children, function (el) { if (el.getAttribute('data-ec-block')) out.push(el); });
+      });
+      return out;
+    }
+    function attrsOf(el) {
+      var out = [];
+      Array.prototype.forEach.call(el.attributes, function (a) {
+        if (a.name === 'data-ec-block' || a.name === 'contenteditable') return;
+        out.push([a.name, a.value]);
+      });
+      return out;
+    }
+    function applyAttrs(el, attrs) {
+      Array.prototype.slice.call(el.attributes).forEach(function (a) {
+        if (a.name !== 'data-ec-block' && a.name !== 'contenteditable') el.removeAttribute(a.name);
+      });
+      (attrs || []).forEach(function (pair) {
+        if (!pair || typeof pair[0] !== 'string' || pair[0] === 'data-ec-block' || pair[0] === 'contenteditable') return;
+        try { el.setAttribute(pair[0], pair[1]); } catch (_) {}
+      });
+    }
+    function groupsNow() {
+      ensureAllIds();
+      var groups = [], byId = {};
+      blockEls().forEach(function (el) {
+        var id = el.getAttribute('data-ec-block');
+        var g = byId[id];
+        if (!g) {
+          g = { id: id, tag: (el.tagName || 'p').toLowerCase(), attrs: attrsOf(el), els: [], html: '' };
+          byId[id] = g; groups.push(g);
+        }
+        g.els.push(el);
+        g.html += el.innerHTML;
+      });
+      return { list: groups, byId: byId };
+    }
+    function focusedBlock() {
+      var sel = window.getSelection(); if (!sel || !sel.anchorNode) return null;
+      var el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+      if (!el) return null;
+      var blk = el.closest('[data-ec-block]'); if (!blk) return null;
+      var cs = contentEls(); for (var i = 0; i < cs.length; i++) if (cs[i].contains(blk)) return blk;
+      return null;
+    }
+    function readState() {
+      var eg = groupsNow(), blocks = {}, order = [];
+      eg.list.forEach(function (g) {
+        blocks[g.id] = { tag: g.tag, html: g.html, attrs: g.attrs };
+        order.push(g.id);
+      });
+      return { title: currentTitle || 'Untitled Document', blocks: blocks, order: order };
+    }
+    function makeBlockEl(spec, id) {
+      var tag = (spec && spec.tag) || 'p';
+      var el;
+      try { el = document.createElement(tag); } catch (_) { el = document.createElement('p'); }
+      applyAttrs(el, spec && spec.attrs);
+      el.setAttribute('data-ec-block', id);
+      el.innerHTML = spec && spec.html != null ? spec.html : '';
+      return el;
+    }
+    function stateToDocData(state) {
+      var combined = document.createElement('div');
+      (state.order || []).forEach(function (bid) {
+        var spec = state.blocks && state.blocks[bid]; if (!spec) return;
+        combined.appendChild(makeBlockEl(spec, bid));
+      });
+      var data = { title: state.title || 'Untitled Document', content: combined.innerHTML };
+      try {
+        var cur = serialize();
+        ['pageSize', 'pageMargins', 'pageBg', 'watermark', 'header', 'footer', 'footnotes', 'endnotes', 'comments', 'drawings', 'theme'].forEach(function (k) { if (cur[k] !== undefined) data[k] = cur[k]; });
+      } catch (_) {}
+      return data;
+    }
+    function syncTitleInput() {
+      try { if (typeof syncFileModalNameInput === 'function') syncFileModalNameInput(); } catch (_) {}
+    }
+    function applyTitleValue(title) {
+      currentTitle = title || 'Untitled Document';
+      var el = document.getElementById('fileModalNameInput');
+      if (!el) return;
+      if (el.value === currentTitle) return;
+      var active = document.activeElement === el;
+      var start = null, end = null;
+      if (active) { try { start = el.selectionStart; end = el.selectionEnd; } catch (_) {} }
+      el.value = currentTitle;
+      if (active && start != null) { try { el.setSelectionRange(Math.min(start, currentTitle.length), Math.min(end, currentTitle.length)); } catch (_) {} }
+    }
+    function snapshot(state, meta) {
+      if (!state) return;
+      held.clear(); applying = true;
+      meta = meta || {};
+      if (meta.isOwner && meta.docId && !currentDocId) currentDocId = meta.docId;
+      if (Object.prototype.hasOwnProperty.call(meta, 'isOwner')) viewingGuestCopy = !meta.isOwner;
+      var savedBlockId = null, savedOffset = 0, savedScroll = null;
+      if (meta.reconnect) {
+        try {
+          var fb = focusedBlock();
+          if (fb) {
+            savedBlockId = fb.getAttribute('data-ec-block');
+            var sel = window.getSelection();
+            if (sel && sel.rangeCount && fb.contains(sel.anchorNode)) savedOffset = textOffset(fb, sel.anchorNode, sel.anchorOffset);
+          }
+          var scroller = document.getElementById('documentScroll');
+          if (scroller) savedScroll = scroller.scrollTop;
+        } catch (_) {}
+      }
+      try { applyDocData(stateToDocData(state)); } catch (e) { console.warn('[Collab docs] snapshot', e); }
+      applyTitleValue(state.title || 'Untitled Document');
+      try { document.body.classList.remove('no-active-doc'); showWelcomeScreen(false); } catch (_) {}
+      ensureAllIds();
+      if (meta.reconnect && savedBlockId) {
+        try {
+          var blk = document.querySelector('.page-content [data-ec-block="' + savedBlockId + '"]');
+          if (blk) {
+            var r = rangeForOffset(blk, savedOffset);
+            if (r) { var s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(r); }
+          }
+          var sc2 = document.getElementById('documentScroll');
+          if (sc2 && savedScroll != null) sc2.scrollTop = savedScroll;
+        } catch (_) {}
+      }
+      setTimeout(function () { applying = false; }, 0);
+    }
+    function applyActiveView() {
+      if (!collab) return;
+      var shared = collab.isShared();
+      var editable = !shared || collab.getRole() === 'edit';
+      document.body.classList.toggle('ec-view-only', shared && !editable);
+      contentEls().forEach(function (c) {
+        c.setAttribute('contenteditable', editable ? 'true' : 'false');
+        Array.prototype.forEach.call(c.querySelectorAll('[contenteditable]'), function (el) {
+          el.setAttribute('contenteditable', editable ? 'true' : 'false');
+        });
+      });
+      var nameInput = document.getElementById('fileModalNameInput');
+      if (nameInput) nameInput.disabled = shared && !editable;
+    }
+    function releaseUnheld() {
+      if (!held.size) return;
+      var fb = focusedBlock(), changed = false;
+      var base = collab && collab.getBase ? collab.getBase() : null;
+      held.forEach(function (id) {
+        if (!fb || fb.getAttribute('data-ec-block') !== id) {
+          held.delete(id); changed = true;
+          // A block deleted remotely while the caret was inside it stays
+          // on screen until focus leaves, then disappears instead of being
+          // re-uploaded as a resurrection.
+          if (base && base.blocks && !base.blocks[id]) {
+            var el = document.querySelector('.page-content [data-ec-block="' + id + '"]');
+            if (el) el.remove();
+            try { paginate(); } catch (_) {}
+          }
+        }
+      });
+      if (changed && collab) collab.refresh();
+    }
+    function textOffset(block, node, offset) {
+      try { var r = document.createRange(); r.selectNodeContents(block); r.setEnd(node, offset); return r.toString().length; } catch (_) { return 0; }
+    }
+    function rangeForOffset(block, offset) {
+      var remain = Math.max(0, offset || 0), target = null, targetOffset = 0, done = false;
+      var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null), n, texts = [];
+      while ((n = walker.nextNode())) {
+        texts.push(n); var len = n.nodeValue.length;
+        if (!done && remain <= len) { target = n; targetOffset = remain; done = true; }
+        if (!done) remain -= len;
+      }
+      if (!done) { if (texts.length) { target = texts[texts.length - 1]; targetOffset = target.nodeValue.length; } else return null; }
+      var r = document.createRange(); r.setStart(target, targetOffset); r.collapse(true); return r;
+    }
+    var adapter = {
+      app: 'docs', apiBase: window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES.docs,
+      buttonHost: document.querySelector('.ribbon-tabs-right'),
+      canShare: function () { return !!currentDocId && contentEls().length > 0; },
+      shareUnavailableMessage: 'Open a document before sharing',
+      toast: function (m, k) { try { toast(m, k || 'info'); } catch (_) {} },
+      getTitle: function () { return currentTitle || 'Untitled Document'; },
+      getDocId: function () { return currentDocId || ''; },
+      getState: function (base) {
+        var out = readState();
+        if (base && collab && collab.isShared() && held.size && base.blocks) {
+          held.forEach(function (id) {
+            if (base.blocks[id]) out.blocks[id] = JSON.parse(JSON.stringify(base.blocks[id]));
+            else { delete out.blocks[id]; out.order = out.order.filter(function (x) { return x !== id; }); }
+          });
+        }
+        return out;
+      },
+      applySnapshot: function (state, meta) { snapshot(state, meta); applyActiveView(); },
+      applyRemote: function (ctx) {
+        var state = ctx.state || {}; var ops = ctx.ops || [];
+        if (!state.blocks || !contentEls().length) return;
+        applying = true;
+        var savedBlockId = null, savedOffset = 0, savedScroll = null;
+        try {
+          var startFb = focusedBlock();
+          if (startFb) {
+            savedBlockId = startFb.getAttribute('data-ec-block');
+            var startSel = window.getSelection();
+            if (startSel && startSel.rangeCount && startFb.contains(startSel.anchorNode)) savedOffset = textOffset(startFb, startSel.anchorNode, startSel.anchorOffset);
+          }
+          var startScroller = document.getElementById('documentScroll');
+          if (startScroller) savedScroll = startScroller.scrollTop;
+        } catch (_) {}
+        try {
+          var fr = groupsNow();
+          var fb = focusedBlock(), focusedId = fb && fb.getAttribute('data-ec-block');
+          var touched = {};
+          ops.forEach(function (op) { var p = String(op.path || '').split('.'); if (p[0] === 'blocks' && p[1]) touched[p[1]] = 1; if (p[0] === 'order') touched['*'] = 1; });
+          if (focusedId && touched[focusedId]) held.add(focusedId);
+          if (state.title != null && state.title !== currentTitle) applyTitleValue(state.title);
+          var desiredOrder = state.order || [], desiredBlocks = state.blocks || {};
+          var desiredSet = {}; desiredOrder.forEach(function (id) { desiredSet[id] = 1; });
+          var changed = false, reorderNeeded = false;
+          // Remove block groups that no longer exist unless the local caret is in them.
+          fr.list.forEach(function (g) {
+            if (!desiredSet[g.id] && !held.has(g.id)) {
+              g.els.forEach(function (el) { el.remove(); });
+              delete fr.byId[g.id]; changed = true; reorderNeeded = true;
+            }
+          });
+          var sequence = [];
+          desiredOrder.forEach(function (id) {
+            var spec = desiredBlocks[id]; if (!spec) return;
+            var g = fr.byId[id];
+            if (!g) {
+              var el = makeBlockEl(spec, id);
+              var first = contentEls()[0]; if (first) first.appendChild(el);
+              g = { id: id, tag: (spec.tag || 'p').toLowerCase(), attrs: spec.attrs || [], els: [el], html: el.innerHTML };
+              fr.byId[id] = g; changed = true; reorderNeeded = true;
+              sequence.push(el); return;
+            }
+            if (!held.has(id)) {
+              var specHtml = spec.html == null ? '' : String(spec.html);
+              var specTag = (spec.tag || 'p').toLowerCase();
+              var specAttrs = spec.attrs || [];
+              var attrsChanged = JSON.stringify(g.attrs) !== JSON.stringify(specAttrs);
+              var htmlChanged = g.html !== specHtml;
+              var tagChanged = g.tag !== specTag;
+              if (attrsChanged || htmlChanged || tagChanged) {
+                var primary = g.els[0];
+                if (tagChanged) {
+                  var replacement = makeBlockEl(spec, id);
+                  if (primary.parentNode) primary.parentNode.insertBefore(replacement, primary);
+                  g.els.forEach(function (e) { e.remove(); });
+                  g.els = [replacement]; primary = replacement; reorderNeeded = true;
+                } else {
+                  if (attrsChanged) applyAttrs(primary, specAttrs);
+                  if (htmlChanged) {
+                    var sel = window.getSelection();
+                    var inside = sel && sel.rangeCount && primary.contains(sel.anchorNode);
+                    if (!inside) primary.innerHTML = specHtml;
+                  }
+                  if (g.els.length > 1) { g.els.slice(1).forEach(function (e) { e.remove(); }); g.els = [primary]; reorderNeeded = true; }
+                }
+                g.html = specHtml; g.attrs = specAttrs; g.tag = specTag; changed = true;
+              }
+            }
+            g.els.forEach(function (el) { sequence.push(el); });
+          });
+          // Check logical order against DOM order.
+          var currentOrder = [];
+          contentEls().forEach(function (c) { Array.prototype.forEach.call(c.children, function (el) { if (el.getAttribute('data-ec-block')) currentOrder.push(el); }); });
+          if (!reorderNeeded) {
+            var desiredEls = sequence;
+            // Ignore extra held blocks (for example a block another person
+            // deleted while the local caret is in it) when comparing order.
+            var filtered = currentOrder.filter(function (el) { return desiredEls.indexOf(el) !== -1; });
+            if (filtered.length !== desiredEls.length || desiredEls.some(function (el, i) { return filtered[i] !== el; })) reorderNeeded = true;
+          }
+          if (reorderNeeded && sequence.length) {
+            var scroller = document.getElementById('documentScroll'); var scrollTop = scroller ? scroller.scrollTop : 0;
+            var firstContent = contentEls()[0];
+            if (firstContent) sequence.forEach(function (el) { firstContent.appendChild(el); });
+            if (scroller) scroller.scrollTop = scrollTop;
+          }
+          if (changed || reorderNeeded) {
+            var anchor = null, anchorTop = 0;
+            try {
+              var els = blockEls();
+              for (var i = 0; i < els.length; i++) {
+                var rr = els[i].getBoundingClientRect();
+                if (rr.bottom > 0) { anchor = els[i]; anchorTop = rr.top; break; }
+              }
+            } catch (_) {}
+            try { paginate(); } catch (_) {}
+            if (anchor && anchor.parentNode) {
+              try { var nr = anchor.getBoundingClientRect(); var delta = nr.top - anchorTop; if (Math.abs(delta) > 2) window.scrollBy(0, delta); } catch (_) {}
+            }
+          }
+          if (savedBlockId) {
+            try {
+              var keep = document.querySelector('.page-content [data-ec-block="' + savedBlockId + '"]');
+              if (keep) {
+                var ss = window.getSelection();
+                var intact = ss && ss.rangeCount && keep.contains(ss.anchorNode) && textOffset(keep, ss.anchorNode, ss.anchorOffset) === savedOffset;
+                if (!intact) {
+                  var rr2 = rangeForOffset(keep, savedOffset);
+                  if (rr2) { ss.removeAllRanges(); ss.addRange(rr2); }
+                }
+              }
+              var sc3 = document.getElementById('documentScroll');
+              if (sc3 && savedScroll != null) sc3.scrollTop = savedScroll;
+            } catch (_) {}
+          }
+          ensureAllIds();
+          if (currentDocId) { try { scheduleAutosave(); } catch (_) {} }
+        } catch (e) { console.warn('[Collab docs] apply', e); }
+        applying = false;
+        setTimeout(function () { applying = false; }, 0);
+      },
+      setRole: function (role) {
+        applyActiveView();
+        if (collab && collab.isShared() && role !== 'edit') held.clear();
+      },
+      saveFinal: async function (state) {
+        snapshot(state, { isOwner: true, docId: currentDocId || (state && state.docId) || currentDocId, ownerFinal: true });
+        applyActiveView();
+        try { saveDocument(false); return true; } catch (_) { return false; }
+      },
+      onShareOpened: function (meta) {
+        endedApplied = false;
+        if (!meta.isOwner) {
+          viewingGuestCopy = true;
+          try { if (currentDocId) saveDocument(false); } catch (_) {}
+          currentDocId = null;
+        } else { viewingGuestCopy = false; if (meta.docId && !currentDocId) currentDocId = meta.docId; }
+      },
+      onEnded: function (meta) {
+        if (endedApplied) return;
+        endedApplied = true;
+        meta = meta || {};
+        held.clear(); applying = false;
+        document.body.classList.remove('ec-view-only');
+        if (meta.wasOwner === false) {
+          viewingGuestCopy = false;
+          try { closeDocument(); } catch (_) {
+            currentDocId = null;
+            try { showWelcomeScreen(true); } catch (__) {}
+          }
+        } else {
+          applyActiveView();
+        }
+      },
+      getPresence: function () {
+        var fb = focusedBlock();
+        if (!fb) return { viewing: true };
+        var sel = window.getSelection();
+        return { blockId: fb.getAttribute('data-ec-block'), offset: textOffset(fb, sel.anchorNode, sel.anchorOffset) };
+      },
+      getCursorRect: function (p) {
+        if (!p || !p.blockId) return null;
+        var blk = document.querySelector('.page-content [data-ec-block="' + p.blockId + '"]'); if (!blk) return null;
+        var r = rangeForOffset(blk, p.offset || 0); var rect = r ? r.getBoundingClientRect() : blk.getBoundingClientRect();
+        if (!rect) return null; return { x: rect.left, y: rect.top };
+      }
+    };
+    function bootAdapter() {
+      if (booted || !window.EmeraldCollab) return; booted = true;
+      collab = window.EmeraldCollab.mount(adapter);
+      if (!collab) return;
+      document.addEventListener('input', function (e) {
+        if (applying || !collab.isShared()) return;
+        var t = e.target;
+        if (t && t.closest && (t.closest('.page-content') || t.id === 'fileModalNameInput')) collab.refresh();
+      }, true);
+      document.addEventListener('selectionchange', releaseUnheld);
+      document.addEventListener('selectionchange', function () { if (collab.isShared()) collab.notifyPresence(); });
+      document.addEventListener('focusout', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.page-content')) {
+          setTimeout(function () { if (!focusedBlock()) { held.clear(); collab.refresh(); } }, 0);
+        } else if (e.target && e.target.id === 'fileModalNameInput') {
+          collab.refresh();
+        }
+      });
+      function blockReadOnly(e) {
+        if (!collab || !collab.isShared() || collab.getRole() === 'edit') return false;
+        var t = e.target;
+        return !!(t && t.closest && (t.closest('.page-content') || t.id === 'fileModalNameInput'));
+      }
+      document.addEventListener('beforeinput', function (e) { if (blockReadOnly(e)) e.preventDefault(); }, true);
+      document.addEventListener('paste', function (e) { if (blockReadOnly(e)) e.preventDefault(); }, true);
+      document.addEventListener('cut', function (e) { if (blockReadOnly(e)) e.preventDefault(); }, true);
+      document.addEventListener('drop', function (e) { if (blockReadOnly(e)) e.preventDefault(); }, true);
+      document.addEventListener('keydown', function (e) {
+        if (!collab.isShared() || collab.getRole() === 'edit') return;
+        if ((e.ctrlKey || e.metaKey) && /^(b|i|u|z|y|x|v|k)$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); }
+        else if ((e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter' || e.key === 'Tab') && blockReadOnly(e)) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
+      document.addEventListener('click', function (e) {
+        if (!collab.isShared() || collab.getRole() === 'edit') return;
+        var t = e.target; if (!t || !t.closest) return;
+        if (t.closest('#btnFind2, [data-cmd="copy"], [data-cmd="selectAll"]')) return;
+        if (t.closest('.ribbon-btn, .ms-dropdown-item, .dropdown-item, .color-swatch')) {
+          e.preventDefault(); e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener('click', function (e) {
+        if (!collab.isShared()) return;
+        var t = e.target; if (!t || !t.closest) return;
+        if (t.closest('#welcomeNewBtn, #welcomeImportBtn, .document-card')) {
+          e.preventDefault(); e.stopPropagation();
+          try { toast('Stop sharing before opening another document.', 'info'); } catch (_) {}
+        }
+      }, true);
+      document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+      window.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+      var nameInput = document.getElementById('fileModalNameInput');
+      if (nameInput) nameInput.addEventListener('input', function () { if (!applying && collab.isShared()) collab.refresh(); });
+      window.__ecDocsCollab = collab;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootAdapter); else bootAdapter();
+  })();
 
 })();

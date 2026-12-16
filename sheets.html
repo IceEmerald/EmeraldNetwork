@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: https: wss: http://localhost:8787 http://127.0.0.1:8787 http://localhost:8788 http://127.0.0.1:8788 http://localhost:8789 http://127.0.0.1:8789 http://localhost:8790 http://127.0.0.1:8790 http://localhost:8791 http://127.0.0.1:8791 ws://localhost:8788 ws://127.0.0.1:8788 ws://localhost:8789 ws://127.0.0.1:8789 ws://localhost:8790 ws://127.0.0.1:8790 ws://localhost:8791 ws://127.0.0.1:8791; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta name="referrer" content="origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EmeraldSuite | Sheets</title>
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/assets/styles/sheets.css?v=16">
 <link rel="stylesheet" href="/assets/styles/suite-rail.css">
 <link rel="stylesheet" href="/assets/styles/app-skeleton.css">
+    <link rel="stylesheet" href="/assets/styles/collab.css?v=7">
 </head>
 <body class="no-active-wb">
 <div id="app" role="application" aria-label="EmeraldSuite spreadsheet application">
@@ -258,7 +259,9 @@
 <script src="/assets/scripts/auth-client.js?v=30"></script>
 <script src="/assets/scripts/auth-guard.js"></script>
 <script src="/assets/scripts/zipreader.js"></script>
-<script src="/assets/scripts/sheets.js?v=26"></script>
+<script src="/assets/scripts/collab-dom.js?v=1"></script>
+    <script src="/assets/scripts/collab-client.js?v=9"></script>
+    <script src="/assets/scripts/sheets.js?v=26"></script>
 <script src="/assets/scripts/rightclick.js"></script>
     <script src="/assets/scripts/activity-history.js?v=6"></script>
 </body>

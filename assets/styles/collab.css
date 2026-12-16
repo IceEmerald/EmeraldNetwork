@@ -1,0 +1,193 @@
+/* EmeraldSuite live collaboration — shared button, dialog and presence layer */
+/* Share button: icon-only square, matching the host app's ribbon buttons. */
+.ec-share-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; flex: none;
+  border: 1px solid rgba(0, 0, 0, .1); border-radius: 9px; background: rgba(255, 255, 255, .85);
+  color: rgba(44, 62, 80, .7); cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+}
+.ec-share-btn:hover { background: #fff; color: #239a4d; border-color: rgba(35, 154, 77, .4); }
+.ec-share-btn:focus-visible { outline: 2px solid #239a4d; outline-offset: 2px; }
+.ec-share-btn svg { flex: none; display: block; }
+.ec-share-btn.is-live { color: #176b36; border-color: rgba(35, 154, 77, .45); background: #f2f9f3; }
+.ec-share-dot {
+  position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
+  background: #239a4d; border: 1.5px solid #fff; display: none;
+}
+.ec-share-btn.is-live .ec-share-dot { display: block; }
+.ec-share-btn.is-syncing .ec-share-dot { background: #e8a000; animation: ec-pulse 1.2s infinite; }
+.nav-links .ec-share-btn { margin-left: 10px; }
+.ribbon-tabs-right .ec-share-btn { margin-right: 8px; }
+/* Notes: the classic .action-btnthree square (48px, pale lime) sitting
+   between the color dropdown and Export — same size/palette as its neighbors. */
+.editor-actions .ec-share-btn {
+  /* Same box as Export/Delete (.action-btn/.action-btntwo): height 48px,
+     width from 12px padding + 16px icon = 42px, radius 8px, neutral shadow.
+     Resting state stays plain grey; lime is hover-only (and while live). */
+  width: 42px; height: 48px; min-width: 42px; border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+}
+.editor-actions .ec-share-btn:hover {
+  background: rgba(217, 220, 56, .2); border-color: #c3dc38; color: #aeb81e;
+  box-shadow: 0 2px 6px rgba(220, 190, 56, .2);
+}
+.editor-actions .ec-share-btn.is-live { background: rgba(217, 220, 56, .2); border-color: #c3dc38; color: #97a514; }
+/* Match the old Notes behavior: no share button in Zen ribbon mode. */
+body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
+@media (max-width: 1023px) {
+  /* Notes forces its ribbon buttons to 36px squares at this breakpoint. */
+  .editor-actions .ec-share-btn { width: 36px !important; height: 36px !important; min-width: 36px !important; }
+}
+@keyframes ec-pulse { 50% { opacity: .35; } }
+
+/* Live Collaboration dialog — EmeraldSuite modal tokens: same shell, type
+   and buttons as .modal-dialog/.delete-modal/.link-modal (emeraldsuite.css,
+   drive.css, docs.css, notes.css, slides.css, sheets.css #modal-root). */
+.ec-modal {
+  position: fixed; inset: 0; z-index: 2147483000; display: none; align-items: center; justify-content: center;
+  overflow: auto; padding: 20px; box-sizing: border-box;
+  background: rgba(0, 0, 0, .5); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  font-family: 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9);
+}
+.ec-modal.show { display: flex; }
+.ec-modal-card {
+  position: relative; flex: 0 1 auto; margin: auto; box-sizing: border-box;
+  width: 480px; max-width: 92%; max-height: calc(100vh - 40px); overflow: auto;
+  padding: 24px; background: rgba(255, 255, 255, .98);
+  backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
+  animation: ec-modal-in .25s ease both;
+}
+@keyframes ec-modal-in { from { opacity: 0; } to { opacity: 1; } }
+.ec-live-icon {
+  width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%;
+  background: #c3dc38; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.ec-live-icon svg { width: 22px; height: 22px; display: block; }
+.ec-modal-title {
+  margin: 0 0 16px; text-align: center;
+  font: 600 18px/1.4 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9);
+}
+.ec-modal-sub { margin: 0 0 16px; text-align: center; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
+.ec-modal-sub:empty { display: none; }
+/* `hidden` must win over .ec-btn/.ec-modal-foot display rules. */
+.ec-modal [hidden] { display: none !important; }
+.ec-modal-body {
+  margin-bottom: 24px;
+  font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7);
+}
+/* Views whose actions live inside the body need no gap before the (hidden) foot. */
+.ec-modal-body:has(.ec-share-ended:not([hidden])),
+.ec-modal-body:has(#ec-stop-confirm:not([hidden])) { margin-bottom: 0; }
+.ec-modal-foot { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.ec-foot-status { display: none; }
+.ec-foot-actions { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; flex-wrap: nowrap; }
+.ec-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 10px 24px; min-width: 100px;
+  border: 1px solid transparent; border-radius: 8px; background: rgba(255, 255, 255, .98); color: rgba(44, 62, 80, .9);
+  font: 500 14px/1.4 'DM Sans', sans-serif; cursor: pointer; white-space: nowrap;
+  transition: all .2s ease;
+}
+.ec-btn:disabled { opacity: .55; cursor: default; }
+.ec-btn-close {
+  background: rgba(108, 117, 125, .1); color: rgba(108, 117, 125, .8);
+  border: 1px solid rgba(108, 117, 125, .2);
+}
+.ec-btn-close:hover { background: rgba(108, 117, 125, .2); color: rgb(108, 117, 125); }
+.ec-btn-lime { background: #c3dc38; color: #2c3e50; border: 1px solid #b5d000; }
+.ec-btn-lime:hover { background: #b5d000; }
+.ec-btn-danger { background: #ee5a52; color: #fff; border: 1px solid rgba(238, 90, 82, .3); }
+.ec-btn-danger:hover { background: #e53935; box-shadow: 0 4px 12px rgba(255, 107, 107, .4); }
+
+.ec-field-label { display: block; margin: 20px 0 8px; font: 500 14px 'DM Sans', sans-serif; color: rgba(44, 62, 80, .8); }
+.ec-share-active > .ec-field-label:first-child { margin-top: 0; }
+#ec-perm-block { margin-top: 20px; }
+#ec-perm-block .ec-field-label { margin-top: 0; }
+.ec-link-input {
+  width: 100%; padding: 10px 12px; box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, .15); border-radius: 6px;
+  background: rgba(255, 255, 255, .8); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  color: rgba(44, 62, 80, .9); font: 400 14px 'DM Sans', sans-serif; outline: none;
+  transition: all .2s ease;
+}
+.ec-link-input:focus {
+  border-color: var(--ui-accent, #239a4d); box-shadow: 0 0 0 3px var(--ui-accent-soft, rgba(35, 154, 77, .1));
+  background: rgba(255, 255, 255, .95);
+}
+.ec-access-hint { display: none; }
+
+.ec-seg { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgba(108, 117, 125, .1); }
+.ec-seg button {
+  flex: 1; height: 36px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+  font: 500 14px/1.4 'DM Sans', sans-serif; color: rgba(108, 117, 125, .8); cursor: pointer; transition: all .2s ease;
+}
+.ec-seg button:hover { color: rgba(44, 62, 80, .9); }
+.ec-seg button.active {
+  background: rgba(255, 255, 255, .98); color: var(--ui-accent, #a51f9e);
+  border-color: var(--ui-accent-border, rgba(0, 0, 0, .15)); box-shadow: 0 1px 4px rgba(0, 0, 0, .09);
+  font-weight: 600; cursor: default;
+}
+.ec-seg button:disabled { cursor: default; }
+
+.ec-people-label { display: flex; align-items: baseline; justify-content: space-between; }
+.ec-people-count { display: none; }
+.ec-people-list { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow: auto; }
+.ec-person { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; }
+.ec-person:hover { background: rgba(108, 117, 125, .08); }
+.ec-avatar { position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; overflow: visible; }
+.ec-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.ec-online { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: #2fb45f; }
+.ec-person-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; color: rgba(44, 62, 80, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ec-person-name em { font-style: normal; color: rgba(44, 62, 80, .7); font-weight: 400; }
+.ec-role-pill { flex: none; font-size: 12px; font-weight: 500; color: rgba(108, 117, 125, .8); background: rgba(108, 117, 125, .1); border-radius: 6px; padding: 4px 8px; }
+.ec-role-pill.edit { color: #176b36; background: rgba(35, 154, 77, .1); }
+.ec-empty { margin: 0; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
+.ec-sync-note { margin: 8px 0 0; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
+.ec-sync-note:empty { display: none; }
+
+.ec-share-start { text-align: center; }
+.ec-share-start p { margin: 0; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
+
+.ec-stop-confirm { text-align: center; }
+.ec-stop-confirm h4 { margin: 0 0 8px; font: 600 18px/1.4 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9); }
+.ec-stop-confirm p { margin: 0 0 24px; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
+.ec-stop-actions { display: flex; justify-content: center; gap: 12px; }
+.ec-share-ended { text-align: center; }
+.ec-ended-icon { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ee5a52; color: #fff; font-size: 24px; font-weight: 600; flex-shrink: 0; }
+.ec-share-ended h4 { margin: 0 0 8px; font: 600 18px/1.4 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9); }
+.ec-share-ended p { margin: 0 0 24px; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
+
+.ec-modal.ec-offline .ec-foot-status,
+.ec-modal.ec-offline .ec-sync-note { color: #b26a00; }
+.ec-modal.ec-offline .ec-live-icon { background: #e8b64c; }
+
+.ec-collab-cursors { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none; overflow: hidden; contain: strict; }
+.ec-cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 0; will-change: transform; }
+.ec-cursor svg { flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .2)); }
+.ec-cursor-tag {
+  display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  margin: 12px 0 0 -2px; padding: 3px 7px; border-radius: 5px 8px 8px 8px; color: #fff;
+  font: 600 11px/1.2 "DM Sans", system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .16);
+}
+.ec-collab-toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 2147483100; transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
+  max-width: min(420px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 10px; background: #1c2833; color: #fff;
+  font: 550 13px/1.4 "DM Sans", system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); transition: opacity .18s, transform .18s;
+}
+.ec-collab-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.ec-collab-banner {
+  position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 2147482500; display: none; align-items: center; gap: 8px;
+  padding: 7px 12px; border-radius: 99px; background: #2b3038; color: #fff; font: 600 12px/1 "DM Sans", sans-serif; box-shadow: 0 5px 18px rgba(0, 0, 0, .2);
+}
+.ec-collab-banner.show { display: inline-flex; }
+.ec-collab-banner button { border: 0; background: rgba(255, 255, 255, .16); color: #fff; border-radius: 99px; padding: 3px 8px; font: inherit; cursor: pointer; }
+body.ec-view-only [contenteditable="true"] { caret-color: transparent; }
+@media (max-width: 640px) {
+  .ec-modal { padding: 10px; }
+  .ec-modal-card { max-height: calc(100vh - 20px); }
+  .ec-modal-foot { flex-wrap: wrap; }
+  .ec-foot-actions { flex-wrap: wrap; justify-content: center; }
+  .editor-actions .ec-share-btn { width: 36px; height: 36px; min-width: 36px; }
+}

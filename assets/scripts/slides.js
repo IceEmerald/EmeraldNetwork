@@ -609,6 +609,7 @@ class SlidesApp {
 
     async init() {
         if (window.EmeraldAuth?.ready) await window.EmeraldAuth.ready();
+        const sharedStartup = !!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('slides'));
         await this.loadIconLibrary();
         await this.loadIndex();
         this.setupRibbon();
@@ -631,7 +632,8 @@ class SlidesApp {
         
         
         
-        this.showWelcomeScreen(true);
+        if (!sharedStartup) this.showWelcomeScreen(true);
+        else { try { this.showWelcomeScreen(false); } catch (_) {} }
 
         
         const viewNormalBtn = document.getElementById('viewNormalBtn');
@@ -640,8 +642,8 @@ class SlidesApp {
         
         
         const params = new URLSearchParams(location.search);
-        const ownedId = params.get('owned');
-        const legacyPresId = params.get('pres');
+        const ownedId = sharedStartup ? null : params.get('owned');
+        const legacyPresId = sharedStartup ? null : params.get('pres');
         const openId = ownedId || legacyPresId;
         if (openId) {
             let meta = this.presentations.find(p => p.id === openId);
@@ -1151,6 +1153,10 @@ class SlidesApp {
     }
 
     async openPresentation(id, logOpen) {
+        if (this._ecCollab && this._ecCollab.isShared()) {
+            try { this.showToast('Stop sharing before opening another presentation.'); } catch (_) {}
+            return;
+        }
         const data = await this.loadPresData(id);
         if (!data) { this.showToast('Could not load presentation.'); return; }
         this.pres = data;
@@ -9130,6 +9136,7 @@ class SlidesApp {
 
     
     showWelcomeScreen(show) {
+        if (show && this._ecCollab && this._ecCollab.isShared()) return;
         const ws  = document.getElementById('welcomeScreen');
         const eh  = document.getElementById('editorHeader');
         const ec  = document.getElementById('editorContent');
@@ -11574,3 +11581,327 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+/* EmeraldSuite live collaboration (Slides adapter). */
+(function () {
+    'use strict';
+    if (!window.EmeraldCollab) return;
+    function boot() {
+        var app = window.slidesApp;
+        if (!app || !app.ready || app._ecBooted) return;
+        app._ecBooted = true;
+        app.ready.then(function () {
+            var collab = null, applying = false, needsRender = false, pumping = false, endedApplied = false;
+            var origSchedule = app.scheduleSave.bind(app), origCommit = app.commitSave.bind(app);
+            app._ecGuest = false;
+            function stateFromPres(pres) {
+                if (!pres) return { title: 'Untitled Presentation', slides: {}, order: [], meta: {} };
+                var meta = {}; Object.keys(pres).forEach(function (k) { if (['id', 'title', 'slides', 'updatedAt'].indexOf(k) === -1) meta[k] = JSON.parse(JSON.stringify(pres[k])); });
+                var slides = {}, order = [];
+                (pres.slides || []).forEach(function (sl) {
+                    var base = {}; Object.keys(sl).forEach(function (k) { if (k !== 'elements') base[k] = JSON.parse(JSON.stringify(sl[k])); });
+                    var elements = {}, eorder = [];
+                    (sl.elements || []).forEach(function (el) { elements[el.id] = JSON.parse(JSON.stringify(el)); eorder.push(el.id); });
+                    base.elements = elements; base.elementOrder = eorder; slides[sl.id] = base; order.push(sl.id);
+                });
+                return { title: pres.title || 'Untitled Presentation', slides: slides, order: order, meta: meta };
+            }
+            function syncObject(target, src, skip) {
+                Object.keys(target).forEach(function (k) { if (!(k in src) && !(skip && skip[k])) delete target[k]; });
+                Object.keys(src).forEach(function (k) { if (skip && skip[k]) return; target[k] = JSON.parse(JSON.stringify(src[k])); });
+                return target;
+            }
+            function applyStateToModel(state) {
+                var p = app.pres; if (!p || !state) return;
+                applying = true;
+                var titleEl = document.getElementById('presentationTitle');
+                // Keep the title the local user is actively typing: applying a
+                // remote title there would overwrite their in-progress text.
+                if (!(titleEl && document.activeElement === titleEl)) p.title = state.title || 'Untitled Presentation';
+                Object.keys(p).forEach(function (k) { if (['id', 'title', 'slides', 'updatedAt'].indexOf(k) === -1 && !(k in (state.meta || {}))) delete p[k]; });
+                Object.keys(state.meta || {}).forEach(function (k) { p[k] = JSON.parse(JSON.stringify(state.meta[k])); });
+                var oldSlides = {}; (p.slides || []).forEach(function (s) { oldSlides[s.id] = s; });
+                var drag = app.drag && app.drag.id;
+                var editing = app.editingId;
+                var nextSlides = (state.order || []).map(function (sid) {
+                    var spec = state.slides[sid]; if (!spec) return null;
+                    var sl = oldSlides[sid] || {};
+                    Object.keys(sl).forEach(function (k) { if (k !== 'elements' && !(k in spec)) delete sl[k]; });
+                    Object.keys(spec).forEach(function (k) { if (k === 'elements' || k === 'elementOrder') return; sl[k] = JSON.parse(JSON.stringify(spec[k])); });
+                    var oldEls = {}; (sl.elements || []).forEach(function (el) { oldEls[el.id] = el; });
+                    var nextEls = [];
+                    (spec.elementOrder || []).forEach(function (eid) {
+                        var es = spec.elements && spec.elements[eid]; if (!es) return;
+                        var el = oldEls[eid] || {};
+                        if (eid === editing) {
+                            // Text being typed locally stays under the local caret; other fields still merge.
+                            var skip = { html: true, rows: spec.elements[eid] && 'rows' in spec.elements[eid] ? true : false };
+                            syncObject(el, es, skip);
+                        } else if (eid === drag) {
+                            // Geometry belongs to the local gesture until the pointer is released.
+                            var skipGeo = { x: true, y: true, w: true, h: true, rotation: true };
+                            syncObject(el, es, skipGeo);
+                        } else syncObject(el, es, null);
+                        nextEls.push(el);
+                    });
+                    sl.elements = nextEls; return sl;
+                }).filter(Boolean);
+                p.slides = nextSlides;
+                if (app.slideIdx >= p.slides.length) app.slideIdx = Math.max(0, p.slides.length - 1);
+                applying = false;
+            }
+            function renderChrome() {
+                try {
+                    document.body.classList.remove('no-active-note');
+                    try { app.showWelcomeScreen(false); } catch (_) {}
+                    var ti = document.getElementById('presentationTitle');
+                    if (ti && app.pres && document.activeElement !== ti) ti.value = app.pres.title || 'Untitled Presentation';
+                } catch (_) {}
+                try { app.renderSlideList(); } catch (_) {}
+                try { app.updateRibbonState(); } catch (_) {}
+                try { app.updateStatusBar(); } catch (_) {}
+                try { app._loadPresenterNotes && app._loadPresenterNotes(); } catch (_) {}
+            }
+            function renderAll() {
+                try {
+                    var list = document.getElementById('slidesList');
+                    var listScroll = list ? list.scrollTop : 0;
+                    renderChrome();
+                    app.renderCanvas();
+                    if (list && listScroll) { try { list.scrollTop = listScroll; } catch (_) {} }
+                } catch (e) { console.warn('[Collab slides] render', e); }
+            }
+            function rebuildPres(state, presId) {
+                var p = { id: presId || ('shared_' + Date.now()), title: state.title || 'Untitled Presentation', updatedAt: Date.now(), slides: [] };
+                Object.keys(state.meta || {}).forEach(function (k) { p[k] = JSON.parse(JSON.stringify(state.meta[k])); });
+                p.slides = (state.order || []).map(function (sid) {
+                    var spec = state.slides && state.slides[sid]; if (!spec) return null;
+                    var sl = {}; Object.keys(spec).forEach(function (k) { if (k !== 'elements' && k !== 'elementOrder') sl[k] = JSON.parse(JSON.stringify(spec[k])); });
+                    sl.elements = (spec.elementOrder || []).map(function (eid) { return spec.elements && spec.elements[eid] ? JSON.parse(JSON.stringify(spec.elements[eid])) : null; }).filter(Boolean);
+                    return sl;
+                }).filter(Boolean);
+                return p;
+            }
+            function ensureMeta(id, title, updatedAt, slideCount) {
+                var meta = app.presentations.find(function (m) { return m.id === id; });
+                if (!meta) { meta = { id: id, title: title, updatedAt: updatedAt || Date.now(), slideCount: slideCount || 0 }; app.presentations.unshift(meta); }
+                else { meta.title = title; meta.updatedAt = updatedAt || Date.now(); meta.slideCount = slideCount || 0; }
+            }
+            function snapshot(state, meta) {
+                if (!state) return;
+                meta = meta || {};
+                var preserveView = !!(meta.reconnect || meta.roleChanged || meta.ownerFinal);
+                // Reconnecting mid-edit or mid-drag: merge into the existing
+                // model in place and keep the live DOM/caret/gesture untouched
+                // until it ends.
+                if (preserveView && !meta.ownerFinal && app.pres && app.pres.id && (app.editingId || app.drag)) {
+                    if (Object.prototype.hasOwnProperty.call(meta, 'isOwner')) app._ecGuest = !meta.isOwner;
+                    applyStateToModel(state);
+                    if (app.editingId && !modelHasElement(app.editingId)) { try { app.exitTextEditing(); } catch (_) {} }
+                    renderChrome();
+                    needsRender = true;
+                    return;
+                }
+                var saved = preserveView ? {
+                    slideIdx: app.slideIdx, selectedId: app.selectedId, editingId: app.editingId,
+                    history: app.history, histIdx: app.histIdx
+                } : null;
+                if (app.editingId && (!preserveView || meta.ownerFinal)) { try { app.exitTextEditing(); } catch (_) {} }
+                if (!preserveView) app.drag = null;
+                var id = meta.docId || (app.pres && app.pres.id) || ('shared_' + Date.now());
+                var p = rebuildPres(state, id);
+                app.pres = p;
+                if (Object.prototype.hasOwnProperty.call(meta, 'isOwner')) app._ecGuest = !meta.isOwner;
+                if (saved) {
+                    app.slideIdx = Math.max(0, Math.min(p.slides.length - 1, saved.slideIdx || 0));
+                    var ids = {}; (p.slides || []).forEach(function (sl) { ids[sl.id] = 1; });
+                    app.selectedId = saved.selectedId && p.slides.some(function (sl) { return sl.id === saved.selectedId || (sl.elements || []).some(function (el) { return el.id === saved.selectedId; }); }) ? saved.selectedId : null;
+                    app.editingId = saved.editingId && p.slides.some(function (sl) { return (sl.elements || []).some(function (el) { return el.id === saved.editingId; }); }) ? saved.editingId : null;
+                    app.history = saved.history || []; app.histIdx = typeof saved.histIdx === 'number' ? saved.histIdx : -1;
+                } else {
+                    app.slideIdx = 0; app.selectedId = null; app.editingId = null; app.history = []; app.histIdx = -1;
+                }
+                if (!app._ecGuest) ensureMeta(p.id, p.title, p.updatedAt, p.slides.length);
+                renderAll();
+                needsRender = false;
+                endedApplied = false;
+            }
+            function applyActiveView() {
+                var role = collab ? collab.getRole() : 'edit';
+                var shared = collab ? collab.isShared() : false;
+                document.body.classList.toggle('ec-view-only', shared && role !== 'edit');
+                var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = shared && role !== 'edit';
+                if (shared && role !== 'edit' && app.editingId) { try { app.exitTextEditing(); } catch (_) {} }
+            }
+            function diffGeometry(baseEl, curEl) {
+                if (!baseEl || !curEl) return false;
+                return ['x', 'y', 'w', 'h', 'rotation'].some(function (k) { return JSON.stringify(baseEl[k]) !== JSON.stringify(curEl[k]); });
+            }
+            function modelHasElement(id) {
+                if (!id || !app.pres || !app.pres.slides) return false;
+                for (var i = 0; i < app.pres.slides.length; i++) {
+                    var els = app.pres.slides[i].elements || [];
+                    for (var j = 0; j < els.length; j++) if (els[j] && els[j].id === id) return true;
+                }
+                return false;
+            }
+            var adapter = {
+                app: 'slides', apiBase: window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES.slides,
+                buttonHost: document.querySelector('#mainRibbonTabs .ribbon-tabs-right') || document.querySelector('.ribbon-tabs-right'),
+                canShare: function () { return !!(app.pres && app.pres.id && !app._ecGuest); },
+                shareUnavailableMessage: 'Open a presentation before sharing',
+                toast: function (m, k) { try { app.showToast(m); } catch (_) {} },
+                getTitle: function () { return (app.pres && app.pres.title) || 'Untitled Presentation'; },
+                getDocId: function () { return (app.pres && app.pres.id) || ''; },
+                getState: function (base) {
+                    var s = stateFromPres(app.pres);
+                    if (base && collab && collab.isShared()) {
+                        var drag = app.drag && app.drag.id, editing = app.editingId;
+                        if (drag) {
+                            var bs = null; (base.order || []).forEach(function (sid) { var ss = base.slides && base.slides[sid]; if (ss && ss.elements && ss.elements[drag]) bs = ss.elements[drag]; });
+                            var cs = null; (s.order || []).forEach(function (sid) { var ss = s.slides && s.slides[sid]; if (ss && ss.elements && ss.elements[drag]) cs = ss.elements[drag]; });
+                            if (bs && cs) ['x', 'y', 'w', 'h', 'rotation'].forEach(function (k) { if (k in bs) cs[k] = JSON.parse(JSON.stringify(bs[k])); else delete cs[k]; });
+                        }
+                        if (editing) {
+                            var be = null, ce = null;
+                            (base.order || []).forEach(function (sid) { var ss = base.slides && base.slides[sid]; if (ss && ss.elements && ss.elements[editing]) be = ss.elements[editing]; });
+                            (s.order || []).forEach(function (sid) { var ss = s.slides && s.slides[sid]; if (ss && ss.elements && ss.elements[editing]) ce = ss.elements[editing]; });
+                            if (be && ce) { if ('html' in be) ce.html = be.html; if ('rows' in be) ce.rows = JSON.parse(JSON.stringify(be.rows)); }
+                        }
+                    }
+                    return s;
+                },
+                applySnapshot: function (state, meta) { snapshot(state, meta || {}); applyActiveView(); },
+                applyRemote: function (ctx) {
+                    if (!app.pres || !ctx.state) return;
+                    applying = true;
+                    try {
+                        applyStateToModel(ctx.state);
+                        if (app.editingId && !modelHasElement(app.editingId)) { try { app.exitTextEditing(); } catch (_) {} }
+                        if (!app.drag && !app.editingId) renderAll();
+                        else needsRender = true;
+                        if (collab && collab.getRole() !== 'edit') applyActiveView();
+                    } finally { applying = false; }
+                },
+                setRole: function (role) { applyActiveView(); },
+                saveFinal: async function (state) {
+                    endedApplied = false;
+                    snapshot(state, { ownerFinal: true, isOwner: true, docId: app.pres && app.pres.id });
+                    app._ecGuest = false;
+                    try { await origCommit(); return true; } catch (_) { return false; }
+                },
+                onShareOpened: async function (meta) {
+                    endedApplied = false;
+                    if (!meta.isOwner) {
+                        if (!app._ecGuest && app.pres) { try { await origCommit(); } catch (_) {} }
+                        app._ecGuest = true;
+                        try { app.showWelcomeScreen(false); } catch (_) {}
+                    } else if (meta.docId && app.pres) {
+                        app.pres.id = meta.docId;
+                        ensureMeta(meta.docId, app.pres.title, app.pres.updatedAt, app.pres.slides.length);
+                        app._ecGuest = false;
+                    } else { app._ecGuest = false; }
+                },
+                onEnded: function (meta) {
+                    if (endedApplied) return;
+                    endedApplied = true;
+                    meta = meta || {};
+                    app._ecGuest = false; needsRender = false; applying = false;
+                    document.body.classList.remove('ec-view-only');
+                    var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = false;
+                    if (meta.wasOwner) {
+                        try { app.showWelcomeScreen(false); } catch (_) {}
+                        try { app.updateRibbonState(); } catch (_) {}
+                        return;
+                    }
+                    app.pres = null; app.slideIdx = 0; app.selectedId = null; app.editingId = null;
+                    app.history = []; app.histIdx = -1;
+                    try {
+                        var canvas = document.getElementById('slideCanvas'); if (canvas) canvas.innerHTML = '';
+                        var sl = document.getElementById('slidesList'); if (sl) sl.innerHTML = '';
+                        if (ti) ti.value = '';
+                    } catch (_) {}
+                    try { app.showWelcomeScreen(true); } catch (_) {}
+                },
+                getPresence: function () {
+                    if (!app.pres) return null;
+                    var sl = app.pres.slides[app.slideIdx]; return { slideId: sl && sl.id, selectedId: app.selectedId || null };
+                },
+                getCursorRect: function (p) {
+                    if (!p) return null;
+                    if (p.selectedId) { var el = document.getElementById('el-' + p.selectedId); if (el) { var r = el.getBoundingClientRect(); return { x: r.left + 6, y: r.top - 2 }; } }
+                    if (p.slideId) { var sl = app.pres && app.pres.slides.find(function (s) { return s.id === p.slideId; }); if (sl) { var idx = app.pres.slides.indexOf(sl); var th = document.querySelectorAll('#slidesList .slide-thumb-item, .slides-list-display .slide-thumb-item'); var t = th[idx]; if (t) { var tr = t.getBoundingClientRect(); return { x: tr.left + 8, y: tr.top + 8 }; } } }
+                    return null;
+                }
+            };
+            collab = window.EmeraldCollab.mount(adapter);
+            if (!collab) return;
+            app.scheduleSave = function () {
+                if (collab && collab.isShared() && !applying && collab.canEdit()) {
+                    try { collab.refresh(); } catch (_) {}
+                }
+                if (app._ecGuest) return;
+                return origSchedule();
+            };
+            app.commitSave = function () { if (app._ecGuest) return Promise.resolve(); return origCommit(); };
+            var ti = document.getElementById('presentationTitle');
+            if (ti) ti.addEventListener('input', function () { if (!applying && collab.isShared()) collab.refresh(); });
+            document.addEventListener('input', function (e) { if (!applying && collab.isShared() && e.target && e.target.closest && e.target.closest('#slideCanvas')) collab.refresh(); }, true);
+            function isViewer() { return !!(collab && collab.isShared() && collab.getRole() !== 'edit'); }
+            function inEditableSurface(t) {
+                return !!(t && t.closest && (t.closest('#slideCanvas') || t.closest('#slideTableToolbar') || t.closest('.text-content') || t.closest('td,th') || t.id === 'presentationTitle'));
+            }
+            document.addEventListener('pointerdown', function (e) {
+                if (isViewer() && e.target && e.target.closest && e.target.closest('#slideCanvas')) { e.preventDefault(); e.stopPropagation(); }
+            }, true);
+            document.addEventListener('dragstart', function (e) {
+                if (isViewer() && e.target && e.target.closest && (e.target.closest('#slideCanvas') || e.target.closest('#slidesList .slide-thumb-item'))) { e.preventDefault(); e.stopPropagation(); }
+            }, true);
+            document.addEventListener('contextmenu', function (e) {
+                if (isViewer() && e.target && e.target.closest && e.target.closest('#slideCanvas')) { e.preventDefault(); e.stopPropagation(); }
+            }, true);
+            document.addEventListener('beforeinput', function (e) { if (isViewer() && inEditableSurface(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+            document.addEventListener('paste', function (e) { if (isViewer() && inEditableSurface(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+            document.addEventListener('cut', function (e) { if (isViewer() && inEditableSurface(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+            document.addEventListener('drop', function (e) { if (isViewer() && inEditableSurface(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+            document.addEventListener('keydown', function (e) {
+                if (!isViewer()) return;
+                var t = e.target;
+                var typing = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+                if (typing) { e.preventDefault(); e.stopPropagation(); return; }
+                var k = e.key || '';
+                if (e.ctrlKey || e.metaKey) {
+                    if (/^(z|y|x|v|d|b|i|u|m|k|s|p|f)$/i.test(k)) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
+                if (e.altKey) { e.preventDefault(); e.stopPropagation(); return; }
+                if (k === 'Backspace' || k === 'Delete' || k === 'Enter' || k === 'Tab') { e.preventDefault(); e.stopPropagation(); return; }
+                if (k.length === 1) { e.preventDefault(); e.stopPropagation(); }
+            }, true);
+            document.addEventListener('click', function (e) {
+                if (!collab.isShared()) return;
+                var t = e.target; if (!t || !t.closest) return;
+                if (t.closest('#ec-share-btn') || t.closest('.ec-modal')) return;
+                if (t.closest('#welcomeNewBtn, #welcomeImportBtn, .presentation-card')) {
+                    e.preventDefault(); e.stopPropagation();
+                    try { app.showToast('Stop sharing before opening another presentation.'); } catch (_) {}
+                    return;
+                }
+                if (!isViewer()) return;
+                if (t.closest('#presentFromStartBtn, #presentFromCurrentBtn, #copyBtn, #zoomFitBtn, #zoom100Btn, #zoomInBtn2, #zoomOutBtn2, #viewNormalBtn, #viewSorterBtn, #viewNotesBtn, #immersiveReaderBtn, #toggleRulersBtn, #toggleGuidesBtn, #animationPaneBtn')) return;
+                if (t.closest('.ribbon-tab')) return;
+                if (t.closest('.ribbon-btn, .ms-dropdown-item, .color-swatch, #slideTableToolbar button, #slideTableToolbar input, #slideTableToolbar select')) {
+                    e.preventDefault(); e.stopPropagation();
+                }
+            }, true);
+            document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+            document.addEventListener('pointerup', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
+            document.addEventListener('keyup', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
+            document.addEventListener('selectionchange', function () { if (collab.isShared()) collab.notifyPresence(); });
+            document.addEventListener('click', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
+            if (!pumping) { pumping = true; setInterval(function () { if (collab && collab.isShared() && needsRender && !app.drag && !app.editingId) { needsRender = false; renderAll(); } }, 180); }
+            app._ecCollab = collab;
+        }).catch(function (e) { console.warn('[Collab slides] boot', e); });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
