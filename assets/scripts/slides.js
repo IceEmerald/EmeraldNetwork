@@ -1207,9 +1207,11 @@ class SlidesApp {
         if (ribbonTabs) { ribbonTabs.classList.add('entering'); setTimeout(() => ribbonTabs.classList.remove('entering'), 600); }
 
         
-        const url = new URL(location.href);
-        url.searchParams.set('owned', this.pres.id);
-        history.replaceState(null, '', url);
+        if (!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('slides'))) {
+            const url = new URL(location.href);
+            url.searchParams.set('owned', this.pres.id);
+            history.replaceState(null, '', url);
+        }
         if (logOpen !== false) {
             try { window.EmeraldHistory.action(`Opened presentation \u201C${this.pres.title || 'Untitled Presentation'}\u201D`); } catch (_) {}
         }
@@ -1225,6 +1227,7 @@ class SlidesApp {
 
 
     updateOwnedLinkBar() {
+        if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('slides')) return;
         if (this.pres) {
             const ownedUrl = `${window.location.origin}${window.location.pathname}?owned=${encodeURIComponent(this.pres.id)}`;
             window.history.replaceState({}, document.title, ownedUrl);
@@ -11810,6 +11813,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     document.body.classList.remove('ec-view-only');
                     var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = false;
                     if (meta.wasOwner) {
+                        try { app.updateOwnedLinkBar(); } catch (_) {}
                         try { app.showWelcomeScreen(false); } catch (_) {}
                         try { app.updateRibbonState(); } catch (_) {}
                         return;

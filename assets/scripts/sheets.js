@@ -9674,6 +9674,14 @@ function closeWorkbookToWelcome() {
 
 function updateOwnedUrl(forceClear) {
   try {
+    if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('sheets')) {
+      const sharedUrl = new URL(location.href);
+      if (sharedUrl.searchParams.has('owned')) {
+        sharedUrl.searchParams.delete('owned');
+        history.replaceState({}, document.title, sharedUrl.pathname + sharedUrl.search + sharedUrl.hash);
+      }
+      return;
+    }
     if (!forceClear && WB && WB.id && WB._persist !== false) {
       const url = new URL(location.href);
       url.searchParams.set('owned', WB.id);
@@ -12914,7 +12922,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       if (meta.wasOwner) {
         guestSession = false;
         if (WB) { WB._persist = true; try { origMarkDirty(); } catch (_) {} }
-        try { document.body.classList.remove('no-active-wb'); showWelcomeScreen(false); updateSaveStatus(); } catch (_) {}
+        try { document.body.classList.remove('no-active-wb'); showWelcomeScreen(false); updateSaveStatus(); updateOwnedUrl(); } catch (_) {}
         applyActiveView();
         return;
       }

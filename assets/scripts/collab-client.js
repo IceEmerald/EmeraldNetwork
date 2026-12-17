@@ -128,6 +128,31 @@
     })();
   }
 
+  // Shared links are query based and stable: notes?shared=note_<id>.
+  // The opaque <id> packs the room id and join token so a fresh browser can
+  // join from the link alone while the visible URL stays on the page.
+  var SHARE_PREFIX = { notes: 'note', docs: 'docs', sheets: 'sheets', slides: 'slides' };
+  function encodeShareId(app, roomId, token) {
+    var prefix = SHARE_PREFIX[app] || 'shared';
+    var raw = String(roomId || '') + ':' + String(token || '');
+    var b = btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    return prefix + '_' + b;
+  }
+  function decodeShareId(value) {
+    var m = String(value || '').match(/^([A-Za-z]+)_([A-Za-z0-9_-]+)$/);
+    if (!m) return null;
+    try {
+      var b64 = m[2].replace(/-/g, '+').replace(/_/g, '/');
+      b64 += '='.repeat((4 - b64.length % 4) % 4);
+      var raw = atob(b64);
+      var i = raw.indexOf(':');
+      if (i < 1) return null;
+      var roomId = raw.slice(0, i), token = raw.slice(i + 1);
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(roomId) || !/^[A-Za-z0-9_-]{16,128}$/.test(token)) return null;
+      return { roomId: roomId, token: token, prefix: m[1] };
+    } catch (_) { return null; }
+  }
+
   function apiBaseFor(app) {
     if (window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES[app]) return window.EMERALD_COLLAB_BASES[app];
     var local = ['localhost', '127.0.0.1'].indexOf(location.hostname) !== -1;
@@ -151,6 +176,7 @@
       syncTimer: null, presenceTimer: null, reconnectTimer: null, reconnectAttempt: 0, presenceFastTimer: null,
       roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0,
       pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
+      memberHistory: {}, leftMembers: {}, cursorEls: {}, lastPresenceKey: '',
       els: {}
     };
     REG.active[app] = C;
@@ -196,7 +222,7 @@
         btn.type = 'button'; btn.id = 'ec-share-btn'; btn.className = 'ec-share-btn';
         btn.title = 'Share (live collaboration)';
         btn.setAttribute('aria-label', 'Share (live collaboration)');
-        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><i class="ec-share-dot" aria-hidden="true"></i>';
+        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
         if (host.id === 'mainRibbonTabs' || host.classList.contains('ribbon-tabs-right')) host.insertBefore(btn, host.firstChild);
         else host.appendChild(btn);
       }
@@ -288,10 +314,67 @@
     }
     function updateShareButton() {
       if (!C.els.btn) return;
-      C.els.btn.classList.toggle('is-live', !!C.roomOpen);
-      C.els.btn.classList.toggle('is-syncing', !!C.roomOpen && (!C.connected || C.pending.length > 0));
-      C.els.btn.classList.toggle('is-owner', !!C.isOwner);
+      var stray = C.els.btn.querySelector && C.els.btn.querySelector('.ec-share-dot');
+      if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
       C.els.btn.title = !C.roomOpen ? 'Share (live collaboration)' : !C.connected ? 'Reconnecting to collaboration…' : C.pending.length ? 'Syncing changes…' : 'Live collaboration — open sharing settings';
+    }
+    function participantsList() {
+      return (C.members || []).map(function (m) {
+        return { id: m.id, name: m.name, photo: m.photo, color: m.color, role: m.role, isOwner: !!m.isOwner, isSelf: !!(C.self && m.id === C.self.id) };
+      });
+    }
+    function notifyParticipants() {
+      if (typeof adapter.onParticipants === 'function') {
+        try { adapter.onParticipants(participantsList()); } catch (e) { log('onParticipants failed', e); }
+      }
+    }
+    function memberState(m) {
+      if (!m) return 'left';
+      if (C.leftMembers && m.id && C.leftMembers[m.id]) return 'left';
+      if (m.role !== 'edit') return 'watching';
+      var isMe = !!(C.self && m.id === C.self.id);
+      if (isMe) {
+        if (!pageFocused()) return 'watching';
+        var mine = null;
+        try { mine = typeof adapter.getPresence === 'function' ? adapter.getPresence() : null; } catch (_) { mine = null; }
+        if (!mine || mine.viewing) return 'watching';
+        return 'active';
+      }
+      var active = false;
+      Object.keys(C.users).forEach(function (k) {
+        var u = C.users[k];
+        if (!u) return;
+        if ((u.accountId || u.id) === m.id && u.presence && !u.presence.viewing) active = true;
+      });
+      return active ? 'active' : 'watching';
+    }
+    function presenceStateKey() {
+      var parts = [];
+      (C.members || []).forEach(function (m) { if (m && m.id) parts.push(m.id + ':' + memberState(m)); });
+      Object.keys(C.leftMembers || {}).forEach(function (id) { parts.push('L' + id); });
+      return parts.join('|');
+    }
+    function refreshPresenceUi(force) {
+      var key = presenceStateKey();
+      if (!force && key === C.lastPresenceKey) return;
+      C.lastPresenceKey = key;
+      if (C.modalOpen) renderShareModal();
+    }
+    function applyMembersList(list, keepLeft) {
+      list = Array.isArray(list) ? list : [];
+      var present = {};
+      list.forEach(function (m) { if (m && m.id) present[m.id] = m; });
+      if (!keepLeft) C.leftMembers = {};
+      Object.keys(C.memberHistory || {}).forEach(function (id) {
+        if (!present[id] && !C.leftMembers[id]) {
+          C.leftMembers[id] = Object.assign({}, C.memberHistory[id], { leftAt: Date.now() });
+        }
+      });
+      Object.keys(present).forEach(function (id) { delete C.leftMembers[id]; });
+      C.members = list;
+      list.forEach(function (m) { if (m && m.id) C.memberHistory[m.id] = Object.assign({}, m); });
+      notifyParticipants();
+      refreshPresenceUi(true);
     }
     function renderShareModal() {
       if (!C.els.modal) return;
@@ -303,14 +386,21 @@
       C.els.accessHint.textContent = C.permission === 'edit' ? 'Anyone signed in with the link can edit.' : 'Anyone signed in with the link can only view.';
       C.els.stop.hidden = !C.isOwner;
       if (C.els.copy) C.els.copy.hidden = !C.link;
-      var members = C.members || [];
-      var editors = members.filter(function (m) { return m && m.role === 'edit'; }).length;
+      var current = (C.members || []).slice();
+      var currentIds = {};
+      current.forEach(function (m) { if (m && m.id) currentIds[m.id] = 1; });
+      var left = Object.keys(C.leftMembers || {}).filter(function (id) { return !currentIds[id]; })
+        .map(function (id) { return C.leftMembers[id]; })
+        .sort(function (a, b) { return (a.leftAt || 0) - (b.leftAt || 0); });
+      var rows = current.concat(left);
       C.els.peopleCount.textContent = '';
-      C.els.people.innerHTML = members.map(function (m) {
+      C.els.people.innerHTML = rows.map(function (m) {
         var isMe = C.self && m.id === C.self.id;
+        var st = memberState(m);
         var initial = (m.name || '?').trim().charAt(0).toUpperCase();
         var avatar = m.photo ? '<img src="' + esc(m.photo) + '" alt="">' : esc(initial);
-        return '<div class="ec-person"><span class="ec-avatar" style="background:' + esc(m.color || '#239a4d') + '">' + avatar + '<i class="ec-online"></i></span><span class="ec-person-name">' + esc(m.name) + (isMe ? ' <em>(you)</em>' : '') + '</span><span class="ec-role-pill' + (m.role === 'edit' ? ' edit' : '') + '">' + (m.isOwner ? 'Owner' : m.role === 'edit' ? 'Can edit' : 'Can view') + '</span></div>';
+        var stateText = st === 'active' ? 'Active on this page' : st === 'watching' ? 'Watching only' : 'Left';
+        return '<div class="ec-person is-' + st + '" data-state="' + st + '"><span class="ec-avatar" style="background:' + esc(m.color || '#239a4d') + '">' + avatar + '<i class="ec-online" title="' + stateText + '" aria-label="' + stateText + '"></i></span><span class="ec-person-name">' + esc(m.name) + (isMe ? ' <em>(you)</em>' : '') + '</span><span class="ec-role-pill' + (m.role === 'edit' ? ' edit' : '') + '">' + (m.isOwner ? 'Owner' : m.role === 'edit' ? 'Can edit' : 'Can view') + '</span></div>';
       }).join('') || '<p class="ec-empty">No one else is here yet.</p>';
       updateSyncNote();
       updateFootStatus();
@@ -354,8 +444,8 @@
         var state = clone(adapter.getState());
         var res = await api('/api/collab/create', { method: 'POST', body: JSON.stringify({ app: app, docId: String(adapter.getDocId() || ''), title: String(adapter.getTitle() || 'Untitled'), state: state }) });
         C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
-        C.link = location.origin + location.pathname + '#share=' + C.roomId + '.' + C.token;
-        storeSession(); setModalView('active'); renderShareModal();
+        C.link = shareUrlFor(C.roomId, C.token);
+        storeSession(); writeShareUrl(); setModalView('active'); renderShareModal();
         try {
           if (typeof adapter.onShareOpened === 'function') await adapter.onShareOpened({ isOwner: true, role: 'edit', title: C.title, docId: String(adapter.getDocId() || '') });
         } catch (_) {}
@@ -367,16 +457,37 @@
         else toast(err.message || 'Could not start sharing', 'error');
       }
     }
+    function shareUrlFor(roomId, token) {
+      return location.origin + location.pathname + '?shared=' + encodeShareId(app, roomId, token);
+    }
+    function writeShareUrl() {
+      if (!C.roomId || !C.token) return;
+      try {
+        var url = shareUrlFor(C.roomId, C.token);
+        if (location.href !== url) history.replaceState({}, document.title, url);
+      } catch (_) {}
+    }
+    function clearShareUrl() {
+      try {
+        var u = new URL(location.href);
+        if (!u.searchParams.has('shared')) return;
+        u.searchParams.delete('shared');
+        var q = u.searchParams.toString();
+        history.replaceState(history.state, '', u.pathname + (q ? '?' + q : '') + u.hash);
+      } catch (_) {}
+    }
     function storeSession() { try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token })); } catch (_) {} }
     function clearSession() { try { sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(PENDING_KEY + '.' + C.roomId); } catch (_) {} }
     function loadSession() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (_) { return null; } }
     function parseLink() {
+      try {
+        var q = new URLSearchParams(location.search).get('shared');
+        if (q) { var d = decodeShareId(q); if (d) return d; }
+      } catch (_) {}
+      // Older links put the room and token in the fragment.
       var h = String(location.hash || '');
       var m = h.match(/[#&]share=([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{16,128})/);
-      return m ? { roomId: m[1], token: m[2] } : null;
-    }
-    function clearShareHash() {
-      try { if (/[#&]share=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+      return m ? { roomId: m[1], token: m[2], legacy: true } : null;
     }
 
     async function joinRoom(roomId, token, fromLink) {
@@ -385,18 +496,18 @@
         var profile = await loadScriptProfile();
         var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: roomId, token: token, app: app, profile: profile }) });
         C.roomId = roomId; C.token = token; C.roomOpen = true; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
-        C.link = location.origin + location.pathname + '#share=' + roomId + '.' + token;
-        C.started = true; storeSession(); clearShareHash();
+        C.link = shareUrlFor(roomId, token);
+        C.started = true; storeSession(); writeShareUrl();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
         if (typeof adapter.onShareOpened === 'function') { try { await adapter.onShareOpened({ isOwner: C.isOwner, role: C.role, title: C.title, docId: res.docId || '', fromLink: !!fromLink }); } catch (_) {} }
         applyRoleToAdapter();
         connect();
       } catch (err) {
         var terminal = err.code === 'ended' || err.status === 410 || err.code === 'invalid' || err.code === 'missing' || err.code === 'wrong-app' || err.status === 404 || err.status === 403;
-        // Keep the #share= fragment for sign-in and network failures so the
-        // link can be retried (or survives a sign-in redirect); only discard
-        // it when the link itself is dead.
-        if (terminal) clearShareHash();
+        // Keep the shared query for sign-in and network failures so the link
+        // can be retried (or survives a sign-in redirect); only discard it
+        // when the link itself is dead.
+        if (terminal) clearShareUrl();
         if (terminal) {
           try { sessionStorage.removeItem(SESSION_KEY); if (roomId) localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
         }
@@ -457,13 +568,15 @@
     function resetEndedRoom() {
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false; C.snapshotLoaded = false; C.socket = null; C.stopping = false;
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
-      clearSession();
+      clearSession(); clearShareUrl();
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = []; C.self = null; C.selfId = null;
+      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
       C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false;
       C.els.overlay && (C.els.overlay.innerHTML = '');
       C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
       C.els.stop && (C.els.stop.disabled = false);
       setOffline(false);
+      notifyParticipants();
       updateShareButton(); updateFootStatus();
     }
     function handleRoomFull() {
@@ -497,10 +610,10 @@
         case 'role': onRole(msg); break;
         case 'error': toast(msg.message || 'Collaboration error', 'error'); break;
         case 'permission': C.permission = msg.permission; renderShareModal(); break;
-        case 'members': C.members = Array.isArray(msg.members) ? msg.members : []; renderShareModal(); break;
+        case 'members': applyMembersList(msg.members, true); break;
         case 'presence': onPresence(msg); break;
-        case 'joined': if (msg.user) { C.users[msg.user.connId] = msg.user; } break;
-        case 'left': delete C.users[msg.connId]; C.users = filterUsers(C.users); break;
+        case 'joined': if (msg.user) { C.users[msg.user.connId] = msg.user; scheduleOverlay(); } break;
+        case 'left': delete C.users[msg.connId]; C.users = filterUsers(C.users); scheduleOverlay(); break;
         case 'ended': handleRemoteEnded(); break;
         case 'pong': break;
         default: break;
@@ -517,11 +630,12 @@
       // reconnecting snapshot merges saved pending operations.
       if (wasReconnect && C.role === 'edit' && isObj(C.base)) { try { syncNow(); } catch (_) {} }
       C.self = msg.self || null; C.selfId = msg.self ? msg.self.connId : null;
-      C.members = msg.members || [];
       C.users = {};
       (msg.presence || []).forEach(function (p) {
         if (p && p.connId !== C.selfId) { p.accountId = p.accountId || p.id || ''; C.users[p.connId] = p; }
       });
+      applyMembersList(msg.members, !!wasReconnect);
+      C.els.overlay && scheduleOverlay();
       var serverState = clone(isObj(msg.state) ? msg.state : {});
       if (C.role !== 'edit') { C.pending = []; C.pendingIds.clear(); savePending(); }
       var pending = C.role === 'edit' ? loadPending() : [];
@@ -673,18 +787,24 @@
     }
 
     // ---------- presence ----------
+    function pageFocused() {
+      if (document.hidden) return false;
+      try { return typeof document.hasFocus !== 'function' || document.hasFocus(); } catch (_) { return true; }
+    }
     function sendPresence(force) {
       if (!C.connected || !C.socket || C.socket.readyState !== 1 || !C.roomOpen) return;
-      var data = document.hidden ? null : (typeof adapter.getPresence === 'function' ? adapter.getPresence() : null);
+      var data = !pageFocused() ? null : (typeof adapter.getPresence === 'function' ? adapter.getPresence() : null);
       var raw = JSON.stringify(data);
       if (!force && raw === C.lastPresenceSent) return;
       C.lastPresenceSent = raw; try { C.socket.send(JSON.stringify({ type: 'presence', data: data })); } catch (_) {}
+      refreshPresenceUi();
     }
     function onPresence(msg) {
       if (!msg || msg.from === C.selfId) return;
       if (!C.users[msg.from]) C.users[msg.from] = { connId: msg.from, accountId: msg.accountId || (msg.user && msg.user.id) || '', name: msg.user && msg.user.name || '', photo: msg.user && msg.user.photo || '', color: msg.user && msg.user.color || '#2563eb', role: msg.user && msg.user.role || 'view' };
       else if (msg.user) { C.users[msg.from].name = msg.user.name; C.users[msg.from].photo = msg.user.photo || ''; C.users[msg.from].color = msg.user.color; C.users[msg.from].role = msg.user.role; if (msg.accountId) C.users[msg.from].accountId = msg.accountId; }
       if (msg.data === null) delete C.users[msg.from].presence; else C.users[msg.from].presence = msg.data;
+      refreshPresenceUi();
       scheduleOverlay();
     }
     function scheduleOverlay() {
@@ -693,39 +813,54 @@
     }
     function renderOverlay() {
       var el = C.els.overlay; if (!el) return;
-      if (!C.roomOpen) { el.innerHTML = ''; return; }
+      if (!C.roomOpen) { el.innerHTML = ''; C.cursorEls = {}; return; }
       var list = Object.keys(C.users).map(function (k) { return C.users[k]; }).filter(function (u) { return u && u.presence && (u.accountId || u.id) && u.connId !== C.selfId; });
-      if (!list.length) { el.innerHTML = ''; return; }
-      var placed = []; var html = '';
+      var seen = {};
       list.forEach(function (u) {
+        var key = u.connId || u.accountId || u.id;
+        var node = C.cursorEls[key];
         var rect = null;
         try { rect = adapter.getCursorRect ? adapter.getCursorRect(u.presence, u) : null; } catch (_) { rect = null; }
-        if (!rect) return;
-        var w = window.innerWidth, h = window.innerHeight;
-        if (rect.x < -20 || rect.y < -20 || rect.x > w + 20 || rect.y > h + 20) return;
-        var x = 0, y = 0, found = false;
-        // Spiral around the target until the tag no longer overlaps another
-        // collaborator's label, so cursor labels never stack on top of each other.
-        for (var oi = 0; oi < 32 && !found; oi++) {
-          var ring = Math.floor((oi + 1) / 2);
-          var dx = (oi === 0 ? 0 : (oi % 2 ? 1 : -1)) * Math.ceil(ring / 2) * 22;
-          var dy = (oi === 0 ? 0 : ring) * 22;
-          x = Math.max(4, Math.min(w - 136, rect.x + dx));
-          y = Math.max(6, Math.min(h - 28, rect.y + dy));
-          var clash = false;
-          for (var pi = 0; pi < placed.length; pi++) {
-            if (Math.abs(placed[pi][0] - x) < 112 && Math.abs(placed[pi][1] - y) < 22) { clash = true; break; }
-          }
-          if (!clash) found = true;
+        var wantsCaret = !!(u.presence && (u.presence.blockId || u.presence.sheetId || u.presence.slideId || u.presence.selectedId));
+        seen[key] = true;
+        if (!rect) {
+          // If the collaborator still has a text cursor but its block is
+          // momentarily missing while a remote patch lands, keep the last
+          // position instead of blinking the caret off and on.
+          if (node && !wantsCaret) node.style.display = 'none';
+          return;
         }
-        if (!found) return;
-        placed.push([x, y]);
+        var w = window.innerWidth, h = window.innerHeight;
+        if (rect.x < -40 || rect.y < -40 || rect.x > w + 40 || rect.y > h + 40) {
+          if (node) node.style.display = 'none';
+          return;
+        }
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'ec-cursor';
+          node.innerHTML = '<span class="ec-cursor-line"></span><span class="ec-cursor-tag"></span>';
+          el.appendChild(node);
+          C.cursorEls[key] = node;
+        }
         var color = /^#[0-9a-f]{3,8}$/i.test(u.color || '') ? u.color : '#2563eb';
-        html += '<div class="ec-cursor" style="transform:translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)">' +
-          '<svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><path d="M1 1l11 9-5 .6 2.4 5.4-2.2 1-2.4-5.4L1 15z" fill="' + color + '" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>' +
-          '<span class="ec-cursor-tag" style="background:' + color + '">' + esc(u.name || 'Collaborator') + '</span></div>';
+        var name = u.name || 'Collaborator';
+        node.style.display = '';
+        node.style.setProperty('--ec-cursor-color', color);
+        if (node.title !== name) node.title = name;
+        var tag = node.querySelector('.ec-cursor-tag');
+        if (tag) { if (tag.textContent !== name) tag.textContent = name; tag.style.background = color; }
+        var line = node.querySelector('.ec-cursor-line');
+        var height = Math.max(16, Math.round(rect.height || 20));
+        if (line) { if (line.style.height !== height + 'px') line.style.height = height + 'px'; line.style.background = color; }
+        node.style.transform = 'translate3d(' + Math.round(rect.x) + 'px,' + Math.round(rect.y) + 'px,0)';
       });
-      el.innerHTML = html;
+      Object.keys(C.cursorEls).forEach(function (key) {
+        if (!seen[key]) {
+          var n = C.cursorEls[key];
+          if (n && n.parentNode) n.parentNode.removeChild(n);
+          delete C.cursorEls[key];
+        }
+      });
     }
 
     // ---------- stop / lifecycle ----------
@@ -789,11 +924,13 @@
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false; clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
       C.stopping = false;
       if (C.socket) { try { C.socket.onclose = null; C.socket.close(); } catch (_) {} C.socket = null; }
-      clearSession(); C.socket = null; C.snapshotLoaded = false; C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
+      clearSession(); clearShareUrl(); C.socket = null; C.snapshotLoaded = false; C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
+      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
       C.els.stop && (C.els.stop.disabled = false);
       C.self = null; C.selfId = null;
       closeModal(); setOffline(false); updateShareButton(); updateFootStatus(); if (C.els.overlay) C.els.overlay.innerHTML = '';
+      notifyParticipants();
       if (who === 'owner') {
         C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false;
         C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
@@ -823,7 +960,9 @@
       setInterval(function () { if (C.roomOpen && C.users && Object.keys(C.users).length) scheduleOverlay(); }, 220);
       window.addEventListener('scroll', scheduleOverlay, true);
       window.addEventListener('resize', scheduleOverlay);
-      document.addEventListener('visibilitychange', function () { sendPresence(true); if (!document.hidden && C.roomOpen && !C.connected) connect(); });
+      document.addEventListener('visibilitychange', function () { sendPresence(true); refreshPresenceUi(); if (!document.hidden && C.roomOpen && !C.connected) connect(); });
+      window.addEventListener('blur', function () { sendPresence(true); refreshPresenceUi(); });
+      window.addEventListener('focus', function () { sendPresence(true); refreshPresenceUi(); if (C.roomOpen && !C.connected) connect(); });
       function persistNow() {
         try { if (C.roomOpen && C.role === 'edit') syncNow(); } catch (_) {}
         savePending();
@@ -832,7 +971,7 @@
       window.addEventListener('beforeunload', persistNow);
       document.addEventListener('visibilitychange', function () { if (document.hidden) persistNow(); });
       window.addEventListener('emerald-auth-changed', function () {
-        // A link opened while signed out keeps its #share= fragment; retry the
+        // A link opened while signed out keeps its ?shared= query; retry the
         // join as soon as the Emerald account becomes available.
         if (C.roomOpen || C.connecting) return;
         var l = parseLink();
@@ -852,6 +991,11 @@
     hasSharedIntent: function (app) {
       var a = REG.active[app];
       if (a && a.isShared && a.isShared()) return true;
+      try {
+        var q = new URLSearchParams(location.search).get('shared');
+        var expected = SHARE_PREFIX[app];
+        if (q) { var d = decodeShareId(q); if (d && (!expected || d.prefix === expected)) return true; }
+      } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
       try { if (sessionStorage.getItem('emerald.collab.session.' + app)) return true; } catch (_) {}
       return false;

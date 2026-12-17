@@ -3625,6 +3625,7 @@ function startAutosaveSnapshots() {
 
   function updateOwnedUrl() {
     try {
+      if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent("docs")) return;
       if (currentDocId) {
         var url = new URL(location.href);
         url.searchParams.set("owned", currentDocId);
@@ -14707,6 +14708,7 @@ function startAutosaveSnapshots() {
           }
         } else {
           applyActiveView();
+          try { updateOwnedUrl(); } catch (_) {}
         }
       },
       getPresence: function () {

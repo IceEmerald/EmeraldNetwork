@@ -1889,7 +1889,7 @@ class NotesApp {
         const plainText = (note.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
         const preview = plainText.substring(0, 150);
         const date = new Date(note.modifiedAt);
-        const isLiveNote = false;
+        const isLiveNote = typeof this._ecIsLiveNote === 'function' ? !!this._ecIsLiveNote(note) : false;
         div.innerHTML = `
             <div class="note-item-title">${this.escapeHtml(note.title)}</div>
             <div class="note-item-preview">${this.escapeHtml(preview)}${preview.length === 150 ? '...' : ''}</div>
@@ -4136,7 +4136,9 @@ class NotesApp {
     }
 
     updateOwnedLinkBar(note) {
-
+        // A shared note keeps its ?shared= identifier in the address bar
+        // while the owner or a guest edits.
+        if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('notes')) return;
         if (note && !note._isCollabNote) {
             const ownedUrl = `${window.location.origin}${window.location.pathname}?owned=${encodeURIComponent(note.id)}`;
             window.history.replaceState({}, document.title, ownedUrl);
@@ -4413,6 +4415,7 @@ window.addEventListener('beforeunload', () => {
         var host = document.querySelector('.editor-actions') || document.querySelector('.ribbon-tabs-right') || document.querySelector('.nav-links');
         var viewingGuestCopy = false;
         var endedApplied = false;
+        var participants = [];
         document.querySelectorAll('#shareNoteBtn, #leaveCollabBtn').forEach(function (el) { el.style.display = 'none'; });
         // Keep the shared note on screen even when this account also has local
         // notes: the normal welcome check keys off currentNoteId, which is
@@ -4422,6 +4425,76 @@ window.addEventListener('beforeunload', () => {
             if (viewingGuestCopy && collab && collab.isShared()) { showEditor(); return; }
             return origShowWelcomeIfNeeded();
         };
+        app._ecIsLiveNote = function (note) {
+            if (!collab || !collab.isShared() || !note) return false;
+            if (note._isCollabNote) return true;
+            return !!app.currentNoteId && note.id === app.currentNoteId;
+        };
+        function renderNavAvatars() {
+            var nav = document.getElementById('collabNavAvatars');
+            if (!nav) return;
+            if (!collab || !collab.isShared() || !participants.length) { nav.innerHTML = ''; return; }
+            var visible = participants;
+            var esc = function (v) {
+                return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+            };
+            var html = visible.map(function (user) {
+                var name = String(user.name || 'Emerald user');
+                var initial = esc(name.trim().charAt(0).toUpperCase() || '?');
+                var photo = (typeof user.photo === 'string' && user.photo.length <= 250000 && /^(data:image\/|https:\/\/)/i.test(user.photo)) ? user.photo.replace(/"/g, '') : '';
+                var inner = photo ? '<img class="collab-avatar-img" src="' + photo + '" alt="">' : initial;
+                var label = name + (user.isSelf ? ' (You)' : '') + (user.isOwner ? ' · Owner' : '');
+                var crown = user.isOwner ? '<span class="collab-avatar-crown" title="Session Owner"><svg width="13" height="10" viewBox="0 0 13 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 8.5L2.5 3.5L5.5 6.5L6.5 1L7.5 6.5L10.5 3.5L12 8.5H1Z" stroke="#FFD700" stroke-width="1.4" stroke-linejoin="round" fill="rgba(255,215,0,0.15)"/></svg></span>' : '';
+                return '<div class="collab-avatar' + (user.isSelf ? ' collab-avatar-me' : '') + '" style="background:' + esc(user.color || '#00b894') + '" title="' + esc(label) + '">' + inner + crown + '</div>';
+            }).join('');
+            nav.innerHTML = html;
+        }
+        function removeCollabNote() {
+            var had = (app.notes || []).some(function (n) { return n && n._isCollabNote; });
+            app.notes = (app.notes || []).filter(function (n) { return !(n && n._isCollabNote); });
+            if (app.currentNoteId && !app.notes.some(function (n) { return n.id === app.currentNoteId; })) app.currentNoteId = null;
+            if (had) { try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {} }
+        }
+        function ensureCollabNote(meta) {
+            var info = collab && collab.getRoomInfo ? collab.getRoomInfo() : {};
+            var roomId = (info && info.roomId) || meta.roomId || 'shared';
+            var noteId = '_collab_' + roomId;
+            app.notes = (app.notes || []).filter(function (n) { return !n._isCollabNote || n.id === noteId; });
+            var note = app.notes.find(function (n) { return n.id === noteId; });
+            if (!note) {
+                note = {
+                    id: noteId,
+                    title: meta.title || 'Shared Note',
+                    content: '',
+                    color: '#ffffff',
+                    createdAt: new Date().toISOString(),
+                    modifiedAt: new Date().toISOString(),
+                    _isCollabNote: true,
+                    _collabSessionId: roomId
+                };
+                app.notes.unshift(note);
+            } else if (meta.title) {
+                note.title = meta.title;
+            }
+            app.currentNoteId = noteId;
+            try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
+            return note;
+        }
+        function syncCurrentNotePreview() {
+            var id = app.currentNoteId;
+            if (!id) return;
+            var note = (app.notes || []).find(function (n) { return n.id === id; });
+            if (!note) return;
+            var ti = titleInput();
+            if (ti && ti.value) note.title = ti.value;
+            var ed = editor();
+            if (ed && note.content != null) {
+                note.content = ed.innerHTML.trim().replace(/\sdata-ec-block="[^"]*"/g, '');
+            }
+            note.modifiedAt = new Date().toISOString();
+            try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
+            if (!note._isCollabNote) { try { app.debouncedSave(); } catch (_) {} }
+        }
 
         function editor() { return document.getElementById('textEditor'); }
         function titleInput() { return document.getElementById('noteTitle'); }
@@ -4477,13 +4550,14 @@ window.addEventListener('beforeunload', () => {
                 ti.value = value;
                 if (active && start != null) { try { ti.setSelectionRange(Math.min(start, ti.value.length), Math.min(end, ti.value.length)); } catch (_) {} }
             }
-            // Keep the owner's local note index in step with a remotely edited title.
-            if (!viewingGuestCopy && app.currentNoteId) {
+            // Keep the note index (owner's note or the guest's shared note
+            // card) in step with a remotely edited title.
+            if (app.currentNoteId) {
                 var note = app.notes.find(function (n) { return n.id === app.currentNoteId; });
                 if (note && note.title !== value) {
                     note.title = value;
                     note.modifiedAt = new Date().toISOString();
-                    try { app.renderNotesList(); app.renderNotesCards(); app.debouncedSave(); } catch (_) {}
+                    try { app.renderNotesList(); app.renderNotesCards(); if (!note._isCollabNote) app.debouncedSave(); } catch (_) {}
                 }
             }
         }
@@ -4508,10 +4582,9 @@ window.addEventListener('beforeunload', () => {
             held.clear(); app._ecApplying = true;
             setTitleValue(state.title || 'Untitled Note');
             if (meta.reconnect && ed.children.length) {
-                var skipNow = {};
-                var fbNow = focusedBlock();
-                if (fbNow) skipNow[fbNow.getAttribute('data-ec-block')] = 1;
-                Dom.apply(ed, state, { skip: skipNow });
+                // Always apply the authoritative blocks, including the one
+                // under the caret, then restore the caret offset below.
+                Dom.apply(ed, state, {});
                 Dom.ensureIds(ed);
             } else {
                 ed.innerHTML = '';
@@ -4536,26 +4609,28 @@ window.addEventListener('beforeunload', () => {
                     if (scrollBox && savedScroll != null) scrollBox.scrollTop = savedScroll;
                 } catch (_) {}
             }
+            syncCurrentNotePreview();
             setTimeout(function () { app._ecApplying = false; }, 0);
         }
         function applyActiveView() {
             if (!collab) return;
             var shared = collab.isShared();
             var editable = !shared || collab.getRole() === 'edit';
+            var isOwner = !shared || !!collab.getRoomInfo().isOwner;
             var ed = editor(); var ti = titleInput();
             if (ed) ed.setAttribute('contenteditable', editable ? 'true' : 'false');
             if (ti) ti.disabled = shared && !editable;
             app.isViewOnly = shared && !editable;
             document.body.classList.toggle('ec-view-only', shared && !editable);
-            var cb = document.getElementById('collabCursors'); if (cb) cb.style.display = 'none';
-            var nav = document.getElementById('collabNavAvatars'); if (nav) nav.innerHTML = '';
+            document.body.classList.toggle('collab-non-owner', shared && !isOwner);
+            renderNavAvatars();
             var bar = document.getElementById('statbar-perm');
             var sep = document.getElementById('statbar-sep-perm');
             if (bar) {
-                if (shared) { bar.style.display = ''; bar.textContent = editable ? (collab.getRoomInfo().isOwner ? 'Owner' : 'Can edit') : 'View only'; if (sep) sep.style.display = ''; }
+                if (shared) { bar.style.display = ''; bar.textContent = editable ? (isOwner ? 'Owner' : 'Can edit') : 'View only'; if (sep) sep.style.display = ''; }
                 else { bar.style.display = 'none'; if (sep) sep.style.display = 'none'; }
             }
-            try { app._setOwnerOnlyButtonsVisible(!shared || collab.getRoomInfo().isOwner); } catch (_) {}
+            try { app._setOwnerOnlyButtonsVisible(!shared || isOwner); } catch (_) {}
             try { app.updateRibbonAvailability(); } catch (_) {}
         }
         function textOffset(block, node, offset) {
@@ -4607,12 +4682,8 @@ window.addEventListener('beforeunload', () => {
             applyRemote: function (ctx) {
                 var state = ctx.state || {};
                 var ed = editor(); if (!ed || !state.blocks) return;
-                var ops = ctx.ops || [];
                 var focused = focusedBlock();
                 var focusedId = focused && focused.getAttribute('data-ec-block');
-                var touched = {};
-                ops.forEach(function (op) { var p = String(op.path || '').split('.'); if (p[0] === 'blocks' && p[1]) touched[p[1]] = 1; });
-                if (focusedId && touched[focusedId]) held.add(focusedId);
                 var savedOffset = 0, savedScroll = null;
                 try {
                     var selBefore = window.getSelection();
@@ -4624,8 +4695,9 @@ window.addEventListener('beforeunload', () => {
                 } catch (_) {}
                 app._ecApplying = true;
                 setTitleValue(state.title || 'Untitled Note');
-                var skip = {}; held.forEach(function (id) { skip[id] = true; });
-                var changed = Dom.apply(ed, state, { skip: skip });
+                // Apply every block, including the focused one, so collaborators
+                // always see the same live text; caret offset is restored below.
+                var changed = Dom.apply(ed, state, {});
                 if (changed && focusedId) {
                     try {
                         var keep = ed.querySelector('[data-ec-block="' + focusedId + '"]');
@@ -4643,7 +4715,7 @@ window.addEventListener('beforeunload', () => {
                 }
                 setTimeout(function () {
                     app._ecApplying = false;
-                    if (app.currentNoteId && !viewingGuestCopy) { try { app.updateNoteContent(); } catch (_) {} }
+                    syncCurrentNotePreview();
                 }, 0);
             },
             setRole: function (role, meta) {
@@ -4674,15 +4746,22 @@ window.addEventListener('beforeunload', () => {
                 app._ecShared = true;
                 if (!meta.isOwner) {
                     viewingGuestCopy = true;
-                    if (app.currentNoteId) {
-                        try { app.updateNoteContent(); app.saveNotesToStorage(); } catch (_) {}
-                    }
-                    app.currentNoteId = null;
+                    // The guest's note list keeps a single virtual card for the
+                    // shared note; it stays until the owner stops sharing.
+                    ensureCollabNote(meta);
+                    showEditor();
                 } else {
                     viewingGuestCopy = false;
+                    removeCollabNote();
                     if (meta.docId) app.currentNoteId = meta.docId;
+                    try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
                 }
                 document.querySelectorAll('.collab-cursors').forEach(function (x) { x.style.display = 'none'; });
+            },
+            onParticipants: function (list) {
+                participants = Array.isArray(list) ? list : [];
+                renderNavAvatars();
+                try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
             },
             onEnded: function (meta) {
                 if (endedApplied) return;
@@ -4690,18 +4769,26 @@ window.addEventListener('beforeunload', () => {
                 meta = meta || {};
                 held.clear(); app._ecApplying = false; app._ecShared = false;
                 viewingGuestCopy = false;
-                document.body.classList.remove('ec-view-only');
+                participants = [];
+                removeCollabNote();
+                document.body.classList.remove('ec-view-only', 'collab-non-owner');
+                document.querySelectorAll('.collab-cursors').forEach(function (x) { x.style.display = 'none'; });
                 var ed = editor(); var ti = titleInput();
                 if (meta.wasOwner === false) {
                     app.currentNoteId = null;
                     if (ed) { ed.innerHTML = ''; ed.setAttribute('contenteditable', 'true'); }
                     if (ti) { ti.value = ''; ti.disabled = false; }
+                    app.isViewOnly = false;
+                    try { app._setOwnerOnlyButtonsVisible(true); } catch (_) {}
                     try { app.showWelcomeScreenIfNeeded(); } catch (_) {}
                 } else {
                     if (ed) ed.setAttribute('contenteditable', 'true');
                     if (ti) ti.disabled = false;
                     applyActiveView();
+                    var curNote = (app.notes || []).find(function (n) { return n.id === app.currentNoteId; });
+                    try { app.updateOwnedLinkBar(curNote); } catch (_) {}
                 }
+                renderNavAvatars();
                 app.isViewOnly = false;
                 var bar = document.getElementById('statbar-perm'); if (bar) bar.style.display = 'none';
                 try { app.updateRibbonAvailability(); } catch (_) {}

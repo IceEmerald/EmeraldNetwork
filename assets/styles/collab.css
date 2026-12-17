@@ -1,5 +1,6 @@
 /* EmeraldSuite live collaboration — shared button, dialog and presence layer */
-/* Share button: icon-only square, matching the host app's ribbon buttons. */
+/* Share button: plain icon button. Live status is conveyed by the note list
+   card dot and the dialog; the button itself keeps its normal resting look. */
 .ec-share-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; padding: 0; flex: none;
@@ -9,13 +10,6 @@
 .ec-share-btn:hover { background: #fff; color: #239a4d; border-color: rgba(35, 154, 77, .4); }
 .ec-share-btn:focus-visible { outline: 2px solid #239a4d; outline-offset: 2px; }
 .ec-share-btn svg { flex: none; display: block; }
-.ec-share-btn.is-live { color: #176b36; border-color: rgba(35, 154, 77, .45); background: #f2f9f3; }
-.ec-share-dot {
-  position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
-  background: #239a4d; border: 1.5px solid #fff; display: none;
-}
-.ec-share-btn.is-live .ec-share-dot { display: block; }
-.ec-share-btn.is-syncing .ec-share-dot { background: #e8a000; animation: ec-pulse 1.2s infinite; }
 .nav-links .ec-share-btn { margin-left: 10px; }
 .ribbon-tabs-right .ec-share-btn { margin-right: 8px; }
 /* Notes: the classic .action-btnthree square (48px, pale lime) sitting
@@ -23,7 +17,7 @@
 .editor-actions .ec-share-btn {
   /* Same box as Export/Delete (.action-btn/.action-btntwo): height 48px,
      width from 12px padding + 16px icon = 42px, radius 8px, neutral shadow.
-     Resting state stays plain grey; lime is hover-only (and while live). */
+     Resting state stays plain grey. */
   width: 42px; height: 48px; min-width: 42px; border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
 }
@@ -31,7 +25,6 @@
   background: rgba(217, 220, 56, .2); border-color: #c3dc38; color: #aeb81e;
   box-shadow: 0 2px 6px rgba(220, 190, 56, .2);
 }
-.editor-actions .ec-share-btn.is-live { background: rgba(217, 220, 56, .2); border-color: #c3dc38; color: #97a514; }
 /* Match the old Notes behavior: no share button in Zen ribbon mode. */
 body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 @media (max-width: 1023px) {
@@ -139,6 +132,11 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 .ec-avatar { position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; overflow: visible; }
 .ec-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .ec-online { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: #2fb45f; }
+.ec-person.is-active .ec-online { background: #2fb45f; }
+.ec-person.is-watching .ec-online { background: #e8a000; }
+.ec-person.is-left .ec-online { background: #e53935; }
+.ec-person.is-left { opacity: .65; }
+.ec-person.is-left .ec-person-name { color: rgba(44, 62, 80, .7); }
 .ec-person-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; color: rgba(44, 62, 80, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-person-name em { font-style: normal; color: rgba(44, 62, 80, .7); font-weight: 400; }
 .ec-role-pill { flex: none; font-size: 12px; font-weight: 500; color: rgba(108, 117, 125, .8); background: rgba(108, 117, 125, .1); border-radius: 6px; padding: 4px 8px; }
@@ -164,13 +162,21 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 .ec-modal.ec-offline .ec-live-icon { background: #e8b64c; }
 
 .ec-collab-cursors { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none; overflow: hidden; contain: strict; }
-.ec-cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 0; will-change: transform; }
-.ec-cursor svg { flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .2)); }
-.ec-cursor-tag {
-  display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  margin: 12px 0 0 -2px; padding: 3px 7px; border-radius: 5px 8px 8px 8px; color: #fff;
-  font: 600 11px/1.2 "DM Sans", system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .16);
+.ec-cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; width: 12px; pointer-events: auto; cursor: default; will-change: transform; }
+.ec-cursor-line {
+  display: block; width: 2px; height: 20px; flex: none; border-radius: 1px;
+  background: var(--ec-cursor-color, #2563eb);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .45);
+  pointer-events: none;
 }
+.ec-cursor-tag {
+  position: absolute; left: 10px; top: 12px; display: inline-block; max-width: 150px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 7px; border-radius: 5px; color: #fff; pointer-events: none;
+  font: 600 11px/1.2 "DM Sans", system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .16);
+  opacity: 0; visibility: hidden; transition: opacity .12s ease;
+}
+.ec-cursor:hover .ec-cursor-tag { opacity: 1; visibility: visible; }
 .ec-collab-toast {
   position: fixed; left: 50%; bottom: 28px; z-index: 2147483100; transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
   max-width: min(420px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 10px; background: #1c2833; color: #fff;

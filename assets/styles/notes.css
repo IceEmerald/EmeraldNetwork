@@ -804,13 +804,6 @@
         flex: 0 0 auto;
         background: rgba(255,255,255,.25);
     }
-    .collab-avatar-overflow {
-        background: #e5e7eb !important;
-        color: #374151 !important;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: -0.5px;
-    }
     .collab-bar-right {
         display: flex;
         align-items: center;
