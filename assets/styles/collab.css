@@ -161,22 +161,25 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 .ec-modal.ec-offline .ec-sync-note { color: #b26a00; }
 .ec-modal.ec-offline .ec-live-icon { background: #e8b64c; }
 
-.ec-collab-cursors { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none; overflow: hidden; contain: strict; }
-.ec-cursor { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; width: 12px; pointer-events: auto; cursor: default; will-change: transform; }
+.ec-collab-cursors { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none; overflow: hidden; }
+/* Carets are hover targets handled in JS from pointer coordinates, so the
+   overlay never intercepts clicks or text selection in the editor. */
+.ec-cursor { position: absolute; top: 0; left: 0; width: 26px; height: 28px; pointer-events: none; cursor: default; will-change: transform; }
 .ec-cursor-line {
-  display: block; width: 2px; height: 20px; flex: none; border-radius: 1px;
+  position: absolute; left: 8px; top: 4px; display: block; width: 2px; height: 20px; border-radius: 1px;
   background: var(--ec-cursor-color, #2563eb);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .45);
   pointer-events: none;
 }
 .ec-cursor-tag {
-  position: absolute; left: 10px; top: 12px; display: inline-block; max-width: 150px;
+  position: absolute; left: 18px; top: 22px; display: inline-block; max-width: 160px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 2px 7px; border-radius: 5px; color: #fff; pointer-events: none;
+  padding: 3px 8px; border-radius: 5px; color: #fff; pointer-events: none;
   font: 600 11px/1.2 "DM Sans", system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .16);
+  background: var(--ec-cursor-color, #2563eb); z-index: 1;
   opacity: 0; visibility: hidden; transition: opacity .12s ease;
 }
-.ec-cursor:hover .ec-cursor-tag { opacity: 1; visibility: visible; }
+.ec-cursor.is-hover .ec-cursor-tag { opacity: 1; visibility: visible; }
 .ec-collab-toast {
   position: fixed; left: 50%; bottom: 28px; z-index: 2147483100; transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
   max-width: min(420px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 10px; background: #1c2833; color: #fff;

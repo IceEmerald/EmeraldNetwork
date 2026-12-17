@@ -174,7 +174,7 @@
       role: 'view', isOwner: false, permission: 'edit', title: '', self: null, members: [], users: {}, selfId: null,
       base: null, snapshotLoaded: false, pending: [], pendingIds: new Set(), opSeq: 0, version: 0,
       syncTimer: null, presenceTimer: null, reconnectTimer: null, reconnectAttempt: 0, presenceFastTimer: null,
-      roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0,
+      roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0, pointer: null,
       pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
       memberHistory: {}, leftMembers: {}, cursorEls: {}, lastPresenceKey: '',
       els: {}
@@ -811,6 +811,31 @@
       if (C.overlayFrame) return;
       C.overlayFrame = requestAnimationFrame(function () { C.overlayFrame = 0; renderOverlay(); });
     }
+    function pointInBox(x, y, b) {
+      return !!b && x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
+    }
+    function hideCursorNode(node) {
+      if (!node) return;
+      node.style.display = 'none';
+      node.classList.remove('is-hover');
+    }
+    function applyCursorHover(node, x, y) {
+      if (!node || !node._hoverBox) return;
+      var hot = pointInBox(x, y, node._hoverBox) || (node.classList.contains('is-hover') && pointInBox(x, y, node._tagBox));
+      node.classList.toggle('is-hover', !!hot);
+    }
+    function updateCursorHover(x, y) {
+      C.pointer = { x: x, y: y };
+      Object.keys(C.cursorEls).forEach(function (k) { applyCursorHover(C.cursorEls[k], x, y); });
+    }
+    function clearCursorHover() {
+      C.pointer = null;
+      Object.keys(C.cursorEls).forEach(function (k) {
+        var n = C.cursorEls[k];
+        if (n) { n.classList.remove('is-hover'); n._hoverBox = null; n._tagBox = null; }
+      });
+    }
+    var CURSOR_PAD_X = 8, CURSOR_PAD_Y = 4;
     function renderOverlay() {
       var el = C.els.overlay; if (!el) return;
       if (!C.roomOpen) { el.innerHTML = ''; C.cursorEls = {}; return; }
@@ -827,12 +852,12 @@
           // If the collaborator still has a text cursor but its block is
           // momentarily missing while a remote patch lands, keep the last
           // position instead of blinking the caret off and on.
-          if (node && !wantsCaret) node.style.display = 'none';
+          if (node && !wantsCaret) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
           return;
         }
         var w = window.innerWidth, h = window.innerHeight;
         if (rect.x < -40 || rect.y < -40 || rect.x > w + 40 || rect.y > h + 40) {
-          if (node) node.style.display = 'none';
+          if (node) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
           return;
         }
         if (!node) {
@@ -844,15 +869,37 @@
         }
         var color = /^#[0-9a-f]{3,8}$/i.test(u.color || '') ? u.color : '#2563eb';
         var name = u.name || 'Collaborator';
-        node.style.display = '';
-        node.style.setProperty('--ec-cursor-color', color);
-        if (node.title !== name) node.title = name;
-        var tag = node.querySelector('.ec-cursor-tag');
-        if (tag) { if (tag.textContent !== name) tag.textContent = name; tag.style.background = color; }
-        var line = node.querySelector('.ec-cursor-line');
+        var rx = Math.round(rect.x), ry = Math.round(rect.y);
         var height = Math.max(16, Math.round(rect.height || 20));
+        node.style.display = '';
+        node.style.height = (height + CURSOR_PAD_Y * 2) + 'px';
+        node.style.setProperty('--ec-cursor-color', color);
+        node.removeAttribute('title');
+        var tag = node.querySelector('.ec-cursor-tag');
+        if (tag) {
+          if (tag.textContent !== name) tag.textContent = name;
+          tag.style.background = color;
+          var approxW = Math.min(160, Math.max(48, name.length * 6.6 + 18));
+          var flipX = rx + 10 + approxW > w - 6;
+          var flipY = ry + height + 24 > h - 6;
+          tag.style.left = flipX ? 'auto' : '18px';
+          tag.style.right = flipX ? '24px' : 'auto';
+          tag.style.top = flipY ? 'auto' : (height + 2) + 'px';
+          tag.style.bottom = flipY ? (height + 6) + 'px' : 'auto';
+          node._tagBox = {
+            x1: (flipX ? rx - 6 - approxW : rx + 10) - 6,
+            y1: (flipY ? ry - 2 - 20 : ry + height - 2) - 4,
+            x2: (flipX ? rx - 6 : rx + 10 + approxW) + 6,
+            y2: (flipY ? ry - 2 : ry + height + 20) + 4
+          };
+        }
+        var line = node.querySelector('.ec-cursor-line');
         if (line) { if (line.style.height !== height + 'px') line.style.height = height + 'px'; line.style.background = color; }
-        node.style.transform = 'translate3d(' + Math.round(rect.x) + 'px,' + Math.round(rect.y) + 'px,0)';
+        node.style.transform = 'translate3d(' + (rx - CURSOR_PAD_X) + 'px,' + (ry - CURSOR_PAD_Y) + 'px,0)';
+        // Generous hover target around the thin caret line.
+        node._hoverBox = { x1: rx - 10, y1: ry - 6, x2: rx + 26, y2: ry + height + 8 };
+        if (C.pointer) applyCursorHover(node, C.pointer.x, C.pointer.y);
+        else node.classList.remove('is-hover');
       });
       Object.keys(C.cursorEls).forEach(function (key) {
         if (!seen[key]) {
@@ -960,6 +1007,9 @@
       setInterval(function () { if (C.roomOpen && C.users && Object.keys(C.users).length) scheduleOverlay(); }, 220);
       window.addEventListener('scroll', scheduleOverlay, true);
       window.addEventListener('resize', scheduleOverlay);
+      document.addEventListener('mousemove', function (e) { updateCursorHover(e.clientX, e.clientY); }, { passive: true });
+      document.addEventListener('mouseleave', function () { clearCursorHover(); });
+      window.addEventListener('blur', function () { clearCursorHover(); });
       document.addEventListener('visibilitychange', function () { sendPresence(true); refreshPresenceUi(); if (!document.hidden && C.roomOpen && !C.connected) connect(); });
       window.addEventListener('blur', function () { sendPresence(true); refreshPresenceUi(); });
       window.addEventListener('focus', function () { sendPresence(true); refreshPresenceUi(); if (C.roomOpen && !C.connected) connect(); });
