@@ -149,7 +149,7 @@
       role: 'view', isOwner: false, permission: 'edit', title: '', self: null, members: [], users: {}, selfId: null,
       base: null, snapshotLoaded: false, pending: [], pendingIds: new Set(), opSeq: 0, version: 0,
       syncTimer: null, presenceTimer: null, reconnectTimer: null, reconnectAttempt: 0, presenceFastTimer: null,
-      roomOpen: false, modalOpen: false, closedByUser: false, started: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0,
+      roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0,
       pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
       els: {}
     };
@@ -312,9 +312,20 @@
         var avatar = m.photo ? '<img src="' + esc(m.photo) + '" alt="">' : esc(initial);
         return '<div class="ec-person"><span class="ec-avatar" style="background:' + esc(m.color || '#239a4d') + '">' + avatar + '<i class="ec-online"></i></span><span class="ec-person-name">' + esc(m.name) + (isMe ? ' <em>(you)</em>' : '') + '</span><span class="ec-role-pill' + (m.role === 'edit' ? ' edit' : '') + '">' + (m.isOwner ? 'Owner' : m.role === 'edit' ? 'Can edit' : 'Can view') + '</span></div>';
       }).join('') || '<p class="ec-empty">No one else is here yet.</p>';
-      C.els.syncNote.textContent = C.connected ? (C.pending.length ? 'Syncing ' + C.pending.length + ' change' + (C.pending.length === 1 ? '' : 's') + '…' : '') : 'Connection lost. Your edits are saved on this device and will sync when you reconnect.';
+      updateSyncNote();
       updateFootStatus();
       updateShareButton();
+    }
+    function updateSyncNote() {
+      if (!C.els.syncNote) return;
+      var text = '';
+      if (C.connected) text = C.pending.length ? 'Syncing ' + C.pending.length + ' change' + (C.pending.length === 1 ? '' : 's') + '…' : '';
+      // Only talk about a lost connection once one actually existed; the first
+      // join is "Connecting…" rather than a failure message.
+      else if (C.everConnected) text = 'Connection lost. Your edits are saved on this device and will sync when you reconnect.';
+      else if (C.connectFailed) text = 'Could not connect to the collaboration service. Retrying…';
+      else if (C.roomOpen) text = 'Connecting…';
+      C.els.syncNote.textContent = text;
     }
     function updateFootStatus() {
       if (!C.els.modal || !C.els.footStatus) return;
@@ -342,7 +353,7 @@
       try {
         var state = clone(adapter.getState());
         var res = await api('/api/collab/create', { method: 'POST', body: JSON.stringify({ app: app, docId: String(adapter.getDocId() || ''), title: String(adapter.getTitle() || 'Untitled'), state: state }) });
-        C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
+        C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
         C.link = location.origin + location.pathname + '#share=' + C.roomId + '.' + C.token;
         storeSession(); setModalView('active'); renderShareModal();
         try {
@@ -373,7 +384,7 @@
       try {
         var profile = await loadScriptProfile();
         var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: roomId, token: token, app: app, profile: profile }) });
-        C.roomId = roomId; C.token = token; C.roomOpen = true; C.base = null; C.snapshotLoaded = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
+        C.roomId = roomId; C.token = token; C.roomOpen = true; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
         C.link = location.origin + location.pathname + '#share=' + roomId + '.' + token;
         C.started = true; storeSession(); clearShareHash();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
@@ -381,8 +392,11 @@
         applyRoleToAdapter();
         connect();
       } catch (err) {
-        clearShareHash();
         var terminal = err.code === 'ended' || err.status === 410 || err.code === 'invalid' || err.code === 'missing' || err.code === 'wrong-app' || err.status === 404 || err.status === 403;
+        // Keep the #share= fragment for sign-in and network failures so the
+        // link can be retried (or survives a sign-in redirect); only discard
+        // it when the link itself is dead.
+        if (terminal) clearShareHash();
         if (terminal) {
           try { sessionStorage.removeItem(SESSION_KEY); if (roomId) localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
         }
@@ -414,7 +428,9 @@
       ws.onmessage = function (ev) { var msg; try { msg = JSON.parse(ev.data); } catch (_) { return; } handleMessage(msg); };
       ws.onclose = function (ev) {
         if (C.socket !== ws) return;
-        C.socket = null; C.connected = false; updateShareButton(); updateFootStatus();
+        C.socket = null; C.connected = false;
+        if (!C.everConnected) C.connectFailed = true;
+        updateSyncNote(); updateShareButton(); updateFootStatus();
         if (ev.code !== 4001 && ev.code !== 4004 && ev.code !== 4003 && ev.code !== 4020) setOffline(true);
         if (ev.code === 4001 || ev.code === 4004) { handleRemoteEnded(); return; }
         if (ev.code === 4003) {
@@ -439,7 +455,7 @@
       updateShareButton();
     }
     function resetEndedRoom() {
-      C.roomOpen = false; C.connected = false; C.snapshotLoaded = false; C.socket = null; C.stopping = false;
+      C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false; C.snapshotLoaded = false; C.socket = null; C.stopping = false;
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
       clearSession();
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = []; C.self = null; C.selfId = null;
@@ -495,7 +511,7 @@
     function onWelcome(msg) {
       var wasReconnect = C.snapshotLoaded;
       C.snapshotLoaded = true;
-      C.connected = true; C.reconnectAttempt = 0; C.version = msg.version || 0;
+      C.connected = true; C.everConnected = true; C.connectFailed = false; C.reconnectAttempt = 0; C.version = msg.version || 0;
       C.role = msg.role === 'edit' ? 'edit' : 'view'; C.isOwner = !!msg.isOwner; C.permission = msg.permission || 'edit'; C.title = msg.title || C.title;
       // Capture edits made in the debounce window while offline before the
       // reconnecting snapshot merges saved pending operations.
@@ -770,7 +786,7 @@
       }
     }
     function closeRoomLocally(who) {
-      C.roomOpen = false; C.connected = false; clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
+      C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false; clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
       C.stopping = false;
       if (C.socket) { try { C.socket.onclose = null; C.socket.close(); } catch (_) {} C.socket = null; }
       clearSession(); C.socket = null; C.snapshotLoaded = false; C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
@@ -815,7 +831,13 @@
       window.addEventListener('pagehide', persistNow);
       window.addEventListener('beforeunload', persistNow);
       document.addEventListener('visibilitychange', function () { if (document.hidden) persistNow(); });
-      window.addEventListener('emerald-auth-changed', function () { /* sockets re-authenticate on next reconnect */ });
+      window.addEventListener('emerald-auth-changed', function () {
+        // A link opened while signed out keeps its #share= fragment; retry the
+        // join as soon as the Emerald account becomes available.
+        if (C.roomOpen || C.connecting) return;
+        var l = parseLink();
+        if (l) joinRoom(l.roomId, l.token, true);
+      });
       if (typeof adapter.onReady === 'function') { try { adapter.onReady(); } catch (_) {} }
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
