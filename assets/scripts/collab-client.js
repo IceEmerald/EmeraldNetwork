@@ -289,6 +289,7 @@
       C.els.start.hidden = view !== 'start';
       C.els.active.hidden = view !== 'active';
       C.els.ended.hidden = view !== 'ended';
+      if (C.els.modal) C.els.modal.classList.toggle('ec-ended-view', view === 'ended');
       C.els.foot.hidden = view === 'ended';
       if (C.els.copy) C.els.copy.hidden = view !== 'active';
       if (C.els.startBtn) C.els.startBtn.hidden = view !== 'start';

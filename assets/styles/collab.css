@@ -152,6 +152,11 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 .ec-stop-confirm h4 { margin: 0 0 8px; font: 600 18px/1.4 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9); }
 .ec-stop-confirm p { margin: 0 0 24px; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .7); }
 .ec-stop-actions { display: flex; justify-content: center; gap: 12px; }
+/* The ended view brings its own icon and heading, so drop the regular
+   "Live Collaboration" header instead of stacking two of each. */
+.ec-modal.ec-ended-view .ec-live-icon,
+.ec-modal.ec-ended-view .ec-modal-title,
+.ec-modal.ec-ended-view .ec-modal-sub { display: none; }
 .ec-share-ended { text-align: center; }
 .ec-ended-icon { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ee5a52; color: #fff; font-size: 24px; font-weight: 600; flex-shrink: 0; }
 .ec-share-ended h4 { margin: 0 0 8px; font: 600 18px/1.4 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9); }
