@@ -4426,7 +4426,9 @@ window.addEventListener('beforeunload', () => {
             return origShowWelcomeIfNeeded();
         };
         app._ecIsLiveNote = function (note) {
-            if (!collab || !collab.isShared() || !note) return false;
+            if (!collab || !note) return false;
+            if (collab.isSuspendedFor && collab.isSuspendedFor(note.id)) return true;
+            if (!collab.isShared()) return false;
             if (note._isCollabNote) return true;
             return !!app.currentNoteId && note.id === app.currentNoteId;
         };
@@ -4837,23 +4839,41 @@ window.addEventListener('beforeunload', () => {
             if ((e.ctrlKey || e.metaKey) && /^(b|i|u|z|y|x|v|a|k)$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); }
             else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
         }, true);
-        // Sharing is bound to the note that is open. Switching to another
-        // note would silently replace the shared document, so ask the owner to
-        // stop sharing first. Read-only guests stay on the shared note.
-        document.addEventListener('click', function (e) {
-            if (!collab.isShared()) return;
-            var t = e.target; if (!t || !t.closest) return;
-            var item = t.closest('.note-item, .note-card');
-            if (item) {
-                if (item.dataset.noteId === app.currentNoteId) return;
-                e.preventDefault(); e.stopPropagation();
-                app.showToast('Stop sharing before opening another note.'); return;
+        // Sharing is bound to a single note. Opening or creating another note
+        // detaches the shared one instead of blocking the action: the room stays
+        // open for collaborators and live sync resumes when the note is opened
+        // again.
+        function suspendSharing() {
+            try { syncCurrentNotePreview(); } catch (_) {}
+            try { if (collab && collab.suspend) return collab.suspend(); } catch (_) {}
+            return Promise.resolve(false);
+        }
+        var origCreateNewNote = app.createNewNote.bind(app);
+        app.createNewNote = function () {
+            if (collab && collab.isShared && collab.isShared()) {
+                return suspendSharing().then(function () { return origCreateNewNote(); });
             }
-            if (t.closest('#newNoteBtn, #welcomeNewNoteBtn')) {
-                e.preventDefault(); e.stopPropagation();
-                app.showToast('Stop sharing before creating another note.');
+            return origCreateNewNote();
+        };
+        // Restore a suspended share when the page loads straight onto the
+        // shared note (reload, back/forward, or an ?owned= link).
+        setTimeout(function () {
+            try {
+                if (collab && app.currentNoteId && collab.isSuspendedFor && collab.isSuspendedFor(app.currentNoteId) && collab.resume) collab.resume();
+            } catch (_) {}
+        }, 350);
+        var origSelectNote = app.selectNote.bind(app);
+        app.selectNote = function (noteId) {
+            if (collab && collab.isShared && collab.isShared() && noteId !== app.currentNoteId) {
+                return suspendSharing().then(function () { return origSelectNote(noteId); });
             }
-        }, true);
+            return Promise.resolve(origSelectNote(noteId)).then(function (value) {
+                if (collab && collab.isSuspendedFor && collab.isSuspendedFor(noteId) && collab.resume) {
+                    return collab.resume().then(function () { return value; });
+                }
+                return value;
+            });
+        };
         document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
         window.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
         app._ecCollab = collab;

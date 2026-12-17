@@ -177,6 +177,7 @@
       roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0, pointer: null,
       pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
       memberHistory: {}, leftMembers: {}, cursorEls: {}, lastPresenceKey: '',
+      suspended: false, suspendedDocId: '',
       els: {}
     };
     REG.active[app] = C;
@@ -438,12 +439,15 @@
 
     // ---------- start / join / socket ----------
     async function startShare() {
-      if (C.started) return; C.started = true;
+      if (C.started) return;
+      var suspended = suspendedInfo();
+      if (suspended) { toast('Another file is still being shared. Open it to manage sharing.', 'info'); return; }
+      C.started = true;
       if (C.els.startBtn) { C.els.startBtn.disabled = true; C.els.startBtn.textContent = 'Starting…'; }
       try {
         var state = clone(adapter.getState());
         var res = await api('/api/collab/create', { method: 'POST', body: JSON.stringify({ app: app, docId: String(adapter.getDocId() || ''), title: String(adapter.getTitle() || 'Untitled'), state: state }) });
-        C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
+        C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
         C.link = shareUrlFor(C.roomId, C.token);
         storeSession(); writeShareUrl(); setModalView('active'); renderShareModal();
         try {
@@ -476,9 +480,23 @@
         history.replaceState(history.state, '', u.pathname + (q ? '?' + q : '') + u.hash);
       } catch (_) {}
     }
-    function storeSession() { try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token })); } catch (_) {} }
+    function storeSession() {
+      try {
+        var docId = '';
+        try { docId = C.suspended ? C.suspendedDocId : String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token, docId: docId, suspended: !!C.suspended }));
+      } catch (_) {}
+    }
     function clearSession() { try { sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(PENDING_KEY + '.' + C.roomId); } catch (_) {} }
     function loadSession() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (_) { return null; } }
+    // A suspended session keeps the room alive for collaborators while the
+    // owner or guest works on a different file in this tab.
+    function suspendedInfo() {
+      if (C.suspended && C.roomId && C.token) return { roomId: C.roomId, token: C.token, docId: C.suspendedDocId || '', link: C.link || shareUrlFor(C.roomId, C.token) };
+      var saved = loadSession();
+      if (saved && saved.suspended && saved.roomId && saved.token) return { roomId: saved.roomId, token: saved.token, docId: saved.docId || '', link: shareUrlFor(saved.roomId, saved.token) };
+      return null;
+    }
     function parseLink() {
       try {
         var q = new URLSearchParams(location.search).get('shared');
@@ -495,7 +513,7 @@
       try {
         var profile = await loadScriptProfile();
         var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: roomId, token: token, app: app, profile: profile }) });
-        C.roomId = roomId; C.token = token; C.roomOpen = true; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
+        C.roomId = roomId; C.token = token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
         C.link = shareUrlFor(roomId, token);
         C.started = true; storeSession(); writeShareUrl();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
@@ -509,6 +527,7 @@
         // when the link itself is dead.
         if (terminal) clearShareUrl();
         if (terminal) {
+          C.suspended = false; C.suspendedDocId = '';
           try { sessionStorage.removeItem(SESSION_KEY); if (roomId) localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
         }
         if (err.code === 'ended' || err.status === 410) { showEndedNotice('Sharing ended', 'Sharing has ended for this file. The link is no longer active.'); }
@@ -516,7 +535,9 @@
         else if (err.status === 401) { toast('Sign in with your Emerald account to open this shared file', 'error'); }
         else { toast(err.message || 'Could not open shared file', 'error'); }
         if (typeof adapter.onJoinFailed === 'function') { try { adapter.onJoinFailed(err); } catch (_) {} }
-        notifyEnded({ wasOwner: false, joinFailed: true, code: err.code || '' });
+        // A failed resume keeps the file suspended so the user can retry;
+        // only a dead link ends the session for good.
+        if (!(C._resuming && !terminal)) notifyEnded({ wasOwner: false, joinFailed: true, code: err.code || '' });
       } finally { C.connecting = false; }
     }
     function showEndedNotice(title, text) {
@@ -571,7 +592,7 @@
       clearSession(); clearShareUrl();
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = []; C.self = null; C.selfId = null;
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
-      C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false;
+      C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = '';
       C.els.overlay && (C.els.overlay.innerHTML = '');
       C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
       C.els.stop && (C.els.stop.disabled = false);
@@ -979,7 +1000,7 @@
       closeModal(); setOffline(false); updateShareButton(); updateFootStatus(); if (C.els.overlay) C.els.overlay.innerHTML = '';
       notifyParticipants();
       if (who === 'owner') {
-        C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false;
+        C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false; C.suspended = false; C.suspendedDocId = '';
         C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
         if (typeof adapter.onEnded === 'function') { try { adapter.onEnded({ wasOwner: true, local: true }); } catch (_) {} }
         if (typeof adapter.setRole === 'function') { try { adapter.setRole('edit', { isOwner: false, local: true }); } catch (_) {} }
@@ -996,13 +1017,52 @@
     C.canEdit = function () { return !C.roomOpen || C.role === 'edit'; };
     C.getRoomInfo = function () { return { roomId: C.roomId, token: C.token, role: C.role, isOwner: C.isOwner, connected: C.connected, link: C.link, app: app }; };
     C.disconnectLocal = function () { if (C.roomOpen) { try { C.socket && C.socket.close(1000, 'left'); } catch (_) {} closeRoomLocally('self'); } };
+    // Detach from the shared file without ending the room. Collaborators keep
+    // working; the same account can reopen the file and resume live sync.
+    C.suspend = async function () {
+      if (!C.roomOpen || C.suspended) return false;
+      var docId = '';
+      try { docId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
+      try { syncNow(); flushPending(); } catch (_) {}
+      var started = Date.now();
+      while (C.connected && C.pending.length && Date.now() - started < 800) await new Promise(function (r) { setTimeout(r, 50); });
+      C.suspended = true; C.suspendedDocId = docId;
+      C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false;
+      clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer); clearTimeout(C.syncTimer); clearTimeout(C.presenceFastTimer);
+      if (C.socket) { try { C.socket.onclose = null; C.socket.close(1000, 'left-file'); } catch (_) {} C.socket = null; }
+      C.snapshotLoaded = false; C.base = null; C.users = {}; C.members = []; C.self = null; C.selfId = null;
+      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
+      if (C.els.overlay) C.els.overlay.innerHTML = '';
+      savePending(); storeSession(); clearShareUrl();
+      notifyParticipants(); closeModal(); setOffline(false);
+      updateShareButton(); updateFootStatus();
+      if (typeof adapter.setRole === 'function') { try { adapter.setRole('edit', { local: true, suspended: true }); } catch (_) {} }
+      return true;
+    };
+    C.resume = async function () {
+      if (C.roomOpen || C.connecting) return false;
+      var info = suspendedInfo();
+      if (!info) return false;
+      C.suspended = false; C.suspendedDocId = '';
+      C._resuming = true;
+      try { await joinRoom(info.roomId, info.token, false); }
+      finally { C._resuming = false; }
+      if (!C.roomOpen) { C.suspended = true; C.suspendedDocId = info.docId; storeSession(); }
+      return !!C.roomOpen;
+    };
+    C.isSuspendedFor = function (docId) {
+      var id = String(docId == null ? '' : docId);
+      var info = suspendedInfo();
+      return !!(id && info && info.docId === id);
+    };
     function speedPresence() { if (C.presenceFastTimer) return; C.presenceFastTimer = setTimeout(function () { C.presenceFastTimer = null; sendPresence(false); }, 45); }
 
     function boot() {
       injectUI();
       var fromHash = parseLink();
       var saved = fromHash || loadSession();
-      if (saved) setTimeout(function () { joinRoom(saved.roomId, saved.token, !!fromHash); }, 0);
+      // Suspended sessions stay in storage until the user reopens that file.
+      if (saved && (fromHash || !saved.suspended)) setTimeout(function () { joinRoom(saved.roomId, saved.token, !!fromHash); }, 0);
       setInterval(function () { if (C.roomOpen) { scheduleSync(); speedPresence(); } }, 900);
       setInterval(function () { if (C.roomOpen && C.users && Object.keys(C.users).length) scheduleOverlay(); }, 220);
       window.addEventListener('scroll', scheduleOverlay, true);
@@ -1047,7 +1107,13 @@
         if (q) { var d = decodeShareId(q); if (d && (!expected || d.prefix === expected)) return true; }
       } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
-      try { if (sessionStorage.getItem('emerald.collab.session.' + app)) return true; } catch (_) {}
+      // A suspended session still counts as an active share only for its own
+      // file; it must not pin the address bar while another file is open.
+      if (a && a.suspended) return false;
+      try {
+        var saved = JSON.parse(sessionStorage.getItem('emerald.collab.session.' + app) || 'null');
+        if (saved && saved.roomId && !saved.suspended) return true;
+      } catch (_) {}
       return false;
     },
     _diffState: diffState
