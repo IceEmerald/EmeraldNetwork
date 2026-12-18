@@ -14384,7 +14384,7 @@ function startAutosaveSnapshots() {
   /* EmeraldSuite live collaboration (Docs adapter). */
   (function () {
     if (!window.EmeraldCollab || !window.EmeraldCollabDom) return;
-    var collab = null, held = new Set(), applying = false, booted = false, viewingGuestCopy = false, endedApplied = false;
+    var collab = null, applying = false, booted = false, viewingGuestCopy = false, endedApplied = false;
     function pages() { try { return getPages(); } catch (_) { return []; } }
     function contentEls() { return pages().map(function (p) { return getContent(p); }).filter(Boolean); }
     var blockIdSeq = 0;
@@ -14514,7 +14514,7 @@ function startAutosaveSnapshots() {
     }
     function snapshot(state, meta) {
       if (!state) return;
-      held.clear(); applying = true;
+      applying = true;
       meta = meta || {};
       if (meta.isOwner && meta.docId && !currentDocId) currentDocId = meta.docId;
       if (Object.prototype.hasOwnProperty.call(meta, 'isOwner')) viewingGuestCopy = !meta.isOwner;
@@ -14565,25 +14565,6 @@ function startAutosaveSnapshots() {
       var nameInput = document.getElementById('fileModalNameInput');
       if (nameInput) nameInput.disabled = shared && !editable;
     }
-    function releaseUnheld() {
-      if (!held.size) return;
-      var fb = focusedBlock(), changed = false;
-      var base = collab && collab.getBase ? collab.getBase() : null;
-      held.forEach(function (id) {
-        if (!fb || fb.getAttribute('data-ec-block') !== id) {
-          held.delete(id); changed = true;
-          // A block deleted remotely while the caret was inside it stays
-          // on screen until focus leaves, then disappears instead of being
-          // re-uploaded as a resurrection.
-          if (base && base.blocks && !base.blocks[id]) {
-            var el = document.querySelector('.page-content [data-ec-block="' + id + '"]');
-            if (el) el.remove();
-            try { paginate(); } catch (_) {}
-          }
-        }
-      });
-      if (changed && collab) collab.refresh();
-    }
     function textOffset(block, node, offset) {
       try { var r = document.createRange(); r.selectNodeContents(block); r.setEnd(node, offset); return r.toString().length; } catch (_) { return 0; }
     }
@@ -14606,19 +14587,12 @@ function startAutosaveSnapshots() {
       toast: function (m, k) { try { toast(m, k || 'info'); } catch (_) {} },
       getTitle: function () { return currentTitle || 'Untitled Document'; },
       getDocId: function () { return currentDocId || ''; },
-      getState: function (base) {
-        var out = readState();
-        if (base && collab && collab.isShared() && held.size && base.blocks) {
-          held.forEach(function (id) {
-            if (base.blocks[id]) out.blocks[id] = JSON.parse(JSON.stringify(base.blocks[id]));
-            else { delete out.blocks[id]; out.order = out.order.filter(function (x) { return x !== id; }); }
-          });
-        }
-        return out;
+      getState: function () {
+        return readState();
       },
       applySnapshot: function (state, meta) { snapshot(state, meta); applyActiveView(); },
       applyRemote: function (ctx) {
-        var state = ctx.state || {}; var ops = ctx.ops || [];
+        var state = ctx.state || {};
         if (!state.blocks || !contentEls().length) return;
         applying = true;
         var savedBlockId = null, savedOffset = 0, savedScroll = null;
@@ -14634,17 +14608,13 @@ function startAutosaveSnapshots() {
         } catch (_) {}
         try {
           var fr = groupsNow();
-          var fb = focusedBlock(), focusedId = fb && fb.getAttribute('data-ec-block');
-          var touched = {};
-          ops.forEach(function (op) { var p = String(op.path || '').split('.'); if (p[0] === 'blocks' && p[1]) touched[p[1]] = 1; if (p[0] === 'order') touched['*'] = 1; });
-          if (focusedId && touched[focusedId]) held.add(focusedId);
           if (state.title != null && state.title !== currentTitle) applyTitleValue(state.title);
           var desiredOrder = state.order || [], desiredBlocks = state.blocks || {};
           var desiredSet = {}; desiredOrder.forEach(function (id) { desiredSet[id] = 1; });
           var changed = false, reorderNeeded = false;
-          // Remove block groups that no longer exist unless the local caret is in them.
+          // Remove block groups that no longer exist.
           fr.list.forEach(function (g) {
-            if (!desiredSet[g.id] && !held.has(g.id)) {
+            if (!desiredSet[g.id]) {
               g.els.forEach(function (el) { el.remove(); });
               delete fr.byId[g.id]; changed = true; reorderNeeded = true;
             }
@@ -14660,31 +14630,28 @@ function startAutosaveSnapshots() {
               fr.byId[id] = g; changed = true; reorderNeeded = true;
               sequence.push(el); return;
             }
-            if (!held.has(id)) {
-              var specHtml = spec.html == null ? '' : String(spec.html);
-              var specTag = (spec.tag || 'p').toLowerCase();
-              var specAttrs = spec.attrs || [];
-              var attrsChanged = JSON.stringify(g.attrs) !== JSON.stringify(specAttrs);
-              var htmlChanged = g.html !== specHtml;
-              var tagChanged = g.tag !== specTag;
-              if (attrsChanged || htmlChanged || tagChanged) {
-                var primary = g.els[0];
-                if (tagChanged) {
-                  var replacement = makeBlockEl(spec, id);
-                  if (primary.parentNode) primary.parentNode.insertBefore(replacement, primary);
-                  g.els.forEach(function (e) { e.remove(); });
-                  g.els = [replacement]; primary = replacement; reorderNeeded = true;
-                } else {
-                  if (attrsChanged) applyAttrs(primary, specAttrs);
-                  if (htmlChanged) {
-                    var sel = window.getSelection();
-                    var inside = sel && sel.rangeCount && primary.contains(sel.anchorNode);
-                    if (!inside) primary.innerHTML = specHtml;
-                  }
-                  if (g.els.length > 1) { g.els.slice(1).forEach(function (e) { e.remove(); }); g.els = [primary]; reorderNeeded = true; }
-                }
-                g.html = specHtml; g.attrs = specAttrs; g.tag = specTag; changed = true;
+            var specHtml = spec.html == null ? '' : String(spec.html);
+            var specTag = (spec.tag || 'p').toLowerCase();
+            var specAttrs = spec.attrs || [];
+            var attrsChanged = JSON.stringify(g.attrs) !== JSON.stringify(specAttrs);
+            var htmlChanged = g.html !== specHtml;
+            var tagChanged = g.tag !== specTag;
+            if (attrsChanged || htmlChanged || tagChanged) {
+              var primary = g.els[0];
+              if (tagChanged) {
+                var replacement = makeBlockEl(spec, id);
+                if (primary.parentNode) primary.parentNode.insertBefore(replacement, primary);
+                g.els.forEach(function (e) { e.remove(); });
+                g.els = [replacement]; primary = replacement; reorderNeeded = true;
+              } else {
+                if (attrsChanged) applyAttrs(primary, specAttrs);
+                // Apply even when the caret is in this block. The caret
+                // offset saved above is restored after the DOM update, so a
+                // collaborator focused in the paragraph still sees live edits.
+                if (htmlChanged) primary.innerHTML = specHtml;
+                if (g.els.length > 1) { g.els.slice(1).forEach(function (e) { e.remove(); }); g.els = [primary]; reorderNeeded = true; }
               }
+              g.html = specHtml; g.attrs = specAttrs; g.tag = specTag; changed = true;
             }
             g.els.forEach(function (el) { sequence.push(el); });
           });
@@ -14693,8 +14660,6 @@ function startAutosaveSnapshots() {
           contentEls().forEach(function (c) { Array.prototype.forEach.call(c.children, function (el) { if (el.getAttribute('data-ec-block')) currentOrder.push(el); }); });
           if (!reorderNeeded) {
             var desiredEls = sequence;
-            // Ignore extra held blocks (for example a block another person
-            // deleted while the local caret is in it) when comparing order.
             var filtered = currentOrder.filter(function (el) { return desiredEls.indexOf(el) !== -1; });
             if (filtered.length !== desiredEls.length || desiredEls.some(function (el, i) { return filtered[i] !== el; })) reorderNeeded = true;
           }
@@ -14741,7 +14706,6 @@ function startAutosaveSnapshots() {
       },
       setRole: function (role) {
         applyActiveView();
-        if (collab && collab.isShared() && role !== 'edit') held.clear();
       },
       saveFinal: async function (state) {
         snapshot(state, { isOwner: true, docId: currentDocId || (state && state.docId) || currentDocId, ownerFinal: true });
@@ -14760,7 +14724,7 @@ function startAutosaveSnapshots() {
         if (endedApplied) return;
         endedApplied = true;
         meta = meta || {};
-        held.clear(); applying = false;
+        applying = false;
         document.body.classList.remove('ec-view-only');
         if (meta.wasOwner === false) {
           viewingGuestCopy = false;
@@ -14806,11 +14770,10 @@ function startAutosaveSnapshots() {
         var t = e.target;
         if (t && t.closest && (t.closest('.page-content') || t.id === 'fileModalNameInput')) collab.refresh();
       }, true);
-      document.addEventListener('selectionchange', releaseUnheld);
       document.addEventListener('selectionchange', function () { if (collab.isShared()) collab.notifyPresence(); });
       document.addEventListener('focusout', function (e) {
         if (e.target && e.target.closest && e.target.closest('.page-content')) {
-          setTimeout(function () { if (!focusedBlock()) { held.clear(); collab.refresh(); } }, 0);
+          setTimeout(function () { if (!focusedBlock()) collab.refresh(); }, 0);
         } else if (e.target && e.target.id === 'fileModalNameInput') {
           collab.refresh();
         }
