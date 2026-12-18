@@ -9482,8 +9482,9 @@ function printWorksheet() {
 }
 
 function fileNew() {
-  confirmDialog('New Workbook', 'Create a new workbook? Unsaved changes to "' + (WB.title || 'this workbook') + '" are kept in browser storage, but the new workbook becomes active.', () => {
-    Persistence.flush();
+  confirmDialog('New Workbook', 'Create a new workbook? Unsaved changes to "' + (WB.title || 'this workbook') + '" are kept in browser storage, but the new workbook becomes active.', async () => {
+    if (ecSheetsSharedActive()) await suspendSheetsSharing();
+    await flushIfDirty();
     const wb = newWorkbookData('Untitled workbook');
     deserializeWorkbook(wb);
     Persistence.setDocId(WB.id);
@@ -9512,6 +9513,9 @@ function activateEditor() {
   updateStatusBar();
   updateNameBox();
   updateFormulaBar();
+  try { positionRibbonIndicator(); } catch (_) {}
+  try { requestAnimationFrame(positionRibbonIndicator); } catch (_) {}
+  setTimeout(function () { try { positionRibbonIndicator(); } catch (_) {} }, 120);
 }
 function showWelcomeScreen(show) {
   const ws = $('#welcomeScreen');
@@ -9623,11 +9627,20 @@ async function renderWelcomeCards() {
   container.appendChild(frag);
   container.removeAttribute('aria-busy');
 }
+function sheetsCollab() {
+  try { return window.__ecSheetsCollab || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive('sheets')) || null; } catch (_) { return null; }
+}
 function ecSheetsSharedActive() {
   try { return !!(window.__ecSheetsCollab && window.__ecSheetsCollab.isShared()); } catch (_) { return false; }
 }
+async function suspendSheetsSharing() {
+  const c = sheetsCollab();
+  if (!c || !c.isShared || !c.isShared() || !c.suspend) return false;
+  try { await flushIfDirty(); } catch (_) {}
+  try { return await c.suspend(); } catch (_) { return false; }
+}
 async function openWorkbook(id, logOpen) {
-  if (ecSheetsSharedActive()) { toast('Stop sharing before opening another workbook', 'info'); return; }
+  if (ecSheetsSharedActive()) await suspendSheetsSharing();
   try {
     await flushIfDirty();
     const doc = await IO.loadDoc(id);
@@ -9637,6 +9650,10 @@ async function openWorkbook(id, logOpen) {
     H.undo.length = 0; H.redo.length = 0;
     updateUndoRedoUI();
     activateEditor();
+    const suspended = sheetsCollab();
+    if (suspended && suspended.isSuspendedFor && suspended.isSuspendedFor(id) && suspended.resume) {
+      try { await suspended.resume(); } catch (_) {}
+    }
     updateOwnedUrl();
     toast('Opened "' + (WB.title || 'Untitled workbook') + '"', 'success');
     if (logOpen !== false) {
@@ -9644,9 +9661,9 @@ async function openWorkbook(id, logOpen) {
     }
   } catch (e) { toast('Could not open workbook', 'error'); }
 }
-function welcomeNew() {
-  if (ecSheetsSharedActive()) { toast('Stop sharing before creating another workbook', 'info'); return; }
-  flushIfDirty();
+async function welcomeNew() {
+  if (ecSheetsSharedActive()) await suspendSheetsSharing();
+  await flushIfDirty();
   const wb = newWorkbookData('Untitled workbook');
   deserializeWorkbook(wb);
   Persistence.setDocId(WB.id);
@@ -9658,16 +9675,17 @@ function welcomeNew() {
   Persistence.flush();
   try { window.EmeraldHistory.action('Created spreadsheet'); } catch (_) {}
 }
-function welcomeImport() {
-  if (ecSheetsSharedActive()) { toast('Stop sharing before importing a workbook', 'info'); return; }
-  flushIfDirty();
+async function welcomeImport() {
+  if (ecSheetsSharedActive()) await suspendSheetsSharing();
+  await flushIfDirty();
   deserializeWorkbook(newWorkbookData('Untitled workbook'));
   Persistence.setDocId(WB.id);
   H.undo.length = 0; H.redo.length = 0;
   importFileDialog();
 }
-function closeWorkbookToWelcome() {
-  flushIfDirty();
+async function closeWorkbookToWelcome() {
+  if (ecSheetsSharedActive()) await suspendSheetsSharing();
+  else flushIfDirty();
   updateOwnedUrl(true);
   showWelcomeScreen(true);
 }
@@ -10861,7 +10879,8 @@ function blurOutActivePanel() {
 function positionRibbonIndicator() {
   const ind = $('#ribbon-tabs .ribbon-tab-indicator');
   const active = $('#ribbon-tabs .ribbon-tab.active');
-  if (!ind || !active) return;
+  if (!ind) return;
+  if (!active || !active.offsetWidth) { ind.classList.remove('visible'); return; }
   const left = active.offsetLeft;
   const width = active.offsetWidth;
   ind.style.width = width + 'px';
@@ -13052,9 +13071,9 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       if (!collab.isShared()) return;
       var t = e.target; if (!t || !t.closest) return;
       if (t.closest('#ec-share-btn') || t.closest('.ec-modal')) return;
-      if (t.closest('#welcomeNewBtn, #welcomeImportBtn, .workbook-card, #fileCloseBtn, #fileDeleteBtn, #fileImportBtn')) {
+      if (t.closest('#fileDeleteBtn, #fileImportBtn')) {
         e.preventDefault(); e.stopPropagation();
-        try { toast('Stop sharing before opening another workbook', 'info'); } catch (_) {}
+        try { toast('Stop sharing before changing this workbook', 'info'); } catch (_) {}
         return;
       }
       if (!isViewer()) return;

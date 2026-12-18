@@ -8,10 +8,44 @@
   color: rgba(44, 62, 80, .7); cursor: pointer; transition: background .15s, border-color .15s, color .15s;
 }
 .ec-share-btn:hover { background: #fff; color: #239a4d; border-color: rgba(35, 154, 77, .4); }
-.ec-share-btn:focus-visible { outline: 2px solid #239a4d; outline-offset: 2px; }
+.ec-share-btn:focus-visible { outline: 2px solid var(--ui-accent, #239a4d); outline-offset: 2px; }
 .ec-share-btn svg { flex: none; display: block; }
+.ec-share-btn .ec-share-label { display: none; }
 .nav-links .ec-share-btn { margin-left: 10px; }
-.ribbon-tabs-right .ec-share-btn { margin-right: 8px; }
+/* Ribbon actions (Docs/Slides): match the adjacent Print / Present pill
+   (.ribbon-tab-action) with icon + label and a full accent hover. */
+.ribbon-tabs-right .ec-share-btn {
+  gap: 5px; height: auto; width: auto; padding: 6px 10px;
+  border: 1px solid rgba(0, 0, 0, .06); border-radius: 8px; background: #fff;
+  color: #636363; font-family: var(--font-ui, 'DM Sans', sans-serif);
+  font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap;
+  transition: background .18s, color .18s, border-color .18s, box-shadow .18s;
+}
+.ribbon-tabs-right .ec-share-btn .ec-share-label { display: inline; }
+.ribbon-tabs-right .ec-share-btn svg { width: 14px; height: 14px; }
+.ribbon-tabs-right .ec-share-btn:hover {
+  background: var(--ui-accent, #239a4d); color: #fff;
+  border-color: var(--ui-accent, #239a4d);
+  box-shadow: 0 2px 8px var(--ui-accent-soft, rgba(35, 154, 77, .1));
+}
+.ribbon-tabs-right .ec-share-btn:active { transform: translateY(1px); }
+/* Collaborator avatar stack in the top navbar (all Suite apps). */
+.collab-nav-avatars { display: flex; align-items: center; margin-right: 8px; }
+.collab-nav-avatars .collab-avatar {
+  width: 26px; height: 26px; flex: 0 0 auto; margin-left: -6px; position: relative; z-index: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); color: #fff;
+  font: 700 11px/1 'DM Sans', system-ui, sans-serif; cursor: default;
+  transition: transform .15s ease, z-index 0s;
+}
+.collab-nav-avatars .collab-avatar:first-child { margin-left: 0; }
+.collab-nav-avatars .collab-avatar:hover { transform: translateY(-3px) scale(1.12); z-index: 5; }
+.collab-nav-avatars .collab-avatar-me { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--bg, #00b894); }
+.collab-nav-avatars .collab-avatar-crown {
+  position: absolute; top: -13px; left: 50%; transform: translateX(-50%); line-height: 1;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .4)); pointer-events: none;
+}
+.collab-nav-avatars .collab-avatar-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none; }
 /* Notes: the classic .action-btnthree square (48px, pale lime) sitting
    between the color dropdown and Export — same size/palette as its neighbors. */
 .editor-actions .ec-share-btn {
@@ -32,6 +66,12 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
   .editor-actions .ec-share-btn { width: 36px !important; height: 36px !important; min-width: 36px !important; }
 }
 @keyframes ec-pulse { 50% { opacity: .35; } }
+@media (max-width: 1023px) {
+  .ribbon-tabs-right .ec-share-btn { padding: 7px 10px; }
+}
+@media (max-width: 880px) {
+  .ribbon-tabs-right .ec-share-btn .ec-share-label { display: none; }
+}
 
 /* Live Collaboration dialog — EmeraldSuite modal tokens: same shell, type
    and buttons as .modal-dialog/.delete-modal/.link-modal (emeraldsuite.css,
@@ -43,6 +83,7 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
   font-family: 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9);
 }
 .ec-modal.show { display: flex; }
+.ec-modal:focus { outline: none; }
 .ec-modal-card {
   position: relative; flex: 0 1 auto; margin: auto; box-sizing: border-box;
   width: 480px; max-width: 92%; max-height: calc(100vh - 40px); overflow: auto;

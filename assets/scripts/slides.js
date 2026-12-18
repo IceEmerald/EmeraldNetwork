@@ -1129,7 +1129,25 @@ class SlidesApp {
     
     
     
+    async _suspendSharing() {
+        const c = this._ecCollab;
+        if (!c || !c.isShared || !c.isShared() || !c.suspend) return false;
+        try {
+            clearTimeout(this._saveTimer);
+            this._saveTimer = null;
+            await this.commitSave();
+        } catch (_) {}
+        try { return await c.suspend(); } catch (_) { return false; }
+    }
+
     closePresentation() {
+        if (this._ecCollab && this._ecCollab.isShared && this._ecCollab.isShared()) {
+            return this._suspendSharing().then(() => this._closePresentationNow());
+        }
+        return this._closePresentationNow();
+    }
+
+    _closePresentationNow() {
         this.pres = null;
         this.selectedId = null;
         this.editingId = null;
@@ -1153,9 +1171,8 @@ class SlidesApp {
     }
 
     async openPresentation(id, logOpen) {
-        if (this._ecCollab && this._ecCollab.isShared()) {
-            try { this.showToast('Stop sharing before opening another presentation.'); } catch (_) {}
-            return;
+        if (this._ecCollab && this._ecCollab.isShared && this._ecCollab.isShared()) {
+            await this._suspendSharing();
         }
         const data = await this.loadPresData(id);
         if (!data) { this.showToast('Could not load presentation.'); return; }
@@ -1188,6 +1205,9 @@ class SlidesApp {
         this._syncAnimationTimingUI?.();
         this.renderAnimationPane();
         this.showWelcomeScreen(false);
+        if (this._ecCollab && this._ecCollab.isSuspendedFor && this._ecCollab.isSuspendedFor(id) && this._ecCollab.resume) {
+            try { await this._ecCollab.resume(); } catch (_) {}
+        }
         
         
         
@@ -5340,6 +5360,16 @@ class SlidesApp {
         if (document.fonts && document.fonts.ready) {
             document.fonts.ready.then(() => this._updateRibbonTabIndicator());
         }
+        if (window.ResizeObserver) {
+            try {
+                const strip = document.getElementById('mainRibbonTabs');
+                if (strip) {
+                    const ro = new ResizeObserver(() => { try { this._updateRibbonTabIndicator(); } catch (_) {} });
+                    ro.observe(strip);
+                    tabs.forEach(t => { try { ro.observe(t); } catch (_) {} });
+                }
+            } catch (_) {}
+        }
         
         
         this._setupRulerObserver();
@@ -5439,7 +5469,8 @@ class SlidesApp {
         const indicator = document.getElementById('ribbonTabIndicator');
         if (!indicator) return;
         const activeTab = document.querySelector('.ribbon-tab.active');
-        if (!activeTab || activeTab.hidden) {
+        const rect = activeTab ? activeTab.getBoundingClientRect() : null;
+        if (!activeTab || activeTab.hidden || !rect || !rect.width) {
             indicator.classList.remove('visible');
             indicator.style.width = '0px';
             indicator.style.transform = 'translateX(0px)';
@@ -9139,7 +9170,6 @@ class SlidesApp {
 
     
     showWelcomeScreen(show) {
-        if (show && this._ecCollab && this._ecCollab.isShared()) return;
         const ws  = document.getElementById('welcomeScreen');
         const eh  = document.getElementById('editorHeader');
         const ec  = document.getElementById('editorContent');
@@ -9176,6 +9206,11 @@ class SlidesApp {
             if (es) es.style.display = 'flex';
 
             this._syncTableToolbar();
+            try {
+                this._updateRibbonTabIndicator();
+                if (window.requestAnimationFrame) requestAnimationFrame(() => { try { this._updateRibbonTabIndicator(); } catch (_) {} });
+                setTimeout(() => { try { this._updateRibbonTabIndicator(); } catch (_) {} }, 120);
+            } catch (_) {}
         }
     }
 
@@ -11886,11 +11921,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!collab.isShared()) return;
                 var t = e.target; if (!t || !t.closest) return;
                 if (t.closest('#ec-share-btn') || t.closest('.ec-modal')) return;
-                if (t.closest('#welcomeNewBtn, #welcomeImportBtn, .presentation-card')) {
-                    e.preventDefault(); e.stopPropagation();
-                    try { app.showToast('Stop sharing before opening another presentation.'); } catch (_) {}
-                    return;
-                }
                 if (!isViewer()) return;
                 if (t.closest('#presentFromStartBtn, #presentFromCurrentBtn, #copyBtn, #zoomFitBtn, #zoom100Btn, #zoomInBtn2, #zoomOutBtn2, #viewNormalBtn, #viewSorterBtn, #viewNotesBtn, #immersiveReaderBtn, #toggleRulersBtn, #toggleGuidesBtn, #animationPaneBtn')) return;
                 if (t.closest('.ribbon-tab')) return;

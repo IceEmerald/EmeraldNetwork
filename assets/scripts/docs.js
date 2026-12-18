@@ -3863,15 +3863,25 @@ function startAutosaveSnapshots() {
     }
   }
 
+  function docsCollab() {
+    try { return window.__ecDocsCollab || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive("docs")) || null; } catch (_) { return null; }
+  }
   function ecDocsSharedActive() {
+    var c = docsCollab();
+    return !!(c && c.isShared());
+  }
+  function suspendDocsSharing() {
+    var c = docsCollab();
+    if (!c || !c.isShared || !c.isShared() || !c.suspend) return Promise.resolve(false);
     try {
-      var c = window.__ecDocsCollab || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive("docs"));
-      return !!(c && c.isShared());
-    } catch (_) { return false; }
+      clearTimeout(autosaveTimer); autosaveTimer = null;
+      saveDocument(false);
+    } catch (_) {}
+    try { return Promise.resolve(c.suspend()); } catch (_) { return Promise.resolve(false); }
   }
 
   async function openDocument(id, logOpen) {
-    if (ecDocsSharedActive()) { try { toast("Stop sharing before opening another document.", "info"); } catch (_) {} return; }
+    if (ecDocsSharedActive()) await suspendDocsSharing();
     var data = await loadDocData(id);
     if (!data) { toast("Could not open document", "error"); return; }
     if (window.EmeraldAuth && typeof window.EmeraldAuth.fetchSyncKeyNow === "function") {
@@ -3888,6 +3898,10 @@ function startAutosaveSnapshots() {
     switchRibbonTab("home");
 
     refreshRibbonIndicator();
+    var suspendedCollab = docsCollab();
+    if (suspendedCollab && suspendedCollab.isSuspendedFor && suspendedCollab.isSuspendedFor(id) && suspendedCollab.resume) {
+      try { await suspendedCollab.resume(); } catch (_) {}
+    }
     updateOwnedUrl();
     updateStatus();
     updateRibbonAvailability();
@@ -3897,6 +3911,13 @@ function startAutosaveSnapshots() {
   }
 
   function closeDocument() {
+    if (ecDocsSharedActive()) {
+      return suspendDocsSharing().then(closeDocumentNow);
+    }
+    closeDocumentNow();
+  }
+
+  function closeDocumentNow() {
     if (currentDocId) saveDocument(false);
 
     commitSessionTime();
@@ -4051,7 +4072,6 @@ function startAutosaveSnapshots() {
   }
 
   function showWelcomeScreen(show) {
-    if (show && ecDocsSharedActive()) return;
     var ws = $("welcomeScreen");
     if (!ws) return;
     ws.style.display = show ? "flex" : "none";
@@ -8392,19 +8412,21 @@ function startAutosaveSnapshots() {
   }
 
   function refreshRibbonIndicator() {
-    if (window.requestAnimationFrame) {
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          var active = document.querySelector(".ribbon-tab.active");
-          if (active) moveRibbonIndicatorTo(active);
-        });
-      });
-    } else {
-      setTimeout(function () {
-        var active = document.querySelector(".ribbon-tab.active");
-        if (active) moveRibbonIndicatorTo(active);
-      }, 50);
+    function apply() {
+      var active = document.querySelector(".ribbon-tab.active");
+      if (!active) return;
+      var rect = active.getBoundingClientRect();
+      if (!rect || !rect.width) return;
+      moveRibbonIndicatorTo(active);
     }
+    apply();
+    if (window.requestAnimationFrame) {
+      requestAnimationFrame(function () { apply(); requestAnimationFrame(apply); });
+    } else {
+      setTimeout(apply, 50);
+    }
+    setTimeout(apply, 120);
+    setTimeout(apply, 420);
   }
 
   // --- Per-tab ribbon scrolling -----------------------------------------
@@ -8555,6 +8577,18 @@ function startAutosaveSnapshots() {
       var active = document.querySelector(".ribbon-tab.active");
       if (active) moveRibbonIndicatorTo(active);
     });
+
+    if (window.ResizeObserver) {
+      try {
+        var ro = new ResizeObserver(function () {
+          var active = document.querySelector(".ribbon-tab.active");
+          if (active && active.getBoundingClientRect().width > 0) moveRibbonIndicatorTo(active);
+        });
+        var strip = document.getElementById("ribbonTabs");
+        if (strip) ro.observe(strip);
+        for (var ri = 0; ri < tabs.length; ri++) ro.observe(tabs[ri]);
+      } catch (_) {}
+    }
 
     setupRibbonScroll();
   }
@@ -14474,7 +14508,10 @@ function startAutosaveSnapshots() {
       }
       try { applyDocData(stateToDocData(state)); } catch (e) { console.warn('[Collab docs] snapshot', e); }
       applyTitleValue(state.title || 'Untitled Document');
-      try { document.body.classList.remove('no-active-doc'); showWelcomeScreen(false); } catch (_) {}
+      try {
+        document.body.classList.remove('no-active-doc'); showWelcomeScreen(false);
+        switchRibbonTab('home'); refreshRibbonIndicator();
+      } catch (_) {}
       ensureAllIds();
       if (meta.reconnect && savedBlockId) {
         try {
@@ -14720,8 +14757,19 @@ function startAutosaveSnapshots() {
       getCursorRect: function (p) {
         if (!p || !p.blockId) return null;
         var blk = document.querySelector('.page-content [data-ec-block="' + p.blockId + '"]'); if (!blk) return null;
-        var r = rangeForOffset(blk, p.offset || 0); var rect = r ? r.getBoundingClientRect() : blk.getBoundingClientRect();
-        if (!rect) return null; return { x: rect.left, y: rect.top };
+        var r = rangeForOffset(blk, p.offset || 0);
+        var rect = null;
+        if (r) {
+          try {
+            var rects = r.getClientRects ? r.getClientRects() : null;
+            rect = (rects && rects.length) ? rects[0] : r.getBoundingClientRect();
+          } catch (_) { rect = null; }
+        }
+        var fallback = blk.getBoundingClientRect();
+        if (!rect || (!rect.width && !rect.height && !rect.left && !rect.top)) rect = fallback;
+        if (!rect) return null;
+        var h = rect.height || 20;
+        return { x: rect.left, y: rect.top, height: h };
       }
     };
     function bootAdapter() {
@@ -14762,14 +14810,6 @@ function startAutosaveSnapshots() {
         if (t.closest('#btnFind2, [data-cmd="copy"], [data-cmd="selectAll"]')) return;
         if (t.closest('.ribbon-btn, .ms-dropdown-item, .dropdown-item, .color-swatch')) {
           e.preventDefault(); e.stopPropagation();
-        }
-      }, true);
-      document.addEventListener('click', function (e) {
-        if (!collab.isShared()) return;
-        var t = e.target; if (!t || !t.closest) return;
-        if (t.closest('#welcomeNewBtn, #welcomeImportBtn, .document-card')) {
-          e.preventDefault(); e.stopPropagation();
-          try { toast('Stop sharing before opening another document.', 'info'); } catch (_) {}
         }
       }, true);
       document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });

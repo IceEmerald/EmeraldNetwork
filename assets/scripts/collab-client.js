@@ -223,7 +223,7 @@
         btn.type = 'button'; btn.id = 'ec-share-btn'; btn.className = 'ec-share-btn';
         btn.title = 'Share (live collaboration)';
         btn.setAttribute('aria-label', 'Share (live collaboration)');
-        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span class="ec-share-label">Share</span>';
         if (host.id === 'mainRibbonTabs' || host.classList.contains('ribbon-tabs-right')) host.insertBefore(btn, host.firstChild);
         else host.appendChild(btn);
       }
@@ -232,7 +232,7 @@
       var overlay = document.createElement('div'); overlay.id = 'ec-collab-cursors'; overlay.className = 'ec-collab-cursors'; overlay.setAttribute('aria-hidden', 'true'); document.body.appendChild(overlay);
       C.els.overlay = overlay;
       var modal = document.createElement('div');
-      modal.id = 'ec-share-modal'; modal.className = 'ec-modal'; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'ec-share-title');
+      modal.id = 'ec-share-modal'; modal.className = 'ec-modal'; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'ec-share-title'); modal.tabIndex = -1;
       modal.innerHTML =
         '<div class="ec-modal-card ec-share-card">' +
           '<div class="ec-live-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-4-4h-3"/><path d="M16 3.13a4 4 0 1 1 0 7.75"/></svg></div>' +
@@ -282,7 +282,22 @@
       C.els.stop.addEventListener('click', function () { requestStop(); });
       // The end state is applied once by notifyEnded(); closing this notice
       // only dismisses the dialog so it can never reset the editor twice.
-      C.els.endedOk.addEventListener('click', function () { C.modalOpen = false; C.els.modal.classList.remove('show'); });
+      C.els.endedOk.addEventListener('click', function () { closeModal(); });
+      // Keep keyboard focus inside the dialog while it is open and restore
+      // it to the Share button when the dialog closes.
+      modal.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab' || !C.modalOpen) return;
+        var f = Array.prototype.filter.call(modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'), function (el) {
+          if (el.disabled || el.hidden || (el.closest && el.closest('[hidden]'))) return false;
+          try { var cs = window.getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; } catch (_) {}
+          return true;
+        });
+        if (!f.length) { e.preventDefault(); return; }
+        var first = f[0], last = f[f.length - 1], active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || !modal.contains(active)) { e.preventDefault(); last.focus(); }
+        } else if (active === last || !modal.contains(active)) { e.preventDefault(); first.focus(); }
+      });
       updateShareButton();
     }
     function setModalView(view) {
@@ -300,13 +315,21 @@
     function openModal() {
       if (!C.els.modal) return;
       if (!C.roomOpen && typeof adapter.canShare === 'function' && !adapter.canShare()) { toast(adapter.shareUnavailableMessage || 'Open a file before sharing', 'info'); return; }
+      if (!C.modalOpen) C._lastFocus = document.activeElement;
       C.modalOpen = true; C.els.modal.classList.add('show');
       if (!C.roomOpen) { setModalView('start'); C.els.sub.textContent = ''; }
       else { setModalView('active'); renderShareModal(); }
       updateFootStatus();
       setTimeout(function () { (C.roomOpen ? C.els.link : C.els.startBtn) && (C.roomOpen ? C.els.link : C.els.startBtn).focus(); }, 30);
     }
-    function closeModal() { C.modalOpen = false; if (C.els.modal) C.els.modal.classList.remove('show'); }
+    function closeModal() {
+      var wasOpen = C.modalOpen;
+      C.modalOpen = false;
+      if (C.els.modal) C.els.modal.classList.remove('show');
+      if (!wasOpen) return;
+      var prev = C._lastFocus; C._lastFocus = null;
+      try { if (prev && prev.focus && document.contains(prev)) prev.focus(); } catch (_) {}
+    }
     async function copyLink() {
       if (!C.link) return;
       try { await navigator.clipboard.writeText(C.link); }
@@ -325,9 +348,26 @@
         return { id: m.id, name: m.name, photo: m.photo, color: m.color, role: m.role, isOwner: !!m.isOwner, isSelf: !!(C.self && m.id === C.self.id) };
       });
     }
+    function renderNavAvatars(list) {
+      var nav = document.getElementById('collabNavAvatars');
+      if (!nav) return;
+      list = Array.isArray(list) ? list : [];
+      if (!C.roomOpen || !list.length) { nav.innerHTML = ''; return; }
+      nav.innerHTML = list.map(function (user) {
+        var name = String(user && user.name || 'Emerald user');
+        var initial = esc(name.trim().charAt(0).toUpperCase() || '?');
+        var photo = (user && typeof user.photo === 'string' && user.photo.length <= 250000 && /^(data:image\/|https:\/\/)/i.test(user.photo)) ? user.photo.replace(/"/g, '') : '';
+        var inner = photo ? '<img class="collab-avatar-img" src="' + photo + '" alt="">' : initial;
+        var label = name + (user.isSelf ? ' (You)' : '') + (user.isOwner ? ' \u00b7 Owner' : '');
+        var crown = user.isOwner ? '<span class="collab-avatar-crown" title="Session Owner"><svg width="13" height="10" viewBox="0 0 13 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 8.5L2.5 3.5L5.5 6.5L6.5 1L7.5 6.5L10.5 3.5L12 8.5H1Z" stroke="#FFD700" stroke-width="1.4" stroke-linejoin="round" fill="rgba(255,215,0,0.15)"/></svg></span>' : '';
+        return '<div class="collab-avatar' + (user.isSelf ? ' collab-avatar-me' : '') + '" style="background:' + esc(user.color || '#00b894') + '" title="' + esc(label) + '">' + inner + crown + '</div>';
+      }).join('');
+    }
     function notifyParticipants() {
+      var list = participantsList();
+      renderNavAvatars(list);
       if (typeof adapter.onParticipants === 'function') {
-        try { adapter.onParticipants(participantsList()); } catch (e) { log('onParticipants failed', e); }
+        try { adapter.onParticipants(list); } catch (e) { log('onParticipants failed', e); }
       }
     }
     function memberState(m) {
