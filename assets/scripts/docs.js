@@ -634,6 +634,8 @@
     var overflowBlock = block.cloneNode(false);
     overflowBlock.removeAttribute(CARET_BLOCK_ATTR);
     overflowBlock.removeAttribute(CARET_OFFSET_ATTR);
+    // Keep pagination pieces of one logical paragraph identified together.
+    overflowBlock.__ecBlockToken = block.__ecBlockToken || (block.__ecBlockToken = {});
     for (var j = 0; j < removed.length; j++) {
       overflowBlock.appendChild(removed[j]);
     }
@@ -14385,16 +14387,30 @@ function startAutosaveSnapshots() {
     var collab = null, held = new Set(), applying = false, booted = false, viewingGuestCopy = false, endedApplied = false;
     function pages() { try { return getPages(); } catch (_) { return []; } }
     function contentEls() { return pages().map(function (p) { return getContent(p); }).filter(Boolean); }
+    var blockIdSeq = 0;
+    function newBlockId() {
+      blockIdSeq++;
+      return 'd' + Date.now().toString(36) + blockIdSeq.toString(36) + Math.random().toString(36).slice(2, 7);
+    }
     function ensureAllIds() {
-      var counter = 0;
+      var byToken = new WeakMap();
       contentEls().forEach(function (c) {
         Array.prototype.forEach.call(c.children, function (el) {
-          if (!el.getAttribute('data-ec-block')) {
-            counter++;
-            el.setAttribute('data-ec-block', 'd' + Date.now().toString(36) + counter.toString(36) + Math.random().toString(36).slice(2, 7));
+          var token = blockToken(el);
+          var id = el.getAttribute('data-ec-block');
+          if (id) {
+            if (!byToken.has(token)) byToken.set(token, id);
+            return;
           }
+          id = byToken.get(token);
+          if (!id) { id = newBlockId(); byToken.set(token, id); }
+          el.setAttribute('data-ec-block', id);
         });
       });
+    }
+    function blockToken(el) {
+      if (!el.__ecBlockToken) el.__ecBlockToken = {};
+      return el.__ecBlockToken;
     }
     function blockEls() {
       var out = [];
@@ -14425,9 +14441,18 @@ function startAutosaveSnapshots() {
       var groups = [], byId = {};
       blockEls().forEach(function (el) {
         var id = el.getAttribute('data-ec-block');
+        var token = blockToken(el);
         var g = byId[id];
+        if (g && g.token !== token) {
+          // Enter (or another editing command) copies data-ec-block onto the
+          // new paragraph. Only pagination splits share a token; anything
+          // else is a distinct block and needs its own state key.
+          id = newBlockId();
+          el.setAttribute('data-ec-block', id);
+          g = null;
+        }
         if (!g) {
-          g = { id: id, tag: (el.tagName || 'p').toLowerCase(), attrs: attrsOf(el), els: [], html: '' };
+          g = { id: id, token: token, tag: (el.tagName || 'p').toLowerCase(), attrs: attrsOf(el), els: [], html: '' };
           byId[id] = g; groups.push(g);
         }
         g.els.push(el);
