@@ -3928,7 +3928,9 @@ function startAutosaveSnapshots() {
 
     refreshRibbonIndicator();
     var suspendedCollab = docsCollab();
-    if (suspendedCollab && suspendedCollab.isSuspendedFor && suspendedCollab.isSuspendedFor(id) && suspendedCollab.resume) {
+    if (suspendedCollab && suspendedCollab.resumeFor) {
+      try { await suspendedCollab.resumeFor(id); } catch (_) {}
+    } else if (suspendedCollab && suspendedCollab.isSuspendedFor && suspendedCollab.isSuspendedFor(id) && suspendedCollab.resume) {
       try { await suspendedCollab.resume(); } catch (_) {}
     }
     updateOwnedUrl();

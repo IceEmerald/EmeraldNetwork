@@ -4894,10 +4894,18 @@ window.addEventListener('beforeunload', () => {
         };
         // Restore a suspended share when the page loads straight onto the
         // shared note (reload, back/forward, or an ?owned= link).
+        function resumeNoteShare(noteId) {
+            if (!collab || !noteId) return Promise.resolve(false);
+            if (collab.resumeFor) {
+                try { return Promise.resolve(collab.resumeFor(noteId)).catch(function () { return false; }); } catch (_) { return Promise.resolve(false); }
+            }
+            if (collab.isSuspendedFor && collab.isSuspendedFor(noteId) && collab.resume) {
+                try { return Promise.resolve(collab.resume()).catch(function () { return false; }); } catch (_) {}
+            }
+            return Promise.resolve(false);
+        }
         setTimeout(function () {
-            try {
-                if (collab && app.currentNoteId && collab.isSuspendedFor && collab.isSuspendedFor(app.currentNoteId) && collab.resume) collab.resume();
-            } catch (_) {}
+            try { if (app.currentNoteId) resumeNoteShare(app.currentNoteId); } catch (_) {}
         }, 350);
         var origSelectNote = app.selectNote.bind(app);
         app.selectNote = function (noteId) {
@@ -4905,10 +4913,7 @@ window.addEventListener('beforeunload', () => {
                 return suspendSharing().then(function () { return origSelectNote(noteId); });
             }
             return Promise.resolve(origSelectNote(noteId)).then(function (value) {
-                if (collab && collab.isSuspendedFor && collab.isSuspendedFor(noteId) && collab.resume) {
-                    return collab.resume().then(function () { return value; });
-                }
-                return value;
+                return resumeNoteShare(noteId).then(function () { return value; });
             });
         };
         document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });

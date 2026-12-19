@@ -490,10 +490,11 @@
         var res = await api('/api/collab/create', { method: 'POST', body: JSON.stringify({ app: app, docId: String(adapter.getDocId() || ''), title: String(adapter.getTitle() || 'Untitled'), state: state }) });
         C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
         C.link = shareUrlFor(C.roomId, C.token);
-        storeSession(); writeShareUrl(); setModalView('active'); renderShareModal();
+        writeShareUrl(); setModalView('active'); renderShareModal();
         try {
           if (typeof adapter.onShareOpened === 'function') await adapter.onShareOpened({ isOwner: true, role: 'edit', title: C.title, docId: String(adapter.getDocId() || '') });
         } catch (_) {}
+        storeSession();
         applyRoleToAdapter();
         connect(); toast('Sharing started', 'success');
       } catch (err) {
@@ -521,11 +522,15 @@
         history.replaceState(history.state, '', u.pathname + (q ? '?' + q : '') + u.hash);
       } catch (_) {}
     }
-    function storeSession() {
+    var SESSION_VERSION = 2;
+    function storeSession(docIdOverride, versionOverride) {
       try {
         var docId = '';
-        try { docId = C.suspended ? C.suspendedDocId : String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token, docId: docId, suspended: !!C.suspended }));
+        if (C.suspended) docId = String(C.suspendedDocId || '');
+        else if (docIdOverride != null) docId = String(docIdOverride);
+        else { try { docId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
+        var v = versionOverride != null ? versionOverride : SESSION_VERSION;
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token, docId: docId, suspended: !!C.suspended, v: v }));
       } catch (_) {}
     }
     function clearSession() {
@@ -563,9 +568,16 @@
         var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: roomId, token: token, app: app, profile: profile }) });
         C.roomId = roomId; C.token = token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
         C.link = shareUrlFor(roomId, token);
-        C.started = true; storeSession(); writeShareUrl();
+        C.started = true; writeShareUrl();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
         if (typeof adapter.onShareOpened === 'function') { try { await adapter.onShareOpened({ isOwner: C.isOwner, role: C.role, title: C.title, docId: res.docId || '', fromLink: !!fromLink }); } catch (_) {} }
+        // Persist the canonical file id returned by the server. A shared-link
+        // reload has no local file open yet, so reading adapter.getDocId()
+        // before onShareOpened stored a placeholder/virtual id and the
+        // suspended room could not be matched to its file later.
+        var joinedDocId = String(res.docId || '');
+        if (!joinedDocId) { try { joinedDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
+        storeSession(joinedDocId);
         applyRoleToAdapter();
         connect();
       } catch (err) {
@@ -1141,6 +1153,43 @@
       if (!C.roomOpen) { C.suspended = true; C.suspendedDocId = info.docId; storeSession(); }
       return !!C.roomOpen;
     };
+    // Resume the remembered room only when the opened file is its file.
+    // Sessions saved by older builds could carry an empty/virtual/placeholder
+    // doc id; ask the join endpoint for the canonical id once and repair it.
+    C.resumeFor = async function (docId) {
+      if (C.roomOpen || C.connecting) return false;
+      var id = String(docId == null ? '' : docId);
+      if (!id) return false;
+      var info = suspendedInfo();
+      if (!info) return false;
+      if (info.docId !== id) {
+        var saved = loadSession();
+        if (saved && saved.v === SESSION_VERSION) return false;
+        C.connecting = true;
+        try {
+          var profile = await loadScriptProfile();
+          var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: info.roomId, token: info.token, app: app, profile: profile }) });
+          var canonical = String(res.docId || '');
+          if (!canonical || canonical !== id) return false;
+          if (C.suspended && C.roomId === info.roomId) C.suspendedDocId = canonical;
+          else {
+            var cur = loadSession();
+            if (cur && cur.roomId === info.roomId && cur.token === info.token) {
+              cur.docId = canonical; cur.v = SESSION_VERSION;
+              sessionStorage.setItem(SESSION_KEY, JSON.stringify(cur));
+            }
+          }
+        } catch (err) {
+          var terminal = err.code === 'ended' || err.status === 410 || err.code === 'invalid' || err.code === 'missing' || err.code === 'wrong-app' || err.status === 404 || err.status === 403;
+          if (terminal) {
+            if (C.suspended && C.roomId === info.roomId) { C.suspended = false; C.suspendedDocId = ''; C.roomId = null; C.token = null; C.link = null; }
+            try { var dead = loadSession(); if (dead && dead.roomId === info.roomId) sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+          }
+          return false;
+        } finally { C.connecting = false; }
+      }
+      return C.resume();
+    };
     C.isSuspendedFor = function (docId) {
       var id = String(docId == null ? '' : docId);
       var info = suspendedInfo();
@@ -1164,7 +1213,7 @@
           C.roomId = saved.roomId; C.token = saved.token;
           C.suspended = true; C.suspendedDocId = saved.docId || '';
           C.link = shareUrlFor(saved.roomId, saved.token);
-          storeSession();
+          storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0);
         }
       }
       setInterval(function () { if (C.roomOpen) { scheduleSync(); speedPresence(); } }, 900);

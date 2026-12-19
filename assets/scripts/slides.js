@@ -1205,7 +1205,9 @@ class SlidesApp {
         this._syncAnimationTimingUI?.();
         this.renderAnimationPane();
         this.showWelcomeScreen(false);
-        if (this._ecCollab && this._ecCollab.isSuspendedFor && this._ecCollab.isSuspendedFor(id) && this._ecCollab.resume) {
+        if (this._ecCollab && this._ecCollab.resumeFor) {
+            try { await this._ecCollab.resumeFor(id); } catch (_) {}
+        } else if (this._ecCollab && this._ecCollab.isSuspendedFor && this._ecCollab.isSuspendedFor(id) && this._ecCollab.resume) {
             try { await this._ecCollab.resume(); } catch (_) {}
         }
         

@@ -9662,7 +9662,9 @@ async function openWorkbook(id, logOpen) {
     updateUndoRedoUI();
     activateEditor();
     const suspended = sheetsCollab();
-    if (suspended && suspended.isSuspendedFor && suspended.isSuspendedFor(id) && suspended.resume) {
+    if (suspended && suspended.resumeFor) {
+      try { await suspended.resumeFor(id); } catch (_) {}
+    } else if (suspended && suspended.isSuspendedFor && suspended.isSuspendedFor(id) && suspended.resume) {
       try { await suspended.resume(); } catch (_) {}
     }
     updateOwnedUrl();
