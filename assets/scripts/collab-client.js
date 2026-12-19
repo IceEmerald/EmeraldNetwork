@@ -236,6 +236,93 @@
       });
     } catch (_) {}
   }
+  // A Durable owner share record outlives the owner's tabs. The live entry
+  // above is tab-scoped and vanishes when the last tab closes, which used to
+  // make a still-open room impossible to resume without pasting the link.
+  // This record stores only the room link ids + title, scoped by the owner's
+  // auth fingerprint, and is removed on stop/end/delete. It is never used to
+  // auto-open a plain app URL.
+  var SAVED_SHARE_PREFIX = 'emerald.collab.share.';
+  function savedSharePrefix(app) { return SAVED_SHARE_PREFIX + app + '.'; }
+  function authHashSync() {
+    var tok = readAuthTokenSync();
+    return tok ? hashAuthToken(tok) : '';
+  }
+  function savedShareValid(app, rec) {
+    if (!rec || rec.app !== app || !rec.roomId || !rec.token || !rec.auth) return false;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(rec.roomId)) || !/^[A-Za-z0-9_-]{16,128}$/.test(String(rec.token))) return false;
+    return true;
+  }
+  function savedShareMatches(rec, docId) {
+    var id = String(docId == null ? '' : docId);
+    if (!rec || !id) return false;
+    if (String(rec.docId || '') === id || String(rec.localDocId || '') === id) return true;
+    return id.indexOf('_collab_') === 0 && id === '_collab_' + String(rec.roomId || '');
+  }
+  function readSavedShares(app, auth) {
+    var out = [], prefix = savedSharePrefix(app);
+    if (!auth) return out;
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (!key || key.indexOf(prefix) !== 0) continue;
+        var rec = readLiveRawByKey(key);
+        if (!savedShareValid(app, rec) || rec.auth !== auth) continue;
+        out.push(rec);
+      }
+    } catch (_) {}
+    return out;
+  }
+  function readSavedShare(app, authOverride) {
+    var auth = authOverride != null ? String(authOverride || '') : authHashSync();
+    if (!auth) return null;
+    var list = readSavedShares(app, auth);
+    list.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+    return list[0] || null;
+  }
+  function readSavedShareForDoc(app, docId, authOverride) {
+    var auth = authOverride != null ? String(authOverride || '') : authHashSync();
+    if (!auth) return null;
+    var list = readSavedShares(app, auth).filter(function (rec) { return savedShareMatches(rec, docId); });
+    list.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+    return list[0] || null;
+  }
+  function removeSavedSharesForRoom(app, roomId, exceptKey) {
+    if (!roomId) return;
+    var prefix = savedSharePrefix(app);
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (key && key.indexOf(prefix) === 0) keys.push(key);
+      }
+      keys.forEach(function (key) {
+        if (exceptKey && key === exceptKey) return;
+        var rec = readLiveRawByKey(key);
+        if (rec && rec.roomId === roomId) localStorage.removeItem(key);
+      });
+    } catch (_) {}
+  }
+  function saveOwnerShare(app, data) {
+    data = data || {};
+    var auth = String(data.auth || '');
+    var roomId = String(data.roomId || '');
+    var token = String(data.token || '');
+    if (!auth || !/^[A-Za-z0-9_-]{16,64}$/.test(roomId) || !/^[A-Za-z0-9_-]{16,128}$/.test(token)) return;
+    var rec = {
+      v: 1, app: app, roomId: roomId, token: token,
+      docId: String(data.docId || ''), localDocId: String(data.localDocId || ''),
+      title: String(data.title || 'Shared file').slice(0, 180),
+      auth: auth, at: Number(data.at) || Date.now()
+    };
+    var key = savedSharePrefix(app) + auth + '.' + roomId;
+    try {
+      var prev = readLiveRawByKey(key);
+      if (prev && prev.roomId === rec.roomId && prev.token === rec.token && prev.docId === rec.docId && prev.localDocId === rec.localDocId && prev.title === rec.title && prev.auth === rec.auth) return;
+      removeSavedSharesForRoom(app, roomId, key);
+      localStorage.setItem(key, JSON.stringify(rec));
+    } catch (_) {}
+  }
   function apiBaseFor(app) {
     if (window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES[app]) return window.EMERALD_COLLAB_BASES[app];
     var local = ['localhost', '127.0.0.1'].indexOf(location.hostname) !== -1;
@@ -269,6 +356,11 @@
       return getAuthToken().then(function (tok) { return tok ? hashAuthToken(tok) : ''; });
     }
     function liveKey() { return livePrefix(app) + TAB_ID; }
+    function currentLiveTitle() {
+      var t = '';
+      try { t = String((typeof adapter.getTitle === 'function' && adapter.getTitle()) || C.title || 'Shared file'); } catch (_) { t = String(C.title || 'Shared file'); }
+      return t.slice(0, 180);
+    }
     function publishLive() {
       if (!C.roomOpen || C.suspended || !C.roomId || !C.token) return;
       try {
@@ -277,14 +369,25 @@
           var tok = readAuthTokenSync();
           auth = tok ? hashAuthToken(tok) : '';
         }
+        var title = currentLiveTitle();
+        var docId = C.docId || '';
+        var localDocId = C.localDocId || C.docId || '';
+        var at = Date.now();
         localStorage.setItem(liveKey(), JSON.stringify({
-          roomId: C.roomId, token: C.token, docId: C.docId || '', localDocId: C.localDocId || C.docId || '', app: app,
-          tabId: TAB_ID, at: Date.now(), auth: auth
+          roomId: C.roomId, token: C.token, docId: docId, localDocId: localDocId, title: title, app: app,
+          tabId: TAB_ID, at: at, auth: auth, isOwner: !!C.isOwner
         }));
+        if (C.isOwner && auth) {
+          saveOwnerShare(app, { roomId: C.roomId, token: C.token, docId: docId, localDocId: localDocId, title: title, auth: auth, at: at });
+        }
       } catch (_) {}
     }
     function clearLiveForTab() { removeLiveEntry(app, { tabId: TAB_ID }); }
-    function clearLiveForRoom(roomId) { if (roomId) removeLiveEntry(app, { roomId: roomId }); }
+    function clearLiveForRoom(roomId) {
+      if (!roomId) return;
+      removeLiveEntry(app, { roomId: roomId });
+      removeSavedSharesForRoom(app, roomId);
+    }
 
     function setOffline(on) {
       if (C.els.modal) C.els.modal.classList.toggle('ec-offline', !!on);
@@ -1251,6 +1354,8 @@
       try { syncNow(); flushPending(); } catch (_) {}
       var started = Date.now();
       while (C.connected && C.pending.length && Date.now() - started < 800) await new Promise(function (r) { setTimeout(r, 50); });
+      // Persist the latest title/ids before this tab stops advertising.
+      try { publishLive(); } catch (_) {}
       C.suspended = true; C.suspendedDocId = docId;
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false;
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer); clearTimeout(C.syncTimer); clearTimeout(C.presenceFastTimer);
@@ -1285,7 +1390,7 @@
       var info = suspendedInfo();
       if (!info) {
         var live = readLiveEntry(app);
-        if (live && (String(live.docId || '') === id || String(live.localDocId || '') === id)) {
+        if (live && savedShareMatches(live, id)) {
           var liveFp = '';
           try { liveFp = await authFingerprint(); } catch (_) {}
           if (live.auth && liveFp && live.auth !== liveFp) return false;
@@ -1293,6 +1398,21 @@
           try { await joinRoom(live.roomId, live.token, false); }
           finally { C._resuming = false; }
           return !!C.roomOpen;
+        }
+        // The owner's durable share record survives closing every tab. It is
+        // only consulted here on an explicit file open (never in boot), so a
+        // plain /notes tab still shows the welcome screen and just the live
+        // indicator until the user clicks the note.
+        var savedFp = '';
+        try { savedFp = await authFingerprint(); } catch (_) {}
+        if (savedFp) {
+          var savedShare = readSavedShareForDoc(app, id, savedFp);
+          if (savedShare) {
+            C._resuming = true;
+            try { await joinRoom(savedShare.roomId, savedShare.token, false); }
+            finally { C._resuming = false; }
+            return !!C.roomOpen;
+          }
         }
         return false;
       }
@@ -1410,10 +1530,12 @@
     },
     liveRoomFor: function (app) {
       var live = readLiveEntry(app);
-      if (!live) return null;
-      return { roomId: live.roomId, docId: live.docId || '', localDocId: live.localDocId || '', app: live.app, tabId: live.tabId, at: live.at };
+      if (live) return { roomId: live.roomId, docId: live.docId || '', localDocId: live.localDocId || '', title: live.title || '', app: live.app, tabId: live.tabId, at: live.at, isOwner: !!live.isOwner };
+      var saved = readSavedShare(app);
+      if (!saved) return null;
+      return { roomId: saved.roomId, docId: saved.docId || '', localDocId: saved.localDocId || '', title: saved.title || '', app: saved.app, at: saved.at, isOwner: true, saved: true };
     },
-    hasLiveRoom: function (app) { return !!readLiveEntry(app); },
+    hasLiveRoom: function (app) { return !!readLiveEntry(app) || !!readSavedShare(app); },
     _diffState: diffState
   };
 })();

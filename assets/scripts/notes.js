@@ -1943,7 +1943,7 @@ class NotesApp {
         if (!notesListDisplay) return;
         notesListDisplay.innerHTML = '';
         notesListDisplay.removeAttribute('aria-busy');
-        const visibleNotes = (this.notes || []).filter(note => note && !note._isCollabNote);
+        const visibleNotes = (this.notes || []).filter(note => note && (!note._isCollabNote || note._ecLivePlaceholder));
         if (visibleNotes.length === 0) {
             notesListDisplay.style.display = 'none';
             noNotesContainer.style.display = 'flex';
@@ -4475,7 +4475,7 @@ window.addEventListener('beforeunload', () => {
             // note explicitly resumes that live session.
             if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function') {
                 var liveRoom = window.EmeraldCollab.liveRoomFor('notes');
-                if (liveRoom && (liveRoom.docId === note.id || liveRoom.localDocId === note.id)) return true;
+                if (liveRoom && noteMatchesLive(note, liveRoom)) return true;
             }
             if (!collab.isShared()) return false;
             if (note._isCollabNote) return true;
@@ -4527,9 +4527,73 @@ window.addEventListener('beforeunload', () => {
             } else if (meta.title) {
                 note.title = meta.title;
             }
+            // This tab is now actually inside the room, so it is no longer a
+            // passive "live elsewhere" placeholder.
+            delete note._ecLivePlaceholder;
             app.currentNoteId = noteId;
             try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
             return note;
+        }
+        function noteMatchesLive(note, live) {
+            if (!note || !live) return false;
+            var id = String(note.id || '');
+            if (!id) return false;
+            if (id === String(live.docId || '') || id === String(live.localDocId || '')) return true;
+            return id.indexOf('_collab_') === 0 && !!live.roomId && id === '_collab_' + String(live.roomId);
+        }
+        // A fresh tab has no in-memory guest note, but the live registry (or
+        // the owner's durable share record) still knows a shared note is
+        // active. Show it as a session-only card without opening it; clicking
+        // it goes through selectNote -> resumeFor and joins the room.
+        function syncLivePlaceholder() {
+            var live = null;
+            try {
+                live = window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function'
+                    ? window.EmeraldCollab.liveRoomFor('notes') : null;
+            } catch (_) { live = null; }
+            var notes = app.notes || [];
+            var wantedId = live && live.roomId ? '_collab_' + live.roomId : '';
+            var ownedMatch = !!(live && notes.some(function (n) { return n && !n._isCollabNote && noteMatchesLive(n, live); }));
+            var virtualMatch = !!(live && wantedId && notes.some(function (n) {
+                return n && n._isCollabNote && !n._ecLivePlaceholder && n.id === wantedId;
+            }));
+            var changed = false, removedCurrent = false;
+            var next = notes.filter(function (n) {
+                if (!n || !n._ecLivePlaceholder) return true;
+                var keep = !!(live && wantedId && n.id === wantedId && !ownedMatch && !virtualMatch);
+                if (!keep) {
+                    changed = true;
+                    if (app.currentNoteId === n.id) removedCurrent = true;
+                }
+                return keep;
+            });
+            if (changed) app.notes = next;
+            if (live && wantedId && !ownedMatch && !virtualMatch) {
+                var placeholder = (app.notes || []).find(function (n) { return n && n._ecLivePlaceholder && n.id === wantedId; });
+                var title = String(live.title || 'Shared Note').slice(0, 180);
+                if (!placeholder) {
+                    app.notes.unshift({
+                        id: wantedId,
+                        title: title,
+                        content: '',
+                        color: '#ffffff',
+                        createdAt: new Date(Number(live.at) || Date.now()).toISOString(),
+                        modifiedAt: new Date(Number(live.at) || Date.now()).toISOString(),
+                        _isCollabNote: true,
+                        _ecLivePlaceholder: true,
+                        _collabSessionId: live.roomId
+                    });
+                    changed = true;
+                } else if (placeholder.title !== title) {
+                    placeholder.title = title;
+                    changed = true;
+                }
+            }
+            if (removedCurrent) {
+                app.currentNoteId = null;
+                try { app.showWelcomeScreenIfNeeded(); } catch (_) {}
+            }
+            if (changed) { try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {} }
         }
         function syncCurrentNotePreview() {
             var id = app.currentNoteId;
@@ -4943,13 +5007,21 @@ window.addEventListener('beforeunload', () => {
         document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
         window.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
         // Another tab's live room marks its note active in this tab's list;
-        // when that room starts/stops, refresh the live dots without opening it.
+        // when that room starts/stops, refresh the live dots/placeholder
+        // without opening it. The owner's durable share record is handled the
+        // same way so it survives closing every tab.
         window.addEventListener('storage', function (e) {
-            if (!e || !e.key || e.key.indexOf('emerald.collab.live.notes.') !== 0) return;
+            var key = e && e.key;
+            if (key && key.indexOf('emerald.collab.live.notes.') !== 0 && key.indexOf('emerald.collab.share.notes.') !== 0) return;
+            syncLivePlaceholder();
             try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
         });
+        // Live entries expire after a short TTL; re-check so a crashed tab
+        // cannot leave a phantom shared note in this tab forever.
+        setInterval(syncLivePlaceholder, 5000);
         // The initial list/cards render before the collab adapter mounts, so
         // repaint them once the live-note indicator is available.
+        syncLivePlaceholder();
         try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
         app._ecCollab = collab;
     }
