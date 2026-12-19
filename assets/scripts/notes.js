@@ -1966,10 +1966,11 @@ class NotesApp {
             const date = new Date(note.modifiedAt);
             const formattedDate = this.formatDate(date);
             const title = note.title || 'Untitled Note';
+            const isLiveNote = typeof this._ecIsLiveNote === 'function' ? !!this._ecIsLiveNote(note) : false;
             card.innerHTML = `
                 <h4 class="note-card-title">${this.escapeHtml(title)}</h4>
                 <p class="note-card-preview">${this.escapeHtml(preview)}</p>
-                <p class="note-card-date">${formattedDate}</p>
+                <p class="note-card-date">${isLiveNote ? '<span class="note-live-dot" style="vertical-align:middle;margin-right:5px"></span>' : ''}${formattedDate}</p>
             `;
             card.addEventListener('click', () => {
                 this.selectNote(note.id);
@@ -4468,6 +4469,13 @@ window.addEventListener('beforeunload', () => {
         app._ecIsLiveNote = function (note) {
             if (!collab || !note) return false;
             if (collab.isSuspendedFor && collab.isSuspendedFor(note.id)) return true;
+            // A live room in another tab marks its file as active here, but
+            // this tab does not auto-open or auto-attach to it. Opening the
+            // note explicitly resumes that live session.
+            if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function') {
+                var liveRoom = window.EmeraldCollab.liveRoomFor('notes');
+                if (liveRoom && liveRoom.docId && liveRoom.docId === note.id) return true;
+            }
             if (!collab.isShared()) return false;
             if (note._isCollabNote) return true;
             return !!app.currentNoteId && note.id === app.currentNoteId;
@@ -4933,6 +4941,15 @@ window.addEventListener('beforeunload', () => {
         };
         document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
         window.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+        // Another tab's live room marks its note active in this tab's list;
+        // when that room starts/stops, refresh the live dots without opening it.
+        window.addEventListener('storage', function (e) {
+            if (!e || !e.key || e.key.indexOf('emerald.collab.live.notes.') !== 0) return;
+            try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
+        });
+        // The initial list/cards render before the collab adapter mounts, so
+        // repaint them once the live-note indicator is available.
+        try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
         app._ecCollab = collab;
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { if (window.notesApp) window.notesApp.ready.then(boot); });

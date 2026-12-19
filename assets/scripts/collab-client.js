@@ -236,20 +236,6 @@
       });
     } catch (_) {}
   }
-  // Marks a tab that navigated away from an active room. It suppresses the
-  // cross-tab live-room auto-join for plain links in that same tab while a
-  // genuinely new tab (without the mark) still attaches to the live room.
-  function detachedKey(app) { return 'emerald.collab.detached.' + app; }
-  function hasDetachedMarker(app) {
-    try { return sessionStorage.getItem(detachedKey(app)) === '1'; } catch (_) { return false; }
-  }
-  function markDetached(app) {
-    try { sessionStorage.setItem(detachedKey(app), '1'); } catch (_) {}
-  }
-  function clearDetached(app) {
-    try { sessionStorage.removeItem(detachedKey(app)); } catch (_) {}
-  }
-
   function apiBaseFor(app) {
     if (window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES[app]) return window.EMERALD_COLLAB_BASES[app];
     var local = ['localhost', '127.0.0.1'].indexOf(location.hostname) !== -1;
@@ -610,7 +596,6 @@
         C.link = shareUrlFor(C.roomId, C.token);
         writeShareUrl(); setModalView('active'); renderShareModal();
         C.docId = String(adapter.getDocId() || '');
-        clearDetached(app);
         try {
           if (typeof adapter.onShareOpened === 'function') await adapter.onShareOpened({ isOwner: true, role: 'edit', title: C.title, docId: C.docId });
         } catch (_) {}
@@ -689,7 +674,6 @@
         var profile = await loadScriptProfile();
         var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: roomId, token: token, app: app, profile: profile }) });
         C.roomId = roomId; C.token = token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
-        clearDetached(app);
         C.link = shareUrlFor(roomId, token);
         C.started = true; writeShareUrl();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
@@ -1348,54 +1332,18 @@
       if (fromHash && fromHash.roomId && fromHash.token) {
         setTimeout(function () { joinRoom(fromHash.roomId, fromHash.token, true); }, 0);
       } else {
-        var live = hasDetachedMarker(app) ? null : readLiveEntry(app);
-        if (live) {
-          // Another tab in this browser profile has a live room open. Attach
-          // this tab to that room (rather than treating the synced local copy
-          // as an ordinary file) once the app adapter is mounted.
-          setTimeout(function () {
-            var tries = 0;
-            (function attach() {
-              if (REG.active[app] !== C) {
-                if (++tries > 120) return;
-                setTimeout(attach, 50);
-                return;
-              }
-              var cur = readLiveEntry(app);
-              if (!cur) {
-                // The other tab closed or navigated away before we attached.
-                // Leave the app in its normal welcome state.
-                try { if (typeof adapter.onEnded === 'function') adapter.onEnded({ wasOwner: false, joinFailed: true, liveGone: true }); } catch (_) {}
-                return;
-              }
-              if (C.roomOpen || C.connecting) return;
-              authFingerprint().then(function (fp) {
-                if (cur.auth && fp && cur.auth !== fp) {
-                  // The live room belongs to a different signed-in account in
-                  // this browser profile. Do not attach to it; restore the
-                  // app's normal welcome/list state for this account.
-                  try { if (typeof adapter.onEnded === 'function') adapter.onEnded({ wasOwner: false, joinFailed: true, authMismatch: true }); } catch (_) {}
-                  return;
-                }
-                if (C.roomOpen || C.connecting) return;
-                joinRoom(cur.roomId, cur.token, false);
-              });
-            })();
-          }, 0);
-        } else {
-          // Only an explicit ?shared=/legacy share link (or a live room in
-          // another tab) reconnects on page load. A normal same-tab link must
-          // stay on the welcome/home screen even if this tab still remembers a
-          // shared room from before (for example navigating back to /notes).
-          // Detach that remembered room and keep it suspended so opening its
-          // file later can resume live sync.
-          var saved = loadSession();
-          if (saved && saved.roomId && saved.token && !saved.suspended) {
-            C.roomId = saved.roomId; C.token = saved.token;
-            C.suspended = true; C.suspendedDocId = saved.docId || '';
-            C.link = shareUrlFor(saved.roomId, saved.token);
-            storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0);
-          }
+        // Only an explicit ?shared=/legacy share link reconnects on page load.
+        // A plain app link NEVER auto-opens or auto-attaches to a live room,
+        // even when another tab has one active. That room stays advertised as
+        // live so the app can show its active state, and opening the file later
+        // (resumeFor) attaches to it. A remembered active session in this tab
+        // is detached and kept suspended for the same reason.
+        var saved = loadSession();
+        if (saved && saved.roomId && saved.token && !saved.suspended) {
+          C.roomId = saved.roomId; C.token = saved.token;
+          C.suspended = true; C.suspendedDocId = saved.docId || '';
+          C.link = shareUrlFor(saved.roomId, saved.token);
+          storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0);
         }
       }
       setInterval(function () { if (C.roomOpen) { scheduleSync(); speedPresence(); } }, 900);
@@ -1415,14 +1363,11 @@
       }
       window.addEventListener('pagehide', persistNow);
       window.addEventListener('beforeunload', persistNow);
-      function releaseLiveOnUnload() {
-        if (C.roomOpen && !C.suspended) markDetached(app);
-        clearLiveForTab();
-      }
+      function releaseLiveOnUnload() { clearLiveForTab(); }
       window.addEventListener('pagehide', releaseLiveOnUnload);
       window.addEventListener('beforeunload', releaseLiveOnUnload);
       window.addEventListener('pageshow', function () {
-        if (C.roomOpen && !C.suspended) { clearDetached(app); publishLive(); }
+        if (C.roomOpen && !C.suspended) publishLive();
       });
       document.addEventListener('visibilitychange', function () { if (document.hidden) persistNow(); });
       window.addEventListener('emerald-auth-changed', function () {
@@ -1452,13 +1397,18 @@
         if (q) { var d = decodeShareId(q); if (d && (!expected || d.prefix === expected)) return true; }
       } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
-      if (!hasDetachedMarker(app) && readLiveEntry(app)) return true;
-      // A remembered session is not intent to open the shared file. Without
-      // ?shared= (or a legacy share hash, or a live room in another tab) the
-      // app keeps its normal welcome or ?owned= startup; the suspended room
-      // can still resume when its file is opened from the app.
+      // A remembered session or another tab's live room is NOT intent to open
+      // the shared file. Without ?shared= (or a legacy share hash) the app
+      // keeps its normal welcome or ?owned= startup; opening the file later
+      // can still attach to the live/suspended room.
       return false;
     },
+    liveRoomFor: function (app) {
+      var live = readLiveEntry(app);
+      if (!live) return null;
+      return { roomId: live.roomId, docId: live.docId || '', app: live.app, tabId: live.tabId, at: live.at };
+    },
+    hasLiveRoom: function (app) { return !!readLiveEntry(app); },
     _diffState: diffState
   };
 })();
