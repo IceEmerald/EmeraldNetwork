@@ -65,7 +65,9 @@
   var currentDocId = null;
   var currentTitle = "Untitled Document";
   var _welcomeRenderToken = 0;
+  var _welcomeCollabSignature = null;
   var _deleteTargetId = null;
+  var _ecDocsSharedOpening = false;
 
   function $(id) { return document.getElementById(id); }
 
@@ -3906,6 +3908,107 @@ function startAutosaveSnapshots() {
     if (!c || !c.isShared || !c.isShared()) return true;
     try { return c.getRole() === 'edit'; } catch (e) { return false; }
   }
+  // The collab client already owns durable owner-share and guest-membership
+  // records. Read those records here instead of adding a second Docs-only
+  // store (and never insert shared entries into the local document index).
+  function ecDocsLiveRecord() {
+    var rec = null;
+    try {
+      if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === "function") {
+        rec = window.EmeraldCollab.liveRoomFor("docs");
+      }
+    } catch (_) { rec = null; }
+    if (!rec) {
+      var c = docsCollab();
+      try {
+        if (c && c.isShared && c.isShared() && c.getRoomInfo) {
+          var info = c.getRoomInfo();
+          if (info && info.roomId) {
+            rec = {
+              roomId: info.roomId, docId: info.docId || "", localDocId: info.docId || "",
+              title: currentTitle || "Shared Document", isOwner: !!info.isOwner,
+              at: Date.now()
+            };
+          }
+        }
+      } catch (_) {}
+    }
+    return rec;
+  }
+  function ecDocsWelcomeShowing() {
+    var ws = $("welcomeScreen");
+    return !!(ws && ws.style.display === "flex");
+  }
+  function ecDocsDocIsLive(meta) {
+    if (!meta || !meta.id) return false;
+    var rec = ecDocsLiveRecord();
+    if (rec && !(rec.member || rec.isOwner === false)) {
+      if (String(rec.docId || "") === String(meta.id) || String(rec.localDocId || "") === String(meta.id)) return true;
+    }
+    var c = docsCollab();
+    if (c && c.isShared && c.isShared()) {
+      try {
+        var info = c.getRoomInfo ? c.getRoomInfo() : {};
+        if (info && info.isOwner && String(info.docId || "") === String(meta.id)) return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+  function ecDocsSharedGuestEntry() {
+    var rec = ecDocsLiveRecord();
+    if (!rec || !rec.roomId) return null;
+    if (!(rec.member || rec.isOwner === false)) return null;
+    var roomId = String(rec.roomId);
+    var resumeId = String(rec.docId || rec.localDocId || ("_collab_" + roomId));
+    return {
+      id: "_collab_" + roomId,
+      title: String(rec.title || "Shared Document").slice(0, 180),
+      updatedAt: Number(rec.at) || Date.now(),
+      _isCollabDoc: true,
+      _collabSessionId: roomId,
+      _resumeDocId: resumeId
+    };
+  }
+  function ecDocsCollabSignature() {
+    var rec = ecDocsLiveRecord();
+    var liveLocalIds = [];
+    for (var i = 0; i < documents.length; i++) {
+      if (documents[i] && ecDocsDocIsLive(documents[i])) liveLocalIds.push(String(documents[i].id));
+    }
+    return JSON.stringify({
+      rec: rec ? [rec.roomId || "", rec.docId || "", rec.localDocId || "", rec.title || "", !!rec.isOwner, !!rec.member] : null,
+      liveLocalIds: liveLocalIds
+    });
+  }
+  function syncDocsWelcomeCollabState() {
+    if (!ecDocsWelcomeShowing()) return;
+    var sig = ecDocsCollabSignature();
+    if (sig === _welcomeCollabSignature) return;
+    renderWelcomeCards();
+  }
+  async function openSharedDocEntry(entry) {
+    if (!entry || !entry._isCollabDoc || _ecDocsSharedOpening) return;
+    var c = docsCollab();
+    if (!c) return;
+    _ecDocsSharedOpening = true;
+    try {
+      if (ecDocsSharedActive()) await suspendDocsSharing();
+      var target = String(entry._resumeDocId || entry.id || "");
+      var ok = false;
+      try { if (target && c.resumeFor) ok = await c.resumeFor(target); } catch (_) {}
+      if (!ok) {
+        try {
+          var susp = c.getSuspendedInfo ? c.getSuspendedInfo() : null;
+          var sameRoom = !!(susp && susp.roomId && String(susp.roomId) === String(entry._collabSessionId || ""));
+          var sameDoc = !!(susp && susp.docId && String(susp.docId) === target);
+          if (susp && c.resume && (sameRoom || sameDoc)) ok = await c.resume();
+        } catch (_) {}
+      }
+      // A failed/ended resume clears the durable membership in the collab
+      // client; refresh so a dead card cannot linger on the welcome screen.
+      if (!ok) syncDocsWelcomeCollabState();
+    } finally { _ecDocsSharedOpening = false; }
+  }
   function suspendDocsSharing() {
     var c = docsCollab();
     if (!c || !c.isShared || !c.isShared() || !c.suspend) return Promise.resolve(false);
@@ -4156,6 +4259,7 @@ function startAutosaveSnapshots() {
     if (!container) return;
 
     var myToken = (_welcomeRenderToken = (_welcomeRenderToken || 0) + 1);
+    _welcomeCollabSignature = ecDocsCollabSignature();
 
     function applyEmpty(empty) {
 
@@ -4163,7 +4267,9 @@ function startAutosaveSnapshots() {
       if (noContainer) noContainer.style.display = empty ? "flex" : "none";
     }
 
-    if (documents.length === 0) {
+    var guestEntry = null;
+    try { guestEntry = ecDocsSharedGuestEntry(); } catch (_) {}
+    if (documents.length === 0 && !guestEntry) {
       container.innerHTML = "";
       container.removeAttribute("aria-busy");
       applyEmpty(true);
@@ -4171,10 +4277,17 @@ function startAutosaveSnapshots() {
     }
     applyEmpty(false);
 
-    var snapshot = documents.slice(0, 12);
+    // A collaborator's shared document is derived from the collab client's
+    // live/membership record, not stored in the local document index. Keep it
+    // first and always visible; local cards fill the remaining slots.
+    var snapshot = [];
+    if (guestEntry) snapshot.push(guestEntry);
+    var localSlots = Math.max(0, 12 - snapshot.length);
+    Array.prototype.push.apply(snapshot, documents.slice(0, localSlots));
     Promise.all(snapshot.map(async function (meta) {
+      if (meta._isCollabDoc) return { meta: meta, data: null, shared: true };
       var data = await loadDocData(meta.id, { noFetch: true });
-      return { meta: meta, data: data };
+      return { meta: meta, data: data, shared: false };
     })).then(function (results) {
       if (myToken !== _welcomeRenderToken) return;
       var frag = document.createDocumentFragment();
@@ -4226,7 +4339,7 @@ function startAutosaveSnapshots() {
             pageFrame.appendChild(pageContent);
             page.appendChild(pageFrame);
           } else {
-            page.textContent = meta.wordCount > 0 ? "Open to preview" : "Empty page";
+            page.textContent = meta._isCollabDoc ? "Shared document" : (meta.wordCount > 0 ? "Open to preview" : "Empty page");
           }
           thumb.appendChild(page);
 
@@ -4236,12 +4349,25 @@ function startAutosaveSnapshots() {
             '<div class="document-card-title"></div>' +
             '<div class="document-card-meta"></div>';
           info.querySelector(".document-card-title").textContent = meta.title || "Untitled Document";
-          info.querySelector(".document-card-meta").textContent =
-            words + (words === 1 ? " word \u00B7 " : " words \u00B7 ") + formatCardDate(meta.updatedAt);
+          var metaEl = info.querySelector(".document-card-meta");
+          if (meta._isCollabDoc || ecDocsDocIsLive(meta)) {
+            var dot = document.createElement("span");
+            dot.className = "doc-live-dot";
+            dot.setAttribute("aria-label", "Live collaboration");
+            dot.title = "Live collaboration";
+            metaEl.appendChild(dot);
+          }
+          var metaText = meta._isCollabDoc
+            ? "Shared document" + (meta.updatedAt ? " \u00B7 " + formatCardDate(meta.updatedAt) : "")
+            : words + (words === 1 ? " word \u00B7 " : " words \u00B7 ") + formatCardDate(meta.updatedAt);
+          metaEl.appendChild(document.createTextNode(metaText));
 
           card.appendChild(thumb);
           card.appendChild(info);
-          card.addEventListener("click", function () { openDocument(meta.id); });
+          card.addEventListener("click", function () {
+            if (meta._isCollabDoc) openSharedDocEntry(meta);
+            else openDocument(meta.id);
+          });
           frag.appendChild(card);
         })(results[i]);
       }
@@ -14872,10 +14998,20 @@ function startAutosaveSnapshots() {
         if (leaveBtn) leaveBtn.classList.remove('visible');
         if (meta.wasOwner === false) {
           viewingGuestCopy = false;
-          try { closeDocument(); } catch (_) {
-            currentDocId = null;
-            try { showWelcomeScreen(true); } catch (__) {}
+          if (currentDocId) {
+            // The guest had switched to one of their own local documents while
+            // the shared room stayed suspended. Keep that document open and
+            // only remove the shared state/card.
+            applyActiveView();
+            try { updateOwnedUrl(); } catch (_) {}
+            try { updateRibbonAvailability(); } catch (_) {}
+          } else {
+            try { closeDocument(); } catch (_) {
+              currentDocId = null;
+              try { showWelcomeScreen(true); } catch (__) {}
+            }
           }
+          try { syncDocsWelcomeCollabState(); } catch (_) {}
         } else {
           applyActiveView();
           try { updateOwnedUrl(); } catch (_) {}
@@ -14949,6 +15085,19 @@ function startAutosaveSnapshots() {
       var nameInput = document.getElementById('fileModalNameInput');
       if (nameInput) nameInput.addEventListener('input', function () { if (!applying && collab.isShared()) collab.refresh(); });
       window.__ecDocsCollab = collab;
+      // Keep the welcome cards/dots in step with durable collab records and
+      // rooms active in other tabs. Live entries expire after a short TTL, so
+      // re-check occasionally without repainting when nothing changed.
+      window.addEventListener('storage', function (e) {
+        var key = e && e.key;
+        if (!key || (key.indexOf('emerald.collab.live.docs.') !== 0 &&
+                     key.indexOf('emerald.collab.share.docs.') !== 0 &&
+                     key.indexOf('emerald.collab.member.docs.') !== 0)) return;
+        syncDocsWelcomeCollabState();
+      });
+      window.addEventListener('emerald-auth-changed', function () { syncDocsWelcomeCollabState(); });
+      setInterval(syncDocsWelcomeCollabState, 5000);
+      syncDocsWelcomeCollabState();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootAdapter); else bootAdapter();
   })();

@@ -5970,6 +5970,24 @@ body.no-active-doc .welcome-screen {
   font-size: 12px;
   color: rgba(71, 85, 105, 0.55);
   font-family: var(--font-ui);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.doc-live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+  animation: docLiveDotPulse 2s ease infinite;
+}
+
+@keyframes docLiveDotPulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0); }
 }
 
 .no-docs-container {
