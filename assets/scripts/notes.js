@@ -4458,7 +4458,16 @@ window.addEventListener('beforeunload', () => {
         var viewingGuestCopy = false;
         var endedApplied = false;
         var participants = [];
-        document.querySelectorAll('#shareNoteBtn, #leaveCollabBtn').forEach(function (el) { el.style.display = 'none'; });
+        var leaveBtn = document.getElementById('leaveCollabBtn');
+        function updateLeaveButton() {
+            if (!leaveBtn) return;
+            var active = !!(collab && collab.isShared && collab.isShared());
+            var isOwner = !!(active && collab.getRoomInfo && collab.getRoomInfo().isOwner);
+            var show = active && !isOwner;
+            leaveBtn.classList.toggle('visible', show);
+            leaveBtn.style.display = show ? 'inline-flex' : 'none';
+        }
+        document.querySelectorAll('#shareNoteBtn').forEach(function (el) { el.style.display = 'none'; });
         // Keep the shared note on screen even when this account also has local
         // notes: the normal welcome check keys off currentNoteId, which is
         // intentionally empty for a guest copy.
@@ -4755,6 +4764,7 @@ window.addEventListener('beforeunload', () => {
             }
             try { app._setOwnerOnlyButtonsVisible(!shared || isOwner); } catch (_) {}
             try { app.updateRibbonAvailability(); } catch (_) {}
+            updateLeaveButton();
         }
         function textOffset(block, node, offset) {
             try {
@@ -4927,6 +4937,7 @@ window.addEventListener('beforeunload', () => {
                 app.isViewOnly = false;
                 var bar = document.getElementById('statbar-perm'); if (bar) bar.style.display = 'none';
                 try { app.updateRibbonAvailability(); } catch (_) {}
+                updateLeaveButton();
             },
             getPresence: function () {
                 var ed = editor(); if (!ed) return null;
@@ -4947,6 +4958,18 @@ window.addEventListener('beforeunload', () => {
         };
         collab = window.EmeraldCollab.mount(adapter);
         if (!collab) return;
+        app._showLeaveButton = updateLeaveButton;
+        app._updateLeaveButtonVisibility = updateLeaveButton;
+        app._hideLeaveButton = function () {
+            if (!leaveBtn) return;
+            leaveBtn.classList.remove('visible');
+            leaveBtn.style.display = 'none';
+        };
+        app.leaveCollabNote = function () { return collab && typeof collab.leave === 'function' ? collab.leave() : false; };
+        if (leaveBtn) leaveBtn.addEventListener('click', function () {
+            if (collab && typeof collab.leave === 'function') collab.leave();
+        });
+        updateLeaveButton();
         var ed = editor();
         if (ed) {
             ed.addEventListener('input', function () { if (!app._ecApplying && collab.isShared()) collab.refresh(); });
@@ -5020,7 +5043,7 @@ window.addEventListener('beforeunload', () => {
         // same way so it survives closing every tab.
         window.addEventListener('storage', function (e) {
             var key = e && e.key;
-            if (key && key.indexOf('emerald.collab.live.notes.') !== 0 && key.indexOf('emerald.collab.share.notes.') !== 0) return;
+            if (key && key.indexOf('emerald.collab.live.notes.') !== 0 && key.indexOf('emerald.collab.share.notes.') !== 0 && key.indexOf('emerald.collab.member.notes.') !== 0) return;
             syncLivePlaceholder();
             try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
         });
