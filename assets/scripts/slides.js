@@ -6592,8 +6592,8 @@ class SlidesApp {
                 this.duplicatePresentationAs(title.trim());
             }
         });
-        document.getElementById('fileExportPptxBigBtn')?.addEventListener('click', () => { if (!this._isSharedGuest()) this.exportPPTX(); });
-        document.getElementById('fileExportPdfBigBtn')?.addEventListener('click', () => { if (!this._isSharedGuest()) this.exportPDF(); });
+        document.getElementById('fileExportPptxBigBtn')?.addEventListener('click', () => { this.exportPPTX(); });
+        document.getElementById('fileExportPdfBigBtn')?.addEventListener('click', () => { this.exportPDF(); });
 
         
         
@@ -6616,18 +6616,20 @@ class SlidesApp {
             this.closeFileModal();
             this.closePresentation();
         });
+        document.getElementById('leaveCollabBtn')?.addEventListener('click', () => {
+            this.closeFileModal();
+            const c = this._ecCollabClient ? this._ecCollabClient() : null;
+            if (c && typeof c.leave === 'function') c.leave();
+        });
         document.getElementById('fileExportPdfBtn')?.addEventListener('click', () => {
-            if (this._isSharedGuest()) return;
             this.closeFileModal();
             this.exportPDF();
         });
         document.getElementById('fileExportPptxBtn')?.addEventListener('click', () => {
-            if (this._isSharedGuest()) return;
             this.closeFileModal();
             this.exportPPTX();
         });
         document.getElementById('fileExportSvgBtn')?.addEventListener('click', () => {
-            if (this._isSharedGuest()) return;
             this.closeFileModal();
             this.exportSVGs();
         });
@@ -9091,7 +9093,6 @@ class SlidesApp {
     }
 
     exportSVGs() {
-        if (this._isSharedGuest()) return;
         if (!this.pres) { this.showToast('No presentation open.'); return; }
         const slides = this.pres.slides;
         if (!slides || slides.length === 0) { this.showToast('No slides to export.'); return; }
@@ -9981,7 +9982,6 @@ class SlidesApp {
 
     
     async exportPPTX(returnBlob) {
-        if (this._isSharedGuest()) return;
         if (!this.pres) return;
         if (typeof PptxGenJS === 'undefined') {
             this.showToast('⚠ PptxGenJS library not loaded. Check your internet connection.', 5000); return;
@@ -10187,7 +10187,6 @@ class SlidesApp {
 
     
     async exportPDF() {
-        if (this._isSharedGuest()) return;
         if (!this.pres) return;
 
         const hasJsPDF = typeof window.jspdf !== 'undefined' || typeof window.jsPDF !== 'undefined';
@@ -11827,6 +11826,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 try { info = collab && collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
                 document.body.classList.toggle('ec-view-only', shared && role !== 'edit');
                 document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
+                var leaveBtn = document.getElementById('leaveCollabBtn');
+                if (leaveBtn) leaveBtn.classList.toggle('visible', !!(shared && !info.isOwner));
                 var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = shared && role !== 'edit';
                 var fn = document.getElementById('fileModalNameInput'); if (fn) fn.disabled = shared && role !== 'edit';
                 if (shared && role !== 'edit' && app.editingId) { try { app.exitTextEditing(); } catch (_) {} }
@@ -11906,6 +11907,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     meta = meta || {};
                     app._ecGuest = false; needsRender = false; applying = false;
                     document.body.classList.remove('ec-view-only', 'collab-non-owner');
+                    var leaveBtn = document.getElementById('leaveCollabBtn'); if (leaveBtn) leaveBtn.classList.remove('visible');
                     var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = false;
                     var fn = document.getElementById('fileModalNameInput'); if (fn) fn.disabled = false;
                     if (meta.wasOwner) {

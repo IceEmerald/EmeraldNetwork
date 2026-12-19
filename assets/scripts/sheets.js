@@ -9307,7 +9307,6 @@ async function importXlsx(file) {
   try { window.EmeraldHistory.action('Imported spreadsheet'); } catch (_) {}
 }
 async function exportXlsx() {
-  if (ecSheetsSharedGuest()) return;
   const ok = await ensureXlsxLib();
   if (!ok) { toast('XLSX export needs the SheetJS library (internet). Try CSV export instead.', 'error', 5000); return; }
   const wb = XLSX.utils.book_new();
@@ -9393,7 +9392,6 @@ async function exportXlsx() {
   }
 }
 function exportCsv() {
-  if (ecSheetsSharedGuest()) return;
   const sh = activeSheet();
   const ur = usedRange(sh);
   const lines = [];
@@ -9475,7 +9473,6 @@ function buildPrintHtml(sh) {
   return html;
 }
 function printWorksheet() {
-  if (ecSheetsSharedGuest()) return;
   const sh = activeSheet();
   const ur = usedRange(sh);
   if (ur.r2 === 0 && ur.c2 === 0 && !sh.cells.get('0,0')) { toast('The sheet is empty — nothing to print', 'warn'); return; }
@@ -12397,6 +12394,12 @@ function setupChrome() {
   $('#fileModalCloseXBtn').addEventListener('click', closeFileModal);
   $('#fileModal').addEventListener('click', e => { if (e.target.id === 'fileModal') closeFileModal(); });
   $('#fileCloseBtn').addEventListener('click', () => { closeFileModal(); closeWorkbookToWelcome(); });
+  const leaveCollabBtn = $('#leaveCollabBtn');
+  if (leaveCollabBtn) leaveCollabBtn.addEventListener('click', () => {
+    closeFileModal();
+    const c = sheetsCollab();
+    if (c && typeof c.leave === 'function') c.leave();
+  });
   $('#fileDeleteBtn').addEventListener('click', () => {
     if (ecSheetsSharedGuest()) { toast('Only the owner can delete this workbook', 'info'); return; }
     closeFileModal(); deleteCurrentWorkbook();
@@ -12911,6 +12914,8 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
     try { info = collab && collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
     document.body.classList.toggle('ec-view-only', view);
     document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
+    var leaveBtn = document.getElementById('leaveCollabBtn');
+    if (leaveBtn) leaveBtn.classList.toggle('visible', !!(shared && !info.isOwner));
     var nameInput = document.getElementById('fileModalNameInput');
     if (nameInput) nameInput.disabled = view;
     if (UI.formulaInput) UI.formulaInput.readOnly = view;
@@ -12984,6 +12989,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       applying = false;
       try { if (Edit.active) cancelEdit(); } catch (_) {}
       document.body.classList.remove('ec-view-only', 'collab-non-owner');
+      var leaveBtn = document.getElementById('leaveCollabBtn'); if (leaveBtn) leaveBtn.classList.remove('visible');
       if (meta.wasOwner) {
         guestSession = false;
         if (WB) { WB._persist = true; try { origMarkDirty(); } catch (_) {} }

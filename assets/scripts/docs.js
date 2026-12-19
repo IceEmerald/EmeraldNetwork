@@ -3289,8 +3289,14 @@ function startAutosaveSnapshots() {
     return s;
   }
 
+  function ecDocsHasActiveDoc() {
+    // Shared guests intentionally have no local currentDocId, but the shared
+    // document on screen is still an active document for the ribbon.
+    return !!currentDocId || (ecDocsSharedActive() && contentEls().length > 0);
+  }
+
   function getRibbonSelectionState() {
-    var activeDoc = !!currentDocId;
+    var activeDoc = ecDocsHasActiveDoc();
     if (docWideSelection) {
       return { activeDoc: activeDoc, inEditor: true, hasSelection: getPages().length > 0 };
     }
@@ -3328,12 +3334,13 @@ function startAutosaveSnapshots() {
 
   function updateRibbonAvailability() {
     var state = getRibbonSelectionState();
+    var canEditDoc = state.activeDoc && ecDocsSharedEditable();
     var dropdownOpen = !!document.querySelector(".ms-dropdown.active") || !!_portalMenu;
-    var editableContext = state.activeDoc && (state.inEditor || dropdownOpen);
-    var editableSelection = state.activeDoc && state.hasSelection;
+    var editableContext = canEditDoc && (state.inEditor || dropdownOpen);
+    var editableSelection = canEditDoc && state.hasSelection;
 
-    setCommandControlsDisabled("undo", !state.activeDoc || !canUndo);
-    setCommandControlsDisabled("redo", !state.activeDoc || !canRedo);
+    setCommandControlsDisabled("undo", !canEditDoc || !canUndo);
+    setCommandControlsDisabled("redo", !canEditDoc || !canRedo);
     setCommandControlsDisabled("cut", !editableSelection);
     setCommandControlsDisabled("copy", !editableSelection);
     setCommandControlsDisabled("paste", !editableContext);
@@ -3360,18 +3367,18 @@ function startAutosaveSnapshots() {
       "btnEndnote", "btnCitation", "btnBibliography", "btnIndexEntry",
       "btnInsertIndex", "btnComment", "btnPageNum"];
     for (var i = 0; i < docOnly.length; i++) {
-      setRibbonControlDisabled($(docOnly[i]), !state.activeDoc);
+      setRibbonControlDisabled($(docOnly[i]), !canEditDoc);
     }
 
     var styles = document.querySelectorAll(".ribbon-btn[data-block]");
     for (var j = 0; j < styles.length; j++) {
-      setRibbonControlDisabled(styles[j], !state.activeDoc);
+      setRibbonControlDisabled(styles[j], !canEditDoc);
     }
     var cols = document.querySelectorAll(".ribbon-btn[data-cols]");
     for (var k = 0; k < cols.length; k++) {
-      setRibbonControlDisabled(cols[k], !state.activeDoc);
+      setRibbonControlDisabled(cols[k], !canEditDoc);
     }
-    setRibbonDropdownDisabled("pageSizeDropdown", !state.activeDoc);
+    setRibbonDropdownDisabled("pageSizeDropdown", !canEditDoc);
   }
 
   var idb = null;
@@ -7452,7 +7459,6 @@ function startAutosaveSnapshots() {
 
   var printInFlight = false;
   function printDocument() {
-    if (ecDocsSharedGuest()) return;
     if (printInFlight) return;
     printInFlight = true;
     saveDocument(false);
@@ -7466,7 +7472,6 @@ function startAutosaveSnapshots() {
   }
 
   function printToPdf(done) {
-    if (ecDocsSharedGuest()) { if (done) done(); return; }
     var jsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
     var canCapture = typeof html2canvas !== "undefined";
     try { togglePrintPreview(false); } catch (e) {}
@@ -7567,7 +7572,6 @@ function startAutosaveSnapshots() {
   }
 
   function exportDocument(format) {
-    if (ecDocsSharedGuest()) return;
     var title = (currentTitle || "document").replace(/[^\w\-]+/g, "_").toLowerCase() || "document";
     if (format === "txt") {
       var text = getAllText();
@@ -8236,7 +8240,7 @@ function startAutosaveSnapshots() {
     }
 
     document.addEventListener("click", function (e) {
-      if (!currentDocId) { if (toolbar.style.display !== "none") hide(); return; }
+      if (!currentDocId && !ecDocsSharedEditable()) { if (toolbar.style.display !== "none") hide(); return; }
       var cell = e.target && e.target.closest ? e.target.closest("td, th") : null;
       if (cell && cell.closest(".page-content") && cell.closest("table")) {
         show(cell);
@@ -8273,7 +8277,7 @@ function startAutosaveSnapshots() {
 
     toolbar.addEventListener("click", function (e) {
       var btn = e.target.closest(".tbl-btn");
-      if (!btn || !activeCell || !currentDocId) return;
+      if (!btn || !activeCell || (!currentDocId && !ecDocsSharedEditable())) return;
       var row = activeCell.parentElement;
       var table = row ? row.closest("table") : null;
       if (!table || !table.rows.length) return;
@@ -11533,7 +11537,7 @@ function startAutosaveSnapshots() {
         minColWidth: 44,
         isEditable: function () {
 
-          return !!currentDocId;
+          return !!currentDocId || ecDocsSharedEditable();
         },
         onChange: function (payload) {
           scheduleAutosave();
@@ -12062,7 +12066,7 @@ function startAutosaveSnapshots() {
       (function (btn) {
         btn.addEventListener("mousedown", function (e) { e.preventDefault(); });
         btn.addEventListener("click", function () {
-          if (!currentDocId) { toast("Open a document first", "error"); return; }
+          if (!ecDocsHasActiveDoc() || !ecDocsSharedEditable()) { toast("Open a document first", "error"); return; }
           applyBlock(btn.getAttribute("data-block"));
           schedulePaginate();
           scheduleAutosave();
@@ -12229,6 +12233,11 @@ function startAutosaveSnapshots() {
     if ($("fileCloseBtn")) $("fileCloseBtn").addEventListener("click", function () {
       closeFileModal();
       closeDocument();
+    });
+    if ($("leaveCollabBtn")) $("leaveCollabBtn").addEventListener("click", function () {
+      closeFileModal();
+      var c = docsCollab();
+      if (c && typeof c.leave === "function") c.leave();
     });
 
     if ($("fileExportTxtBtn")) $("fileExportTxtBtn").addEventListener("click", function () { closeFileModal(); exportDocument("txt"); });
@@ -14671,6 +14680,8 @@ function startAutosaveSnapshots() {
       try { info = collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
       document.body.classList.toggle('ec-view-only', shared && !editable);
       document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
+      var leaveBtn = document.getElementById('leaveCollabBtn');
+      if (leaveBtn) leaveBtn.classList.toggle('visible', !!(shared && !info.isOwner));
       contentEls().forEach(function (c) {
         c.setAttribute('contenteditable', editable ? 'true' : 'false');
         Array.prototype.forEach.call(c.querySelectorAll('[contenteditable]'), function (el) {
@@ -14679,6 +14690,7 @@ function startAutosaveSnapshots() {
       });
       var nameInput = document.getElementById('fileModalNameInput');
       if (nameInput) nameInput.disabled = shared && !editable;
+      try { updateRibbonAvailability(); } catch (_) {}
     }
     function textOffset(block, node, offset) {
       try { var r = document.createRange(); r.selectNodeContents(block); r.setEnd(node, offset); return r.toString().length; } catch (_) { return 0; }
@@ -14842,6 +14854,8 @@ function startAutosaveSnapshots() {
         meta = meta || {};
         applying = false;
         document.body.classList.remove('ec-view-only', 'collab-non-owner');
+        var leaveBtn = document.getElementById('leaveCollabBtn');
+        if (leaveBtn) leaveBtn.classList.remove('visible');
         if (meta.wasOwner === false) {
           viewingGuestCopy = false;
           try { closeDocument(); } catch (_) {
