@@ -3886,6 +3886,19 @@ function startAutosaveSnapshots() {
     var c = docsCollab();
     return !!(c && c.isShared());
   }
+  function ecDocsSharedGuest() {
+    var c = docsCollab();
+    if (!c || !c.isShared || !c.isShared()) return false;
+    try {
+      var info = c.getRoomInfo ? c.getRoomInfo() : {};
+      return !info.isOwner;
+    } catch (e) { return true; }
+  }
+  function ecDocsSharedEditable() {
+    var c = docsCollab();
+    if (!c || !c.isShared || !c.isShared()) return true;
+    try { return c.getRole() === 'edit'; } catch (e) { return false; }
+  }
   function suspendDocsSharing() {
     var c = docsCollab();
     if (!c || !c.isShared || !c.isShared() || !c.suspend) return Promise.resolve(false);
@@ -4000,7 +4013,7 @@ function startAutosaveSnapshots() {
   }
 
   function confirmDeleteCurrentDoc() {
-    if (!currentDocId) return;
+    if (!currentDocId || ecDocsSharedGuest()) return;
     _deleteTargetId = currentDocId;
     var modal = $("deleteDocModal");
     if (modal) modal.classList.add("show");
@@ -4018,6 +4031,14 @@ function startAutosaveSnapshots() {
   }
 
   async function deleteDocument(id) {
+    if (ecDocsSharedGuest()) return;
+    var endCollabForDelete = null;
+    try {
+      var dc = docsCollab();
+      if (dc && dc.endForDelete && ((dc.isShared && dc.isShared()) || (dc.isSuspendedFor && dc.isSuspendedFor(id)))) {
+        endCollabForDelete = dc.endForDelete(id);
+      }
+    } catch (e) {}
     var wasCurrent = (currentDocId === id);
     var deletedTitle = "";
     var deletedDoc = null;
@@ -4041,7 +4062,22 @@ function startAutosaveSnapshots() {
     }
     await saveIndex();
     if (wasCurrent) closeDocument();
+    else {
+      // A stale ?owned= / ?shared= for the deleted id must not promote the
+      // trashed document back on reload.
+      try {
+        var du = new URL(location.href);
+        var staleOwned = (du.searchParams.get("owned") === String(id));
+        var staleShared = (du.searchParams.has("shared") && !ecDocsSharedActive());
+        if (staleOwned || staleShared) {
+          if (staleOwned) du.searchParams.delete("owned");
+          if (staleShared) du.searchParams.delete("shared");
+          history.replaceState({}, document.title, du.pathname + (du.search ? du.search : "") + du.hash);
+        }
+      } catch (e) {}
+    }
     renderWelcomeCards();
+    if (endCollabForDelete) { try { await endCollabForDelete; } catch (e) {} }
     toast(trashedOk ? "Document moved to Drive Trash" : "Document deleted", "success");
     try { window.EmeraldHistory.action("Deleted document \u201C" + (deletedTitle || "Untitled Document") + "\u201D"); } catch (_) {}
   }
@@ -4053,7 +4089,7 @@ function startAutosaveSnapshots() {
 
   function openFileModal() {
     var modal = $("fileModal");
-    if (!modal || !currentDocId) return;
+    if (!modal || (!currentDocId && !ecDocsSharedActive())) return;
     syncFileModalNameInput();
     modal.classList.add("show");
   }
@@ -4079,11 +4115,14 @@ function startAutosaveSnapshots() {
 
   function commitFileModalRename() {
     var nameInput = $("fileModalNameInput");
-    if (!nameInput || !currentDocId) return;
+    if (!nameInput) return;
+    if (!currentDocId && !ecDocsSharedActive()) return;
+    if (!ecDocsSharedEditable()) return;
     var newTitle = nameInput.value.trim() || "Untitled Document";
     if (newTitle !== currentTitle) {
       currentTitle = newTitle;
-      scheduleAutosave();
+      if (currentDocId) scheduleAutosave();
+      if (ecDocsSharedActive()) refreshDocsCollab();
     }
   }
 
@@ -7411,6 +7450,7 @@ function startAutosaveSnapshots() {
 
   var printInFlight = false;
   function printDocument() {
+    if (ecDocsSharedGuest()) return;
     if (printInFlight) return;
     printInFlight = true;
     saveDocument(false);
@@ -7424,6 +7464,7 @@ function startAutosaveSnapshots() {
   }
 
   function printToPdf(done) {
+    if (ecDocsSharedGuest()) { if (done) done(); return; }
     var jsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
     var canCapture = typeof html2canvas !== "undefined";
     try { togglePrintPreview(false); } catch (e) {}
@@ -7524,6 +7565,7 @@ function startAutosaveSnapshots() {
   }
 
   function exportDocument(format) {
+    if (ecDocsSharedGuest()) return;
     var title = (currentTitle || "document").replace(/[^\w\-]+/g, "_").toLowerCase() || "document";
     if (format === "txt") {
       var text = getAllText();
@@ -12177,6 +12219,7 @@ function startAutosaveSnapshots() {
     });
 
     if ($("fileDeleteBtn")) $("fileDeleteBtn").addEventListener("click", function () {
+      if (ecDocsSharedGuest()) return;
       var wasCurrent = currentDocId;
       closeFileModal();
       if (wasCurrent) confirmDeleteCurrentDoc();
@@ -12201,9 +12244,11 @@ function startAutosaveSnapshots() {
         if (e.key === "Enter") { e.preventDefault(); e.target.blur(); closeFileModal(); }
       });
       nameInput.addEventListener("input", function () {
-        if (!currentDocId) return;
+        if (!currentDocId && !ecDocsSharedActive()) return;
+        if (!ecDocsSharedEditable()) return;
         currentTitle = nameInput.value.trim() || "Untitled Document";
-        scheduleAutosave();
+        if (currentDocId) scheduleAutosave();
+        if (ecDocsSharedActive()) refreshDocsCollab();
       });
     }
 
@@ -14620,7 +14665,10 @@ function startAutosaveSnapshots() {
       if (!collab) return;
       var shared = collab.isShared();
       var editable = !shared || collab.getRole() === 'edit';
+      var info = {};
+      try { info = collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
       document.body.classList.toggle('ec-view-only', shared && !editable);
+      document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
       contentEls().forEach(function (c) {
         c.setAttribute('contenteditable', editable ? 'true' : 'false');
         Array.prototype.forEach.call(c.querySelectorAll('[contenteditable]'), function (el) {
@@ -14791,7 +14839,7 @@ function startAutosaveSnapshots() {
         endedApplied = true;
         meta = meta || {};
         applying = false;
-        document.body.classList.remove('ec-view-only');
+        document.body.classList.remove('ec-view-only', 'collab-non-owner');
         if (meta.wasOwner === false) {
           viewingGuestCopy = false;
           try { closeDocument(); } catch (_) {

@@ -1812,12 +1812,32 @@ class NotesApp {
             this.debouncedSave();
         }
     }
+    _ecCollabClient() {
+        try {
+            return this._ecCollab
+                || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive('notes'))
+                || null;
+        } catch (_) { return null; }
+    }
+    _isSharedGuest() {
+        const c = this._ecCollabClient();
+        if (!c || !c.isShared || !c.isShared()) return false;
+        try {
+            const info = c.getRoomInfo ? c.getRoomInfo() : {};
+            return !info.isOwner;
+        } catch (_) { return true; }
+    }
     deleteCurrentNote() {
         if (!this.currentNoteId) return;
+        if (this._isSharedGuest()) {
+            this.showToast('Only the owner can delete this note');
+            return;
+        }
         const currentNote = this.notes.find(n => n.id === this.currentNoteId);
         if (!currentNote) return;
         const title = currentNote.title || 'Untitled Note';
         this.showDeleteModal(title, async () => {
+            if (this._isSharedGuest()) return;
             const deletedNoteId = this.currentNoteId;
             const deletedNote = this.notes.find(n => n.id === deletedNoteId) || null;
             if (deletedNote) {
@@ -1832,6 +1852,15 @@ class NotesApp {
                     }
                     deletedNote.modifiedAt = new Date().toISOString();
                 } catch (_) {}
+            }
+            // Deleting a shared note ends live collaboration for everyone
+            // before the note is removed. The room is closed server-side and
+            // the local session/shared URL are cleared so reload cannot rejoin
+            // or recreate the deleted note.
+            const ec = this._ecCollabClient();
+            let endedForDelete = null;
+            if (ec && ec.endForDelete && (ec.isShared && ec.isShared() || ec.isSuspendedFor && ec.isSuspendedFor(deletedNoteId))) {
+                try { endedForDelete = ec.endForDelete(deletedNoteId); } catch (_) {}
             }
             const currentIndex = this.notes.findIndex(n => n.id === this.currentNoteId);
             this.notes = this.notes.filter(note => note.id !== this.currentNoteId);
@@ -1856,10 +1885,14 @@ class NotesApp {
                 const textEditor = document.getElementById('textEditor');
                 if (noteTitle) noteTitle.value = '';
                 if (textEditor) { textEditor.innerHTML = ''; textEditor.style.backgroundColor = 'rgba(255, 255, 255, 0.5)'; }
+                // Never leave ?owned=<deleted note> in the address bar: on
+                // reload it would promote the trashed note back into Notes.
+                this.updateOwnedLinkBar(null);
             }
             this.saveNotesToStorage();
             this.renderNotesList();
             this.renderNotesCards();
+            if (endedForDelete) { try { await endedForDelete; } catch (_) {} }
             try { window.EmeraldHistory.action('Deleted note \u201C' + title + '\u201D'); } catch (_) {}
         });
     }
@@ -4031,6 +4064,10 @@ class NotesApp {
         }, { once: true });
     }
     async exportNoteAsLink() {
+        if (this._isSharedGuest()) {
+            this.showToast('Only the owner can export this note');
+            return;
+        }
         if (!this.currentNoteId) return;
         const note = this.notes.find(n => n.id === this.currentNoteId);
         if (!note) return;

@@ -528,7 +528,14 @@
         sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token, docId: docId, suspended: !!C.suspended }));
       } catch (_) {}
     }
-    function clearSession() { try { sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(PENDING_KEY + '.' + C.roomId); } catch (_) {} }
+    function clearSession() {
+      try {
+        var rid = C.roomId;
+        if (!rid) { var saved = loadSession(); if (saved && saved.roomId) rid = saved.roomId; }
+        sessionStorage.removeItem(SESSION_KEY);
+        if (rid) localStorage.removeItem(PENDING_KEY + '.' + rid);
+      } catch (_) {}
+    }
     function loadSession() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (_) { return null; } }
     // A suspended session keeps the room alive for collaborators while the
     // owner or guest works on a different file in this tab.
@@ -1058,6 +1065,49 @@
     C.canEdit = function () { return !C.roomOpen || C.role === 'edit'; };
     C.getRoomInfo = function () { return { roomId: C.roomId, token: C.token, role: C.role, isOwner: C.isOwner, connected: C.connected, link: C.link, app: app }; };
     C.disconnectLocal = function () { if (C.roomOpen) { try { C.socket && C.socket.close(1000, 'left'); } catch (_) {} closeRoomLocally('self'); } };
+    // A deleted file must not stay shared: detach this tab, discard the local
+    // session/pending queue/URL, close the server room for everyone, and never
+    // restore a snapshot or save final state back into the deleted file.
+    C.endForDelete = async function (docId) {
+      var target = String(docId == null ? '' : docId);
+      var activeDoc = '';
+      try { activeDoc = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
+      var active = !!(C.roomOpen && C.roomId && C.token && (!target || activeDoc === target));
+      if (active && !C.isOwner) return false;
+      var suspended = suspendedInfo();
+      var suspendedMatch = !!(suspended && suspended.roomId && suspended.token && (!target || suspended.docId === target));
+      if (!active && !suspendedMatch) return false;
+      var roomId = active ? C.roomId : suspended.roomId;
+      C.stopping = true;
+      if (C.socket) { try { C.socket.onclose = null; C.socket.close(1000, 'deleted'); } catch (_) {} C.socket = null; }
+      C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false;
+      clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer); clearTimeout(C.syncTimer); clearTimeout(C.presenceFastTimer);
+      C.reconnectTimer = null; C.presenceTimer = null; C.syncTimer = null; C.presenceFastTimer = null;
+      C.stopping = false;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+      try { localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
+      if (C.roomId && C.roomId !== roomId) { try { localStorage.removeItem(PENDING_KEY + '.' + C.roomId); } catch (_) {} }
+      clearShareUrl();
+      C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
+      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
+      C.link = null; C.token = null; C.roomId = null; C.isOwner = false; C.permission = 'edit'; C.role = 'edit';
+      C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.snapshotLoaded = false;
+      C.self = null; C.selfId = null; C.version = 0; C.endedNotified = false; C.connecting = false;
+      if (C.els.overlay) C.els.overlay.innerHTML = '';
+      var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
+      if (C.els.stop) C.els.stop.disabled = false;
+      if (C.els.startBtn) { C.els.startBtn.disabled = false; C.els.startBtn.textContent = 'Start sharing'; }
+      closeModal(); setOffline(false); notifyParticipants(); updateShareButton(); updateFootStatus();
+      if (typeof adapter.setRole === 'function') { try { adapter.setRole('edit', { isOwner: false, local: true, deleted: true }); } catch (_) {} }
+      try {
+        var req = api('/api/collab/room/' + encodeURIComponent(roomId) + '/close', { method: 'POST', body: JSON.stringify({ docId: target }) });
+        await Promise.race([
+          req.catch(function () {}),
+          new Promise(function (resolve) { setTimeout(resolve, 1200); })
+        ]);
+      } catch (_) {}
+      return true;
+    };
     // Detach from the shared file without ending the room. Collaborators keep
     // working; the same account can reopen the file and resume live sync.
     C.suspend = async function () {

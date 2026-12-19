@@ -9307,6 +9307,7 @@ async function importXlsx(file) {
   try { window.EmeraldHistory.action('Imported spreadsheet'); } catch (_) {}
 }
 async function exportXlsx() {
+  if (ecSheetsSharedGuest()) return;
   const ok = await ensureXlsxLib();
   if (!ok) { toast('XLSX export needs the SheetJS library (internet). Try CSV export instead.', 'error', 5000); return; }
   const wb = XLSX.utils.book_new();
@@ -9392,6 +9393,7 @@ async function exportXlsx() {
   }
 }
 function exportCsv() {
+  if (ecSheetsSharedGuest()) return;
   const sh = activeSheet();
   const ur = usedRange(sh);
   const lines = [];
@@ -9473,6 +9475,7 @@ function buildPrintHtml(sh) {
   return html;
 }
 function printWorksheet() {
+  if (ecSheetsSharedGuest()) return;
   const sh = activeSheet();
   const ur = usedRange(sh);
   if (ur.r2 === 0 && ur.c2 === 0 && !sh.cells.get('0,0')) { toast('The sheet is empty — nothing to print', 'warn'); return; }
@@ -9633,6 +9636,14 @@ function sheetsCollab() {
 function ecSheetsSharedActive() {
   try { return !!(window.__ecSheetsCollab && window.__ecSheetsCollab.isShared()); } catch (_) { return false; }
 }
+function ecSheetsSharedGuest() {
+  try {
+    const c = sheetsCollab();
+    if (!c || !c.isShared || !c.isShared()) return false;
+    const info = c.getRoomInfo ? c.getRoomInfo() : {};
+    return !info.isOwner;
+  } catch (_) { return false; }
+}
 async function suspendSheetsSharing() {
   const c = sheetsCollab();
   if (!c || !c.isShared || !c.isShared() || !c.suspend) return false;
@@ -9751,12 +9762,22 @@ function returnToHomeTab() {
   swapRibbonBody();
 }
 function deleteCurrentWorkbook() {
+  if (ecSheetsSharedGuest()) { toast('Only the owner can delete this workbook', 'info'); return; }
   const deletedTitle = WB.title || 'Untitled workbook';
   confirmDialog('Delete Workbook', 'Delete "' + deletedTitle + '"? It will move to Drive Trash and be deleted forever after 30 days.', async () => {
+    if (ecSheetsSharedGuest()) return;
+    const deletedId = WB.id;
+    // Deleting a shared workbook ends live collaboration for everyone; the
+    // owner's local copy is then trashed and the editor resets to welcome.
+    const sc = sheetsCollab();
+    let endCollabForDelete = null;
+    if (sc && sc.endForDelete && ((sc.isShared && sc.isShared()) || (sc.isSuspendedFor && sc.isSuspendedFor(deletedId)))) {
+      try { endCollabForDelete = sc.endForDelete(deletedId); } catch (e) {}
+    }
     try { await Persistence.flush(); } catch (e) {}
     let trashedOk = false;
-    try { trashedOk = await IO.trashDoc(WB.id); } catch (e) {}
-    if (!trashedOk) { try { await IO.deleteDoc(WB.id); } catch (e) {} }
+    try { trashedOk = await IO.trashDoc(deletedId); } catch (e) {}
+    if (!trashedOk) { try { await IO.deleteDoc(deletedId); } catch (e) {} }
 
     clearTimeout(Persistence.timer); Persistence.timer = 0;
     Persistence.state = 'saved';
@@ -9768,6 +9789,7 @@ function deleteCurrentWorkbook() {
     updateUndoRedoUI();
     showWelcomeScreen(true);
     updateOwnedUrl();
+    if (endCollabForDelete) { try { await endCollabForDelete; } catch (e) {} }
     toast(trashedOk ? 'Workbook moved to Drive Trash' : 'Workbook deleted', 'success');
     try { window.EmeraldHistory.action('Deleted spreadsheet \u201C' + deletedTitle + '\u201D'); } catch (_) {}
   });
@@ -9806,10 +9828,18 @@ async function openDocumentsDialog() {
       } catch (e) { toast('Could not open document', 'error'); }
     });
     row.querySelector('[data-del]').addEventListener('click', async () => {
+      if (ecSheetsSharedGuest()) { toast('Only the owner can delete this workbook', 'info'); return; }
       confirmDialog('Delete Document', 'Delete "' + escapeHtml(data.title || 'Untitled') + '"? It will move to Drive Trash and be deleted forever after 30 days.', async () => {
+        if (ecSheetsSharedGuest()) return;
+        const sc = sheetsCollab();
+        let endCollabForDelete = null;
+        if (sc && sc.endForDelete && ((sc.isShared && sc.isShared()) || (sc.isSuspendedFor && sc.isSuspendedFor(d.id)))) {
+          try { endCollabForDelete = sc.endForDelete(d.id); } catch (e) {}
+        }
         if (d.id === WB.id) { try { await Persistence.flush(); } catch (e) {} }
         const trashedOk = await IO.trashDoc(d.id).catch(() => false);
         if (!trashedOk) await IO.deleteDoc(d.id);
+        if (endCollabForDelete) { try { await endCollabForDelete; } catch (e) {} }
         try { window.EmeraldHistory.action('Deleted spreadsheet \u201C' + (data.title || 'Untitled workbook') + '\u201D'); } catch (_) {}
         if (d.id === WB.id) {
           clearTimeout(Persistence.timer); Persistence.timer = 0;
@@ -9825,6 +9855,13 @@ async function openDocumentsDialog() {
           updateOwnedUrl();
           return;
         }
+        try {
+          const du = new URL(location.href);
+          let changed = false;
+          if (du.searchParams.get('owned') === String(d.id)) { du.searchParams.delete('owned'); changed = true; }
+          if (du.searchParams.has('shared') && !ecSheetsSharedActive()) { du.searchParams.delete('shared'); changed = true; }
+          if (changed) history.replaceState({}, document.title, du.pathname + du.search + du.hash);
+        } catch (_) {}
         openDocumentsDialog();
       });
     });
@@ -12358,7 +12395,10 @@ function setupChrome() {
   $('#fileModalCloseXBtn').addEventListener('click', closeFileModal);
   $('#fileModal').addEventListener('click', e => { if (e.target.id === 'fileModal') closeFileModal(); });
   $('#fileCloseBtn').addEventListener('click', () => { closeFileModal(); closeWorkbookToWelcome(); });
-  $('#fileDeleteBtn').addEventListener('click', () => { closeFileModal(); deleteCurrentWorkbook(); });
+  $('#fileDeleteBtn').addEventListener('click', () => {
+    if (ecSheetsSharedGuest()) { toast('Only the owner can delete this workbook', 'info'); return; }
+    closeFileModal(); deleteCurrentWorkbook();
+  });
   $('#fileImportBtn').addEventListener('click', () => { closeFileModal(); importFileDialog(); });
   $('#fileExportXlsxBtn').addEventListener('click', () => { closeFileModal(); exportXlsx(); });
   $('#fileExportCsvBtn').addEventListener('click', () => { closeFileModal(); exportCsv(); });
@@ -12864,7 +12904,11 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
   }
   function applyActiveView() {
     var view = isViewer();
+    var shared = !!(collab && collab.isShared());
+    var info = {};
+    try { info = collab && collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
     document.body.classList.toggle('ec-view-only', view);
+    document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
     var nameInput = document.getElementById('fileModalNameInput');
     if (nameInput) nameInput.disabled = view;
     if (UI.formulaInput) UI.formulaInput.readOnly = view;
@@ -12937,7 +12981,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       meta = meta || {};
       applying = false;
       try { if (Edit.active) cancelEdit(); } catch (_) {}
-      document.body.classList.remove('ec-view-only');
+      document.body.classList.remove('ec-view-only', 'collab-non-owner');
       if (meta.wasOwner) {
         guestSession = false;
         if (WB) { WB._persist = true; try { origMarkDirty(); } catch (_) {} }
@@ -13071,7 +13115,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       if (!collab.isShared()) return;
       var t = e.target; if (!t || !t.closest) return;
       if (t.closest('#ec-share-btn') || t.closest('.ec-modal')) return;
-      if (t.closest('#fileDeleteBtn, #fileImportBtn')) {
+      if (t.closest('#fileImportBtn')) {
         e.preventDefault(); e.stopPropagation();
         try { toast('Stop sharing before changing this workbook', 'info'); } catch (_) {}
         return;

@@ -239,6 +239,25 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 .ec-collab-banner.show { display: inline-flex; }
 .ec-collab-banner button { border: 0; background: rgba(255, 255, 255, .16); color: #fff; border-radius: 99px; padding: 3px 8px; font: inherit; cursor: pointer; }
 body.ec-view-only [contenteditable="true"] { caret-color: transparent; }
+/* Guests never see destructive or export actions in shared File modals or
+   the Slides File ribbon, regardless of whether they can edit content. */
+body.collab-non-owner #fileDeleteBtn,
+body.collab-non-owner #btnPrint,
+body.collab-non-owner #fileExportTxtBtn,
+body.collab-non-owner #fileExportHtmlBtn,
+body.collab-non-owner #fileExportPdfBtn,
+body.collab-non-owner #fileExportPrintBtn,
+body.collab-non-owner #fileExportDocxBtn,
+body.collab-non-owner #fileExportOdtBtn,
+body.collab-non-owner #fileExportXlsxBtn,
+body.collab-non-owner #fileExportCsvBtn,
+body.collab-non-owner #filePrintBtn,
+body.collab-non-owner #fileExportPptxBtn,
+body.collab-non-owner #fileExportSvgBtn,
+body.collab-non-owner #fileExportPptxBigBtn,
+body.collab-non-owner #fileExportPdfBigBtn {
+  display: none !important;
+}
 @media (max-width: 640px) {
   .ec-modal { padding: 10px; }
   .ec-modal-card { max-height: calc(100vh - 20px); }

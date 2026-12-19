@@ -1256,7 +1256,36 @@ class SlidesApp {
         }
     }
 
+    _ecCollabClient() {
+        try {
+            return this._ecCollab
+                || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive('slides'))
+                || null;
+        } catch (_) { return null; }
+    }
+    _isSharedGuest() {
+        const c = this._ecCollabClient();
+        if (!c || !c.isShared || !c.isShared()) return false;
+        try {
+            const info = c.getRoomInfo ? c.getRoomInfo() : {};
+            return !info.isOwner;
+        } catch (_) { return true; }
+    }
+    _canEditShared() {
+        const c = this._ecCollabClient();
+        if (!c || !c.isShared || !c.isShared()) return true;
+        try { return !c.canEdit || c.canEdit(); } catch (_) { return false; }
+    }
     async deletePresentation(id) {
+        if (this._isSharedGuest()) {
+            this.showToast('Only the owner can delete this presentation.');
+            return;
+        }
+        const sc = this._ecCollabClient();
+        let endCollabForDelete = null;
+        if (sc && sc.endForDelete && ((sc.isShared && sc.isShared()) || (sc.isSuspendedFor && sc.isSuspendedFor(id)))) {
+            try { endCollabForDelete = sc.endForDelete(id); } catch (_) {}
+        }
         // Flush pending edits so the trashed copy has the latest content.
         if (this.pres && this.pres.id === id) { try { await this.commitSave(); } catch (_) {} }
         const deleted = this.presentations.find(p => p.id === id);
@@ -1282,8 +1311,22 @@ class SlidesApp {
             document.getElementById('slideCanvas').innerHTML = '';
             history.replaceState(null, '', location.pathname);
             this.showWelcomeScreen(true);
-            }
+        } else {
+            // A stale ?owned= / ?shared= for the deleted id must not promote
+            // the trashed presentation back on reload.
+            try {
+                const u = new URL(location.href);
+                const staleOwned = u.searchParams.get('owned') === String(id) || u.searchParams.get('pres') === String(id);
+                const staleShared = u.searchParams.has('shared') && !(sc && sc.isShared && sc.isShared());
+                if (staleOwned || staleShared) {
+                    if (staleOwned) { u.searchParams.delete('owned'); u.searchParams.delete('pres'); }
+                    if (staleShared) u.searchParams.delete('shared');
+                    history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + u.hash);
+                }
+            } catch (_) {}
+        }
         this.renderWelcomeCards();
+        if (endCollabForDelete) { try { await endCollabForDelete; } catch (_) {} }
         this.showToast(trashedOk ? 'Presentation moved to Drive Trash.' : 'Presentation deleted.');
         try { window.EmeraldHistory.action(`Deleted presentation \u201C${(deleted && deleted.title) || 'Untitled Presentation'}\u201D`); } catch (_) {}
     }
@@ -6547,8 +6590,8 @@ class SlidesApp {
                 this.duplicatePresentationAs(title.trim());
             }
         });
-        document.getElementById('fileExportPptxBigBtn')?.addEventListener('click', () => this.exportPPTX());
-        document.getElementById('fileExportPdfBigBtn')?.addEventListener('click', () => this.exportPDF());
+        document.getElementById('fileExportPptxBigBtn')?.addEventListener('click', () => { if (!this._isSharedGuest()) this.exportPPTX(); });
+        document.getElementById('fileExportPdfBigBtn')?.addEventListener('click', () => { if (!this._isSharedGuest()) this.exportPDF(); });
 
         
         
@@ -6563,6 +6606,7 @@ class SlidesApp {
             if (nameInput) { nameInput.focus(); nameInput.select(); }
         });
         document.getElementById('fileDeleteBtn')?.addEventListener('click', () => {
+            if (this._isSharedGuest()) { this.showToast('Only the owner can delete this presentation.'); return; }
             this.closeFileModal();
             if (this.pres) this.confirmDeletePresentation(this.pres.id);
         });
@@ -6571,14 +6615,17 @@ class SlidesApp {
             this.closePresentation();
         });
         document.getElementById('fileExportPdfBtn')?.addEventListener('click', () => {
+            if (this._isSharedGuest()) return;
             this.closeFileModal();
             this.exportPDF();
         });
         document.getElementById('fileExportPptxBtn')?.addEventListener('click', () => {
+            if (this._isSharedGuest()) return;
             this.closeFileModal();
             this.exportPPTX();
         });
         document.getElementById('fileExportSvgBtn')?.addEventListener('click', () => {
+            if (this._isSharedGuest()) return;
             this.closeFileModal();
             this.exportSVGs();
         });
@@ -6610,7 +6657,7 @@ class SlidesApp {
             }
         });
         document.getElementById('fileModalNameInput')?.addEventListener('input', (e) => {
-            if (!this.pres) return;
+            if (!this.pres || !this._canEditShared()) return;
             this.pres.title = e.target.value.trim() || 'Untitled Presentation';
             const titleInput = document.getElementById('presentationTitle');
             if (titleInput) titleInput.value = this.pres.title;
@@ -9026,7 +9073,7 @@ class SlidesApp {
         if (!modal) return;
         
         const nameInput = document.getElementById('fileModalNameInput');
-        if (nameInput && this.pres) {
+        if (nameInput && this.pres && this._canEditShared()) {
             const newTitle = nameInput.value.trim() || 'Untitled Presentation';
             if (newTitle !== this.pres.title) {
                 this.pres.title = newTitle;
@@ -9042,6 +9089,7 @@ class SlidesApp {
     }
 
     exportSVGs() {
+        if (this._isSharedGuest()) return;
         if (!this.pres) { this.showToast('No presentation open.'); return; }
         const slides = this.pres.slides;
         if (!slides || slides.length === 0) { this.showToast('No slides to export.'); return; }
@@ -9116,6 +9164,10 @@ class SlidesApp {
 
     
     confirmDeletePresentation(id) {
+        if (this._isSharedGuest()) {
+            this.showToast('Only the owner can delete this presentation.');
+            return;
+        }
         this._deleteTarget = { type: 'pres', id };
         document.getElementById('deleteModalTitle').textContent = 'Delete Presentation';
         document.getElementById('deleteModalMessage').textContent = 'Are you sure you want to delete this presentation? It will move to Drive Trash and be deleted forever after 30 days.';
@@ -9927,6 +9979,7 @@ class SlidesApp {
 
     
     async exportPPTX(returnBlob) {
+        if (this._isSharedGuest()) return;
         if (!this.pres) return;
         if (typeof PptxGenJS === 'undefined') {
             this.showToast('⚠ PptxGenJS library not loaded. Check your internet connection.', 5000); return;
@@ -10132,6 +10185,7 @@ class SlidesApp {
 
     
     async exportPDF() {
+        if (this._isSharedGuest()) return;
         if (!this.pres) return;
 
         const hasJsPDF = typeof window.jspdf !== 'undefined' || typeof window.jsPDF !== 'undefined';
@@ -11767,8 +11821,12 @@ document.addEventListener('DOMContentLoaded', () => {
             function applyActiveView() {
                 var role = collab ? collab.getRole() : 'edit';
                 var shared = collab ? collab.isShared() : false;
+                var info = {};
+                try { info = collab && collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
                 document.body.classList.toggle('ec-view-only', shared && role !== 'edit');
+                document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
                 var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = shared && role !== 'edit';
+                var fn = document.getElementById('fileModalNameInput'); if (fn) fn.disabled = shared && role !== 'edit';
                 if (shared && role !== 'edit' && app.editingId) { try { app.exitTextEditing(); } catch (_) {} }
             }
             function diffGeometry(baseEl, curEl) {
@@ -11845,8 +11903,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     endedApplied = true;
                     meta = meta || {};
                     app._ecGuest = false; needsRender = false; applying = false;
-                    document.body.classList.remove('ec-view-only');
+                    document.body.classList.remove('ec-view-only', 'collab-non-owner');
                     var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = false;
+                    var fn = document.getElementById('fileModalNameInput'); if (fn) fn.disabled = false;
                     if (meta.wasOwner) {
                         try { app.updateOwnedLinkBar(); } catch (_) {}
                         try { app.showWelcomeScreen(false); } catch (_) {}
