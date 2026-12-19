@@ -3292,7 +3292,7 @@ function startAutosaveSnapshots() {
   function ecDocsHasActiveDoc() {
     // Shared guests intentionally have no local currentDocId, but the shared
     // document on screen is still an active document for the ribbon.
-    return !!currentDocId || (ecDocsSharedActive() && contentEls().length > 0);
+    return !!currentDocId || (ecDocsSharedActive() && getPages().length > 0);
   }
 
   function getRibbonSelectionState() {
