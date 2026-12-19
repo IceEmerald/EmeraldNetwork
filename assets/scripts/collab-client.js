@@ -734,14 +734,15 @@
       } catch (_) {}
     }
     var SESSION_VERSION = 2;
-    function storeSession(docIdOverride, versionOverride) {
+    function storeSession(docIdOverride, versionOverride, titleOverride) {
       try {
         var docId = '';
         if (C.suspended) docId = String(C.suspendedDocId || '');
         else if (docIdOverride != null) docId = String(docIdOverride);
         else { try { docId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
         var v = versionOverride != null ? versionOverride : SESSION_VERSION;
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token, docId: docId, suspended: !!C.suspended, v: v }));
+        var title = titleOverride != null ? String(titleOverride || '') : currentLiveTitle();
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId: C.roomId, token: C.token, docId: docId, suspended: !!C.suspended, v: v, title: title.slice(0, 180) }));
       } catch (_) {}
     }
     function clearSession() {
@@ -756,9 +757,9 @@
     // A suspended session keeps the room alive for collaborators while the
     // owner or guest works on a different file in this tab.
     function suspendedInfo() {
-      if (C.suspended && C.roomId && C.token) return { roomId: C.roomId, token: C.token, docId: C.suspendedDocId || '', link: C.link || shareUrlFor(C.roomId, C.token) };
       var saved = loadSession();
-      if (saved && saved.suspended && saved.roomId && saved.token) return { roomId: saved.roomId, token: saved.token, docId: saved.docId || '', link: shareUrlFor(saved.roomId, saved.token) };
+      if (C.suspended && C.roomId && C.token) return { roomId: C.roomId, token: C.token, docId: C.suspendedDocId || '', link: C.link || shareUrlFor(C.roomId, C.token), title: (saved && saved.roomId === C.roomId && saved.title) || C.title || '' };
+      if (saved && saved.suspended && saved.roomId && saved.token) return { roomId: saved.roomId, token: saved.token, docId: saved.docId || '', link: shareUrlFor(saved.roomId, saved.token), title: saved.title || '' };
       return null;
     }
     function parseLink() {
@@ -1449,6 +1450,7 @@
       var info = suspendedInfo();
       return !!(id && info && info.docId === id);
     };
+    C.getSuspendedInfo = function () { return suspendedInfo(); };
     function speedPresence() { if (C.presenceFastTimer) return; C.presenceFastTimer = setTimeout(function () { C.presenceFastTimer = null; sendPresence(false); }, 45); }
 
     function boot() {
@@ -1468,7 +1470,7 @@
           C.roomId = saved.roomId; C.token = saved.token;
           C.suspended = true; C.suspendedDocId = saved.docId || '';
           C.link = shareUrlFor(saved.roomId, saved.token);
-          storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0);
+          storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0, saved.title || '');
         }
       }
       setInterval(function () { if (C.roomOpen) { scheduleSync(); speedPresence(); } }, 900);
@@ -1536,6 +1538,13 @@
       return { roomId: saved.roomId, docId: saved.docId || '', localDocId: saved.localDocId || '', title: saved.title || '', app: saved.app, at: saved.at, isOwner: true, saved: true };
     },
     hasLiveRoom: function (app) { return !!readLiveEntry(app) || !!readSavedShare(app); },
+    suspendedRoomFor: function (app) {
+      var a = REG.active[app];
+      if (!a || typeof a.getSuspendedInfo !== 'function') return null;
+      var info = a.getSuspendedInfo();
+      if (!info) return null;
+      return { roomId: info.roomId, docId: info.docId || '', localDocId: info.docId || '', title: info.title || '', app: app, suspended: true };
+    },
     _diffState: diffState
   };
 })();

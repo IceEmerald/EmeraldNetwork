@@ -4550,6 +4550,14 @@ window.addEventListener('beforeunload', () => {
             try {
                 live = window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function'
                     ? window.EmeraldCollab.liveRoomFor('notes') : null;
+                // A guest who switched to their own note keeps the shared
+                // room suspended in sessionStorage. After a reload there is no
+                // in-memory virtual note left, so render it from the suspended
+                // session too.
+                if (!live && window.EmeraldCollab && typeof window.EmeraldCollab.suspendedRoomFor === 'function') {
+                    var susp = window.EmeraldCollab.suspendedRoomFor('notes');
+                    if (susp && String(susp.docId || '').indexOf('_collab_') === 0) live = susp;
+                }
             } catch (_) { live = null; }
             var notes = app.notes || [];
             var wantedId = live && live.roomId ? '_collab_' + live.roomId : '';
