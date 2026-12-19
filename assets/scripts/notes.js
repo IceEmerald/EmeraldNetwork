@@ -1900,9 +1900,10 @@ class NotesApp {
         const notesList = document.getElementById('notesList');
         notesList.innerHTML = '';
         notesList.removeAttribute('aria-busy');
-        // A guest's in-memory shared note is session-only and never one of
-        // the account's own notes, so it must not appear in their note list.
-        this.notes.filter(note => note && !note._isCollabNote).forEach(note => notesList.appendChild(this.createNoteListItem(note)));
+        // A collaborator's in-memory shared note is session-only (never saved
+        // as their own note), but it must be visible in the note list while
+        // they are editing it.
+        this.notes.forEach(note => { if (note) notesList.appendChild(this.createNoteListItem(note)); });
         this._updateLeaveButtonVisibility();
     }
     createNoteListItem(note) {
@@ -4474,7 +4475,7 @@ window.addEventListener('beforeunload', () => {
             // note explicitly resumes that live session.
             if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function') {
                 var liveRoom = window.EmeraldCollab.liveRoomFor('notes');
-                if (liveRoom && liveRoom.docId && liveRoom.docId === note.id) return true;
+                if (liveRoom && (liveRoom.docId === note.id || liveRoom.localDocId === note.id)) return true;
             }
             if (!collab.isShared()) return false;
             if (note._isCollabNote) return true;

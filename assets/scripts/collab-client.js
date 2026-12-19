@@ -260,7 +260,7 @@
       roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0, pointer: null,
       pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
       memberHistory: {}, leftMembers: {}, cursorEls: {}, lastPresenceKey: '',
-      suspended: false, suspendedDocId: '', docId: '', liveAuth: '',
+      suspended: false, suspendedDocId: '', docId: '', localDocId: '', liveAuth: '',
       els: {}
     };
     REG.active[app] = C;
@@ -278,7 +278,7 @@
           auth = tok ? hashAuthToken(tok) : '';
         }
         localStorage.setItem(liveKey(), JSON.stringify({
-          roomId: C.roomId, token: C.token, docId: C.docId || '', app: app,
+          roomId: C.roomId, token: C.token, docId: C.docId || '', localDocId: C.localDocId || C.docId || '', app: app,
           tabId: TAB_ID, at: Date.now(), auth: auth
         }));
       } catch (_) {}
@@ -596,6 +596,7 @@
         C.link = shareUrlFor(C.roomId, C.token);
         writeShareUrl(); setModalView('active'); renderShareModal();
         C.docId = String(adapter.getDocId() || '');
+        C.localDocId = C.docId;
         try {
           if (typeof adapter.onShareOpened === 'function') await adapter.onShareOpened({ isOwner: true, role: 'edit', title: C.title, docId: C.docId });
         } catch (_) {}
@@ -677,6 +678,8 @@
         C.link = shareUrlFor(roomId, token);
         C.started = true; writeShareUrl();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
+        var localDocId = '';
+        try { localDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
         if (typeof adapter.onShareOpened === 'function') { try { await adapter.onShareOpened({ isOwner: C.isOwner, role: C.role, title: C.title, docId: res.docId || '', fromLink: !!fromLink }); } catch (_) {} }
         // Persist the canonical file id returned by the server. A shared-link
         // reload has no local file open yet, so reading adapter.getDocId()
@@ -685,6 +688,8 @@
         var joinedDocId = String(res.docId || '');
         if (!joinedDocId) { try { joinedDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
         C.docId = joinedDocId;
+        if (!localDocId) { try { localDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
+        C.localDocId = localDocId || joinedDocId;
         storeSession(joinedDocId);
         try { C.liveAuth = await authFingerprint(); } catch (_) { C.liveAuth = ''; }
         publishLive();
@@ -765,7 +770,7 @@
       clearSession(); clearShareUrl();
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = []; C.self = null; C.selfId = null;
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
-      C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = '';
+      C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = ''; C.localDocId = '';
       C.els.overlay && (C.els.overlay.innerHTML = '');
       C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
       C.els.stop && (C.els.stop.disabled = false);
@@ -1175,7 +1180,7 @@
       closeModal(); setOffline(false); updateShareButton(); updateFootStatus(); if (C.els.overlay) C.els.overlay.innerHTML = '';
       notifyParticipants();
       if (who === 'owner') {
-        C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = '';
+        C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = ''; C.localDocId = '';
         C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
         if (typeof adapter.onEnded === 'function') { try { adapter.onEnded({ wasOwner: true, local: true }); } catch (_) {} }
         if (typeof adapter.setRole === 'function') { try { adapter.setRole('edit', { isOwner: false, local: true }); } catch (_) {} }
@@ -1219,7 +1224,7 @@
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
       C.link = null; C.token = null; C.roomId = null; C.isOwner = false; C.permission = 'edit'; C.role = 'edit';
-      C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = ''; C.snapshotLoaded = false;
+      C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = ''; C.localDocId = ''; C.snapshotLoaded = false;
       C.self = null; C.selfId = null; C.version = 0; C.endedNotified = false; C.connecting = false;
       if (C.els.overlay) C.els.overlay.innerHTML = '';
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
@@ -1280,7 +1285,7 @@
       var info = suspendedInfo();
       if (!info) {
         var live = readLiveEntry(app);
-        if (live && String(live.docId || '') === id) {
+        if (live && (String(live.docId || '') === id || String(live.localDocId || '') === id)) {
           var liveFp = '';
           try { liveFp = await authFingerprint(); } catch (_) {}
           if (live.auth && liveFp && live.auth !== liveFp) return false;
@@ -1406,7 +1411,7 @@
     liveRoomFor: function (app) {
       var live = readLiveEntry(app);
       if (!live) return null;
-      return { roomId: live.roomId, docId: live.docId || '', app: live.app, tabId: live.tabId, at: live.at };
+      return { roomId: live.roomId, docId: live.docId || '', localDocId: live.localDocId || '', app: live.app, tabId: live.tabId, at: live.at };
     },
     hasLiveRoom: function (app) { return !!readLiveEntry(app); },
     _diffState: diffState
