@@ -12507,7 +12507,7 @@ function startAutosaveSnapshots() {
 
     setTimeout(function () {
 
-      if (!currentDocId) return;
+      if (!currentDocId && !ecDocsSharedEditable()) return;
       var firstContent = getContent(getPages()[0]);
       if (firstContent) firstContent.focus();
     }, 120);
@@ -14659,6 +14659,20 @@ function startAutosaveSnapshots() {
         switchRibbonTab('home'); refreshRibbonIndicator();
       } catch (_) {}
       ensureAllIds();
+      if (meta.initial && collab && collab.isShared() && collab.getRole() === 'edit') {
+        setTimeout(function () {
+          try {
+            var active = document.activeElement;
+            if (active && active !== document.body && active.closest &&
+                active.closest('input, textarea, select, button, .modal, .page-content')) return;
+            var firstContent = getContent(getPages()[0]);
+            if (firstContent) {
+              firstContent.focus();
+              updateRibbonAvailability();
+            }
+          } catch (_) {}
+        }, 0);
+      }
       if (meta.reconnect && savedBlockId) {
         try {
           var blk = document.querySelector('.page-content [data-ec-block="' + savedBlockId + '"]');
