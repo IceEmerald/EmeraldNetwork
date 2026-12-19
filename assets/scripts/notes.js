@@ -1797,7 +1797,7 @@ class NotesApp {
             note.modifiedAt = new Date().toISOString();
             this.renderNotesList();
             this.renderNotesCards();
-            this.debouncedSave();
+            if (!note._isCollabNote) this.debouncedSave();
         }
     }
     updateNoteContent() {
@@ -1809,7 +1809,7 @@ class NotesApp {
             note.modifiedAt = new Date().toISOString();
             this.renderNotesList();
             this.renderNotesCards();
-            this.debouncedSave();
+            if (!note._isCollabNote) this.debouncedSave();
         }
     }
     _ecCollabClient() {
@@ -1900,7 +1900,9 @@ class NotesApp {
         const notesList = document.getElementById('notesList');
         notesList.innerHTML = '';
         notesList.removeAttribute('aria-busy');
-        this.notes.forEach(note => notesList.appendChild(this.createNoteListItem(note)));
+        // A guest's in-memory shared note is session-only and never one of
+        // the account's own notes, so it must not appear in their note list.
+        this.notes.filter(note => note && !note._isCollabNote).forEach(note => notesList.appendChild(this.createNoteListItem(note)));
         this._updateLeaveButtonVisibility();
     }
     createNoteListItem(note) {
@@ -1940,7 +1942,8 @@ class NotesApp {
         if (!notesListDisplay) return;
         notesListDisplay.innerHTML = '';
         notesListDisplay.removeAttribute('aria-busy');
-        if (this.notes.length === 0) {
+        const visibleNotes = (this.notes || []).filter(note => note && !note._isCollabNote);
+        if (visibleNotes.length === 0) {
             notesListDisplay.style.display = 'none';
             noNotesContainer.style.display = 'flex';
             return;
@@ -1948,7 +1951,7 @@ class NotesApp {
         notesListDisplay.style.display = 'grid';
         noNotesContainer.style.display = 'none';
         const colorClasses = ['pink', 'blue', 'green', 'yellow', 'purple'];
-        this.notes.forEach((note, index) => {
+        visibleNotes.forEach((note, index) => {
             const card = document.createElement('div');
             card.className = 'note-card';
             card.dataset.noteId = note.id;
@@ -1986,7 +1989,7 @@ class NotesApp {
         return colorMap[hex] !== undefined ? colorMap[hex] : -1;
     }
     showWelcomeScreenIfNeeded() {
-        const hasNotes = this.notes.length > 0;
+        const hasNotes = (this.notes || []).some(note => note && !note._isCollabNote);
         const welcomeScreen = document.getElementById('welcomeScreen');
         const editorHeader = document.querySelector('.editor-header');
         const editorContent = document.querySelector('.editor-content');
@@ -4807,6 +4810,9 @@ window.addEventListener('beforeunload', () => {
                 endedApplied = true;
                 meta = meta || {};
                 held.clear(); app._ecApplying = false; app._ecShared = false;
+                var curBefore = app.currentNoteId;
+                var curNoteBefore = curBefore ? (app.notes || []).find(function (n) { return n.id === curBefore; }) : null;
+                var wasViewingGuestCopy = !!(curNoteBefore && curNoteBefore._isCollabNote);
                 viewingGuestCopy = false;
                 participants = [];
                 removeCollabNote();
@@ -4814,6 +4820,15 @@ window.addEventListener('beforeunload', () => {
                 document.querySelectorAll('.collab-cursors').forEach(function (x) { x.style.display = 'none'; });
                 var ed = editor(); var ti = titleInput();
                 if (meta.wasOwner === false) {
+                    if (!wasViewingGuestCopy && curNoteBefore && !curNoteBefore._isCollabNote) {
+                        // The guest had switched to one of their own notes
+                        // while the shared room stayed suspended. Drop only
+                        // the shared virtual entry and keep their note open.
+                        applyActiveView();
+                        try { app.updateOwnedLinkBar(curNoteBefore); } catch (_) {}
+                        try { app.updateRibbonAvailability(); } catch (_) {}
+                        return;
+                    }
                     app.currentNoteId = null;
                     if (ed) { ed.innerHTML = ''; ed.setAttribute('contenteditable', 'true'); }
                     if (ti) { ti.value = ''; ti.disabled = false; }

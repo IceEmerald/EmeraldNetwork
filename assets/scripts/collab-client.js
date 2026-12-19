@@ -153,6 +153,103 @@
     } catch (_) { return null; }
   }
 
+  // A live shared session advertises itself in localStorage only while a tab
+  // actually has that room open. A fresh tab in the same browser profile can
+  // attach to it immediately; plain same-tab navigation clears the entry on
+  // pagehide and keeps the remembered room suspended instead.
+  var LIVE_PREFIX = 'emerald.collab.live.';
+  var LIVE_TTL_MS = 120000;
+  var TAB_ID = uid(12);
+  function hashAuthToken(tok) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < tok.length; i++) {
+      h ^= tok.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+  function readAuthTokenSync() {
+    try {
+      var raw = sessionStorage.getItem('emerald.auth.session');
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (s && s.token) return String(s.token);
+      }
+    } catch (_) {}
+    try {
+      if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.getJSONSync === 'function') {
+        var stored = window.EmeraldIDBStorage.getJSONSync('emerald.auth.session');
+        if (stored && stored.token) return String(stored.token);
+      }
+    } catch (_) {}
+    return '';
+  }
+  function livePrefix(app) { return LIVE_PREFIX + app + '.'; }
+  function readLiveRawByKey(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
+  }
+  function liveEntryValid(app, live, now) {
+    if (!live || live.app !== app || !live.roomId || !live.token) return false;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(live.roomId)) || !/^[A-Za-z0-9_-]{16,128}$/.test(String(live.token))) return false;
+    var at = Number(live.at) || 0;
+    if (!at || now - at > LIVE_TTL_MS) return false;
+    if (live.auth) {
+      var tok = readAuthTokenSync();
+      if (tok && hashAuthToken(tok) !== live.auth) return false;
+    }
+    return true;
+  }
+  function readLiveEntry(app) {
+    var prefix = livePrefix(app);
+    var now = Date.now();
+    var best = null;
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (!key || key.indexOf(prefix) !== 0) continue;
+        var live = readLiveRawByKey(key);
+        if (!liveEntryValid(app, live, now)) continue;
+        if (!best || (Number(live.at) || 0) > (Number(best.at) || 0)) best = live;
+      }
+    } catch (_) {}
+    return best;
+  }
+  function removeLiveEntry(app, match) {
+    match = match || {};
+    var prefix = livePrefix(app);
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (key && key.indexOf(prefix) === 0) keys.push(key);
+      }
+      keys.forEach(function (key) {
+        var live = readLiveRawByKey(key);
+        var ok = false;
+        if (match.tabId && live && live.tabId === match.tabId) ok = true;
+        else if (match.roomId && live && live.roomId === match.roomId) ok = true;
+        else if (!match.tabId && !match.roomId && live && live.tabId === TAB_ID) ok = true;
+        if (ok) localStorage.removeItem(key);
+      });
+    } catch (_) {}
+  }
+  // Marks a tab that navigated away from an active room. It suppresses the
+  // cross-tab live-room auto-join for plain links in that same tab while a
+  // genuinely new tab (without the mark) still attaches to the live room.
+  function detachedKey(app) { return 'emerald.collab.detached.' + app; }
+  function hasDetachedMarker(app) {
+    try { return sessionStorage.getItem(detachedKey(app)) === '1'; } catch (_) { return false; }
+  }
+  function markDetached(app) {
+    try { sessionStorage.setItem(detachedKey(app), '1'); } catch (_) {}
+  }
+  function clearDetached(app) {
+    try { sessionStorage.removeItem(detachedKey(app)); } catch (_) {}
+  }
+
   function apiBaseFor(app) {
     if (window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES[app]) return window.EMERALD_COLLAB_BASES[app];
     var local = ['localhost', '127.0.0.1'].indexOf(location.hostname) !== -1;
@@ -177,10 +274,31 @@
       roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0, pointer: null,
       pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
       memberHistory: {}, leftMembers: {}, cursorEls: {}, lastPresenceKey: '',
-      suspended: false, suspendedDocId: '',
+      suspended: false, suspendedDocId: '', docId: '', liveAuth: '',
       els: {}
     };
     REG.active[app] = C;
+
+    function authFingerprint() {
+      return getAuthToken().then(function (tok) { return tok ? hashAuthToken(tok) : ''; });
+    }
+    function liveKey() { return livePrefix(app) + TAB_ID; }
+    function publishLive() {
+      if (!C.roomOpen || C.suspended || !C.roomId || !C.token) return;
+      try {
+        var auth = C.liveAuth;
+        if (!auth) {
+          var tok = readAuthTokenSync();
+          auth = tok ? hashAuthToken(tok) : '';
+        }
+        localStorage.setItem(liveKey(), JSON.stringify({
+          roomId: C.roomId, token: C.token, docId: C.docId || '', app: app,
+          tabId: TAB_ID, at: Date.now(), auth: auth
+        }));
+      } catch (_) {}
+    }
+    function clearLiveForTab() { removeLiveEntry(app, { tabId: TAB_ID }); }
+    function clearLiveForRoom(roomId) { if (roomId) removeLiveEntry(app, { roomId: roomId }); }
 
     function setOffline(on) {
       if (C.els.modal) C.els.modal.classList.toggle('ec-offline', !!on);
@@ -491,10 +609,14 @@
         C.roomId = res.roomId; C.token = res.token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.isOwner = true; C.role = 'edit'; C.permission = 'edit'; C.base = clone(state); C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.title = String(adapter.getTitle() || 'Untitled'); C.endedNotified = false;
         C.link = shareUrlFor(C.roomId, C.token);
         writeShareUrl(); setModalView('active'); renderShareModal();
+        C.docId = String(adapter.getDocId() || '');
+        clearDetached(app);
         try {
-          if (typeof adapter.onShareOpened === 'function') await adapter.onShareOpened({ isOwner: true, role: 'edit', title: C.title, docId: String(adapter.getDocId() || '') });
+          if (typeof adapter.onShareOpened === 'function') await adapter.onShareOpened({ isOwner: true, role: 'edit', title: C.title, docId: C.docId });
         } catch (_) {}
-        storeSession();
+        storeSession(C.docId);
+        try { C.liveAuth = await authFingerprint(); } catch (_) { C.liveAuth = ''; }
+        publishLive();
         applyRoleToAdapter();
         connect(); toast('Sharing started', 'success');
       } catch (err) {
@@ -567,6 +689,7 @@
         var profile = await loadScriptProfile();
         var res = await api('/api/collab/join', { method: 'POST', body: JSON.stringify({ roomId: roomId, token: token, app: app, profile: profile }) });
         C.roomId = roomId; C.token = token; C.roomOpen = true; C.suspended = false; C.suspendedDocId = ''; C.base = null; C.snapshotLoaded = false; C.everConnected = false; C.connectFailed = false; C.isOwner = !!res.isOwner; C.permission = res.permission || 'edit'; C.role = C.isOwner ? 'edit' : (res.permission === 'view' ? 'view' : 'edit'); C.title = res.title || 'Shared file'; C.endedNotified = false;
+        clearDetached(app);
         C.link = shareUrlFor(roomId, token);
         C.started = true; writeShareUrl();
         if (C.els.modal) { setModalView('active'); renderShareModal(); }
@@ -577,7 +700,10 @@
         // suspended room could not be matched to its file later.
         var joinedDocId = String(res.docId || '');
         if (!joinedDocId) { try { joinedDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
+        C.docId = joinedDocId;
         storeSession(joinedDocId);
+        try { C.liveAuth = await authFingerprint(); } catch (_) { C.liveAuth = ''; }
+        publishLive();
         applyRoleToAdapter();
         connect();
       } catch (err) {
@@ -588,6 +714,7 @@
         if (terminal) clearShareUrl();
         if (terminal) {
           C.suspended = false; C.suspendedDocId = '';
+          clearLiveForRoom(roomId);
           try { sessionStorage.removeItem(SESSION_KEY); if (roomId) localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
         }
         if (err.code === 'ended' || err.status === 410) { showEndedNotice('Sharing ended', 'Sharing has ended for this file. The link is no longer active.'); }
@@ -628,7 +755,7 @@
         if (ev.code === 4003) {
           var wasOwnerAuth = C.isOwner;
           toast('Sign in again to keep collaborating', 'error');
-          C.roomOpen = false; C.started = false; clearSession();
+          C.roomOpen = false; C.started = false; clearSession(); clearLiveForTab();
           showEndedNotice('Sign in again', 'Your sign-in expired, so live collaboration stopped in this tab. Sign in again and reopen the sharing link.');
           notifyEnded({ wasOwner: wasOwnerAuth, expired: true });
           return;
@@ -646,13 +773,15 @@
       C.reconnectTimer = setTimeout(connect, delay);
       updateShareButton();
     }
-    function resetEndedRoom() {
+    function resetEndedRoom(preserveRoomLive) {
+      var endedRoomId = C.roomId;
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false; C.snapshotLoaded = false; C.socket = null; C.stopping = false;
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
+      if (preserveRoomLive) clearLiveForTab(); else if (endedRoomId) clearLiveForRoom(endedRoomId); else clearLiveForTab();
       clearSession(); clearShareUrl();
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = []; C.self = null; C.selfId = null;
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
-      C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = '';
+      C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = '';
       C.els.overlay && (C.els.overlay.innerHTML = '');
       C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
       C.els.stop && (C.els.stop.disabled = false);
@@ -661,7 +790,7 @@
       updateShareButton(); updateFootStatus();
     }
     function handleRoomFull() {
-      resetEndedRoom();
+      resetEndedRoom(true);
       showEndedNotice('This file is full', 'There are already 20 people in this shared file. Ask the owner to make room or try again later.');
       notifyEnded({ wasOwner: false, roomFull: true });
     }
@@ -1049,8 +1178,10 @@
       }
     }
     function closeRoomLocally(who) {
+      var closingRoomId = C.roomId;
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false; clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
       C.stopping = false;
+      if (who === 'owner' && closingRoomId) clearLiveForRoom(closingRoomId); else clearLiveForTab();
       if (C.socket) { try { C.socket.onclose = null; C.socket.close(); } catch (_) {} C.socket = null; }
       clearSession(); clearShareUrl(); C.socket = null; C.snapshotLoaded = false; C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
@@ -1060,7 +1191,7 @@
       closeModal(); setOffline(false); updateShareButton(); updateFootStatus(); if (C.els.overlay) C.els.overlay.innerHTML = '';
       notifyParticipants();
       if (who === 'owner') {
-        C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false; C.suspended = false; C.suspendedDocId = '';
+        C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = '';
         C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
         if (typeof adapter.onEnded === 'function') { try { adapter.onEnded({ wasOwner: true, local: true }); } catch (_) {} }
         if (typeof adapter.setRole === 'function') { try { adapter.setRole('edit', { isOwner: false, local: true }); } catch (_) {} }
@@ -1075,7 +1206,7 @@
     C.isShared = function () { return !!C.roomOpen; };
     C.getRole = function () { return C.role; };
     C.canEdit = function () { return !C.roomOpen || C.role === 'edit'; };
-    C.getRoomInfo = function () { return { roomId: C.roomId, token: C.token, role: C.role, isOwner: C.isOwner, connected: C.connected, link: C.link, app: app }; };
+    C.getRoomInfo = function () { return { roomId: C.roomId, token: C.token, role: C.role, isOwner: C.isOwner, connected: C.connected, link: C.link, app: app, docId: C.docId || '' }; };
     C.disconnectLocal = function () { if (C.roomOpen) { try { C.socket && C.socket.close(1000, 'left'); } catch (_) {} closeRoomLocally('self'); } };
     // A deleted file must not stay shared: detach this tab, discard the local
     // session/pending queue/URL, close the server room for everyone, and never
@@ -1096,6 +1227,7 @@
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer); clearTimeout(C.syncTimer); clearTimeout(C.presenceFastTimer);
       C.reconnectTimer = null; C.presenceTimer = null; C.syncTimer = null; C.presenceFastTimer = null;
       C.stopping = false;
+      clearLiveForRoom(roomId);
       try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
       try { localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
       if (C.roomId && C.roomId !== roomId) { try { localStorage.removeItem(PENDING_KEY + '.' + C.roomId); } catch (_) {} }
@@ -1103,7 +1235,7 @@
       C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
       C.link = null; C.token = null; C.roomId = null; C.isOwner = false; C.permission = 'edit'; C.role = 'edit';
-      C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.snapshotLoaded = false;
+      C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.docId = ''; C.snapshotLoaded = false;
       C.self = null; C.selfId = null; C.version = 0; C.endedNotified = false; C.connecting = false;
       if (C.els.overlay) C.els.overlay.innerHTML = '';
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
@@ -1126,6 +1258,7 @@
       if (!C.roomOpen || C.suspended) return false;
       var docId = '';
       try { docId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
+      if (!docId) docId = String(C.docId || '');
       try { syncNow(); flushPending(); } catch (_) {}
       var started = Date.now();
       while (C.connected && C.pending.length && Date.now() - started < 800) await new Promise(function (r) { setTimeout(r, 50); });
@@ -1136,7 +1269,7 @@
       C.snapshotLoaded = false; C.base = null; C.users = {}; C.members = []; C.self = null; C.selfId = null;
       C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
       if (C.els.overlay) C.els.overlay.innerHTML = '';
-      savePending(); storeSession(); clearShareUrl();
+      savePending(); storeSession(); clearShareUrl(); clearLiveForTab();
       notifyParticipants(); closeModal(); setOffline(false);
       updateShareButton(); updateFootStatus();
       if (typeof adapter.setRole === 'function') { try { adapter.setRole('edit', { local: true, suspended: true }); } catch (_) {} }
@@ -1161,7 +1294,19 @@
       var id = String(docId == null ? '' : docId);
       if (!id) return false;
       var info = suspendedInfo();
-      if (!info) return false;
+      if (!info) {
+        var live = readLiveEntry(app);
+        if (live && String(live.docId || '') === id) {
+          var liveFp = '';
+          try { liveFp = await authFingerprint(); } catch (_) {}
+          if (live.auth && liveFp && live.auth !== liveFp) return false;
+          C._resuming = true;
+          try { await joinRoom(live.roomId, live.token, false); }
+          finally { C._resuming = false; }
+          return !!C.roomOpen;
+        }
+        return false;
+      }
       if (info.docId !== id) {
         var saved = loadSession();
         if (saved && saved.v === SESSION_VERSION) return false;
@@ -1203,27 +1348,65 @@
       if (fromHash && fromHash.roomId && fromHash.token) {
         setTimeout(function () { joinRoom(fromHash.roomId, fromHash.token, true); }, 0);
       } else {
-        // Only an explicit ?shared=/legacy share link reconnects on page load.
-        // A normal link must stay on the welcome/home screen even if this tab
-        // still remembers a shared room from before (for example a duplicated
-        // tab or navigating back to /notes). Detach that remembered room and
-        // keep it suspended so opening its file later can resume live sync.
-        var saved = loadSession();
-        if (saved && saved.roomId && saved.token && !saved.suspended) {
-          C.roomId = saved.roomId; C.token = saved.token;
-          C.suspended = true; C.suspendedDocId = saved.docId || '';
-          C.link = shareUrlFor(saved.roomId, saved.token);
-          storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0);
+        var live = hasDetachedMarker(app) ? null : readLiveEntry(app);
+        if (live) {
+          // Another tab in this browser profile has a live room open. Attach
+          // this tab to that room (rather than treating the synced local copy
+          // as an ordinary file) once the app adapter is mounted.
+          setTimeout(function () {
+            var tries = 0;
+            (function attach() {
+              if (REG.active[app] !== C) {
+                if (++tries > 120) return;
+                setTimeout(attach, 50);
+                return;
+              }
+              var cur = readLiveEntry(app);
+              if (!cur) {
+                // The other tab closed or navigated away before we attached.
+                // Leave the app in its normal welcome state.
+                try { if (typeof adapter.onEnded === 'function') adapter.onEnded({ wasOwner: false, joinFailed: true, liveGone: true }); } catch (_) {}
+                return;
+              }
+              if (C.roomOpen || C.connecting) return;
+              authFingerprint().then(function (fp) {
+                if (cur.auth && fp && cur.auth !== fp) {
+                  // The live room belongs to a different signed-in account in
+                  // this browser profile. Do not attach to it; restore the
+                  // app's normal welcome/list state for this account.
+                  try { if (typeof adapter.onEnded === 'function') adapter.onEnded({ wasOwner: false, joinFailed: true, authMismatch: true }); } catch (_) {}
+                  return;
+                }
+                if (C.roomOpen || C.connecting) return;
+                joinRoom(cur.roomId, cur.token, false);
+              });
+            })();
+          }, 0);
+        } else {
+          // Only an explicit ?shared=/legacy share link (or a live room in
+          // another tab) reconnects on page load. A normal same-tab link must
+          // stay on the welcome/home screen even if this tab still remembers a
+          // shared room from before (for example navigating back to /notes).
+          // Detach that remembered room and keep it suspended so opening its
+          // file later can resume live sync.
+          var saved = loadSession();
+          if (saved && saved.roomId && saved.token && !saved.suspended) {
+            C.roomId = saved.roomId; C.token = saved.token;
+            C.suspended = true; C.suspendedDocId = saved.docId || '';
+            C.link = shareUrlFor(saved.roomId, saved.token);
+            storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0);
+          }
         }
       }
       setInterval(function () { if (C.roomOpen) { scheduleSync(); speedPresence(); } }, 900);
+      setInterval(function () { if (C.roomOpen && !C.suspended) publishLive(); }, 5000);
       setInterval(function () { if (C.roomOpen && C.users && Object.keys(C.users).length) scheduleOverlay(); }, 220);
       window.addEventListener('scroll', scheduleOverlay, true);
       window.addEventListener('resize', scheduleOverlay);
       document.addEventListener('mousemove', function (e) { updateCursorHover(e.clientX, e.clientY); }, { passive: true });
       document.addEventListener('mouseleave', function () { clearCursorHover(); });
       window.addEventListener('blur', function () { clearCursorHover(); });
-      document.addEventListener('visibilitychange', function () { sendPresence(true); refreshPresenceUi(); if (!document.hidden && C.roomOpen && !C.connected) connect(); });
+      document.addEventListener('visibilitychange', function () { sendPresence(true); refreshPresenceUi(); if (!document.hidden) { if (C.roomOpen) publishLive(); if (C.roomOpen && !C.connected) connect(); } });
       window.addEventListener('blur', function () { sendPresence(true); refreshPresenceUi(); });
       window.addEventListener('focus', function () { sendPresence(true); refreshPresenceUi(); if (C.roomOpen && !C.connected) connect(); });
       function persistNow() {
@@ -1232,6 +1415,15 @@
       }
       window.addEventListener('pagehide', persistNow);
       window.addEventListener('beforeunload', persistNow);
+      function releaseLiveOnUnload() {
+        if (C.roomOpen && !C.suspended) markDetached(app);
+        clearLiveForTab();
+      }
+      window.addEventListener('pagehide', releaseLiveOnUnload);
+      window.addEventListener('beforeunload', releaseLiveOnUnload);
+      window.addEventListener('pageshow', function () {
+        if (C.roomOpen && !C.suspended) { clearDetached(app); publishLive(); }
+      });
       document.addEventListener('visibilitychange', function () { if (document.hidden) persistNow(); });
       window.addEventListener('emerald-auth-changed', function () {
         // A link opened while signed out keeps its ?shared= query; retry the
@@ -1260,10 +1452,11 @@
         if (q) { var d = decodeShareId(q); if (d && (!expected || d.prefix === expected)) return true; }
       } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
+      if (!hasDetachedMarker(app) && readLiveEntry(app)) return true;
       // A remembered session is not intent to open the shared file. Without
-      // ?shared= (or a legacy share hash) the app keeps its normal welcome or
-      // ?owned= startup; the suspended room can still resume when its file is
-      // opened from the app.
+      // ?shared= (or a legacy share hash, or a live room in another tab) the
+      // app keeps its normal welcome or ?owned= startup; the suspended room
+      // can still resume when its file is opened from the app.
       return false;
     },
     _diffState: diffState
