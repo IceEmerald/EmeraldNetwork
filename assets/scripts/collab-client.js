@@ -1151,9 +1151,22 @@
     function boot() {
       injectUI();
       var fromHash = parseLink();
-      var saved = fromHash || loadSession();
-      // Suspended sessions stay in storage until the user reopens that file.
-      if (saved && (fromHash || !saved.suspended)) setTimeout(function () { joinRoom(saved.roomId, saved.token, !!fromHash); }, 0);
+      if (fromHash && fromHash.roomId && fromHash.token) {
+        setTimeout(function () { joinRoom(fromHash.roomId, fromHash.token, true); }, 0);
+      } else {
+        // Only an explicit ?shared=/legacy share link reconnects on page load.
+        // A normal link must stay on the welcome/home screen even if this tab
+        // still remembers a shared room from before (for example a duplicated
+        // tab or navigating back to /notes). Detach that remembered room and
+        // keep it suspended so opening its file later can resume live sync.
+        var saved = loadSession();
+        if (saved && saved.roomId && saved.token && !saved.suspended) {
+          C.roomId = saved.roomId; C.token = saved.token;
+          C.suspended = true; C.suspendedDocId = saved.docId || '';
+          C.link = shareUrlFor(saved.roomId, saved.token);
+          storeSession();
+        }
+      }
       setInterval(function () { if (C.roomOpen) { scheduleSync(); speedPresence(); } }, 900);
       setInterval(function () { if (C.roomOpen && C.users && Object.keys(C.users).length) scheduleOverlay(); }, 220);
       window.addEventListener('scroll', scheduleOverlay, true);
@@ -1198,13 +1211,10 @@
         if (q) { var d = decodeShareId(q); if (d && (!expected || d.prefix === expected)) return true; }
       } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
-      // A suspended session still counts as an active share only for its own
-      // file; it must not pin the address bar while another file is open.
-      if (a && a.suspended) return false;
-      try {
-        var saved = JSON.parse(sessionStorage.getItem('emerald.collab.session.' + app) || 'null');
-        if (saved && saved.roomId && !saved.suspended) return true;
-      } catch (_) {}
+      // A remembered session is not intent to open the shared file. Without
+      // ?shared= (or a legacy share hash) the app keeps its normal welcome or
+      // ?owned= startup; the suspended room can still resume when its file is
+      // opened from the app.
       return false;
     },
     _diffState: diffState
