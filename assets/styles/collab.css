@@ -170,12 +170,8 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 .ec-people-list { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow: auto; }
 .ec-person { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; }
 .ec-person:hover { background: rgba(108, 117, 125, .08); }
-.ec-avatar { position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; overflow: visible; }
+.ec-avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; overflow: hidden; }
 .ec-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.ec-online { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: #2fb45f; }
-.ec-person.is-active .ec-online { background: #2fb45f; }
-.ec-person.is-watching .ec-online { background: #e8a000; }
-.ec-person.is-left .ec-online { background: #e53935; }
 .ec-person.is-left { opacity: .65; }
 .ec-person.is-left .ec-person-name { color: rgba(44, 62, 80, .7); }
 .ec-person-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; color: rgba(44, 62, 80, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

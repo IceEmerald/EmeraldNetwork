@@ -631,29 +631,9 @@
         try { adapter.onParticipants(list); } catch (e) { log('onParticipants failed', e); }
       }
     }
-    function memberState(m) {
-      if (!m) return 'left';
-      if (C.leftMembers && m.id && C.leftMembers[m.id]) return 'left';
-      if (m.role !== 'edit') return 'watching';
-      var isMe = !!(C.self && m.id === C.self.id);
-      if (isMe) {
-        if (!pageFocused()) return 'watching';
-        var mine = null;
-        try { mine = typeof adapter.getPresence === 'function' ? adapter.getPresence() : null; } catch (_) { mine = null; }
-        if (!mine || mine.viewing) return 'watching';
-        return 'active';
-      }
-      var active = false;
-      Object.keys(C.users).forEach(function (k) {
-        var u = C.users[k];
-        if (!u) return;
-        if ((u.accountId || u.id) === m.id && u.presence && !u.presence.viewing) active = true;
-      });
-      return active ? 'active' : 'watching';
-    }
     function presenceStateKey() {
       var parts = [];
-      (C.members || []).forEach(function (m) { if (m && m.id) parts.push(m.id + ':' + memberState(m)); });
+      (C.members || []).forEach(function (m) { if (m && m.id) parts.push(m.id); });
       Object.keys(C.leftMembers || {}).forEach(function (id) { parts.push('L' + id); });
       return parts.join('|');
     }
@@ -700,11 +680,10 @@
       C.els.peopleCount.textContent = '';
       C.els.people.innerHTML = rows.map(function (m) {
         var isMe = C.self && m.id === C.self.id;
-        var st = memberState(m);
+        var isLeft = !!(C.leftMembers && m.id && C.leftMembers[m.id]);
         var initial = (m.name || '?').trim().charAt(0).toUpperCase();
         var avatar = m.photo ? '<img src="' + esc(m.photo) + '" alt="">' : esc(initial);
-        var stateText = st === 'active' ? 'Active on this page' : st === 'watching' ? 'Watching only' : 'Left';
-        return '<div class="ec-person is-' + st + '" data-state="' + st + '"><span class="ec-avatar" style="background:' + esc(m.color || '#239a4d') + '">' + avatar + '<i class="ec-online" title="' + stateText + '" aria-label="' + stateText + '"></i></span><span class="ec-person-name">' + esc(m.name) + (isMe ? ' <em>(you)</em>' : '') + '</span><span class="ec-role-pill' + (m.role === 'edit' ? ' edit' : '') + '">' + (m.isOwner ? 'Owner' : m.role === 'edit' ? 'Can edit' : 'Can view') + '</span></div>';
+        return '<div class="ec-person' + (isLeft ? ' is-left' : '') + '"><span class="ec-avatar" style="background:' + esc(m.color || '#239a4d') + '">' + avatar + '</span><span class="ec-person-name">' + esc(m.name) + (isMe ? ' <em>(you)</em>' : '') + '</span><span class="ec-role-pill' + (m.role === 'edit' ? ' edit' : '') + '">' + (m.isOwner ? 'Owner' : m.role === 'edit' ? 'Can edit' : 'Can view') + '</span></div>';
       }).join('') || '<p class="ec-empty">No one else is here yet.</p>';
       updateSyncNote();
       updateFootStatus();
