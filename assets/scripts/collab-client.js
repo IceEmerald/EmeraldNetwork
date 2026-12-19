@@ -13,6 +13,9 @@
   var REG = window.__EmeraldCollab = window.__EmeraldCollab || { active: {} };
 
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function newMap() { return Object.create(null); }
+  function unsafeKey(k) { return k === '__proto__' || k === 'constructor' || k === 'prototype'; }
+  function safeKey(k) { return typeof k === 'string' && k !== '' && !unsafeKey(k); }
   function clone(v) { try { return structuredClone(v); } catch (_) { return JSON.parse(JSON.stringify(v)); } }
   function uid(n) {
     var a = new Uint8Array(n || 12); crypto.getRandomValues(a);
@@ -22,19 +25,30 @@
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function getPath(root, path) {
+    if (typeof path !== 'string' || !path) return undefined;
     var p = path.split('.'), n = root;
-    for (var i = 0; i < p.length; i++) { if (!isObj(n)) return undefined; n = n[p[i]]; }
+    for (var i = 0; i < p.length; i++) {
+      if (!isObj(n) || unsafeKey(p[i])) return undefined;
+      n = n[p[i]];
+    }
     return n;
   }
   function setPath(root, path, value, remove) {
+    if (typeof path !== 'string' || !path) return;
     var p = path.split('.'), n = root;
     for (var i = 0; i < p.length - 1; i++) {
-      if (!isObj(n)) return;
-      if (!Object.prototype.hasOwnProperty.call(n, p[i]) || !isObj(n[p[i]])) { if (remove) return; n[p[i]] = {}; }
+      if (!isObj(n) || unsafeKey(p[i])) return;
+      if (!Object.prototype.hasOwnProperty.call(n, p[i]) || !isObj(n[p[i]])) {
+        if (remove) return;
+        // defineProperty keeps "__proto__" from reaching the prototype setter.
+        Object.defineProperty(n, p[i], { value: {}, writable: true, enumerable: true, configurable: true });
+      }
       n = n[p[i]];
     }
-    if (!isObj(n)) return;
-    if (remove) delete n[p[p.length - 1]]; else n[p[p.length - 1]] = value;
+    var last = p[p.length - 1];
+    if (!isObj(n) || unsafeKey(last)) return;
+    if (remove) delete n[last];
+    else Object.defineProperty(n, last, { value: value, writable: true, enumerable: true, configurable: true });
   }
   function applyOpsToState(state, ops) {
     if (!isObj(state)) return state;
@@ -46,7 +60,7 @@
     if (depth > 18) return out;
     var bothObj = isObj(base) && isObj(curr);
     if (bothObj) {
-      var keys = {};
+      var keys = newMap();
       Object.keys(base).forEach(function (k) { keys[k] = 1; });
       Object.keys(curr).forEach(function (k) { keys[k] = 1; });
       Object.keys(keys).forEach(function (k) {
@@ -387,12 +401,12 @@
     var C = {
       adapter: adapter, app: app, apiBase: apiBase,
       roomId: null, token: null, link: null, socket: null, connected: false, connecting: false,
-      role: 'view', isOwner: false, permission: 'edit', title: '', self: null, members: [], users: {}, selfId: null,
+      role: 'view', isOwner: false, permission: 'edit', title: '', self: null, members: [], users: newMap(), selfId: null,
       base: null, snapshotLoaded: false, pending: [], pendingIds: new Set(), opSeq: 0, version: 0,
       syncTimer: null, presenceTimer: null, reconnectTimer: null, reconnectAttempt: 0, presenceFastTimer: null,
       roomOpen: false, modalOpen: false, closedByUser: false, started: false, everConnected: false, connectFailed: false, lastPresenceSent: '', lastCursorKey: '', overlayFrame: 0, pointer: null,
-      pendingByRoom: {}, remoteQueue: [], localVersions: {}, stopping: false, endedNotified: false,
-      memberHistory: {}, leftMembers: {}, cursorEls: {}, lastPresenceKey: '',
+      pendingByRoom: newMap(), remoteQueue: [], localVersions: newMap(), stopping: false, endedNotified: false,
+      memberHistory: newMap(), leftMembers: newMap(), cursorEls: newMap(), lastPresenceKey: '',
       suspended: false, suspendedDocId: '', suspendedTitle: '', docId: '', localDocId: '', liveAuth: '',
       els: {}
     };
@@ -645,9 +659,9 @@
     }
     function applyMembersList(list, keepLeft) {
       list = Array.isArray(list) ? list : [];
-      var present = {};
-      list.forEach(function (m) { if (m && m.id) present[m.id] = m; });
-      if (!keepLeft) C.leftMembers = {};
+      var present = newMap();
+      list.forEach(function (m) { if (m && safeKey(m.id)) present[m.id] = m; });
+      if (!keepLeft) C.leftMembers = newMap();
       Object.keys(C.memberHistory || {}).forEach(function (id) {
         if (!present[id] && !C.leftMembers[id]) {
           C.leftMembers[id] = Object.assign({}, C.memberHistory[id], { leftAt: Date.now() });
@@ -671,7 +685,7 @@
       if (C.els.leave) C.els.leave.hidden = C.isOwner;
       if (C.els.copy) C.els.copy.hidden = !C.link;
       var current = (C.members || []).slice();
-      var currentIds = {};
+      var currentIds = newMap();
       current.forEach(function (m) { if (m && m.id) currentIds[m.id] = 1; });
       var left = Object.keys(C.leftMembers || {}).filter(function (id) { return !currentIds[id]; })
         .map(function (id) { return C.leftMembers[id]; })
@@ -906,8 +920,8 @@
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer);
       if (preserveRoomLive) clearLiveForTab(); else if (endedRoomId) clearLiveForRoom(endedRoomId); else clearLiveForTab();
       clearSession(); clearShareUrl();
-      C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = []; C.self = null; C.selfId = null;
-      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
+      C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = newMap(); C.users = newMap(); C.members = []; C.self = null; C.selfId = null;
+      C.memberHistory = newMap(); C.leftMembers = newMap(); C.lastPresenceKey = ''; C.cursorEls = newMap();
       C.link = null; C.roomId = null; C.token = null; C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.suspendedTitle = ''; C.docId = ''; C.localDocId = '';
       C.els.overlay && (C.els.overlay.innerHTML = '');
       C.els.startBtn && (C.els.startBtn.disabled = false, C.els.startBtn.textContent = 'Start sharing');
@@ -949,14 +963,21 @@
         case 'permission': C.permission = msg.permission; renderShareModal(); break;
         case 'members': applyMembersList(msg.members, true); break;
         case 'presence': onPresence(msg); break;
-        case 'joined': if (msg.user) { C.users[msg.user.connId] = msg.user; scheduleOverlay(); } break;
-        case 'left': delete C.users[msg.connId]; C.users = filterUsers(C.users); scheduleOverlay(); break;
+        case 'joined':
+          if (msg.user && safeKey(msg.user.connId)) C.users[msg.user.connId] = msg.user;
+          scheduleOverlay();
+          break;
+        case 'left':
+          if (safeKey(msg.connId)) delete C.users[msg.connId];
+          C.users = filterUsers(C.users);
+          scheduleOverlay();
+          break;
         case 'ended': handleRemoteEnded(); break;
         case 'pong': break;
         default: break;
       }
     }
-    function filterUsers(u) { var out = {}; Object.keys(u).forEach(function (k) { if (u[k] && (u[k].accountId || u[k].id) && k !== C.selfId) out[k] = u[k]; }); return out; }
+    function filterUsers(u) { var out = newMap(); Object.keys(u).forEach(function (k) { if (safeKey(k) && u[k] && (u[k].accountId || u[k].id) && k !== C.selfId) out[k] = u[k]; }); return out; }
 
     function onWelcome(msg) {
       var wasReconnect = C.snapshotLoaded;
@@ -967,9 +988,9 @@
       // reconnecting snapshot merges saved pending operations.
       if (wasReconnect && C.role === 'edit' && isObj(C.base)) { try { syncNow(); } catch (_) {} }
       C.self = msg.self || null; C.selfId = msg.self ? msg.self.connId : null;
-      C.users = {};
+      C.users = newMap();
       (msg.presence || []).forEach(function (p) {
-        if (p && p.connId !== C.selfId) { p.accountId = p.accountId || p.id || ''; C.users[p.connId] = p; }
+        if (p && safeKey(p.connId) && p.connId !== C.selfId) { p.accountId = p.accountId || p.id || ''; C.users[p.connId] = p; }
       });
       applyMembersList(msg.members, !!wasReconnect);
       C.els.overlay && scheduleOverlay();
@@ -977,7 +998,7 @@
       if (C.role !== 'edit') { C.pending = []; C.pendingIds.clear(); savePending(); }
       var pending = C.role === 'edit' ? loadPending() : [];
       C.pending = pending.map(function (p) { p.sent = false; return p; }); C.pendingIds = new Set(C.pending.map(function (p) { return p.opId; }));
-      C.remoteQueue = []; C.localVersions = {}; C.stopping = false;
+      C.remoteQueue = []; C.localVersions = newMap(); C.stopping = false;
       if (!wasReconnect && typeof adapter.applySnapshot === 'function') {
         var mergedInitial = clone(serverState);
         applyOpsToState(mergedInitial, C.pending);
@@ -1009,7 +1030,7 @@
       var prev = C.role; C.role = msg.role === 'edit' ? 'edit' : 'view'; C.isOwner = !!msg.isOwner;
       if (typeof msg.version === 'number' && msg.version > C.version) C.version = msg.version;
       if (prev === 'edit' && C.role === 'view') {
-        C.pending = []; C.pendingIds.clear(); C.localVersions = {}; C.remoteQueue = []; savePending();
+        C.pending = []; C.pendingIds.clear(); C.localVersions = newMap(); C.remoteQueue = []; savePending();
         if (isObj(msg.state)) {
           C.base = clone(msg.state);
           try { adapter.applySnapshot(clone(msg.state), { initial: false, roleChanged: true, role: C.role, isOwner: C.isOwner }); } catch (_) {}
@@ -1074,7 +1095,7 @@
       // client to the authoritative room state. A single bad op leaves other
       // pending edits / the local document intact.
       if (isObj(msg.state) && (msg.code === 'read-only' || msg.code === 'file-too-large')) {
-        C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {};
+        C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = newMap();
         C.base = clone(msg.state);
         if (typeof msg.version === 'number' && msg.version > C.version) C.version = msg.version;
         savePending();
@@ -1108,7 +1129,7 @@
       if (!ops.length) return;
       syncNow();
       if (C.pending.length) { C.remoteQueue.push(msg); return; }
-      var pendingPaths = {}; C.pending.forEach(function (p) { pendingPaths[p.path] = 1; });
+      var pendingPaths = newMap(); C.pending.forEach(function (p) { pendingPaths[p.path] = 1; });
       var merged = clone(isObj(C.base) ? C.base : {});
       applyOpsToState(merged, ops);
       C.base = merged;
@@ -1137,10 +1158,16 @@
       refreshPresenceUi();
     }
     function onPresence(msg) {
-      if (!msg || msg.from === C.selfId) return;
-      if (!C.users[msg.from]) C.users[msg.from] = { connId: msg.from, accountId: msg.accountId || (msg.user && msg.user.id) || '', name: msg.user && msg.user.name || '', photo: msg.user && msg.user.photo || '', color: msg.user && msg.user.color || '#2563eb', role: msg.user && msg.user.role || 'view' };
-      else if (msg.user) { C.users[msg.from].name = msg.user.name; C.users[msg.from].photo = msg.user.photo || ''; C.users[msg.from].color = msg.user.color; C.users[msg.from].role = msg.user.role; if (msg.accountId) C.users[msg.from].accountId = msg.accountId; }
-      if (msg.data === null) delete C.users[msg.from].presence; else C.users[msg.from].presence = msg.data;
+      if (!msg || !safeKey(msg.from) || msg.from === C.selfId) return;
+      var u = C.users[msg.from];
+      if (!u) {
+        u = { connId: msg.from, accountId: msg.accountId || (msg.user && msg.user.id) || '', name: msg.user && msg.user.name || '', photo: msg.user && msg.user.photo || '', color: msg.user && msg.user.color || '#2563eb', role: msg.user && msg.user.role || 'view' };
+        C.users[msg.from] = u;
+      } else if (msg.user) {
+        u.name = msg.user.name; u.photo = msg.user.photo || ''; u.color = msg.user.color; u.role = msg.user.role;
+        if (msg.accountId) u.accountId = msg.accountId;
+      }
+      if (msg.data === null) delete u.presence; else u.presence = msg.data;
       refreshPresenceUi();
       scheduleOverlay();
     }
@@ -1175,9 +1202,9 @@
     var CURSOR_PAD_X = 8, CURSOR_PAD_Y = 4;
     function renderOverlay() {
       var el = C.els.overlay; if (!el) return;
-      if (!C.roomOpen) { el.innerHTML = ''; C.cursorEls = {}; return; }
+      if (!C.roomOpen) { el.innerHTML = ''; C.cursorEls = newMap(); return; }
       var list = Object.keys(C.users).map(function (k) { return C.users[k]; }).filter(function (u) { return u && u.presence && (u.accountId || u.id) && u.connId !== C.selfId; });
-      var seen = {};
+      var seen = newMap();
       list.forEach(function (u) {
         var key = u.connId || u.accountId || u.id;
         var node = C.cursorEls[key];
@@ -1256,7 +1283,7 @@
     function requestStop() {
       if (!C.isOwner || !C.roomId) return;
       var selfId = C.self && C.self.id;
-      var otherIds = {};
+      var otherIds = newMap();
       (C.members || []).forEach(function (m) { if (m && m.id && m.id !== selfId) otherIds[m.id] = 1; });
       var others = Object.keys(otherIds).length;
       var risky = others > 0;
@@ -1310,8 +1337,8 @@
       C.stopping = false;
       if ((who === 'owner' || who === 'leave') && closingRoomId) clearLiveForRoom(closingRoomId); else clearLiveForTab();
       if (C.socket) { try { C.socket.onclose = null; C.socket.close(); } catch (_) {} C.socket = null; }
-      clearSession(); clearShareUrl(); C.socket = null; C.snapshotLoaded = false; C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
-      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
+      clearSession(); clearShareUrl(); C.socket = null; C.snapshotLoaded = false; C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = newMap(); C.users = newMap(); C.members = [];
+      C.memberHistory = newMap(); C.leftMembers = newMap(); C.lastPresenceKey = ''; C.cursorEls = newMap();
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
       C.els.stop && (C.els.stop.disabled = false);
       C.self = null; C.selfId = null;
@@ -1385,8 +1412,8 @@
       try { localStorage.removeItem(PENDING_KEY + '.' + roomId); } catch (_) {}
       if (C.roomId && C.roomId !== roomId) { try { localStorage.removeItem(PENDING_KEY + '.' + C.roomId); } catch (_) {} }
       clearShareUrl();
-      C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = {}; C.users = {}; C.members = [];
-      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
+      C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = newMap(); C.users = newMap(); C.members = [];
+      C.memberHistory = newMap(); C.leftMembers = newMap(); C.lastPresenceKey = ''; C.cursorEls = newMap();
       C.link = null; C.token = null; C.roomId = null; C.isOwner = false; C.permission = 'edit'; C.role = 'edit';
       C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.suspendedTitle = ''; C.docId = ''; C.localDocId = ''; C.snapshotLoaded = false;
       C.self = null; C.selfId = null; C.version = 0; C.endedNotified = false; C.connecting = false;
@@ -1421,8 +1448,8 @@
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false;
       clearTimeout(C.reconnectTimer); clearTimeout(C.presenceTimer); clearTimeout(C.syncTimer); clearTimeout(C.presenceFastTimer);
       if (C.socket) { try { C.socket.onclose = null; C.socket.close(1000, 'left-file'); } catch (_) {} C.socket = null; }
-      C.snapshotLoaded = false; C.base = null; C.users = {}; C.members = []; C.self = null; C.selfId = null;
-      C.memberHistory = {}; C.leftMembers = {}; C.lastPresenceKey = ''; C.cursorEls = {};
+      C.snapshotLoaded = false; C.base = null; C.users = newMap(); C.members = []; C.self = null; C.selfId = null;
+      C.memberHistory = newMap(); C.leftMembers = newMap(); C.lastPresenceKey = ''; C.cursorEls = newMap();
       if (C.els.overlay) C.els.overlay.innerHTML = '';
       savePending(); storeSession(); clearShareUrl();
       // Advertise the suspended room with a tab-scoped live entry so sibling
