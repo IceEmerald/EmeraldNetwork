@@ -3380,6 +3380,23 @@ function startAutosaveSnapshots() {
     return idb && idb.isReady && idb.isReady();
   }
 
+  function currentPageLayout() {
+    var portraitNow = curPageW <= curPageH;
+    var wrapperEl = $(PAGES_WRAPPER_ID);
+    return {
+      pageSize: {
+        w: portraitNow ? curPageW : curPageH,
+        h: portraitNow ? curPageH : curPageW,
+        portrait: portraitNow,
+      },
+      pageMargins: {
+        top: pageMargins.top, right: pageMargins.right,
+        bottom: pageMargins.bottom, left: pageMargins.left,
+      },
+      pageBg: wrapperEl ? wrapperEl.style.getPropertyValue("--paper-bg").trim() : "",
+    };
+  }
+
   function serialize() {
     var pages = getPages();
     var combined = document.createElement("div");
@@ -3410,19 +3427,10 @@ function startAutosaveSnapshots() {
     // page size/margins, shrinking/clipping fixed-size content such as
     // imported PDF pages. Stored in the inverse of applyDocPageSize's
     // convention so the current dimensions are reproduced exactly.
-    var portraitNow = curPageW <= curPageH;
-    out.pageSize = {
-      w: portraitNow ? curPageW : curPageH,
-      h: portraitNow ? curPageH : curPageW,
-      portrait: portraitNow,
-    };
-    out.pageMargins = {
-      top: pageMargins.top, right: pageMargins.right,
-      bottom: pageMargins.bottom, left: pageMargins.left,
-    };
-    var wrapperEl = $(PAGES_WRAPPER_ID);
-    var bgVal = wrapperEl ? wrapperEl.style.getPropertyValue("--paper-bg").trim() : "";
-    if (bgVal) out.pageBg = bgVal;
+    var layoutNow = currentPageLayout();
+    out.pageSize = layoutNow.pageSize;
+    out.pageMargins = layoutNow.pageMargins;
+    if (layoutNow.pageBg) out.pageBg = layoutNow.pageBg;
     return out;
   }
 
@@ -3867,6 +3875,12 @@ function startAutosaveSnapshots() {
 
   function docsCollab() {
     try { return window.__ecDocsCollab || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive("docs")) || null; } catch (_) { return null; }
+  }
+  function refreshDocsCollab() {
+    try {
+      var c = docsCollab();
+      if (c && c.isShared && c.isShared() && c.refresh) c.refresh();
+    } catch (_) {}
   }
   function ecDocsSharedActive() {
     var c = docsCollab();
@@ -9377,6 +9391,7 @@ function startAutosaveSnapshots() {
     saveMargins();
     schedulePaginate();
     scheduleAutosave();
+    refreshDocsCollab();
     updatePresetActive();
 
     $("marginTop").value = (v.top / 37.8).toFixed(2);
@@ -9393,6 +9408,7 @@ function startAutosaveSnapshots() {
     pageMargins[side] = px;
     applyPageMargins();
     buildRulerTicks();
+    refreshDocsCollab();
     updatePresetActive();
     updateMarginPreview();
   }
@@ -10483,6 +10499,7 @@ function startAutosaveSnapshots() {
     syncPageSizeUI();
     schedulePaginate();
     scheduleAutosave();
+    refreshDocsCollab();
     toast(isLandscape ? "Portrait" : "Landscape", "success");
   }
 
@@ -10492,7 +10509,9 @@ function startAutosaveSnapshots() {
       var w = pages[0].style.width;
       var h = pages[0].style.height;
       for (var name in PAGE_SIZES) {
-        if (PAGE_SIZES[name].w + "px" === w && PAGE_SIZES[name].h + "px" === h) {
+        var dim = PAGE_SIZES[name];
+        if ((dim.w + "px" === w && dim.h + "px" === h) ||
+            (dim.h + "px" === w && dim.w + "px" === h)) {
           currentPageSizeName = name;
           break;
         }
@@ -10520,6 +10539,7 @@ function startAutosaveSnapshots() {
     syncPageSizeUI();
     schedulePaginate();
     scheduleAutosave();
+    refreshDocsCollab();
     toast("Page size: " + name, "success");
   }
 
@@ -14474,7 +14494,15 @@ function startAutosaveSnapshots() {
         blocks[g.id] = { tag: g.tag, html: g.html, attrs: g.attrs };
         order.push(g.id);
       });
-      return { title: currentTitle || 'Untitled Document', blocks: blocks, order: order };
+      var layout = currentPageLayout();
+      return {
+        title: currentTitle || 'Untitled Document',
+        blocks: blocks,
+        order: order,
+        pageSize: layout.pageSize,
+        pageMargins: layout.pageMargins,
+        pageBg: layout.pageBg,
+      };
     }
     function makeBlockEl(spec, id) {
       var tag = (spec && spec.tag) || 'p';
@@ -14494,7 +14522,10 @@ function startAutosaveSnapshots() {
       var data = { title: state.title || 'Untitled Document', content: combined.innerHTML };
       try {
         var cur = serialize();
-        ['pageSize', 'pageMargins', 'pageBg', 'watermark', 'header', 'footer', 'footnotes', 'endnotes', 'comments', 'drawings', 'theme'].forEach(function (k) { if (cur[k] !== undefined) data[k] = cur[k]; });
+        ['pageSize', 'pageMargins', 'pageBg', 'watermark', 'header', 'footer', 'footnotes', 'endnotes', 'comments', 'drawings', 'theme'].forEach(function (k) {
+          if (state && Object.prototype.hasOwnProperty.call(state, k) && state[k] !== undefined) data[k] = state[k];
+          else if (cur[k] !== undefined) data[k] = cur[k];
+        });
       } catch (_) {}
       return data;
     }
@@ -14511,6 +14542,39 @@ function startAutosaveSnapshots() {
       if (active) { try { start = el.selectionStart; end = el.selectionEnd; } catch (_) {} }
       el.value = currentTitle;
       if (active && start != null) { try { el.setSelectionRange(Math.min(start, currentTitle.length), Math.min(end, currentTitle.length)); } catch (_) {} }
+    }
+    function layoutForState(state) {
+      var local = currentPageLayout();
+      var out = { pageSize: local.pageSize, pageMargins: local.pageMargins, pageBg: local.pageBg };
+      if (!state) return out;
+      if (Object.prototype.hasOwnProperty.call(state, 'pageSize') && state.pageSize && typeof state.pageSize === 'object') {
+        var ps = state.pageSize;
+        out.pageSize = {
+          w: Math.round(Number(ps.w)) || local.pageSize.w,
+          h: Math.round(Number(ps.h)) || local.pageSize.h,
+          portrait: ps.portrait !== false,
+        };
+      }
+      if (Object.prototype.hasOwnProperty.call(state, 'pageMargins') && state.pageMargins && typeof state.pageMargins === 'object') {
+        var pm = state.pageMargins;
+        if (typeof pm.top === 'number' && typeof pm.right === 'number' &&
+            typeof pm.bottom === 'number' && typeof pm.left === 'number') {
+          out.pageMargins = { top: pm.top, right: pm.right, bottom: pm.bottom, left: pm.left };
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(state, 'pageBg')) {
+        out.pageBg = state.pageBg == null ? '' : String(state.pageBg);
+      }
+      return out;
+    }
+    function applyLayoutState(state) {
+      if (!state) return false;
+      var current = currentPageLayout();
+      var desired = layoutForState(state);
+      if (JSON.stringify(current) === JSON.stringify(desired)) return false;
+      applyDocPageLayout(desired);
+      try { syncPageSizeUI(); } catch (_) {}
+      return true;
     }
     function snapshot(state, meta) {
       if (!state) return;
@@ -14532,6 +14596,7 @@ function startAutosaveSnapshots() {
         } catch (_) {}
       }
       try { applyDocData(stateToDocData(state)); } catch (e) { console.warn('[Collab docs] snapshot', e); }
+      try { syncPageSizeUI(); } catch (_) {}
       applyTitleValue(state.title || 'Untitled Document');
       try {
         document.body.classList.remove('no-active-doc'); showWelcomeScreen(false);
@@ -14595,7 +14660,7 @@ function startAutosaveSnapshots() {
         var state = ctx.state || {};
         if (!state.blocks || !contentEls().length) return;
         applying = true;
-        var savedBlockId = null, savedOffset = 0, savedScroll = null;
+        var savedBlockId = null, savedOffset = 0, savedScroll = null, layoutChanged = false;
         try {
           var startFb = focusedBlock();
           if (startFb) {
@@ -14607,11 +14672,12 @@ function startAutosaveSnapshots() {
           if (startScroller) savedScroll = startScroller.scrollTop;
         } catch (_) {}
         try {
+          layoutChanged = applyLayoutState(state);
           var fr = groupsNow();
           if (state.title != null && state.title !== currentTitle) applyTitleValue(state.title);
           var desiredOrder = state.order || [], desiredBlocks = state.blocks || {};
           var desiredSet = {}; desiredOrder.forEach(function (id) { desiredSet[id] = 1; });
-          var changed = false, reorderNeeded = false;
+          var changed = layoutChanged, reorderNeeded = false;
           // Remove block groups that no longer exist.
           fr.list.forEach(function (g) {
             if (!desiredSet[g.id]) {
