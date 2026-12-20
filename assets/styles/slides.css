@@ -5481,7 +5481,6 @@ body.no-active-note .sidebar-backdrop {
     display: none !important;
 }
 
-body.no-active-note .navbar,
 body.no-active-note .ribbon-tabs {
     display: none !important;
 }
