@@ -1199,8 +1199,8 @@
         if (n) { n.classList.remove('is-hover'); n._hoverBox = null; n._tagBox = null; }
       });
     }
-    var CURSOR_PAD_X = 8, CURSOR_PAD_Y = 4, POINTER_PAD_X = 4, POINTER_PAD_Y = 3;
-    var POINTER_SVG = '<svg class="ec-cursor-mouse" viewBox="0 0 32 32" aria-hidden="true"><path d="M4.9 5.9 Q4 3 6.7 4.3 L24.3 12.7 Q27 14 24.2 15.1 L19.3 17.1 Q17 18 16 20.3 L13 26.7 Q12 29 11.3 26.6 Z" fill="var(--ec-cursor-color,#2563eb)" stroke="#161616" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+    var CURSOR_PAD_X = 8, CURSOR_PAD_Y = 4, POINTER_PAD_X = 3, POINTER_PAD_Y = 2;
+    var POINTER_SVG = '<svg class="ec-cursor-mouse" viewBox="0 0 32 32" aria-hidden="true"><path d="M4.9 5.9 Q4 3 6.7 4.3 L24.3 12.7 Q27 14 24.2 15.1 L19.3 17.1 Q17 18 16 20.3 L13 26.7 Q12 29 11.3 26.6 Z" fill="var(--ec-cursor-color,#2563eb)" stroke="#161616" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
     function syncAdapterPresence(list) {
       if (typeof adapter.syncPresence !== 'function') return;
       try { adapter.syncPresence(list || []); } catch (_) {}
@@ -1247,7 +1247,7 @@
         var color = /^#[0-9a-f]{3,8}$/i.test(u.color || '') ? u.color : '#2563eb';
         var name = u.name || 'Collaborator';
         var rx = Math.round(rect.x), ry = Math.round(rect.y);
-        var height = isPointer ? 26 : Math.max(16, Math.round(rect.height || 20));
+        var height = isPointer ? 20 : Math.max(16, Math.round(rect.height || 20));
         var padX = isPointer ? POINTER_PAD_X : CURSOR_PAD_X;
         var padY = isPointer ? POINTER_PAD_Y : CURSOR_PAD_Y;
         node.style.display = '';
@@ -1277,7 +1277,7 @@
         node.style.transform = 'translate3d(' + (rx - padX) + 'px,' + (ry - padY) + 'px,0)';
         // Generous hover target around the cursor.
         node._hoverBox = isPointer
-          ? { x1: rx - 6, y1: ry - 4, x2: rx + 24, y2: ry + 28 }
+          ? { x1: rx - 5, y1: ry - 3, x2: rx + 18, y2: ry + 22 }
           : { x1: rx - 10, y1: ry - 6, x2: rx + 26, y2: ry + height + 8 };
         if (C.pointer) applyCursorHover(node, C.pointer.x, C.pointer.y);
         else node.classList.remove('is-hover');
