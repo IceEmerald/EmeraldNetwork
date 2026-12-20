@@ -1648,6 +1648,16 @@ body.collab-view-only .format-btn, body.collab-view-only #insertTableBtn, body.c
     cursor: not-allowed;
 }
 
+/* View-only sharing: dim editable ribbon controls while keeping the View tab,
+   presentation actions, copy, and ribbon tabs usable. */
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) .ribbon-controls > *:not(#copyBtn),
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) .tr-timing-panel .tr-timing-row > *,
+body.ec-view-only .ms-dropdown-menu {
+    opacity: 0.4 !important;
+    pointer-events: none !important;
+    cursor: not-allowed;
+}
+
 body.collab-non-owner #exportNoteBtn, body.collab-non-owner #deleteNoteBtn, body.collab-non-owner #noteColorDropdown {
     display: none !important;
 }
@@ -5313,6 +5323,32 @@ body.no-active-note .ribbon {
     font-size: 12px;
     color: rgba(44, 62, 80, 0.5);
     font-family: "DM Sans", sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.presentation-live-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    flex-shrink: 0;
+    animation: collabPulse 2s ease infinite;
+}
+
+.presentation-card-shared-preview {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #f8fafc, #eef2f7);
+    color: rgba(71, 85, 105, 0.45);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: "DM Sans", sans-serif;
 }
 
 .editor-statusbar {
@@ -5442,6 +5478,11 @@ body.no-active-note .editor-header, body.no-active-note .editor-content, body.no
 body.no-active-note .draw-toolbar,
 body.no-active-note .symbol-toolbar,
 body.no-active-note .sidebar-backdrop {
+    display: none !important;
+}
+
+body.no-active-note .navbar,
+body.no-active-note .ribbon-tabs {
     display: none !important;
 }
 

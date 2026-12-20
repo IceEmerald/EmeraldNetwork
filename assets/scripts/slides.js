@@ -564,6 +564,8 @@ class SlidesApp {
         // they never render in lists, but still written back by saveIndex()
         // so the stored index record survives for Drive Trash/restore.
         this._trashedPresentations = [];
+        this._welcomeCollabSignature = null;
+        this._ecSlidesSharedOpening = false;
         this.pres = null;          
             this.slideIdx = 0;         
         this.selectedId = null;    
@@ -9337,6 +9339,113 @@ class SlidesApp {
         this._pendingBgValue = null;
     }
 
+    _ecSlidesCollab() {
+        try {
+            return this._ecCollab
+                || window.__ecSlidesCollab
+                || (window.EmeraldCollab && window.EmeraldCollab.getActive && window.EmeraldCollab.getActive('slides'))
+                || null;
+        } catch (_) { return null; }
+    }
+    _ecSlidesLiveRecord() {
+        let rec = null;
+        try {
+            if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function') {
+                rec = window.EmeraldCollab.liveRoomFor('slides');
+            }
+        } catch (_) { rec = null; }
+        if (!rec) {
+            const c = this._ecSlidesCollab();
+            try {
+                if (c && c.isShared && c.isShared() && c.getRoomInfo) {
+                    const info = c.getRoomInfo();
+                    if (info && info.roomId) {
+                        rec = {
+                            roomId: info.roomId,
+                            docId: info.docId || '',
+                            localDocId: info.docId || '',
+                            title: (this.pres && this.pres.title) || 'Shared Presentation',
+                            isOwner: !!info.isOwner,
+                            at: Date.now()
+                        };
+                    }
+                }
+            } catch (_) {}
+        }
+        return rec;
+    }
+    _slidesWelcomeShowing() {
+        const ws = document.getElementById('welcomeScreen');
+        return !!(ws && ws.style.display === 'flex');
+    }
+    _ecSlidesPresIsLive(meta) {
+        if (!meta || !meta.id) return false;
+        const rec = this._ecSlidesLiveRecord();
+        if (rec && !(rec.member || rec.isOwner === false)) {
+            if (String(rec.docId || '') === String(meta.id) || String(rec.localDocId || '') === String(meta.id)) return true;
+        }
+        const c = this._ecSlidesCollab();
+        if (c && c.isShared && c.isShared()) {
+            try {
+                const info = c.getRoomInfo ? c.getRoomInfo() : {};
+                if (info && info.isOwner && String(info.docId || '') === String(meta.id)) return true;
+            } catch (_) {}
+        }
+        return false;
+    }
+    _ecSlidesSharedGuestEntry() {
+        const rec = this._ecSlidesLiveRecord();
+        if (!rec || !rec.roomId) return null;
+        if (!(rec.member || rec.isOwner === false)) return null;
+        const roomId = String(rec.roomId);
+        const resumeId = String(rec.docId || rec.localDocId || ('_collab_' + roomId));
+        return {
+            id: '_collab_' + roomId,
+            title: String(rec.title || 'Shared Presentation').slice(0, 180),
+            updatedAt: Number(rec.at) || Date.now(),
+            _isCollabDoc: true,
+            _collabSessionId: roomId,
+            _resumeDocId: resumeId
+        };
+    }
+    _ecSlidesCollabSignature() {
+        const rec = this._ecSlidesLiveRecord();
+        const liveLocalIds = [];
+        for (const meta of (this.presentations || [])) {
+            if (meta && this._ecSlidesPresIsLive(meta)) liveLocalIds.push(String(meta.id));
+        }
+        return JSON.stringify({
+            rec: rec ? [rec.roomId || '', rec.docId || '', rec.localDocId || '', rec.title || '', !!rec.isOwner, !!rec.member] : null,
+            liveLocalIds
+        });
+    }
+    syncSlidesWelcomeCollabState() {
+        if (!this._slidesWelcomeShowing()) return;
+        const sig = this._ecSlidesCollabSignature();
+        if (sig === this._welcomeCollabSignature) return;
+        this.renderWelcomeCards();
+    }
+    async _openSharedPresEntry(entry) {
+        if (!entry || !entry._isCollabDoc || this._ecSlidesSharedOpening) return;
+        const c = this._ecSlidesCollab();
+        if (!c) return;
+        this._ecSlidesSharedOpening = true;
+        try {
+            if (c.isShared && c.isShared()) await this._suspendSharing();
+            const target = String(entry._resumeDocId || entry.id || '');
+            let ok = false;
+            try { if (target && c.resumeFor) ok = await c.resumeFor(target); } catch (_) {}
+            if (!ok) {
+                try {
+                    const susp = c.getSuspendedInfo ? c.getSuspendedInfo() : null;
+                    const sameRoom = !!(susp && susp.roomId && String(susp.roomId) === String(entry._collabSessionId || ''));
+                    const sameDoc = !!(susp && susp.docId && String(susp.docId) === target);
+                    if (susp && c.resume && (sameRoom || sameDoc)) ok = await c.resume();
+                } catch (_) {}
+            }
+            if (!ok) this.syncSlidesWelcomeCollabState();
+        } finally { this._ecSlidesSharedOpening = false; }
+    }
     showWelcomeScreen(show) {
         const ws  = document.getElementById('welcomeScreen');
         const eh  = document.getElementById('editorHeader');
@@ -9344,6 +9453,7 @@ class SlidesApp {
         const es  = document.getElementById('editorStatusbar');
         const pn  = document.getElementById('presenterNotesPanel');
         if (!ws) return;
+        document.body.classList.toggle('no-active-note', !!show);
 
         if (show) {
             this._resetPresentationUI();
@@ -9396,8 +9506,11 @@ class SlidesApp {
         
         
         const myToken = (this._welcomeRenderToken = (this._welcomeRenderToken || 0) + 1);
+        this._welcomeCollabSignature = this._ecSlidesCollabSignature();
 
-        if (this.presentations.length === 0) {
+        let guestEntry = null;
+        try { guestEntry = this._ecSlidesSharedGuestEntry(); } catch (_) {}
+        if (this.presentations.length === 0 && !guestEntry) {
             container.innerHTML = '';
             container.removeAttribute('aria-busy');
             // Hide the empty grid: it is a flex child with flex:1, so
@@ -9411,14 +9524,18 @@ class SlidesApp {
         container.style.display = '';
         if (noContainer) noContainer.style.display = 'none';
 
-        
-        
-        const snapshot = this.presentations.slice(0, 12);
+        // A collaborator's shared presentation comes from the collab
+        // client's live/membership record, not the local index. Keep it
+        // first; local cards fill the remaining slots.
+        const snapshot = [];
+        if (guestEntry) snapshot.push(guestEntry);
+        const localSlots = Math.max(0, 12 - snapshot.length);
+        snapshot.push(...this.presentations.slice(0, localSlots));
 
         
         
-        
         Promise.all(snapshot.map(async (meta) => {
+            if (meta._isCollabDoc) return { meta, presData: null };
             const presData = await this.loadPresData(meta.id);
             return { meta, presData };
         })).then(results => {
@@ -9449,6 +9566,11 @@ class SlidesApp {
                         inner.style.transform = `scale(${s})`;
                         thumb.style.height = Math.round(540 * s) + 'px';
                     });
+                } else if (meta._isCollabDoc) {
+                    const placeholder = document.createElement('div');
+                    placeholder.className = 'presentation-card-shared-preview';
+                    placeholder.textContent = 'Shared presentation';
+                    thumb.appendChild(placeholder);
                 }
 
                 
@@ -9456,14 +9578,30 @@ class SlidesApp {
                 const info = document.createElement('div');
                 info.className = 'presentation-card-info';
                 info.innerHTML = `
-                    <div class="presentation-card-title">${meta.title || 'Untitled'}</div>
-                    <div class="presentation-card-meta">${meta.slideCount || 1} slide${(meta.slideCount || 1) !== 1 ? 's' : ''} · ${formatDate(meta.updatedAt)}</div>
+                    <div class="presentation-card-title"></div>
+                    <div class="presentation-card-meta"></div>
                 `;
+                info.querySelector('.presentation-card-title').textContent = meta.title || 'Untitled';
+                const metaEl = info.querySelector('.presentation-card-meta');
+                if (meta._isCollabDoc || this._ecSlidesPresIsLive(meta)) {
+                    const dot = document.createElement('span');
+                    dot.className = 'presentation-live-dot';
+                    dot.setAttribute('aria-label', 'Live collaboration');
+                    dot.title = 'Live collaboration';
+                    metaEl.appendChild(dot);
+                }
+                const metaText = meta._isCollabDoc
+                    ? 'Shared presentation' + (meta.updatedAt ? ' \u00B7 ' + formatDate(meta.updatedAt) : '')
+                    : `${meta.slideCount || 1} slide${(meta.slideCount || 1) !== 1 ? 's' : ''} \u00B7 ${formatDate(meta.updatedAt)}`;
+                metaEl.appendChild(document.createTextNode(metaText));
 
                 card.appendChild(thumb);
                 
                 card.appendChild(info);
-                card.addEventListener('click', () => this.openPresentation(meta.id));
+                card.addEventListener('click', () => {
+                    if (meta._isCollabDoc) this._openSharedPresEntry(meta);
+                    else this.openPresentation(meta.id);
+                });
                 frag.appendChild(card);
             }
 
@@ -9480,7 +9618,6 @@ class SlidesApp {
         });
     }
 
-    
     startPresentation(fromSlide = 0) {
         if (!this.pres || this.pres.slides.length === 0) return;
         this.presentIdx = clamp(fromSlide, 0, this.pres.slides.length - 1);
@@ -11988,13 +12125,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 var shared = collab ? collab.isShared() : false;
                 var info = {};
                 try { info = collab && collab.getRoomInfo ? collab.getRoomInfo() : {}; } catch (_) {}
-                document.body.classList.toggle('ec-view-only', shared && role !== 'edit');
+                var viewOnly = shared && role !== 'edit';
+                document.body.classList.toggle('ec-view-only', viewOnly);
                 document.body.classList.toggle('collab-non-owner', shared && !info.isOwner);
                 var leaveBtn = document.getElementById('leaveCollabBtn');
                 if (leaveBtn) leaveBtn.classList.toggle('visible', !!(shared && !info.isOwner));
-                var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = shared && role !== 'edit';
-                var fn = document.getElementById('fileModalNameInput'); if (fn) fn.disabled = shared && role !== 'edit';
-                if (shared && role !== 'edit' && app.editingId) { try { app.exitTextEditing(); } catch (_) {} }
+                var ti = document.getElementById('presentationTitle'); if (ti) ti.disabled = viewOnly;
+                var fn = document.getElementById('fileModalNameInput'); if (fn) fn.disabled = viewOnly;
+                if (viewOnly && app.editingId) { try { app.exitTextEditing(); } catch (_) {} }
+                if (viewOnly) {
+                    try { app._closePortal(false); } catch (_) {}
+                    try { app.closeCustomColorPicker && app.closeCustomColorPicker(); } catch (_) {}
+                }
             }
             function diffGeometry(baseEl, curEl) {
                 if (!baseEl || !curEl) return false;
@@ -12185,7 +12327,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!isViewer()) return;
                 if (t.closest('#presentFromStartBtn, #presentFromCurrentBtn, #copyBtn, #zoomFitBtn, #zoom100Btn, #zoomInBtn2, #zoomOutBtn2, #viewNormalBtn, #viewSorterBtn, #viewNotesBtn, #immersiveReaderBtn, #toggleRulersBtn, #toggleGuidesBtn, #animationPaneBtn')) return;
                 if (t.closest('.ribbon-tab')) return;
-                if (t.closest('.ribbon-btn, .ms-dropdown-item, .color-swatch, #slideTableToolbar button, #slideTableToolbar input, #slideTableToolbar select')) {
+                if (t.closest('.ribbon-panel:not([data-panel="view"])') || t.closest('.ms-dropdown-menu') || t.closest('.ribbon-btn, .ms-dropdown-item, .color-swatch, #slideTableToolbar button, #slideTableToolbar input, #slideTableToolbar select')) {
                     e.preventDefault(); e.stopPropagation();
                 }
             }, true);
@@ -12199,6 +12341,22 @@ document.addEventListener('DOMContentLoaded', () => {
             document.addEventListener('click', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
             if (!pumping) { pumping = true; setInterval(function () { if (collab && collab.isShared() && needsRender && !app.drag && !app.editingId) { needsRender = false; renderAll(); } }, 180); }
             app._ecCollab = collab;
+            function syncWelcomeCollab() {
+                try { app.syncSlidesWelcomeCollabState(); } catch (_) {}
+            }
+            // Keep the welcome cards/live dots in step with durable collab
+            // records and rooms active in other tabs. Live entries expire
+            // after a short TTL, so re-check without repainting needlessly.
+            window.addEventListener('storage', function (e) {
+                var key = e && e.key;
+                if (!key || (key.indexOf('emerald.collab.live.slides.') !== 0 &&
+                             key.indexOf('emerald.collab.share.slides.') !== 0 &&
+                             key.indexOf('emerald.collab.member.slides.') !== 0)) return;
+                syncWelcomeCollab();
+            });
+            window.addEventListener('emerald-auth-changed', syncWelcomeCollab);
+            setInterval(syncWelcomeCollab, 5000);
+            syncWelcomeCollab();
         }).catch(function (e) { console.warn('[Collab slides] boot', e); });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
