@@ -2094,6 +2094,7 @@ let WB = null;
 const UI = {};
 const R = { canvas: null, ctx: null, dpr: 1, w: 0, h: 0, layout: null };
 const SEL = { ranges: [], active: { r: 0, c: 0 }, activeIdx: 0, sheetId: null };
+let remotePresence = [];
 
 const ZOOM_MIN = 0.3, ZOOM_MAX = 4;
 const VIEW = { zoom: 1, showFormulaBar: true, showHeadings: true, showFormulas: false };
@@ -3148,6 +3149,7 @@ function paint() {
     drawCellFlashes(ctx, sh, L);
 
     drawSelection(ctx, sh, L);
+    drawRemotePresence(ctx, sh, L, drawRows, drawCols);
 
     for (let i = 0; i < noted.length; i += 3) drawNotePin(sh, ctx, noted[i], noted[i + 1], noted[i + 2], clip);
     ctx.restore();
@@ -3780,6 +3782,71 @@ function drawSelection(ctx, sh, L) {
     ctx.setLineDash([]);
   }
 
+}
+function drawRemotePresence(ctx, sh, L, drawRows, drawCols) {
+  if (!sh || !L || !remotePresence.length) return;
+  if (WB && WB.activeSheetId && sh.id !== WB.activeSheetId) return;
+  if (!drawRows || !drawCols || !drawRows.length || !drawCols.length) return;
+  const zm = L.zoom;
+  const rMin = drawRows[0], rMax = drawRows[drawRows.length - 1];
+  const cMin = drawCols[0], cMax = drawCols[drawCols.length - 1];
+  const maxR = MAX_ROWS - 1, maxC = MAX_COLS - 1;
+  const safeColor = raw => /^#[0-9a-f]{3,8}$/i.test(String(raw || '')) ? String(raw) : '#2563eb';
+  const toNum = v => typeof v === 'number' && isFinite(v) ? Math.trunc(v) : (typeof v === 'string' && v.trim() !== '' ? Math.trunc(Number(v)) : NaN);
+
+  for (let ui = 0; ui < remotePresence.length; ui++) {
+    const u = remotePresence[ui];
+    const p = u && u.presence;
+    if (!p || p.sheetId !== sh.id) continue;
+    const color = safeColor(u.color);
+    const ranges = [];
+    if (Array.isArray(p.ranges)) {
+      for (let i = 0; i < p.ranges.length && ranges.length < 8; i++) {
+        const rg = p.ranges[i];
+        if (rg && typeof rg === 'object') ranges.push(rg);
+      }
+    }
+    const pr = toNum(p.r), pc = toNum(p.c);
+    if (!ranges.length && isFinite(pr) && isFinite(pc)) ranges.push({ r1: pr, r2: pr, c1: pc, c2: pc });
+
+    ctx.save();
+    for (let i = 0; i < ranges.length; i++) {
+      const rg = ranges[i];
+      let r1 = toNum(rg.r1), r2 = toNum(rg.r2), c1 = toNum(rg.c1), c2 = toNum(rg.c2);
+      if (!isFinite(r1) || !isFinite(r2) || !isFinite(c1) || !isFinite(c2)) continue;
+      if (r1 > r2) { const t = r1; r1 = r2; r2 = t; }
+      if (c1 > c2) { const t = c1; c1 = c2; c2 = t; }
+      r1 = Math.max(r1, 0, rMin); r2 = Math.min(r2, maxR, rMax);
+      c1 = Math.max(c1, 0, cMin); c2 = Math.min(c2, maxC, cMax);
+      if (r1 > r2 || c1 > c2) continue;
+      const x = colScreenX(sh, c1), y = rowScreenY(sh, r1);
+      const w = (sh.cols.offsetOf(c2 + 1) - sh.cols.offsetOf(c1)) * zm;
+      const h = (sh.rows.offsetOf(r2 + 1) - sh.rows.offsetOf(r1)) * zm;
+      if (!(w > 0) || !(h > 0)) continue;
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.max(1, Math.round(w) - 1), Math.max(1, Math.round(h) - 1));
+    }
+    if (isFinite(pr) && isFinite(pc) && pr >= 0 && pc >= 0 && pr <= maxR && pc <= maxC && pr >= rMin && pr <= rMax && pc >= cMin && pc <= cMax && sh.rows.visible(pr) && sh.cols.visible(pc)) {
+      const rect = cellScreenRect(sh, pr, pc);
+      if (rect && rect.w > 0 && rect.h > 0) {
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = color;
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(rect.x) + 1, Math.round(rect.y) + 1, Math.max(1, Math.round(rect.w) - 2), Math.max(1, Math.round(rect.h) - 2));
+      }
+    }
+    ctx.restore();
+  }
 }
 function isErrViewport() { return false; }
 
@@ -4790,6 +4857,7 @@ function applyPaint(target) {
 }
 
 function beginEdit(r, c, opts = {}) {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const mergeTopLeft = mergeAt(sh, r, c);
   if (mergeTopLeft) { r = mergeTopLeft.r1; c = mergeTopLeft.c1; }
@@ -5911,6 +5979,7 @@ function openNoteReplyDialog(sh, r, c, threadId, anchorRect) {
 }
 
 function openCommentDialog(r, c) {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const body = el('<div class="cmt-body"><div class="field"><textarea class="cmt-text" rows="3" placeholder="Write a comment..." aria-label="Comment text"></textarea></div></div>');
   const ta = body.querySelector('.cmt-text');
@@ -7019,6 +7088,7 @@ function validateSheetName(name) {
   return null;
 }
 function addSheet(afterId) {
+  if (ecSheetsViewOnly()) return;
   if (WB.sheets.length >= 10) { toast('Workbooks are limited to 10 sheets', 'warn'); return; }
   const name = uniqueSheetName('Sheet' + (WB.sheets.length + 1));
   const sh = makeSheet(name);
@@ -7036,6 +7106,7 @@ function addSheet(afterId) {
   return sh;
 }
 function deleteSheetById(id) {
+  if (ecSheetsViewOnly()) return;
   if (WB.sheets.length <= 1) { toast('A workbook must contain at least one sheet', 'warn'); return; }
   const sh = sheetById(id);
   if (!sh) return;
@@ -7054,6 +7125,7 @@ function deleteSheetById(id) {
   });
 }
 function renameSheetById(id, newName) {
+  if (ecSheetsViewOnly()) return false;
   const sh = sheetById(id);
   if (!sh) return;
   const err = validateSheetName(newName);
@@ -7088,6 +7160,7 @@ function renameSheetInFormula(src, oldName, newName) {
   } catch (e) { return src; }
 }
 function duplicateSheetById(id) {
+  if (ecSheetsViewOnly()) return;
   const src = sheetById(id);
   if (!src) return;
   const snap = serializeSheet(src);
@@ -7107,6 +7180,7 @@ function duplicateSheetById(id) {
   Persistence.markDirty();
 }
 function moveSheetDelta(id, delta) {
+  if (ecSheetsViewOnly()) return;
   const idx = WB.sheets.findIndex(s => s.id === id);
   const ni = idx + delta;
   if (ni < 0 || ni >= WB.sheets.length) return;
@@ -8051,6 +8125,7 @@ function drawLegend(ctx, w, h, data, chart) {
 function attachChartEvents(chart, frame) {
   frame.addEventListener('mousedown', e => {
     e.stopPropagation();
+    if (ecSheetsViewOnly()) return;
     document.querySelectorAll('.chart-frame.selected').forEach(f => f.classList.remove('selected'));
     frame.classList.add('selected');
     const act = e.target.closest('[data-act]');
@@ -8068,7 +8143,7 @@ function attachChartEvents(chart, frame) {
   frame.addEventListener('contextmenu', e => {
     e.preventDefault();
   });
-  frame.addEventListener('dblclick', e => { e.stopPropagation(); openChartPane(chart); });
+  frame.addEventListener('dblclick', e => { e.stopPropagation(); if (!ecSheetsViewOnly()) openChartPane(chart); });
 
   const cvs = frame.querySelector('canvas');
   cvs.addEventListener('mousemove', e => {
@@ -8280,6 +8355,7 @@ function hideChartTip() {
   if (tip) tip.classList.remove('open');
 }
 function startChartMove(e, chart, frame) {
+  if (ecSheetsViewOnly()) return;
   const startX = e.clientX, startY = e.clientY;
   const ox = chart.x, oy = chart.y;
   function mm(ev) {
@@ -8296,6 +8372,7 @@ function startChartMove(e, chart, frame) {
   window.addEventListener('mouseup', mu);
 }
 function startChartResize(e, chart, frame) {
+  if (ecSheetsViewOnly()) return;
   const startX = e.clientX, startY = e.clientY;
   const ow = chart.w, oh = chart.h;
   function mm(ev) {
@@ -8312,6 +8389,7 @@ function startChartResize(e, chart, frame) {
   window.addEventListener('mouseup', mu);
 }
 function deleteChart(chart) {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const before = sh.charts.slice();
   sh.charts = sh.charts.filter(c => c.id !== chart.id);
@@ -8338,6 +8416,7 @@ function closeChartPane() {
   requestPaint();
 }
 function toggleChartPane(existing, presetType) {
+  if (ecSheetsViewOnly()) return;
   if (ChartPane.open && !(existing && existing !== ChartPane.existing)) { closeChartPane(); return; }
   if (ChartPane.open) closeChartPane();
   openChartPane(existing, presetType);
@@ -8395,6 +8474,7 @@ function finishChartRefSelect() {
   d.rangeInput.focus();
 }
 function openChartPane(existing, presetType) {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const rg = activeSelRange();
   const defaultRange = (SEL.sheetId === sh.id && (rg.r2 > rg.r1 || rg.c2 > rg.c1)) ? sh.name + '!' + addr(rg.r1, rg.c1) + ':' + addr(rg.r2, rg.c2) : (existing ? existing.range : sh.name + '!A1:B4');
@@ -9588,16 +9668,20 @@ function wbMiniGrid(data) {
   return html;
 }
 let welcomeRenderToken = 0;
+let _welcomeCollabSignature = '';
 async function renderWelcomeCards() {
   const container = $('#workbooksDisplay');
   const noContainer = $('#noSheetsContainer');
   if (!container) return;
   const myToken = ++welcomeRenderToken;
+  _welcomeCollabSignature = ecSheetsCollabSignature();
   let docs = [];
   try { docs = await IO.allDocs(); } catch (e) { docs = []; }
   if (myToken !== welcomeRenderToken) return;
   docs.sort((a, b) => (b.doc.savedAt || 0) - (a.doc.savedAt || 0));
-  if (!docs.length) {
+  let guestEntry = null;
+  try { guestEntry = ecSheetsSharedGuestEntry(); } catch (_) {}
+  if (!docs.length && !guestEntry) {
     container.innerHTML = '';
     container.removeAttribute('aria-busy');
     container.style.display = 'none';
@@ -9607,9 +9691,30 @@ async function renderWelcomeCards() {
   container.style.display = '';
   if (noContainer) noContainer.style.display = 'none';
   const frag = document.createDocumentFragment();
-  for (const d of docs.slice(0, 50)) {
+  if (guestEntry) {
+    const card = el('<div class="workbook-card"></div>');
+    card.innerHTML =
+      '<div class="workbook-card-thumb"><div class="workbook-card-shared-preview">Shared workbook</div></div>' +
+      '<div class="workbook-card-info">' +
+      '<div class="workbook-card-title"></div>' +
+      '<div class="workbook-card-meta"></div>' +
+      '</div>';
+    card.querySelector('.workbook-card-title').textContent = guestEntry.title || 'Shared workbook';
+    const meta = card.querySelector('.workbook-card-meta');
+    const dot = document.createElement('span');
+    dot.className = 'workbook-live-dot';
+    dot.setAttribute('aria-label', 'Live collaboration');
+    dot.title = 'Live collaboration';
+    meta.appendChild(dot);
+    meta.appendChild(document.createTextNode('Shared workbook' + (guestEntry.updatedAt ? ' \u00B7 ' + fmtCardDate(guestEntry.updatedAt) : '')));
+    card.addEventListener('click', () => openSharedWorkbookEntry(guestEntry));
+    frag.appendChild(card);
+  }
+  const localSlots = Math.max(0, 50 - (guestEntry ? 1 : 0));
+  for (const d of docs.slice(0, localSlots)) {
     const data = d.doc.data || {};
     const sheetCount = (data.sheets || []).length;
+    const live = ecSheetsWorkbookIsLive({ id: d.id });
     const card = el('<div class="workbook-card"></div>');
     card.innerHTML =
       '<div class="workbook-card-thumb"><div class="wb-mini">' + wbMiniGrid(data) + '</div></div>' +
@@ -9618,8 +9723,17 @@ async function renderWelcomeCards() {
       '<div class="workbook-card-meta"></div>' +
       '</div>';
     card.querySelector('.workbook-card-title').textContent = data.title || 'Untitled workbook';
-    card.querySelector('.workbook-card-meta').textContent =
-      sheetCount + (sheetCount === 1 ? ' sheet' : ' sheets') + ' \u00B7 ' + fmtCardDate(d.doc.savedAt || data.createdAt);
+    const meta = card.querySelector('.workbook-card-meta');
+    if (live) {
+      const dot = document.createElement('span');
+      dot.className = 'workbook-live-dot';
+      dot.setAttribute('aria-label', 'Live collaboration');
+      dot.title = 'Live collaboration';
+      meta.appendChild(dot);
+    }
+    meta.appendChild(document.createTextNode(
+      sheetCount + (sheetCount === 1 ? ' sheet' : ' sheets') + ' \u00B7 ' + fmtCardDate(d.doc.savedAt || data.createdAt)
+    ));
     card.addEventListener('click', () => openWorkbook(d.id));
     frag.appendChild(card);
   }
@@ -9640,6 +9754,114 @@ function ecSheetsSharedGuest() {
     const info = c.getRoomInfo ? c.getRoomInfo() : {};
     return !info.isOwner;
   } catch (_) { return false; }
+}
+function ecSheetsViewOnly() {
+  try {
+    const c = sheetsCollab();
+    if (!c || !c.isShared || !c.isShared()) return false;
+    return !!(c.getRole && c.getRole() !== 'edit');
+  } catch (_) { return false; }
+}
+// Sheets welcome collaboration parity with Docs/Notes/Slides: the collab
+// client's durable owner/member records and live entries drive the green dot
+// and the guest's shared workbook card. Shared workbooks are never written to
+// the local workbook index.
+function ecSheetsLiveRecord() {
+  let rec = null;
+  try {
+    if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function') {
+      rec = window.EmeraldCollab.liveRoomFor('sheets');
+    }
+  } catch (_) { rec = null; }
+  if (!rec) {
+    const c = sheetsCollab();
+    try {
+      if (c && c.isShared && c.isShared() && c.getRoomInfo) {
+        const info = c.getRoomInfo();
+        if (info && info.roomId) {
+          rec = {
+            roomId: info.roomId, docId: info.docId || '', localDocId: info.docId || '',
+            title: (WB && WB.title) || 'Shared workbook', isOwner: !!info.isOwner,
+            at: Date.now()
+          };
+        }
+      }
+    } catch (_) {}
+  }
+  return rec;
+}
+function ecSheetsWorkbookIsLive(meta) {
+  if (!meta || !meta.id) return false;
+  const rec = ecSheetsLiveRecord();
+  if (rec && !(rec.member || rec.isOwner === false)) {
+    if (String(rec.docId || '') === String(meta.id) || String(rec.localDocId || '') === String(meta.id)) return true;
+  }
+  const c = sheetsCollab();
+  if (c && c.isShared && c.isShared()) {
+    try {
+      const info = c.getRoomInfo ? c.getRoomInfo() : {};
+      if (info && info.isOwner && String(info.docId || '') === String(meta.id)) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+function ecSheetsSharedGuestEntry() {
+  const rec = ecSheetsLiveRecord();
+  if (!rec || !rec.roomId) return null;
+  if (!(rec.member || rec.isOwner === false)) return null;
+  const roomId = String(rec.roomId);
+  const resumeId = String(rec.docId || rec.localDocId || ('_collab_' + roomId));
+  return {
+    id: '_collab_' + roomId,
+    title: String(rec.title || 'Shared workbook').slice(0, 180),
+    updatedAt: Number(rec.at) || Date.now(),
+    _isCollabWorkbook: true,
+    _collabSessionId: roomId,
+    _resumeDocId: resumeId
+  };
+}
+function ecSheetsCollabSignature() {
+  const rec = ecSheetsLiveRecord();
+  let active = '';
+  try {
+    const c = sheetsCollab();
+    if (c && c.isShared && c.isShared()) {
+      const info = c.getRoomInfo ? c.getRoomInfo() : {};
+      active = [info.roomId || '', info.docId || '', info.role || '', info.isOwner ? '1' : '0'].join(':');
+    }
+  } catch (_) {}
+  return JSON.stringify({
+    rec: rec ? [rec.roomId || '', rec.docId || '', rec.localDocId || '', rec.title || '', !!rec.isOwner, !!rec.member] : null,
+    active
+  });
+}
+function syncSheetsWelcomeCollabState() {
+  if (!isWelcomeVisible()) return;
+  const sig = ecSheetsCollabSignature();
+  if (sig === _welcomeCollabSignature) return;
+  renderWelcomeCards();
+}
+let _sheetsSharedOpening = false;
+async function openSharedWorkbookEntry(entry) {
+  if (!entry || !entry._isCollabWorkbook || _sheetsSharedOpening) return;
+  const c = sheetsCollab();
+  if (!c) return;
+  _sheetsSharedOpening = true;
+  try {
+    if (ecSheetsSharedActive()) await suspendSheetsSharing();
+    const target = String(entry._resumeDocId || entry.id || '');
+    let ok = false;
+    try { if (target && c.resumeFor) ok = await c.resumeFor(target); } catch (_) {}
+    if (!ok) {
+      try {
+        const susp = c.getSuspendedInfo ? c.getSuspendedInfo() : null;
+        const sameRoom = !!(susp && susp.roomId && String(susp.roomId) === String(entry._collabSessionId || ''));
+        const sameDoc = !!(susp && susp.docId && String(susp.docId) === target);
+        if (susp && c.resume && (sameRoom || sameDoc)) ok = await c.resume();
+      } catch (_) {}
+    }
+    if (!ok) syncSheetsWelcomeCollabState();
+  } finally { _sheetsSharedOpening = false; }
 }
 async function suspendSheetsSharing() {
   const c = sheetsCollab();
@@ -9743,7 +9965,7 @@ function commitFileModalRename() {
 function closeFileModal() {
   const modal = $('#fileModal');
   if (!modal) return;
-  commitFileModalRename();
+  if (!ecSheetsViewOnly()) commitFileModalRename();
   modal.classList.add('closing');
   setTimeout(() => { modal.classList.remove('show'); modal.classList.remove('closing'); }, 250);
   returnToHomeTab();
@@ -9974,6 +10196,7 @@ function rangeLabel(r1, c1, r2, c2) {
   return a === b ? a : a + ':' + b;
 }
 function showContextMenuPanel(opts) {
+  if (ecSheetsViewOnly()) return null;
   closePopups();
   closeSheetTabContextMenu();
   hideGlobalContextMenu();
@@ -10010,6 +10233,7 @@ function showContextMenuPanel(opts) {
   return menu;
 }
 function showSheetTabContextMenu(x, y, sh, tab) {
+  if (ecSheetsViewOnly()) return;
   showContextMenuPanel({
     x, y, icon: 'sheet', title: 'Sheet',
     items: [
@@ -10341,6 +10565,7 @@ function promptDialog(title, label, value, onOk) {
 }
 
 function openDefineNameDialog() {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const rg = activeSelRange();
   const content = el('<div class="define-name-content"><div class="define-name-fields"><div class="form-row"><label for="nm-name">Name</label><div class="fr-input"><input type="text" id="nm-name" placeholder="e.g. Sales2024"></div></div><div class="form-row"><label for="nm-ref">Refers to</label><div class="fr-input"><input type="text" id="nm-ref" value="' + sh.name + '!' + addr(rg.r1, rg.c1) + ':' + addr(rg.r2, rg.c2) + '"></div></div><div class="hint">Names can be used in formulas (e.g. =SUM(Sales2024)) and in the Name Box.</div></div><aside class="define-name-panel" aria-label="Defined names"><h3 class="define-name-list-heading">Defined names</h3><div id="nm-list" class="define-name-list"></div></aside></div>');
@@ -10401,6 +10626,7 @@ for (const [head, fallback, names] of RIBBON_FONT_GROUPS) {
 }
 
 function openInsertFunctionDialog() {
+  if (ecSheetsViewOnly()) return;
   const cats = ['All', ...[...new Set(FUNC_META.map(f => f.cat))]];
   let curCat = 'All', curSel = FUNC_META.find(f => f.name === 'SUM'), lastInsert = 0, items = [];
   const content = el(
@@ -10790,6 +11016,8 @@ let activeRibbonTab = 'Home';
 function buildRibbon() {
   const tabsBar = $('#ribbon-tabs');
   const body = $('#ribbon-body');
+  const shareBtn = document.getElementById('ec-share-btn');
+  if (shareBtn) shareBtn.remove();
   tabsBar.innerHTML = '';
   body.innerHTML = '';
   closeMsMenus();
@@ -10827,6 +11055,7 @@ function buildRibbon() {
   }
   const act = el('<div class="ribbon-tabs-right"><button class="ribbon-tab-action" title="Export the active sheet as CSV" type="button">' + icon('csv') + '<span>Export</span></button></div>');
   act.querySelector('.ribbon-tab-action').addEventListener('click', () => exportCsv());
+  if (shareBtn) act.insertBefore(shareBtn, act.firstChild);
   tabsBar.appendChild(act);
   buildRibbonPanels();
   updateRibbonState();
@@ -11426,6 +11655,7 @@ function wrapControl(sel) {
   return wrap;
 }
 function openCustomColorPicker(initialHex, applyFn) {
+  if (ecSheetsViewOnly()) return;
   const content = el('<div class="cc-picker">' +
     '<div class="cc-sv" id="ccSaturationValue" tabindex="0" role="slider" aria-label="Saturation and brightness" aria-valuemin="0" aria-valuemax="100" title="Drag, or use arrow keys"><div class="cc-thumb" id="ccSvThumb"></div></div>' +
     '<div class="cc-hue" id="ccHue" tabindex="0" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" title="Drag, or use arrow keys"><div class="cc-thumb cc-thumb-sm" id="ccHueThumb"></div></div>' +
@@ -11616,6 +11846,7 @@ function openCustomColorPicker(initialHex, applyFn) {
 }
 
 function showColorPalette(x, y, onPick, allowNone) {
+  if (ecSheetsViewOnly()) return;
   const pop = el('<div class="popup" style="min-width:0"></div>');
   const grid = el('<div class="popup-colors"></div>');
   const colors = ['#000000', '#404040', '#7f7f7f', '#bfbfbf', '#ffffff', '#843c0c', '#c55a11', '#ed7d31', '#f4b183', '#fbe5d5',
@@ -11717,11 +11948,34 @@ function updateRibbonAvailability() {
 
   updateUndoRedoUI();
 }
+function setSheetViewOnlyLocks(viewer) {
+  const controls = [];
+  document.querySelectorAll('#ribbon-body .ribbon-panel:not([data-panel="view"]) button, #ribbon-body .ribbon-panel:not([data-panel="view"]) input, #ribbon-body .ribbon-panel:not([data-panel="view"]) select, #ribbon-body .ribbon-panel:not([data-panel="view"]) .ms-dropdown-btn, #add-sheet, #fx-cancel, #fx-confirm, #fx-insert').forEach(c => controls.push(c));
+  if (!viewer) {
+    controls.forEach(c => {
+      if (c.dataset.ecViewLocked == null) return;
+      delete c.dataset.ecViewLocked;
+      c.disabled = false;
+      c.setAttribute('aria-disabled', 'false');
+      c.classList.remove('is-unavailable');
+    });
+    return;
+  }
+  controls.forEach(c => {
+    c.dataset.ecViewLocked = '1';
+    c.disabled = true;
+    c.setAttribute('aria-disabled', 'true');
+    c.classList.add('is-unavailable');
+  });
+}
 function updateRibbonState() {
   const body = $('#ribbon-body');
   if (!body) return;
   const sh = activeSheet();
+  const viewer = ecSheetsViewOnly();
+  if (!viewer) setSheetViewOnlyLocks(false);
   updateRibbonAvailability();
+  if (viewer) setSheetViewOnlyLocks(true);
   body.querySelectorAll('.ribbon-btn[data-toggle]').forEach(btn => {
     const item = btn._item;
     if (!item) return;
@@ -11828,6 +12082,7 @@ function clearSheetDropMarks() {
 }
 
 function applySheetReorder(dragId, targetId, before) {
+  if (ecSheetsViewOnly()) return;
   const vis = visibleSheets();
   const from = vis.findIndex(s => s.id === dragId);
   const to = vis.findIndex(s => s.id === targetId);
@@ -11851,10 +12106,11 @@ function applySheetReorder(dragId, targetId, before) {
   Persistence.markDirty();
 }
 function wireSheetTabDrag(tab, sh) {
-  tab.draggable = true;
+  tab.draggable = !ecSheetsViewOnly();
   const mark = el('<i class="drop-mark"></i>');
   tab.appendChild(mark);
   tab.addEventListener('dragstart', e => {
+    if (ecSheetsViewOnly()) { e.preventDefault(); return; }
     SheetDrag.id = sh.id; SheetDrag.overId = null; SheetDrag.before = true;
     e.dataTransfer.effectAllowed = 'move';
     try { e.dataTransfer.setData('text/plain', sh.name); } catch (_) {  }
@@ -11880,6 +12136,7 @@ function wireSheetTabDrag(tab, sh) {
   tab.addEventListener('drop', e => {
     e.preventDefault();
     e.stopPropagation();
+    if (ecSheetsViewOnly()) { clearSheetDropMarks(); SheetDrag.id = null; SheetDrag.overId = null; return; }
     const id = SheetDrag.id, before = SheetDrag.before;
     clearSheetDropMarks();
     SheetDrag.id = null; SheetDrag.overId = null;
@@ -11915,9 +12172,10 @@ function updateSheetTabBar() {
     tab.dataset.sheetId = sh.id;
     if (!TabSeen.ids.has(sh.id)) { tab.classList.add('tab-enter'); TabSeen.ids.add(sh.id); }
     tab.addEventListener('click', () => setActiveSheet(sh.id));
-    tab.addEventListener('dblclick', () => beginTabRename(sh, tab));
+    tab.addEventListener('dblclick', () => { if (!ecSheetsViewOnly()) beginTabRename(sh, tab); });
 
     tab.addEventListener('keydown', e => {
+      if (ecSheetsViewOnly()) return;
       if (e.key === 'F2' || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
         e.preventDefault(); e.stopPropagation();
         beginTabRename(sh, tab);
@@ -11926,6 +12184,7 @@ function updateSheetTabBar() {
     tab.addEventListener('contextmenu', e => {
       e.preventDefault();
       e.stopPropagation();
+      if (ecSheetsViewOnly()) return;
       showSheetTabContextMenu(e.clientX, e.clientY, sh, tab);
     });
     bar.appendChild(tab);
@@ -11945,6 +12204,7 @@ function updateSheetTabBar() {
   }
 }
 function beginTabRename(sh, tab) {
+  if (ecSheetsViewOnly()) return;
   const input = el('<input type="text" value="' + escapeHtml(sh.name) + '" aria-label="Sheet name">');
   tab.innerHTML = '';
   tab.draggable = false;
@@ -11985,6 +12245,7 @@ let _findBarWired = false;
 function toggleFindPanel(show, tab) {
   const bar = $('#findBar');
   if (!show) { bar.style.display = 'none'; Find.hlCell = null; hideNotePopover(); return; }
+  if (ecSheetsViewOnly() && tab === 'replace') tab = 'find';
   bar.style.display = 'block';
   wireFindBar();
   if (tab === 'goto') { setTimeout(() => $('#gt-ref').focus(), 40); return; }
@@ -12075,6 +12336,7 @@ function findNext(dir) {
   } else hideNotePopover();
 }
 function replaceOne() {
+  if (ecSheetsViewOnly()) return;
   if (!Find.matches.length) Find.matches = collectMatches();
   const cur = Find.matches.find(m => m.r === SEL.active.r && m.c === SEL.active.c);
   if (!cur) { findNext(1); return; }
@@ -12083,6 +12345,7 @@ function replaceOne() {
   requestPaint();
 }
 function replaceAll() {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const matches = collectMatches();
   if (!matches.length) { toast('No matches found', 'warn'); return; }
@@ -12132,6 +12395,7 @@ function replaceAt(sh, r, c) {
 }
 
 function openRemoveDuplicates() {
+  if (ecSheetsViewOnly()) return;
   const sh = activeSheet();
   const rg = activeSelRange();
   if (SEL.ranges.length !== 1 || rg.r2 === rg.r1 || isColSelection(rg) || isRowSelection(rg)) {
@@ -12920,13 +13184,33 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
     if (nameInput) nameInput.disabled = view;
     if (UI.formulaInput) UI.formulaInput.readOnly = view;
     if (view) {
+      try { closePopups(); } catch (_) {}
+      try { closeMsMenus(true); } catch (_) {}
+      try { hideGlobalContextMenu(); } catch (_) {}
+      try { hideNotePopover(); } catch (_) {}
+      try { if (PAL) closeCommandPalette(); } catch (_) {}
+      try { if (ChartPane.open) closeChartPane(); } catch (_) {}
+      try { if (modalStack.length) closeModalStack(); } catch (_) {}
       try { if (Edit.active) cancelEdit(); } catch (_) {}
       if (UI.editor) UI.editor.style.display = 'none';
     }
+    try { updateRibbonState(); } catch (_) {}
   }
   var adapter = {
     app: 'sheets', apiBase: window.EMERALD_COLLAB_BASES && window.EMERALD_COLLAB_BASES.sheets,
-    buttonHost: document.querySelector('.navbar .nav-links'),
+    buttonHost: function () {
+      var host = document.querySelector('#ribbon .ribbon-tabs-right');
+      if (host) return host;
+      var fallback = document.getElementById('ecSheetsShareFallback');
+      if (!fallback) {
+        fallback = document.createElement('div');
+        fallback.id = 'ecSheetsShareFallback';
+        fallback.className = 'ribbon-tabs-right';
+        fallback.style.display = 'none';
+        (document.getElementById('ribbon') || document.body).appendChild(fallback);
+      }
+      return fallback;
+    },
     canShare: function () { return !!(WB && WB.id && !guestSession); },
     shareUnavailableMessage: 'Open a workbook before sharing',
     toast: function (m, k) { try { toast(m, k || 'info'); } catch (_) {} },
@@ -12981,6 +13265,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
           if (meta.ready) { try { origMarkDirty(); } catch (_) {} }
         }
       }
+      try { syncSheetsWelcomeCollabState(); } catch (_) {}
     },
     onEnded: function (meta) {
       if (endedApplied) return;
@@ -12995,9 +13280,11 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         if (WB) { WB._persist = true; try { origMarkDirty(); } catch (_) {} }
         try { document.body.classList.remove('no-active-wb'); showWelcomeScreen(false); updateSaveStatus(); updateOwnedUrl(); } catch (_) {}
         applyActiveView();
+        try { syncSheetsWelcomeCollabState(); } catch (_) {}
         return;
       }
       guestSession = false;
+      remotePresence = [];
       try {
         if (Persistence.timer) { clearTimeout(Persistence.timer); Persistence.timer = 0; }
         Persistence.state = 'saved';
@@ -13012,10 +13299,29 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         showWelcomeScreen(true);
       } catch (e) { console.warn('[Collab sheets] ended', e); }
       applyActiveView();
+      try { syncSheetsWelcomeCollabState(); } catch (_) {}
+    },
+    syncPresence: function (list) {
+      var next = [];
+      if (Array.isArray(list)) {
+        for (var i = 0; i < list.length; i++) {
+          var u = list[i];
+          var p = u && u.presence;
+          if (!u || !p || !p.sheetId) continue;
+          next.push({
+            id: String(u.accountId || u.connId || i),
+            name: String(u.name || 'Collaborator'),
+            color: String(u.color || '#2563eb'),
+            presence: p
+          });
+        }
+      }
+      remotePresence = next;
+      requestPaint();
     },
     getPresence: function () {
       if (!WB) return null;
-      return { sheetId: WB.activeSheetId, r: SEL.active.r, c: SEL.active.c, ranges: SEL.ranges.slice(0, 1) };
+      return { sheetId: WB.activeSheetId, r: SEL.active.r, c: SEL.active.c, ranges: SEL.ranges.slice(0, 8) };
     },
     getCursorRect: function (p) {
       if (!p || !WB || p.sheetId !== WB.activeSheetId) return null;
@@ -13109,7 +13415,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       if (t && t.id === 'name-box') return;
       var k = e.key || '';
       if (e.ctrlKey || e.metaKey) {
-        if (/^(z|y|x|v|d|b|i|u|r|m|k)$/i.test(k)) { e.preventDefault(); e.stopPropagation(); }
+        if (/^(z|y|x|v|d|b|i|u|r|m|k|h)$/i.test(k)) { e.preventDefault(); e.stopPropagation(); }
         return;
       }
       if (e.altKey) { e.preventDefault(); e.stopPropagation(); return; }
@@ -13129,14 +13435,25 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         return;
       }
       if (!isViewer()) return;
+      if (t.closest('#fileDeleteBtn')) { e.preventDefault(); e.stopPropagation(); return; }
       if (t.closest('#ribbon .ribbon-tab, #ribbon .ribbon-tab-action, .navbar .nav-links, #saveIndicator, #fileModalCloseXBtn, .file-overlay-action-btn')) return;
-      if (t.closest('#ribbon .ribbon-btn, #ribbon .ms-dropdown-item, .popup button, .popup input, .popup .sw, #add-sheet, .sheet-tab-del, .sheet-tab-rename, .sheet-tab-menu, .modal-overlay button, .modal-overlay input')) {
+      if (t.closest('#ribbon-body .ribbon-panel:not([data-panel="view"]) .ribbon-btn, #ribbon-body .ribbon-panel:not([data-panel="view"]) .ms-dropdown-btn, #ribbon-body .ribbon-panel:not([data-panel="view"]) input, #ribbon-body .ribbon-panel:not([data-panel="view"]) select, #ribbon-body .ribbon-panel:not([data-panel="view"]) .style-chip, .ms-dropdown-menu, .popup .popup-colors, .popup .popup-foot, .popup .sw, .rightclick-menu, .sheet-context-menu, #add-sheet, #fx-cancel, #fx-confirm, #fx-insert, #fileModalNameInput, .modal-overlay button, .modal-overlay input, .modal-overlay select, .modal-overlay textarea')) {
         e.preventDefault(); e.stopPropagation();
       }
     }, true);
     window.addEventListener('resize', function () { if (collab.isShared()) collab.notifyPresence(); });
     document.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
     window.__ecSheetsCollab = collab;
+    window.addEventListener('storage', function (e) {
+      var key = e && e.key;
+      if (!key || (key.indexOf('emerald.collab.live.sheets.') !== 0 &&
+                   key.indexOf('emerald.collab.share.sheets.') !== 0 &&
+                   key.indexOf('emerald.collab.member.sheets.') !== 0)) return;
+      try { syncSheetsWelcomeCollabState(); } catch (_) {}
+    });
+    window.addEventListener('emerald-auth-changed', function () { try { syncSheetsWelcomeCollabState(); } catch (_) {} });
+    setInterval(function () { try { syncSheetsWelcomeCollabState(); } catch (_) {} }, 5000);
+    try { syncSheetsWelcomeCollabState(); } catch (_) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootAdapter); else bootAdapter();
 })();

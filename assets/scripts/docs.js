@@ -8045,6 +8045,7 @@ function startAutosaveSnapshots() {
   }
 
   function replaceOne() {
+    if (!ecDocsSharedEditable()) return;
     if (!findMatches.length || findIndex < 0) return;
     var m = findMatches[findIndex];
     var replacement = $("frReplaceInput").value;
@@ -8061,6 +8062,7 @@ function startAutosaveSnapshots() {
   }
 
   function replaceAll() {
+    if (!ecDocsSharedEditable()) return;
     var replacement = $("frReplaceInput").value;
     var count = findMatches.length;
     if (!count) return;
@@ -14830,6 +14832,22 @@ function startAutosaveSnapshots() {
       });
       var nameInput = document.getElementById('fileModalNameInput');
       if (nameInput) nameInput.disabled = shared && !editable;
+      if (!editable) {
+        try { closePortalDropdown(false); } catch (_) {}
+        try { closeCommentPopup(); } catch (_) {}
+        try { closeGotoTypeMenu(); } catch (_) {}
+        try { closeAllModals(); } catch (_) {}
+        try { commentComposerCtx = null; } catch (_) {}
+        try { if (drawMode) toggleDrawMode(false); } catch (_) {}
+        try { toggleSymbolBar(false); } catch (_) {}
+        try { if (window._docsTableToolbar) window._docsTableToolbar.hide(); } catch (_) {}
+        try {
+          var ae = document.activeElement;
+          if (ae && ae.closest && ae.closest('.page-content, #ribbon, #findBar')) ae.blur();
+        } catch (_) {}
+      }
+      var replaceRow = document.getElementById('frReplaceRow');
+      if (replaceRow) replaceRow.style.display = editable ? '' : 'none';
       try { updateRibbonAvailability(); } catch (_) {}
     }
     function textOffset(block, node, offset) {

@@ -928,27 +928,33 @@
         opacity: 1;
         transform: translateY(0) scale(1);
     }
-    body.collab-view-only .format-btn,
-    body.collab-view-only #insertTableBtn,
-    body.collab-view-only #insertTodoBtn,
-    body.collab-view-only #drawBtn,
-    body.collab-view-only #insertImageBtn,
-    body.collab-view-only #cutBtn,
-    body.collab-view-only #pasteBtn,
-    body.collab-view-only #fontFamilyDropdown .ms-dropdown-btn,
-    body.collab-view-only #fontSizeDropdown .ms-dropdown-btn,
-    body.collab-view-only #fontColorDropdown .ms-dropdown-btn,
-    body.collab-view-only #highlightColorDropdown .ms-dropdown-btn,
-    body.collab-view-only .mobile-ribbon-row .format-btn,
-    body.collab-view-only #mobileInsertTableBtn,
-    body.collab-view-only #mobileInsertImageBtn,
-    body.collab-view-only #mobileInsertTodoBtn,
-    body.collab-view-only #mobileDrawBtn,
-    body.collab-view-only #mobileMoreBtn {
+    body.ec-view-only .format-btn,
+    body.ec-view-only #insertTableBtn,
+    body.ec-view-only #insertTodoBtn,
+    body.ec-view-only #drawBtn,
+    body.ec-view-only #insertImageBtn,
+    body.ec-view-only #cutBtn,
+    body.ec-view-only #pasteBtn,
+    body.ec-view-only #fontFamilyDropdown .ms-dropdown-btn,
+    body.ec-view-only #fontSizeDropdown .ms-dropdown-btn,
+    body.ec-view-only #fontColorDropdown .ms-dropdown-btn,
+    body.ec-view-only #highlightColorDropdown .ms-dropdown-btn,
+    body.ec-view-only .mobile-ribbon-row .format-btn,
+    body.ec-view-only #mobileInsertTableBtn,
+    body.ec-view-only #mobileInsertImageBtn,
+    body.ec-view-only #mobileInsertTodoBtn,
+    body.ec-view-only #mobileDrawBtn,
+    body.ec-view-only #mobileMoreBtn {
         opacity: 0.35;
         pointer-events: none;
         cursor: not-allowed;
     }
+    body.ec-view-only .ms-dropdown-menu {
+        opacity: 0.4 !important;
+        pointer-events: none !important;
+        cursor: not-allowed;
+    }
+
     body.collab-non-owner #exportNoteBtn,
     body.collab-non-owner #deleteNoteBtn,
     body.collab-non-owner #noteColorDropdown {

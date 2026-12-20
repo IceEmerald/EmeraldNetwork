@@ -1642,20 +1642,36 @@ body.no-active-note .editor-area {
     transform: translateY(0px) scale(1);
 }
 
-body.collab-view-only .format-btn, body.collab-view-only #insertTableBtn, body.collab-view-only #insertTodoBtn, body.collab-view-only #drawBtn, body.collab-view-only #insertImageBtn, body.collab-view-only #cutBtn, body.collab-view-only #pasteBtn, body.collab-view-only #fontFamilyDropdown .ms-dropdown-btn, body.collab-view-only #fontSizeDropdown .ms-dropdown-btn, body.collab-view-only #fontColorDropdown .ms-dropdown-btn, body.collab-view-only #highlightColorDropdown .ms-dropdown-btn, body.collab-view-only .mobile-ribbon-row .format-btn, body.collab-view-only #mobileInsertTableBtn, body.collab-view-only #mobileInsertImageBtn, body.collab-view-only #mobileInsertTodoBtn, body.collab-view-only #mobileDrawBtn, body.collab-view-only #mobileMoreBtn {
-    opacity: 0.35;
-    pointer-events: none;
-    cursor: not-allowed;
-}
-
 /* View-only sharing: dim editable ribbon controls while keeping the View tab,
-   presentation actions, copy, and ribbon tabs usable. */
-body.ec-view-only .ribbon-panel:not([data-panel="view"]) .ribbon-controls > *:not(#copyBtn),
-body.ec-view-only .ribbon-panel:not([data-panel="view"]) .tr-timing-panel .tr-timing-row > *,
+   File export actions, presentation actions, copy, and ribbon tabs usable. */
+body.ec-view-only .ribbon-panel:not([data-panel="view"]):not([data-panel="file"]) .ribbon-controls > *:not(#copyBtn),
+body.ec-view-only .ribbon-panel:not([data-panel="view"]):not([data-panel="file"]) .tr-timing-panel .tr-timing-row > *,
 body.ec-view-only .ms-dropdown-menu {
     opacity: 0.4 !important;
     pointer-events: none !important;
     cursor: not-allowed;
+}
+
+body.ec-view-only #slideTableToolbar,
+body.ec-view-only .draw-toolbar,
+body.ec-view-only .symbol-toolbar {
+    display: none !important;
+}
+
+body.ec-view-only #fileModalNameInput,
+body.ec-view-only #fileDeleteBtn,
+body.ec-view-only #fileImportInput {
+    opacity: 0.4 !important;
+    pointer-events: none !important;
+    cursor: not-allowed !important;
+}
+
+body.ec-view-only .comment-popup .comment-popup-actions,
+body.ec-view-only .comment-modal textarea,
+body.ec-view-only .comment-modal .btn.primary {
+    opacity: 0.4 !important;
+    pointer-events: none !important;
+    cursor: not-allowed !important;
 }
 
 body.collab-non-owner #exportNoteBtn, body.collab-non-owner #deleteNoteBtn, body.collab-non-owner #noteColorDropdown {

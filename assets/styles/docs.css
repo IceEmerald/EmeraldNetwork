@@ -5669,6 +5669,47 @@ body.no-active-doc .welcome-screen {
   inset: 4.5rem 0 0;
 }
 
+/* View-only sharing: gray out and block editing ribbon controls, comment
+   actions, replace controls, and rename/delete/version-restore actions while
+   keeping ribbon tabs, View tab, Print, File overlay exports/print/close/leave,
+   Find navigation, and the comments viewer popup usable. */
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) .ribbon-btn,
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) .ms-dropdown-btn,
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) select,
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) input,
+body.ec-view-only .ribbon-panel:not([data-panel="view"]) .style-btn,
+body.ec-view-only .ms-dropdown-menu,
+body.ec-view-only .comment-popup .comment-popup-actions,
+body.ec-view-only .comment-item .comment-reply-row,
+body.ec-view-only #fileModalNameInput,
+body.ec-view-only #fileDeleteBtn,
+body.ec-view-only #fileVersionsBtn,
+body.ec-view-only #fileImportInput {
+  opacity: 0.4 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+}
+
+body.ec-view-only #findBar #frReplaceRow {
+  display: none !important;
+}
+
+body.ec-view-only #drawToolbar,
+body.ec-view-only #symbolToolbar,
+body.ec-view-only #tableToolbar {
+  display: none !important;
+}
+
+body.ec-view-only .modal-overlay.open .modal input,
+body.ec-view-only .modal-overlay.open .modal select,
+body.ec-view-only .modal-overlay.open .modal textarea,
+body.ec-view-only .modal-overlay.open .modal .btn.primary,
+body.ec-view-only .modal-overlay.open .modal .btn.danger {
+  pointer-events: none !important;
+  opacity: 0.4 !important;
+  cursor: not-allowed !important;
+}
+
 .welcome-screen {
   display: none;
   align-items: stretch;

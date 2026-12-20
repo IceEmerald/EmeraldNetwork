@@ -4762,6 +4762,28 @@ window.addEventListener('beforeunload', () => {
                 if (shared) { bar.style.display = ''; bar.textContent = editable ? (isOwner ? 'Owner' : 'Can edit') : 'View only'; if (sep) sep.style.display = ''; }
                 else { bar.style.display = 'none'; if (sep) sep.style.display = 'none'; }
             }
+            if (!editable) {
+                try { app._closePortal(false); } catch (_) {}
+                try { if (app.isDrawMode) app.finishDrawing(); } catch (_) {}
+                try {
+                    var em = document.getElementById('customContextMenu');
+                    if (em) em.style.display = 'none';
+                    var em2 = document.getElementById('custom-context-menu');
+                    if (em2) em2.style.display = 'none';
+                } catch (_) {}
+                try {
+                    if (app._linkPreviewEl) app._linkPreviewEl.classList.remove('show');
+                    if (app._linkPreviewTimer) clearTimeout(app._linkPreviewTimer);
+                } catch (_) {}
+                try {
+                    ['deleteModal', 'tableModal', 'exportModal', 'importModal'].forEach(function (id) {
+                        var m = document.getElementById(id);
+                        if (m) m.classList.remove('show');
+                    });
+                } catch (_) {}
+            }
+            var replaceRow = document.getElementById('frReplaceRow');
+            if (replaceRow) replaceRow.style.display = editable ? '' : 'none';
             try { app._setOwnerOnlyButtonsVisible(!shared || isOwner); } catch (_) {}
             try { app.updateRibbonAvailability(); } catch (_) {}
             updateLeaveButton();

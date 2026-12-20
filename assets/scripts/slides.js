@@ -8426,7 +8426,7 @@ class SlidesApp {
     }
 
     insertComment() {
-        if (!this.pres) return;
+        if (!this.pres || !this._canEditShared()) return;
         const slide = this.pres.slides[this.slideIdx];
         const el = this.selectedId ? this.getElement(this.selectedId) : null;
         
@@ -8451,6 +8451,7 @@ class SlidesApp {
     
     
     _openCommentComposer({ title, saveLabel, placeholder, onSubmit }) {
+        if (!this._canEditShared()) return;
         document.querySelector('.comment-popup')?.remove();
         const overlay = document.createElement('div');
         overlay.className = 'delete-modal';
@@ -8546,6 +8547,7 @@ class SlidesApp {
         popup.querySelector('.comment-popup-close').addEventListener('click', () => popup.remove());
         popup.querySelector('.comment-reply-btn').addEventListener('click', () => this._openReplyComposer(comment, ci));
         popup.querySelector('.comment-resolve-btn').addEventListener('click', () => {
+            if (!this._canEditShared()) return;
             comment.resolved = !comment.resolved;
             this.scheduleSave();
             this.renderCanvas();
@@ -8554,6 +8556,7 @@ class SlidesApp {
             this.showToast(comment.resolved ? 'Comment resolved.' : 'Comment unresolved.');
         });
         popup.querySelector('.comment-delete-btn').addEventListener('click', () => {
+            if (!this._canEditShared()) return;
             const slide = this.pres.slides[this.slideIdx];
             slide.comments.splice(ci, 1);
             this.scheduleSave();
@@ -12136,7 +12139,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (viewOnly) {
                     try { app._closePortal(false); } catch (_) {}
                     try { app.closeCustomColorPicker && app.closeCustomColorPicker(); } catch (_) {}
+                    try { document.getElementById('slideTableToolbar')?.classList.remove('show'); } catch (_) {}
+                    try { document.querySelectorAll('.comment-popup, .delete-modal').forEach(n => n.remove()); } catch (_) {}
                 }
+                try { app.updateRibbonState(); } catch (_) {}
             }
             function diffGeometry(baseEl, curEl) {
                 if (!baseEl || !curEl) return false;
@@ -12325,9 +12331,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 var t = e.target; if (!t || !t.closest) return;
                 if (t.closest('#ec-share-btn') || t.closest('.ec-modal')) return;
                 if (!isViewer()) return;
-                if (t.closest('#presentFromStartBtn, #presentFromCurrentBtn, #copyBtn, #zoomFitBtn, #zoom100Btn, #zoomInBtn2, #zoomOutBtn2, #viewNormalBtn, #viewSorterBtn, #viewNotesBtn, #immersiveReaderBtn, #toggleRulersBtn, #toggleGuidesBtn, #animationPaneBtn')) return;
+                if (t.closest('#presentFromStartBtn, #presentFromCurrentBtn, #copyBtn, #fileExportPptxBigBtn, #fileExportPdfBigBtn, #zoomFitBtn, #zoom100Btn, #zoomInBtn2, #zoomOutBtn2, #viewNormalBtn, #viewSorterBtn, #viewNotesBtn, #immersiveReaderBtn, #toggleRulersBtn, #toggleGuidesBtn, #animationPaneBtn')) return;
                 if (t.closest('.ribbon-tab')) return;
-                if (t.closest('.ribbon-panel:not([data-panel="view"])') || t.closest('.ms-dropdown-menu') || t.closest('.ribbon-btn, .ms-dropdown-item, .color-swatch, #slideTableToolbar button, #slideTableToolbar input, #slideTableToolbar select')) {
+                if (t.closest('.ribbon-panel:not([data-panel="view"]):not([data-panel="file"])') || t.closest('.ms-dropdown-menu') || t.closest('.comment-popup .comment-popup-actions') || t.closest('.comment-modal .btn.primary') || t.closest('.ribbon-btn, .ms-dropdown-item, .color-swatch, #slideTableToolbar button, #slideTableToolbar input, #slideTableToolbar select')) {
                     e.preventDefault(); e.stopPropagation();
                 }
             }, true);
