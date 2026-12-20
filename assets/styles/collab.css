@@ -207,10 +207,10 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
 /* Carets are hover targets handled in JS from pointer coordinates, so the
    overlay never intercepts clicks or text selection in the editor. */
 .ec-cursor { position: absolute; top: 0; left: 0; width: 26px; height: 28px; pointer-events: none; cursor: default; will-change: transform; }
-.ec-cursor-pointer { width: 26px; height: 26px; }
+.ec-cursor-pointer { width: 28px; height: 28px; }
 .ec-cursor-mouse {
-  position: absolute; left: 0; top: 0; display: block; width: 23px; height: 23px;
-  pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
+  position: absolute; left: 0; top: 0; display: block; width: 26px; height: 26px;
+  pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .22));
 }
 .ec-cursor-line {
   position: absolute; left: 8px; top: 4px; display: block; width: 2px; height: 20px; border-radius: 1px;

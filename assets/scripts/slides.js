@@ -12093,12 +12093,44 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (!app.pres) return null;
                     var sl = app.pres.slides[app.slideIdx];
                     var data = { slideId: sl && sl.id, selectedId: app.selectedId || null };
-                    if (ecPointer) data.mouse = { x: Math.round(ecPointer.x), y: Math.round(ecPointer.y) };
+                    if (ecPointer) {
+                        var canvas = document.getElementById('slideCanvas');
+                        if (canvas) {
+                            var cr = canvas.getBoundingClientRect();
+                            if (cr.width > 0 && cr.height > 0) {
+                                // Normalize against the sender's rendered slide so
+                                // every collaborator maps the pointer to the same
+                                // spot on their own scaled/positioned canvas.
+                                data.mouse = {
+                                    nx: Math.round(((ecPointer.x - cr.left) / cr.width) * 100000) / 100000,
+                                    ny: Math.round(((ecPointer.y - cr.top) / cr.height) * 100000) / 100000
+                                };
+                            }
+                        }
+                    }
                     return data;
                 },
                 getCursorRect: function (p) {
-                    if (!p || !p.mouse || typeof p.mouse.x !== 'number' || typeof p.mouse.y !== 'number') return null;
-                    return { x: p.mouse.x, y: p.mouse.y, kind: 'pointer' };
+                    if (!p) return null;
+                    if (p.mouse && typeof p.mouse.nx === 'number' && typeof p.mouse.ny === 'number') {
+                        if (p.mouse.nx < -0.05 || p.mouse.nx > 1.05 || p.mouse.ny < -0.05 || p.mouse.ny > 1.05) return null;
+                        var curSl = app.pres && app.pres.slides && app.pres.slides[app.slideIdx];
+                        if (p.slideId && curSl && p.slideId !== curSl.id) return null;
+                        var canvas = document.getElementById('slideCanvas');
+                        if (!canvas) return null;
+                        var cr = canvas.getBoundingClientRect();
+                        if (cr.width <= 0 || cr.height <= 0) return null;
+                        return {
+                            x: cr.left + p.mouse.nx * cr.width,
+                            y: cr.top + p.mouse.ny * cr.height,
+                            kind: 'pointer'
+                        };
+                    }
+                    // Compatibility with older clients that sent raw viewport coords.
+                    if (p.mouse && typeof p.mouse.x === 'number' && typeof p.mouse.y === 'number') {
+                        return { x: p.mouse.x, y: p.mouse.y, kind: 'pointer' };
+                    }
+                    return null;
                 },
                 syncPresence: function (list) { syncRemoteSelections(list); }
             };
