@@ -4457,6 +4457,30 @@ body.no-active-note .ribbon {
     overflow: visible;
 }
 
+/* Remote collaborator element selection */
+.slide-el.collab-remote-selected:not(.selected):not(.editing) {
+    outline: 2px solid var(--collab-remote-color, #2563eb);
+    outline-offset: 1px;
+    overflow: visible;
+}
+
+.slide-el.collab-remote-selected::after {
+    content: attr(data-collab-label);
+    position: absolute;
+    left: -2px;
+    top: -21px;
+    padding: 2px 7px;
+    border-radius: 4px 4px 4px 0;
+    background: var(--collab-remote-color, #2563eb);
+    color: #fff;
+    font: 600 11px/1.25 "DM Sans", system-ui, sans-serif;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 10000;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
 .slide-el-text {
     padding: 8px 10px;
     overflow: visible;
@@ -5412,6 +5436,12 @@ body.no-active-note .ribbon {
 }
 
 body.no-active-note .editor-header, body.no-active-note .editor-content, body.no-active-note .editor-statusbar, body.no-active-note .presenter-notes-panel {
+    display: none !important;
+}
+
+body.no-active-note .draw-toolbar,
+body.no-active-note .symbol-toolbar,
+body.no-active-note .sidebar-backdrop {
     display: none !important;
 }
 
@@ -9282,50 +9312,41 @@ body.show-rulers .editor-rulers {
 
 /* Insert table modal grid picker */
 
-.slide-table-modal-hint {
-    margin: 0 0 12px;
-    font-size: 12px;
-    line-height: 1.5;
-    color: rgba(44, 62, 80, 0.68);
-    text-align: center;
+.table-grid-group label {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(44, 62, 80, 0.8);
+    margin-bottom: 10px;
     font-family: "DM Sans", sans-serif;
 }
 
-.slide-table-grid {
+.table-grid {
     display: grid;
-    grid-template-columns: repeat(8, 26px);
-    gap: 4px;
-    justify-content: center;
-    margin: 0 auto;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+    margin-bottom: 8px;
+    user-select: none;
 }
 
-.slide-table-grid-cell {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid rgba(0, 0, 0, 0.14);
-    border-radius: 4px;
-    background: #fff;
+.table-grid-cell {
+    aspect-ratio: 1;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.8);
     cursor: pointer;
-    transition: background 0.12s, border-color 0.12s;
+    transition: background 0.1s ease, border-color 0.1s ease;
 }
 
-.slide-table-grid-cell.hover {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-border);
-}
-
-.slide-table-grid-cell.selected {
+.table-grid-cell.hover {
     background: var(--ui-accent-soft);
     border-color: var(--ui-accent);
 }
 
-.slide-table-grid-label {
-    margin-top: 12px;
-    text-align: center;
-    font-size: 12px;
-    font-weight: 600;
+.table-grid-label {
+    font-size: 13px;
     color: rgba(44, 62, 80, 0.7);
+    text-align: center;
     font-family: "DM Sans", sans-serif;
 }
 

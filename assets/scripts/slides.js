@@ -517,9 +517,9 @@ function makeTableCell(html = '') {
     return { html, fill: '', align: '', valign: '' };
 }
 
-function makeTableEl(rows = 3, cols = 3, x = null, y = null, w = null, h = null) {
-    const r = Math.max(1, Math.min(30, parseInt(rows, 10) || 3));
-    const c = Math.max(1, Math.min(12, parseInt(cols, 10) || 3));
+function makeTableEl(rows = 2, cols = 2, x = null, y = null, w = null, h = null) {
+    const r = Math.max(1, Math.min(30, parseInt(rows, 10) || 2));
+    const c = Math.max(1, Math.min(12, parseInt(cols, 10) || 2));
     const width = w == null ? Math.max(280, Math.min(720, c * 150)) : w;
     const height = h == null ? Math.max(120, 64 + r * 30) : h;
     return {
@@ -2715,7 +2715,7 @@ class SlidesApp {
         this._tableRefresh(el, true);
     }
 
-    insertSlideTable(rows = 3, cols = 3) {
+    insertSlideTable(rows = 2, cols = 2) {
         if (!this.pres) {
             this.showToast('Open or create a presentation first.');
             return;
@@ -2913,49 +2913,45 @@ class SlidesApp {
         const grid = document.getElementById('slideTableGrid');
         if (grid && grid.dataset.ready !== 'true') {
             grid.dataset.ready = 'true';
-            let chosen = { rows: 3, cols: 3 };
-            let preview = { rows: 3, cols: 3 };
+            let chosen = { rows: 2, cols: 2 };
+            let preview = { rows: 2, cols: 2 };
             const label = document.getElementById('slideTableGridLabel');
             const paint = () => {
-                grid.querySelectorAll('.slide-table-grid-cell').forEach((cell) => {
+                grid.querySelectorAll('.table-grid-cell').forEach((cell) => {
                     const r = parseInt(cell.dataset.r, 10);
                     const c = parseInt(cell.dataset.c, 10);
                     cell.classList.toggle('hover', r <= preview.rows && c <= preview.cols);
-                    cell.classList.toggle('selected', r <= chosen.rows && c <= chosen.cols);
                 });
-                if (label) label.textContent = `${chosen.rows} × ${chosen.cols}`;
+                if (label) label.textContent = `${preview.rows} × ${preview.cols}`;
                 grid.dataset.rows = chosen.rows;
                 grid.dataset.cols = chosen.cols;
             };
+            const setDims = (rows, cols) => {
+                chosen = { rows, cols };
+                preview = { rows, cols };
+                paint();
+            };
+            const insertAt = (rows, cols) => {
+                chosen = { rows, cols };
+                preview = { rows, cols };
+                paint();
+                this.closeTableInsertModal();
+                this.insertSlideTable(rows, cols);
+            };
+            this._resetTableInsertGrid = () => setDims(2, 2);
             for (let r = 1; r <= 8; r++) {
                 for (let c = 1; c <= 8; c++) {
-                    const cell = document.createElement('button');
-                    cell.type = 'button';
-                    cell.className = 'slide-table-grid-cell';
+                    const cell = document.createElement('div');
+                    cell.className = 'table-grid-cell';
                     cell.dataset.r = r;
                     cell.dataset.c = c;
-                    cell.setAttribute('aria-label', `${r} by ${c} table`);
                     cell.addEventListener('mouseenter', () => { preview = { rows: r, cols: c }; paint(); });
-                    cell.addEventListener('focus', () => { preview = { rows: r, cols: c }; paint(); });
-                    cell.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        chosen = { rows: r, cols: c };
-                        preview = { ...chosen };
-                        paint();
-                    });
-                    cell.addEventListener('dblclick', (e) => {
-                        e.preventDefault();
-                        chosen = { rows: r, cols: c };
-                        preview = { ...chosen };
-                        paint();
-                        this.closeTableInsertModal();
-                        this.insertSlideTable(r, c);
-                    });
+                    cell.addEventListener('click', () => insertAt(r, c));
                     grid.appendChild(cell);
                 }
             }
             grid.addEventListener('mouseleave', () => { preview = { ...chosen }; paint(); });
-            paint();
+            setDims(2, 2);
         }
 
         const strip = document.getElementById('tblStyleStrip');
@@ -3033,8 +3029,8 @@ class SlidesApp {
         document.getElementById('tableInsertCancel')?.addEventListener('click', () => this.closeTableInsertModal());
         document.getElementById('tableInsertConfirm')?.addEventListener('click', () => {
             const g = document.getElementById('slideTableGrid');
-            const rows = clamp(parseInt(g?.dataset.rows || '3', 10) || 3, 1, 8);
-            const cols = clamp(parseInt(g?.dataset.cols || '3', 10) || 3, 1, 8);
+            const rows = clamp(parseInt(g?.dataset.rows || '2', 10) || 2, 1, 8);
+            const cols = clamp(parseInt(g?.dataset.cols || '2', 10) || 2, 1, 8);
             this.closeTableInsertModal();
             this.insertSlideTable(rows, cols);
         });
@@ -3133,14 +3129,20 @@ class SlidesApp {
     openTableInsertModal() {
         const modal = document.getElementById('tableInsertModal');
         if (!modal) return;
+        clearTimeout(this._tableInsertCloseTimer);
+        this._tableInsertCloseTimer = null;
+        this._resetTableInsertGrid?.();
+        modal.classList.remove('closing');
         modal.classList.add('show');
     }
 
     closeTableInsertModal() {
         const modal = document.getElementById('tableInsertModal');
         if (!modal || !modal.classList.contains('show')) return;
+        clearTimeout(this._tableInsertCloseTimer);
         modal.classList.add('closing');
-        setTimeout(() => {
+        this._tableInsertCloseTimer = setTimeout(() => {
+            this._tableInsertCloseTimer = null;
             modal.classList.remove('show');
             modal.classList.remove('closing');
         }, 220);
@@ -3286,6 +3288,7 @@ class SlidesApp {
             });
         }
         this.updateScalerSize();
+        try { this._ecSyncRemoteSelections?.(); } catch (_) {}
         this.updateThumbnail(this.slideIdx);
     }
 
@@ -4010,12 +4013,15 @@ class SlidesApp {
         const wrapper = document.getElementById('slideCanvasWrapper');
         const scaler = document.getElementById('slideCanvasScaler');
         if (!wrapper || !scaler) return;
+        // When the editor/welcome screen is hidden the wrapper has no layout
+        // box; keep the last good zoom instead of computing a bogus scale.
+        if (wrapper.clientWidth <= 0 || wrapper.clientHeight <= 0) return;
 
-        const availW = wrapper.clientWidth - 80;
-        const availH = wrapper.clientHeight - 60;
+        const availW = Math.max(1, wrapper.clientWidth - 80);
+        const availH = Math.max(1, wrapper.clientHeight - 60);
         const scaleX = availW / 960;
         const scaleY = availH / 540;
-        this.scale = Math.min(scaleX, scaleY, 1.5);
+        this.scale = Math.max(0.05, Math.min(scaleX, scaleY, 1.5));
 
         scaler.style.width = '960px';
         scaler.style.height = '540px';
@@ -4028,8 +4034,23 @@ class SlidesApp {
     setupResizeObserver() {
         const wrapper = document.getElementById('slideCanvasWrapper');
         if (!wrapper) return;
-        const ro = new ResizeObserver(() => this.updateScalerSize());
-        ro.observe(wrapper);
+        if (window.ResizeObserver) {
+            const ro = new ResizeObserver(() => {
+                this.updateScalerSize();
+                this._scheduleRulerRender();
+            });
+            ro.observe(wrapper);
+            this._canvasResizeObserver = ro;
+            const thumbTargets = [
+                document.getElementById('slidesList'),
+                document.getElementById('slidesSidebar')
+            ].filter(Boolean);
+            if (thumbTargets.length) {
+                const tro = new ResizeObserver(() => this._scheduleThumbLayout());
+                thumbTargets.forEach(el => tro.observe(el));
+                this._thumbResizeObserver = tro;
+            }
+        }
         this.updateScalerSize();
 
         
@@ -4083,15 +4104,6 @@ class SlidesApp {
             item.appendChild(wrap);
 
             
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-                const w = wrap.clientWidth || 276;
-                const thumbScale = w / 960;
-                inner.style.transform = `scale(${thumbScale})`;
-                inner.style.transformOrigin = 'top left';
-                wrap.style.height = (540 * thumbScale) + 'px';
-            }));
-
-            
             item.addEventListener('click', () => this.selectSlide(idx));
 
             
@@ -4119,6 +4131,7 @@ class SlidesApp {
                 item.addEventListener('animationend', () => { item.style.animation = ''; }, { once: true });
             }
         });
+        this._scheduleThumbLayout();
     }
 
     renderThumbContent(inner, slide) {
@@ -4241,12 +4254,46 @@ class SlidesApp {
             const wrap = item.querySelector('.slide-thumb-canvas-wrap');
             const inner = item.querySelector('.slide-thumb-inner');
             if (!wrap || !inner) return;
-            const w = wrap.clientWidth || 276;
+            const w = wrap.clientWidth;
+            // 0 means the list/sidebar is hidden or mid-layout; wait for the
+            // ResizeObserver instead of baking in the 276px fallback scale.
+            if (!w) return;
             const scale = w / 960;
+            inner.style.width = '960px';
+            inner.style.height = '540px';
             inner.style.transform = `scale(${scale})`;
             inner.style.transformOrigin = 'top left';
-            wrap.style.height = `${Math.round(540 * scale)}px`;
+            wrap.style.height = `${540 * scale}px`;
         });
+    }
+
+    _scheduleThumbLayout() {
+        if (this._thumbLayoutRaf) cancelAnimationFrame(this._thumbLayoutRaf);
+        this._thumbLayoutRaf = requestAnimationFrame(() => {
+            this._thumbLayoutRaf = 0;
+            try { this.relayoutThumbs(); } catch (_) {}
+        });
+        clearTimeout(this._thumbLayoutTimer);
+        this._thumbLayoutTimer = setTimeout(() => {
+            try { this.relayoutThumbs(); } catch (_) {}
+        }, 80);
+    }
+
+    _scheduleResponsiveLayout() {
+        if (this._responsiveLayoutRaf) return;
+        this._responsiveLayoutRaf = requestAnimationFrame(() => {
+            this._responsiveLayoutRaf = 0;
+            try { this._updateRibbonTabIndicator(); } catch (_) {}
+            try { this.updateScalerSize(); } catch (_) {}
+            try { this.relayoutThumbs(); } catch (_) {}
+            try { this.renderRulers(); } catch (_) {}
+        });
+        clearTimeout(this._responsiveLayoutTimer);
+        this._responsiveLayoutTimer = setTimeout(() => {
+            try { this.updateScalerSize(); } catch (_) {}
+            try { this.relayoutThumbs(); } catch (_) {}
+            try { this.renderRulers(); } catch (_) {}
+        }, 120);
     }
 
     
@@ -5394,13 +5441,15 @@ class SlidesApp {
         
         
         requestAnimationFrame(() => requestAnimationFrame(() => this._updateRibbonTabIndicator()));
-        window.addEventListener('resize', () => {
-            this._updateRibbonTabIndicator();
-            
-            this.renderRulers();
-            
-            this.relayoutThumbs();
-        });
+        if (!this._viewportResizeBound) {
+            this._viewportResizeBound = true;
+            const relayout = () => this._scheduleResponsiveLayout();
+            window.addEventListener('resize', relayout, { passive: true });
+            window.addEventListener('orientationchange', relayout, { passive: true });
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', relayout, { passive: true });
+            }
+        }
         
         if (document.fonts && document.fonts.ready) {
             document.fonts.ready.then(() => this._updateRibbonTabIndicator());
@@ -8756,9 +8805,10 @@ class SlidesApp {
         const wrapper = document.getElementById('slideCanvasWrapper');
         if (!wrapper) { this.setZoom(1); return; }
         const rect = wrapper.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
         const padding = 40;
-        const sx = (rect.width - padding) / 960;
-        const sy = (rect.height - padding) / 540;
+        const sx = Math.max(0.05, (rect.width - padding) / 960);
+        const sy = Math.max(0.05, (rect.height - padding) / 540);
         this.setZoom(Math.min(sx, sy, 1));
     }
 
@@ -9224,6 +9274,69 @@ class SlidesApp {
     }
 
     
+    _resetPresentationUI() {
+        if (this.isPresenting) {
+            try { this.endPresentation(); } catch (_) {}
+        }
+        this._isDrawMode = false;
+        this._isDrawing = false;
+        this._drawPoints = [];
+        document.getElementById('drawToolbar')?.classList.remove('visible');
+        document.getElementById('insertDrawBtn')?.classList.remove('active');
+        const drawCanvas = document.getElementById('drawingCanvas');
+        if (drawCanvas) {
+            drawCanvas.style.pointerEvents = 'none';
+            drawCanvas.style.display = '';
+            drawCanvas.classList.remove('eraser-active');
+        }
+        document.getElementById('symbolToolbar')?.classList.remove('visible');
+        document.getElementById('insertSymbolBtn')?.classList.remove('active');
+        const pn = document.getElementById('presenterNotesPanel');
+        if (pn) pn.classList.remove('visible');
+        document.getElementById('viewNotesBtn')?.classList.remove('active');
+        const notesToggleBtn = document.getElementById('notesToggleBtn');
+        if (notesToggleBtn) {
+            notesToggleBtn.classList.remove('active');
+            notesToggleBtn.title = 'Show Presenter Notes';
+        }
+        document.getElementById('animationPane')?.classList.remove('visible');
+        document.getElementById('animationPaneBtn')?.classList.remove('active');
+        this._tdGalleryOpen = false;
+        const stylePopup = document.getElementById('tblStylePopup');
+        const styleWrap = document.getElementById('tblStyleWrap');
+        if (stylePopup && styleWrap && stylePopup.parentElement !== styleWrap) {
+            stylePopup.style.cssText = '';
+            styleWrap.appendChild(stylePopup);
+        } else if (stylePopup) {
+            stylePopup.style.cssText = '';
+        }
+        styleWrap?.querySelector('.slide-td-more')?.setAttribute('aria-expanded', 'false');
+        document.getElementById('slideTableToolbar')?.classList.remove('show');
+        clearTimeout(this._tableInsertCloseTimer);
+        this._tableInsertCloseTimer = null;
+        ['fileModal', 'deleteModal', 'bgPickerModal', 'tableInsertModal', 'designerModal', 'customColorModal'].forEach((id) => {
+            const modal = document.getElementById(id);
+            if (modal) modal.classList.remove('show', 'closing');
+        });
+        document.querySelectorAll('.link-modal.show, .delete-modal.show').forEach((el) => {
+            el.classList.remove('show', 'closing');
+        });
+        document.querySelectorAll('.delete-modal').forEach((el) => {
+            if (el.id !== 'deleteModal') el.remove();
+        });
+        document.querySelectorAll('.comment-popup, .template-preview-overlay, #immersiveReaderOverlay').forEach((el) => el.remove());
+        const presentOverlay = document.getElementById('presentOverlay');
+        if (presentOverlay) {
+            presentOverlay.style.display = 'none';
+            presentOverlay.style.opacity = '';
+        }
+        const sidebar = document.getElementById('slidesSidebar');
+        sidebar?.classList.remove('mobile-open');
+        document.querySelector('.sidebar-backdrop')?.classList.remove('visible');
+        this._deleteTarget = null;
+        this._pendingBgValue = null;
+    }
+
     showWelcomeScreen(show) {
         const ws  = document.getElementById('welcomeScreen');
         const eh  = document.getElementById('editorHeader');
@@ -9233,6 +9346,7 @@ class SlidesApp {
         if (!ws) return;
 
         if (show) {
+            this._resetPresentationUI();
             ws.style.display = 'flex';
             if (eh) eh.style.display = 'none';
             if (ec) ec.style.display = 'none';
@@ -9263,6 +9377,7 @@ class SlidesApp {
             this._syncTableToolbar();
             try {
                 this._updateRibbonTabIndicator();
+                this._scheduleResponsiveLayout();
                 if (window.requestAnimationFrame) requestAnimationFrame(() => { try { this._updateRibbonTabIndicator(); } catch (_) {} });
                 setTimeout(() => { try { this._updateRibbonTabIndicator(); } catch (_) {} }, 120);
             } catch (_) {}
@@ -11686,7 +11801,55 @@ document.addEventListener('DOMContentLoaded', () => {
         app.ready.then(function () {
             var collab = null, applying = false, needsRender = false, pumping = false, endedApplied = false;
             var origSchedule = app.scheduleSave.bind(app), origCommit = app.commitSave.bind(app);
+            var ecPointer = null;
+            var ecPresenceUsers = [];
             app._ecGuest = false;
+            function syncRemoteSelections(users) {
+                ecPresenceUsers = Array.isArray(users) ? users : [];
+                var wanted = {};
+                if (app.pres && ecPresenceUsers.length) {
+                    var curSl = app.pres.slides && app.pres.slides[app.slideIdx];
+                    var curId = curSl && curSl.id;
+                    ecPresenceUsers.forEach(function (u) {
+                        var p = u && u.presence;
+                        if (!p || !p.selectedId) return;
+                        if (curId && p.slideId && p.slideId !== curId) return;
+                        var domEl = document.getElementById('el-' + p.selectedId);
+                        if (!domEl) return;
+                        var color = /^#[0-9a-f]{3,8}$/i.test((u && u.color) || '') ? u.color : '#2563eb';
+                        var name = (u && u.name) || 'Collaborator';
+                        if (wanted[p.selectedId]) wanted[p.selectedId].names.push(name);
+                        else wanted[p.selectedId] = { el: domEl, color: color, names: [name] };
+                    });
+                }
+                var nodes = document.querySelectorAll('.slide-el.collab-remote-selected');
+                Array.prototype.forEach.call(nodes, function (node) {
+                    var id = node.id && node.id.indexOf('el-') === 0 ? node.id.slice(3) : '';
+                    var info = id && wanted[id];
+                    if (!info) {
+                        node.classList.remove('collab-remote-selected');
+                        node.style.removeProperty('--collab-remote-color');
+                        node.removeAttribute('data-collab-label');
+                        delete node.dataset.collabRemoteColor;
+                        return;
+                    }
+                    var label = info.names.join(', ');
+                    if (node.dataset.collabRemoteColor !== info.color) {
+                        node.dataset.collabRemoteColor = info.color;
+                        node.style.setProperty('--collab-remote-color', info.color);
+                    }
+                    if (node.dataset.collabLabel !== label) node.dataset.collabLabel = label;
+                    delete wanted[id];
+                });
+                Object.keys(wanted).forEach(function (id) {
+                    var info = wanted[id];
+                    info.el.classList.add('collab-remote-selected');
+                    info.el.dataset.collabRemoteColor = info.color;
+                    info.el.style.setProperty('--collab-remote-color', info.color);
+                    info.el.dataset.collabLabel = info.names.join(', ');
+                });
+            }
+            app._ecSyncRemoteSelections = function () { syncRemoteSelections(ecPresenceUsers); };
             function stateFromPres(pres) {
                 if (!pres) return { title: 'Untitled Presentation', slides: {}, order: [], meta: {} };
                 var meta = {}; Object.keys(pres).forEach(function (k) { if (['id', 'title', 'slides', 'updatedAt'].indexOf(k) === -1) meta[k] = JSON.parse(JSON.stringify(pres[k])); });
@@ -11761,6 +11924,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     var listScroll = list ? list.scrollTop : 0;
                     renderChrome();
                     app.renderCanvas();
+                    syncRemoteSelections(ecPresenceUsers);
                     if (list && listScroll) { try { list.scrollTop = listScroll; } catch (_) {} }
                 } catch (e) { console.warn('[Collab slides] render', e); }
             }
@@ -11927,14 +12091,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 getPresence: function () {
                     if (!app.pres) return null;
-                    var sl = app.pres.slides[app.slideIdx]; return { slideId: sl && sl.id, selectedId: app.selectedId || null };
+                    var sl = app.pres.slides[app.slideIdx];
+                    var data = { slideId: sl && sl.id, selectedId: app.selectedId || null };
+                    if (ecPointer) data.mouse = { x: Math.round(ecPointer.x), y: Math.round(ecPointer.y) };
+                    return data;
                 },
                 getCursorRect: function (p) {
-                    if (!p) return null;
-                    if (p.selectedId) { var el = document.getElementById('el-' + p.selectedId); if (el) { var r = el.getBoundingClientRect(); return { x: r.left + 6, y: r.top - 2 }; } }
-                    if (p.slideId) { var sl = app.pres && app.pres.slides.find(function (s) { return s.id === p.slideId; }); if (sl) { var idx = app.pres.slides.indexOf(sl); var th = document.querySelectorAll('#slidesList .slide-thumb-item, .slides-list-display .slide-thumb-item'); var t = th[idx]; if (t) { var tr = t.getBoundingClientRect(); return { x: tr.left + 8, y: tr.top + 8 }; } } }
-                    return null;
-                }
+                    if (!p || !p.mouse || typeof p.mouse.x !== 'number' || typeof p.mouse.y !== 'number') return null;
+                    return { x: p.mouse.x, y: p.mouse.y, kind: 'pointer' };
+                },
+                syncPresence: function (list) { syncRemoteSelections(list); }
             };
             collab = window.EmeraldCollab.mount(adapter);
             if (!collab) return;
@@ -11991,7 +12157,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     e.preventDefault(); e.stopPropagation();
                 }
             }, true);
-            document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+            document.addEventListener('pointermove', function (e) { ecPointer = { x: e.clientX, y: e.clientY }; if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
+            document.addEventListener('pointerleave', function () { ecPointer = null; if (collab.isShared()) collab.notifyPresence(); });
+            document.addEventListener('pointercancel', function () { ecPointer = null; if (collab.isShared()) collab.notifyPresence(); });
+            window.addEventListener('blur', function () { ecPointer = null; if (collab.isShared()) collab.notifyPresence(); });
             document.addEventListener('pointerup', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
             document.addEventListener('keyup', function () { if (collab.isShared()) collab.notifyPresence(); }, true);
             document.addEventListener('selectionchange', function () { if (collab.isShared()) collab.notifyPresence(); });

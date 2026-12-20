@@ -1199,24 +1199,32 @@
         if (n) { n.classList.remove('is-hover'); n._hoverBox = null; n._tagBox = null; }
       });
     }
-    var CURSOR_PAD_X = 8, CURSOR_PAD_Y = 4;
+    var CURSOR_PAD_X = 8, CURSOR_PAD_Y = 4, POINTER_PAD_X = 4, POINTER_PAD_Y = 2;
+    var POINTER_SVG = '<svg class="ec-cursor-mouse" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2 L4 20.5 L9.1 15.8 L12.7 22.5 L15.7 21 L12.1 14.5 L18.8 14.5 Z" fill="var(--ec-cursor-color,#2563eb)" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+    function syncAdapterPresence(list) {
+      if (typeof adapter.syncPresence !== 'function') return;
+      try { adapter.syncPresence(list || []); } catch (_) {}
+    }
     function renderOverlay() {
       var el = C.els.overlay; if (!el) return;
-      if (!C.roomOpen) { el.innerHTML = ''; C.cursorEls = newMap(); return; }
+      if (!C.roomOpen) { el.innerHTML = ''; C.cursorEls = newMap(); syncAdapterPresence([]); return; }
       var list = Object.keys(C.users).map(function (k) { return C.users[k]; }).filter(function (u) { return u && u.presence && (u.accountId || u.id) && u.connId !== C.selfId; });
+      syncAdapterPresence(list);
       var seen = newMap();
       list.forEach(function (u) {
         var key = u.connId || u.accountId || u.id;
         var node = C.cursorEls[key];
         var rect = null;
         try { rect = adapter.getCursorRect ? adapter.getCursorRect(u.presence, u) : null; } catch (_) { rect = null; }
+        var isPointer = !!(rect && rect.kind === 'pointer');
         var wantsCaret = !!(u.presence && (u.presence.blockId || u.presence.sheetId || u.presence.slideId || u.presence.selectedId));
         seen[key] = true;
         if (!rect) {
           // If the collaborator still has a text cursor but its block is
           // momentarily missing while a remote patch lands, keep the last
-          // position instead of blinking the caret off and on.
-          if (node && !wantsCaret) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
+          // position instead of blinking the caret off and on. Pointer
+          // cursors simply disappear when the collaborator's mouse is gone.
+          if (node && (node._cursorKind === 'pointer' || !wantsCaret)) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
           return;
         }
         var w = window.innerWidth, h = window.innerHeight;
@@ -1224,19 +1232,26 @@
           if (node) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
           return;
         }
-        if (!node) {
+        var kind = isPointer ? 'pointer' : 'caret';
+        if (!node || node._cursorKind !== kind) {
+          if (node && node.parentNode) node.parentNode.removeChild(node);
           node = document.createElement('div');
-          node.className = 'ec-cursor';
-          node.innerHTML = '<span class="ec-cursor-line"></span><span class="ec-cursor-tag"></span>';
+          node.className = isPointer ? 'ec-cursor ec-cursor-pointer' : 'ec-cursor';
+          node._cursorKind = kind;
+          node.innerHTML = isPointer
+            ? POINTER_SVG + '<span class="ec-cursor-tag"></span>'
+            : '<span class="ec-cursor-line"></span><span class="ec-cursor-tag"></span>';
           el.appendChild(node);
           C.cursorEls[key] = node;
         }
         var color = /^#[0-9a-f]{3,8}$/i.test(u.color || '') ? u.color : '#2563eb';
         var name = u.name || 'Collaborator';
         var rx = Math.round(rect.x), ry = Math.round(rect.y);
-        var height = Math.max(16, Math.round(rect.height || 20));
+        var height = isPointer ? 24 : Math.max(16, Math.round(rect.height || 20));
+        var padX = isPointer ? POINTER_PAD_X : CURSOR_PAD_X;
+        var padY = isPointer ? POINTER_PAD_Y : CURSOR_PAD_Y;
         node.style.display = '';
-        node.style.height = (height + CURSOR_PAD_Y * 2) + 'px';
+        node.style.height = (isPointer ? height : height + CURSOR_PAD_Y * 2) + 'px';
         node.style.setProperty('--ec-cursor-color', color);
         node.removeAttribute('title');
         var tag = node.querySelector('.ec-cursor-tag');
@@ -1259,9 +1274,11 @@
         }
         var line = node.querySelector('.ec-cursor-line');
         if (line) { if (line.style.height !== height + 'px') line.style.height = height + 'px'; line.style.background = color; }
-        node.style.transform = 'translate3d(' + (rx - CURSOR_PAD_X) + 'px,' + (ry - CURSOR_PAD_Y) + 'px,0)';
-        // Generous hover target around the thin caret line.
-        node._hoverBox = { x1: rx - 10, y1: ry - 6, x2: rx + 26, y2: ry + height + 8 };
+        node.style.transform = 'translate3d(' + (rx - padX) + 'px,' + (ry - padY) + 'px,0)';
+        // Generous hover target around the cursor.
+        node._hoverBox = isPointer
+          ? { x1: rx - 6, y1: ry - 4, x2: rx + 22, y2: ry + 26 }
+          : { x1: rx - 10, y1: ry - 6, x2: rx + 26, y2: ry + height + 8 };
         if (C.pointer) applyCursorHover(node, C.pointer.x, C.pointer.y);
         else node.classList.remove('is-hover');
       });
@@ -1342,7 +1359,7 @@
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
       C.els.stop && (C.els.stop.disabled = false);
       C.self = null; C.selfId = null;
-      closeModal(); setOffline(false); updateShareButton(); updateFootStatus(); if (C.els.overlay) C.els.overlay.innerHTML = '';
+      closeModal(); setOffline(false); updateShareButton(); updateFootStatus(); if (C.els.overlay) C.els.overlay.innerHTML = ''; syncAdapterPresence([]);
       notifyParticipants();
       if (who === 'owner') {
         C.role = 'edit'; C.isOwner = false; C.permission = 'edit'; C.link = null; C.roomId = null; C.token = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.suspendedTitle = ''; C.docId = ''; C.localDocId = '';
@@ -1418,6 +1435,7 @@
       C.base = null; C.started = false; C.suspended = false; C.suspendedDocId = ''; C.suspendedTitle = ''; C.docId = ''; C.localDocId = ''; C.snapshotLoaded = false;
       C.self = null; C.selfId = null; C.version = 0; C.endedNotified = false; C.connecting = false;
       if (C.els.overlay) C.els.overlay.innerHTML = '';
+      syncAdapterPresence([]);
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm'); if (warn) warn.hidden = true;
       if (C.els.stop) C.els.stop.disabled = false;
       if (C.els.startBtn) { C.els.startBtn.disabled = false; C.els.startBtn.textContent = 'Start sharing'; }
@@ -1451,6 +1469,7 @@
       C.snapshotLoaded = false; C.base = null; C.users = newMap(); C.members = []; C.self = null; C.selfId = null;
       C.memberHistory = newMap(); C.leftMembers = newMap(); C.lastPresenceKey = ''; C.cursorEls = newMap();
       if (C.els.overlay) C.els.overlay.innerHTML = '';
+      syncAdapterPresence([]);
       savePending(); storeSession(); clearShareUrl();
       // Advertise the suspended room with a tab-scoped live entry so sibling
       // tabs show it too. It still expires/clears when this tab closes.
