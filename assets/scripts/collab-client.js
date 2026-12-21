@@ -1217,6 +1217,8 @@
         var rect = null;
         try { rect = adapter.getCursorRect ? adapter.getCursorRect(u.presence, u) : null; } catch (_) { rect = null; }
         var isPointer = !!(rect && rect.kind === 'pointer');
+        // Sheets draws its own remote cell outline; hideLine keeps the hover name tag without the vertical caret.
+        var hideLine = !isPointer && !!(rect && rect.hideLine);
         var wantsCaret = !!(u.presence && (u.presence.blockId || u.presence.sheetId || u.presence.slideId || u.presence.selectedId));
         seen[key] = true;
         if (!rect) {
@@ -1232,15 +1234,15 @@
           if (node) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
           return;
         }
-        var kind = isPointer ? 'pointer' : 'caret';
+        var kind = isPointer ? 'pointer' : (hideLine ? 'caret-no-line' : 'caret');
         if (!node || node._cursorKind !== kind) {
           if (node && node.parentNode) node.parentNode.removeChild(node);
           node = document.createElement('div');
-          node.className = isPointer ? 'ec-cursor ec-cursor-pointer' : 'ec-cursor';
+          node.className = isPointer ? 'ec-cursor ec-cursor-pointer' : (hideLine ? 'ec-cursor ec-cursor-no-line' : 'ec-cursor');
           node._cursorKind = kind;
           node.innerHTML = isPointer
             ? POINTER_SVG + '<span class="ec-cursor-tag"></span>'
-            : '<span class="ec-cursor-line"></span><span class="ec-cursor-tag"></span>';
+            : (hideLine ? '<span class="ec-cursor-tag"></span>' : '<span class="ec-cursor-line"></span><span class="ec-cursor-tag"></span>');
           el.appendChild(node);
           C.cursorEls[key] = node;
         }

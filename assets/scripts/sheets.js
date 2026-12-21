@@ -3824,9 +3824,6 @@ function drawRemotePresence(ctx, sh, L, drawRows, drawCols) {
       const h = (sh.rows.offsetOf(r2 + 1) - sh.rows.offsetOf(r1)) * zm;
       if (!(w > 0) || !(h > 0)) continue;
       ctx.setLineDash([]);
-      ctx.globalAlpha = 0.12;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 0.9;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
@@ -3836,9 +3833,6 @@ function drawRemotePresence(ctx, sh, L, drawRows, drawCols) {
       const rect = cellScreenRect(sh, pr, pc);
       if (rect && rect.w > 0 && rect.h > 0) {
         ctx.setLineDash([]);
-        ctx.globalAlpha = 0.2;
-        ctx.fillStyle = color;
-        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = color;
         ctx.lineWidth = 2;
@@ -13331,7 +13325,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         var cv = document.getElementById('grid-canvas'); if (!cv) return null;
         var cr = cv.getBoundingClientRect();
         if (rc.x < 0 || rc.y < 0 || rc.x > cr.width || rc.y > cr.height) return null;
-        return { x: cr.left + rc.x + 5, y: cr.top + rc.y + 2 };
+        return { x: cr.left + rc.x + 5, y: cr.top + rc.y + 2, hideLine: true };
       } catch (_) { return null; }
     }
   };

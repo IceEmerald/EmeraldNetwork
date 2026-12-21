@@ -3177,6 +3177,8 @@ body.ec-view-only .modal-overlay .modal .btn.danger {
   /* Right-side actions collapse to icons on touch screens (Docs behaviour) */
   .ribbon-tab-action { padding: 7px 10px; font-size: 11.5px; }
   .ribbon-tab-action span { display: none; }
+  #ribbon .ribbon-tabs-right .ec-share-btn { padding: 7px 10px; font-size: 11.5px; }
+  #ribbon .ribbon-tabs-right .ec-share-btn .ec-share-label { display: none; }
 
   /* Panel body: one scrollable row, no wrapping, hidden scrollbar */
   #ribbon-body {

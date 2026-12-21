@@ -2117,6 +2117,9 @@ body.collab-non-owner #exportNoteBtn, body.collab-non-owner #deleteNoteBtn, body
     .ribbon-tab-action span {
         display: none;
     }
+    #mainRibbonTabs .ribbon-tabs-right .ec-share-btn .ec-share-label {
+        display: none;
+    }
 
     /* Shapes dropdown is icon-only on touch screens */
     #shapeDropdown .ms-dropdown-btn span {
