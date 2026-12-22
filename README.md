@@ -88,7 +88,7 @@ Storage keys are account-scoped (`acct:<account>:<key>`), with a `guest` scope w
 
 [`assets/scripts/auth-client.js`](assets/scripts/auth-client.js) owns the session and the sync loop. It saves changes locally first, then syncs supported data while signed in and online. Sync is debounced, backs off after failures, polls periodically, and retries when connectivity returns. A sync snapshot includes supported Notes, Docs, Slides, Sheets, Flowchart, Drive, Decide and AI Chat data plus profile data.
 
-[`assets/scripts/auth-guard.js`](assets/scripts/auth-guard.js) protects the app routes (`/notes`, `/docs`, `/slides`, `/sheets`, `/flowchart`, `/drive`, `/aichat`, `/emeraldsuite`, `/search`, `/services`). A signed-out visitor is redirected to `/account.html?redirect=…` and returned to the requested page after signing in. The guard also includes a mobile-device exception for Flowchart on small screens.
+[`assets/scripts/auth-guard.js`](assets/scripts/auth-guard.js) protects the app routes (`/notes`, `/docs`, `/slides`, `/sheets`, `/flowchart`, `/decide`, `/drive`, `/aichat`, `/emeraldsuite`, `/search`, `/services`). A signed-out visitor is redirected to `/account.html?redirect=…` and returned to the requested page after signing in. The guard also includes a mobile-device exception for Flowchart on small screens.
 
 The account page also handles Google sign-in, profile details, the signed-in device list, activity history, storage estimates, and exporting or resetting account data.
 
