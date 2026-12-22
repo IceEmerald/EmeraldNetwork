@@ -37,6 +37,7 @@ const DISPLAY_MODEL = "EmeraldCore";
 // and only ever falls back to other models within the same group.
 const MODEL_GROUPS = [
   { id: "emeraldcore-flash", name: "EmeraldCore Flash", desc: "Lightning-fast everyday AI. Instant, natural answers for casual chat, quick questions, rewrites and simple tasks — always responsive. The best quick model is picked for each message." },
+  { id: "emeraldcore-void",  name: "EmeraldCore Void",  desc: "Unfiltered everyday AI. Fewer refusals for creative writing, roleplay, fiction, candid answers and open-ended exploration — the best model inside is chosen for every message." },
   { id: "emeraldcore-pulse", name: "EmeraldCore Pulse", desc: "Balanced everyday intelligence. Reliable reasoning, research, fact-checking, clear explanations, writing and creative ideas at a smooth, steady pace. The best model inside is chosen for every message." },
   { id: "emeraldcore-pro",   name: "EmeraldCore Pro",   desc: "Deep reasoning for hard problems. Advanced maths, complex coding, rigorous analysis, vision and scientific work with maximum accuracy. The best model inside is chosen for every message." },
   { id: "emeraldcore-ultra", name: "EmeraldCore Ultra", desc: "Maximum power. Frontier reasoning, long multi-step autonomous tasks, highest-stakes problems and fully rounded expertise. The best model inside is chosen for every message." }
