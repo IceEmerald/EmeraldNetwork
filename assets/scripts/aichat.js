@@ -5528,7 +5528,7 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
           if (event.event === "text" && event.text) {
             streamedChars += event.text.length;
             _safeHandler(onChunk, event.text);
-          } else if (event.event === "thinking" && event.text && typeof options.onThinkingChunk === "function") {
+          } else if (event.event === "thinking" && event.text && reqBody.thinking && typeof options.onThinkingChunk === "function") {
             _safeHandler(options.onThinkingChunk, event.text);
           } else if (event.event === "search-status" && event.text && typeof options.onSearchStatusChunk === "function") {
             _safeHandler(options.onSearchStatusChunk, event.text);
