@@ -318,6 +318,9 @@ function setupChatStorageSync() {
       applyTheme(loadSettings().theme || "system");
       refreshSidebarProfile();
       refreshThinkingToggleUI();
+      // Keep the selector in sync when settings arrive from another device or
+      // a background sync pull while a chat is already open.
+      try { refreshModelSelectorUI(); } catch {}
     }
     if (isConvKey) {
       const activeId = state.convId;
@@ -6307,7 +6310,7 @@ function _modelDropdownItemHTML(opt, selectedId) {
   return `
     <div class="model-dropdown-item ${isActive ? "active" : ""}" role="menuitem"
          data-model-id="${_escapeAttr(opt.id)}"
-         onclick="selectModel('${_escapeAttr(opt.id)}')">
+         onclick="selectModel('${_escapeAttr(opt.id)}', event)">
       <div class="model-dropdown-text">
         <div class="model-dropdown-title">${escapeHtml(opt.name)}</div>
         <div class="model-dropdown-desc">${escapeHtml(opt.desc)}</div>
@@ -6362,7 +6365,11 @@ function renderModelModal() {
   body.innerHTML = `<div class="model-modal-list">${options}</div>`;
 }
 
-function selectModel(id) {
+function selectModel(id, ev) {
+  if (ev) {
+    try { ev.stopPropagation(); } catch {}
+    try { ev.preventDefault(); } catch {}
+  }
   const valid = id === "auto" || MODEL_GROUPS.some((g) => g.id === id);
   if (!valid) return;
   setSelectedModelId(id);
@@ -6382,9 +6389,12 @@ function refreshModelSelectorUI() {
   if (opt) {
     nameEl.textContent = opt.name;
     nameEl.title = opt.name + (opt.desc ? " \u2014 " + opt.desc : "");
+    try { $("modelSelectorBtn")?.setAttribute("aria-label", "Switch model \u2014 currently " + opt.name); } catch {}
   }
   const sel = $("modelSelector");
   if (sel && sel.classList.contains("open")) renderModelDropdown();
+  const modal = $("modelModal");
+  if (modal && modal.classList.contains("open") && !modal.classList.contains("closing")) renderModelModal();
 }
 function onModelUsed(model) {
   const sel = $("modelSelector");

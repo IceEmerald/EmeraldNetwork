@@ -961,7 +961,9 @@ function updateLiveActions(running) {
     if (view) view.setAttribute("aria-hidden", "false");
 
     const nameEl = el("modelSelectorName");
-    if (nameEl && !LV.prevModelName) LV.prevModelName = nameEl.textContent;
+    if (nameEl && !LV.active && nameEl.textContent !== LIVE_LABEL) {
+      LV.prevModelName = nameEl.textContent;
+    }
     if (nameEl) nameEl.textContent = LIVE_LABEL;
 
     if (!LV._chipGuard) {
@@ -1010,8 +1012,15 @@ function updateLiveActions(running) {
       view.classList.remove("is-switching");
     }
 
-    const nameEl = el("modelSelectorName");
-    if (nameEl && LV.prevModelName) nameEl.textContent = LV.prevModelName;
+    // Restore whatever model is selected now, not the label captured when
+    // live mode was first entered (the user may have switched models since).
+    if (typeof refreshModelSelectorUI === "function") {
+      try { refreshModelSelectorUI(); } catch {}
+    } else {
+      const nameEl = el("modelSelectorName");
+      if (nameEl && LV.prevModelName) nameEl.textContent = LV.prevModelName;
+    }
+    LV.prevModelName = "";
     const chip = el("modelSelectorBtn");
     if (chip && LV._chipBound) {
       chip.removeEventListener("click", LV._chipGuard, true);
