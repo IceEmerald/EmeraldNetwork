@@ -6491,12 +6491,11 @@ function aiChatErrorText(err, action) {
   if (status === 413 || /request body too large|payload too large|request too large|exceeds the maximum|size limit|too many tokens|input token count/i.test(raw)) {
     return "That message or its attachments are too large to send. Try fewer or smaller files and send again.";
   }
-  if (err?._serverBlocked || status === 401 || status === 403) {
-    return "The server blocked this request. Please try again.";
-  }
-
   if (status === 402 || status === 429 || /quota|insufficient_quota|rate.?limit|RESOURCE_EXHAUSTED|Too Many Requests|billing|payment/i.test(raw)) {
     return "EmeraldBot is at capacity right now \u2014 please wait a moment and try again.";
+  }
+  if (err?._serverBlocked || status === 401 || status === 403) {
+    return "The server blocked this request. Please try again.";
   }
   if (status >= 500 || /5\d{2}|internal|temporarily unavailable|please retry|try again/i.test(raw)) {
     return "The server is having trouble right now \u2014 please try again in a moment.";
