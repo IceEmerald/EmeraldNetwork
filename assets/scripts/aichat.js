@@ -5414,10 +5414,17 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
       break;
     }
     const errText = await res.text().catch(() => "");
+    // The worker returns { code, error }. Keep the code so the UI can show an
+    // accurate reason instead of guessing from free text.
+    let errPayload = null;
+    try { errPayload = JSON.parse(errText); } catch { errPayload = null; }
     lastErr = new Error(`HTTP ${res.status}${errText ? " \u2014 " + errText.slice(0, 300) : ""}`);
     lastErr._modelError = true;
     lastErr._httpStatus = res.status;
+    lastErr._code = (errPayload && typeof errPayload.code === "string") ? errPayload.code : null;
+    lastErr._serverMessage = (errPayload && typeof errPayload.error === "string") ? errPayload.error : null;
     if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_REQUEST_ATTEMPTS - 1) continue;
+    console.warn("EmeraldBot request failed:", { status: res.status, code: lastErr._code, error: lastErr._serverMessage, attempt: attempt + 1 });
     throw lastErr;
   }
   if (!res || !res.ok) throw lastErr || new Error("Could not reach the EmeraldBot server");
@@ -5573,7 +5580,13 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     const reasonMap = { SAFETY: "Content blocked by safety filters", RECITATION: "Content blocked by recitation policy", OTHER: "Response blocked for an unknown reason" };
     const e = new Error(reasonMap[finishReason] || `Response blocked: ${finishReason}`);
     e._modelError = true;
-    e._serverBlocked = true;
+    if (finishReason === "UPSTREAM_ERROR") {
+      // A mid-stream gateway failure is not a policy block.
+      e._code = "upstream_dropped";
+      e._httpStatus = 502;
+    } else {
+      e._serverBlocked = true;
+    }
     throw e;
   }
   return { finishReason, groundingMetadata, modelId: usedModelId };
@@ -6497,6 +6510,23 @@ function aiChatErrorText(err, action) {
   if (err?._timedOut) {
     return "The response took too long, so generation timed out. Please try again.";
   }
+  // Prefer the worker's stable error code. The old free-text matching treated
+  // any generic "please try again" (even from a 400) as a server outage, which
+  // hid the real reason behind a misleading message.
+  const code = err?._code;
+  if (code === "capacity") return "EmeraldBot is at capacity right now \u2014 please wait a moment and try again.";
+  if (code === "context_too_long") return "This conversation is too long for the model. Start a new chat or remove some attachments, then try again.";
+  if (code === "unsupported_attachment") return "This EmeraldCore model can\u2019t read that attachment. Remove it or switch to another EmeraldCore model.";
+  if (code === "payload_too_large") return "That message or its attachments are too large to send. Try fewer or smaller files and send again.";
+  if (code === "blocked") return "The server blocked this request. Please try again.";
+  if (code === "model_unavailable") return "That model is unavailable right now. Please try again in a moment.";
+  if (code === "upstream_timeout") return "The model took too long to respond. Please try again.";
+  if (code === "upstream_unreachable") return "Couldn\u2019t reach the model provider. Please try again in a moment.";
+  if (code === "upstream_dropped") return "The connection to the model dropped before the answer finished. Please try again.";
+  if (code === "upstream_error") return "The server is having trouble right now \u2014 please try again in a moment.";
+  if (code === "bad_request") return "EmeraldCore couldn\u2019t process that request. Try rephrasing it or removing attachments.";
+  if (code === "unknown") return aiErrorMessage(action);
+
   const status = err?._httpStatus;
   const raw = (err?.message || "").trim();
   if (status === 413 || /request body too large|payload too large|request too large|exceeds the maximum|size limit|too many tokens|input token count/i.test(raw)) {
@@ -6508,8 +6538,14 @@ function aiChatErrorText(err, action) {
   if (err?._serverBlocked || status === 401 || status === 403) {
     return "The server blocked this request. Please try again.";
   }
-  if (status >= 500 || /5\d{2}|internal|temporarily unavailable|please retry|try again/i.test(raw)) {
+  if (status >= 500) {
     return "The server is having trouble right now \u2014 please try again in a moment.";
+  }
+  if (status === 400 || status === 422) {
+    return "EmeraldCore couldn\u2019t process that request. Try rephrasing it or removing attachments.";
+  }
+  if (status === 404) {
+    return "That model is unavailable right now. Please try again in a moment.";
   }
   return aiErrorMessage(action);
 }
