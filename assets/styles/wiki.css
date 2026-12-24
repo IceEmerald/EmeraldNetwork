@@ -673,7 +673,6 @@ html[data-wiki-theme="dark"] .wiki-toc::-webkit-scrollbar-track {
     align-items: center;
     gap: 0.9rem;
     padding: 1.35rem 1.5rem 0.9rem;
-    background: linear-gradient(180deg, var(--w-app-soft), transparent 92%);
 }
 
 .wiki-block-icon {
