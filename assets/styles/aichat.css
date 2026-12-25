@@ -1714,6 +1714,137 @@ body.light-mode .chat-input-box.input-busy .input-container {
     margin-top: 10px;
 }
 
+.cowork-activity {
+    margin: 2px 0 10px;
+    padding-left: 12px;
+    border-left: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.cowork-activity-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: none;
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 0.85rem;
+    font-family: inherit;
+    padding: 2px 0;
+    cursor: pointer;
+}
+
+.cowork-activity-spinner {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid rgba(167, 139, 250, 0.3);
+    border-top-color: rgb(167, 139, 250);
+    animation: cowork-spin 0.8s linear infinite;
+}
+
+.cowork-activity-chevron {
+    transition: transform 0.2s ease;
+    opacity: 0.6;
+    flex: none;
+}
+
+.cowork-activity.is-expanded .cowork-activity-chevron {
+    transform: rotate(180deg);
+}
+
+.cowork-activity-body {
+    display: none;
+    margin-top: 4px;
+}
+
+.cowork-activity.is-expanded .cowork-activity-body {
+    display: block;
+}
+
+.cowork-activity-entry {
+    display: flex;
+    gap: 10px;
+    padding: 4px 0;
+    position: relative;
+}
+
+.cowork-activity-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: rgb(167, 139, 250);
+}
+
+.cowork-activity-entry.is-thought .cowork-activity-dot {
+    background: rgb(150, 150, 150);
+}
+
+.cowork-activity-entry.is-search .cowork-activity-dot {
+    background: rgb(96, 165, 250);
+}
+
+.cowork-activity-entry-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.cowork-activity-entry-title {
+    font-size: 0.84rem;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.cowork-activity-entry.is-thought .cowork-activity-entry-title {
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.cowork-activity-detail,
+.cowork-activity-output {
+    margin: 4px 0 2px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.74rem;
+    line-height: 1.5;
+    max-height: 180px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.cowork-activity-output {
+    color: rgba(255, 255, 255, 0.52);
+}
+
+body.light-mode .cowork-activity {
+    border-left-color: rgba(0, 0, 0, 0.12);
+}
+
+body.light-mode .cowork-activity-head {
+    color: rgba(0, 0, 0, 0.55);
+}
+
+body.light-mode .cowork-activity-entry-title {
+    color: rgba(0, 0, 0, 0.8);
+}
+
+body.light-mode .cowork-activity-entry.is-thought .cowork-activity-entry-title {
+    color: rgba(0, 0, 0, 0.5);
+}
+
+body.light-mode .cowork-activity-detail,
+body.light-mode .cowork-activity-output {
+    background: rgba(0, 0, 0, 0.04);
+    color: rgba(0, 0, 0, 0.72);
+}
+
+body.light-mode .cowork-activity-output {
+    color: rgba(0, 0, 0, 0.52);
+}
+
 .cowork-inline-file {
     cursor: pointer;
 }

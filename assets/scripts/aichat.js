@@ -4476,6 +4476,9 @@ async function handleSend(opts) {
   let _codeExecBlock = null;
   let _codeExecDone = false;
   let _codeExecData = null;
+  let _coworkActivityBlock = null;
+  let _coworkActivityEntries = [];
+  let _coworkActivityByKey = new Map();
   const _markCodeExecDoneOnce = () => {
     if (_codeExecDone) return;
     _codeExecDone = true;
@@ -4493,31 +4496,66 @@ async function handleSend(opts) {
   };
   _streamOpts.onCoworkActivity = (payload) => {
     if (!payload) return;
-    _markSearchingDoneOnce();
-    _markThinkingDoneOnce();
     if (!_ensureStreamDom()) return;
-    if (!_codeExecBlock) _codeExecBlock = createCodeExecBlock(aiDiv);
-    if (!_codeExecData) _codeExecData = { language: "", code: "", outcome: "", output: "" };
-    const _label = payload.language || payload.name || payload.tool || "Cowork";
+    if (!_coworkActivityBlock) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
+    const block = _coworkActivityBlock;
+    if (!block) return;
+    const ensure = (key, kind, title) => _coworkActivityEntry(block, _coworkActivityEntries, _coworkActivityByKey, key, kind, title);
+    if (payload.tool === "google_search" || /search/i.test(payload.stepType || "")) {
+      const e = ensure("search", "search", "Searching the web");
+      const _q = payload.query || payload.output || "";
+      if (_q) _coworkActivitySetDetail(e, "detail", String(_q).slice(0, 2000));
+      return;
+    }
+    const key = payload.callId || ((payload.stepType || payload.tool || "task") + "-" + _coworkActivityEntries.length);
+    const name = String(payload.name || payload.tool || "");
+    let kind = "task";
+    let title = "Working";
+    if (payload.tool === "code_execution") { kind = "code"; title = payload.phase === "result" ? "Ran code" : "Running code"; }
+    else if (/suite_create/.test(name)) { kind = "file"; title = "Created a Suite file"; }
+    else if (/suite_edit/.test(name)) { kind = "file"; title = "Edited a Suite file"; }
+    else if (/drive_write/.test(name)) { kind = "file"; title = "Wrote to Drive"; }
+    else if (/image_generate/.test(name)) { kind = "file"; title = "Generated an image"; }
+    else if (/write|create/.test(name)) { kind = "file"; title = "Wrote a file"; }
+    else if (/edit/.test(name)) { kind = "file"; title = "Edited a file"; }
+    else if (/read|list|get/.test(name)) { kind = "file"; title = "Read files"; }
+    else if (payload.tool === "function") { title = name ? ("Ran " + name.replace(/^emerald_/, "").replace(/_/g, " ")) : "Ran a tool"; }
+    else if (payload.stepType) { title = String(payload.stepType).replace(/_/g, " "); }
+    title = title.charAt(0).toUpperCase() + title.slice(1);
+    const entry = ensure(key, kind, title);
+    let summary = "";
+    const argsObj = payload.args && typeof payload.args === "object" ? payload.args : null;
+    if (argsObj) {
+      const pth = argsObj.path || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
+      const cmd = argsObj.command || argsObj.code || argsObj.script || "";
+      if (pth) summary += String(pth);
+      if (cmd) summary += (summary ? "\n" : "") + String(cmd).split("\n")[0].slice(0, 160);
+      if (!summary) { try { summary = JSON.stringify(argsObj).slice(0, 300); } catch (_) {} }
+    } else if (payload.code) {
+      summary = String(payload.code).split("\n")[0].slice(0, 200);
+    }
     if (payload.phase === "result") {
-      _codeExecData.outcome = payload.outcome || "OUTCOME_OK";
-      const _out = String(payload.output || "");
-      _codeExecData.output = (_codeExecData.output ? _codeExecData.output + "\n" : "") + _out;
-      appendCodeExecToBlock(_codeExecBlock, { type: "result", outcome: _codeExecData.outcome, output: _codeExecData.output });
+      if (payload.tool === "code_execution") { entry.title = "Ran code"; const tEl = entry.el.querySelector(".cowork-activity-entry-title"); if (tEl) tEl.textContent = "Ran code"; }
+      if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
+      if (summary && !entry.detail) _coworkActivitySetDetail(entry, "detail", summary);
     } else {
-      let _txt = "";
-      if (payload.code) _txt = String(payload.code);
-      else if (payload.args != null) _txt = typeof payload.args === "string" ? payload.args : JSON.stringify(payload.args, null, 2);
-      else if (payload.output) _txt = String(payload.output);
-      if (_txt && _txt !== "{}") {
-        _codeExecData.language = _label;
-        _codeExecData.code += (_codeExecData.code ? "\n" : "") + _txt;
-        appendCodeExecToBlock(_codeExecBlock, { type: "code", language: _label, code: (_codeExecData.code ? "\n" : "") + _txt });
-      }
+      if (payload.code) _coworkActivitySetDetail(entry, "detail", String(payload.code).slice(0, 4000));
+      else if (summary && summary !== "{}") _coworkActivitySetDetail(entry, "detail", summary);
+      if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
     }
     scrollToBottom();
   };
-  _streamOpts.onSearchStatusChunk = (chunk) => {
+    _streamOpts.onSearchStatusChunk = (chunk) => {
+    if (_isCoworkSend) {
+      if (!_ensureStreamDom()) return;
+      if (!_coworkActivityBlock) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
+      if (_coworkActivityBlock) {
+        const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "search", "search", "Searching the web");
+        _coworkActivitySetDetail(e, "detail", String(chunk));
+      }
+      scrollToBottom();
+      return;
+    }
     if (!_ensureStreamDom()) return;
     if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
     appendSearchingToBlock(_searchingBlock, chunk);
@@ -4543,6 +4581,16 @@ async function handleSend(opts) {
     _markSearchingDoneOnce();
 
     _thinkingText += chunk;
+    if (_isCoworkSend) {
+      if (!_ensureStreamDom()) return;
+      if (!_coworkActivityBlock) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
+      if (_coworkActivityBlock) {
+        const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "thought", "thought", "Thought process");
+        _coworkActivitySetDetail(e, "detail", String(e.detail || "") + chunk);
+      }
+      scrollToBottom();
+      return;
+    }
     if (!_ensureStreamDom()) return;
     if (!_thinkingBlock) _thinkingBlock = createThinkingBlock(aiDiv);
     appendThinkingToBlock(_thinkingBlock, chunk);
@@ -4837,6 +4885,7 @@ async function handleSend(opts) {
     if (_isCoworkSend && conv) {
       if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
       _coworkLinkifyWorkspaceFiles(aiDiv, conv.id);
+      _coworkActivityFinish(_coworkActivityBlock);
       if (_coworkStatus === "incomplete") {
         const _cb = document.createElement("button");
         _cb.className = "cowork-continue-btn";
@@ -4875,8 +4924,9 @@ async function handleSend(opts) {
         imagePrompt: _imgPromptFinal || void 0,
         imageMode: _imgEditPrompt ? "edit" : (_imgPrompt ? "generate" : void 0),
 
-        thinking: _thinkingText || void 0,
-        codeExec: (_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0,
+        thinking: _isCoworkSend ? void 0 : (_thinkingText || void 0),
+        codeExec: _isCoworkSend ? void 0 : ((_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0),
+        coworkActivity: _isCoworkSend ? { durationMs: _coworkActivityBlock ? (Date.now() - Number(_coworkActivityBlock.dataset.startedAt || Date.now())) : 0, entries: _coworkActivityEntries.map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).filter((e) => e.detail || e.output || e.title).slice(0, 40) } : void 0,
         sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0,
         coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
         coworkIncomplete: (_isCoworkSend && _coworkStatus === "incomplete") ? true : void 0
@@ -7492,17 +7542,24 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   const textOut = isFailed ? ("Cowork hit an error." + (summary.outputText ? "\n\n" + summary.outputText : "")) : (summary.outputText || "");
   const actSteps = (summary.steps || []).filter((s) => s.text || s.name).slice(-20);
   const codeExec = actSteps.length ? { language: "Cowork activity", code: actSteps.map((s) => (s.type || "") + (s.name ? ":" + s.name : "") + " " + (s.text || "")).join("\n").slice(0, 8000), outcome: "", output: "" } : undefined;
+  const _recEntries = (summary.steps || []).slice(-40).map((s) => {
+    const _kind = /search/i.test(s.type || "") ? "search" : /code/i.test(s.type || "") ? "code" : /function|write|edit|read/i.test((s.type || "") + " " + (s.name || "")) ? "file" : "task";
+    const _title = s.name ? s.name.replace(/^emerald_/, "").replace(/_/g, " ") : (_kind === "code" ? "Ran code" : _kind === "search" ? "Searching the web" : "Task");
+    return { kind: _kind, title: _title, detail: String(s.text || "").slice(0, 4000), output: "" };
+  }).filter((e) => e.detail || e.title);
+  const _recActivity = _recEntries.length ? { durationMs: conv.cowork && conv.cowork.runningStartedAt ? (Date.now() - conv.cowork.runningStartedAt) : 0, entries: _recEntries } : undefined;
   let msg = (conv.messages || []).find((m) => m.id === msgId);
   if (msg) {
     if (textOut) msg.text = textOut;
     if (summary.modelGroup) msg.modelId = summary.modelGroup;
+    if (_recActivity) msg.coworkActivity = _recActivity;
     delete msg._partialStream;
     if (files.length) msg.coworkFiles = files;
     if (codeExec && !msg.codeExec) msg.codeExec = codeExec;
     if (isFailed) msg.isError = true;
     if (summary.usage) msg.coworkUsage = summary.usage;
   } else {
-    msg = { role: "assistant", text: textOut, id: msgId, modelId: summary.modelGroup || _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
+    msg = { role: "assistant", text: textOut, id: msgId, modelId: summary.modelGroup || _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkActivity: _recActivity, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
   _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, completedInteractionId: isFailed ? undefined : (summary.id || undefined), environmentId: envId || undefined });
@@ -7769,6 +7826,123 @@ function _coworkLinkifyWorkspaceFiles(container, convId) {
     if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
     if (node.parentNode) node.parentNode.replaceChild(frag, node);
   }
+}
+function _coworkActivityDurationLabel(ms, done) {
+  const s = Math.max(1, Math.round((Number(ms) || 0) / 1000));
+  if (!done) return "Working for " + s + "s";
+  if (s < 45) return "Worked for a moment";
+  if (s < 60) return "Worked for " + s + "s";
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return "Worked for " + m + "m" + (r ? " " + r + "s" : "");
+}
+function _coworkActivityEntry(block, entries, byKey, key, kind, title) {
+  if (byKey.has(key)) return byKey.get(key);
+  const entry = { key: key, kind: kind, title: title, detail: "", output: "" };
+  entries.push(entry);
+  const body = block.querySelector(".cowork-activity-body");
+  if (!body) return entry;
+  const el = document.createElement("div");
+  el.className = "cowork-activity-entry is-" + kind;
+  el.innerHTML = '<span class="cowork-activity-dot"></span><div class="cowork-activity-entry-main"><div class="cowork-activity-entry-title"></div><pre class="cowork-activity-detail" style="display:none"></pre><pre class="cowork-activity-output" style="display:none"></pre></div>';
+  el.querySelector(".cowork-activity-entry-title").textContent = title;
+  body.appendChild(el);
+  entry.el = el;
+  byKey.set(key, entry);
+  if (!block.dataset.userToggled) block.classList.add("is-expanded");
+  return entry;
+}
+function _coworkActivitySetDetail(entry, which, text) {
+  if (!entry) return;
+  entry[which] = String(text || "");
+  if (!entry.el) return;
+  const pre = entry.el.querySelector(which === "detail" ? ".cowork-activity-detail" : ".cowork-activity-output");
+  if (!pre) return;
+  pre.style.display = entry[which] ? "" : "none";
+  pre.textContent = entry[which];
+}
+function createCoworkActivityBlock(aiDiv) {
+  if (!aiDiv) return null;
+  const existing = aiDiv.querySelector(".cowork-activity");
+  if (existing) return existing;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = '<div class="cowork-activity is-expanded"><button type="button" class="cowork-activity-head"><span class="cowork-activity-spinner" aria-hidden="true"></span><span class="cowork-activity-label">Working for 1s</span><svg class="cowork-activity-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div class="cowork-activity-body"></div></div>';
+  const block = tmp.firstElementChild;
+  const sender = aiDiv.querySelector(".message-sender");
+  if (!sender) return null;
+  sender.insertAdjacentElement("afterend", block);
+  block.dataset.startedAt = String(Date.now());
+  block.querySelector(".cowork-activity-head").addEventListener("click", () => {
+    block.dataset.userToggled = "1";
+    block.classList.toggle("is-expanded");
+  });
+  const label = block.querySelector(".cowork-activity-label");
+  block._coworkTimer = setInterval(() => {
+    if (block.dataset.state === "done") { clearInterval(block._coworkTimer); return; }
+    if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), false);
+  }, 500);
+  return block;
+}
+function _coworkActivityFinish(block) {
+  if (!block) return;
+  block.dataset.state = "done";
+  if (block._coworkTimer) clearInterval(block._coworkTimer);
+  const label = block.querySelector(".cowork-activity-label");
+  if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), true);
+  const spin = block.querySelector(".cowork-activity-spinner");
+  if (spin) spin.style.display = "none";
+  if (!block.dataset.userToggled) block.classList.remove("is-expanded");
+}
+function renderStoredCoworkActivity(div, data) {
+  if (!div || !data || !Array.isArray(data.entries) || !data.entries.length) return null;
+  const block = document.createElement("div");
+  block.className = "cowork-activity";
+  block.dataset.state = "done";
+  const head = document.createElement("button");
+  head.type = "button";
+  head.className = "cowork-activity-head";
+  const label = document.createElement("span");
+  label.className = "cowork-activity-label";
+  label.textContent = _coworkActivityDurationLabel(data.durationMs || 0, true);
+  const chev = document.createElement("span");
+  chev.innerHTML = '<svg class="cowork-activity-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+  head.appendChild(label);
+  head.appendChild(chev);
+  head.addEventListener("click", () => block.classList.toggle("is-expanded"));
+  const body = document.createElement("div");
+  body.className = "cowork-activity-body";
+  for (const e of data.entries.slice(0, 40)) {
+    const el = document.createElement("div");
+    el.className = "cowork-activity-entry is-" + (e.kind || "task");
+    const dot = document.createElement("span");
+    dot.className = "cowork-activity-dot";
+    const main = document.createElement("div");
+    main.className = "cowork-activity-entry-main";
+    const t = document.createElement("div");
+    t.className = "cowork-activity-entry-title";
+    t.textContent = e.title || "Task";
+    main.appendChild(t);
+    if (e.detail) {
+      const pre = document.createElement("pre");
+      pre.className = "cowork-activity-detail";
+      pre.textContent = String(e.detail).slice(0, 4000);
+      main.appendChild(pre);
+    }
+    if (e.output) {
+      const pre = document.createElement("pre");
+      pre.className = "cowork-activity-output";
+      pre.textContent = String(e.output).slice(0, 4000);
+      main.appendChild(pre);
+    }
+    el.appendChild(dot);
+    el.appendChild(main);
+    body.appendChild(el);
+  }
+  block.appendChild(head);
+  block.appendChild(body);
+  const sender = div.querySelector(".message-sender");
+  if (sender) sender.insertAdjacentElement("afterend", block);
+  return block;
 }
 function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
   if (!bubbleEl || !Array.isArray(files) || !files.length) return;
@@ -9802,8 +9976,9 @@ function appendStoredAIMessage(m) {
       <div class="message-text md-content"${_initText ? "" : ' style="display:none"'}>${_initHTML}</div>
     </div>`;
 
+  if (m.coworkActivity) renderStoredCoworkActivity(div, m.coworkActivity);
   const _storedThinking = m.thinking || m.reasoning;
-  if (_storedThinking && typeof _storedThinking === "string" && _storedThinking.trim()) {
+  if (!m.coworkActivity && _storedThinking && typeof _storedThinking === "string" && _storedThinking.trim()) {
     const _rb = document.createElement("div");
     _rb.innerHTML = thinkingBlockHTML(true);
     const block = _rb.firstElementChild;
@@ -9811,7 +9986,7 @@ function appendStoredAIMessage(m) {
     block.dataset.thinkingRaw = _storedThinking;
     div.querySelector(".message-text").insertAdjacentElement("beforebegin", block);
   }
-  if (m.codeExec && typeof m.codeExec === "object") {
+  if (!m.coworkActivity && m.codeExec && typeof m.codeExec === "object") {
     renderStoredCodeExecBlock(div, m.codeExec);
   }
   if (hasMemory) {
