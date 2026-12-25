@@ -506,7 +506,9 @@ function _safeBuildFileParts(files) {
 function getConv(id) {
   return loadConvs().find((c) => c.id === id) || null;
 }
+const _deletedConvIds = new Set();
 function upsertConv(conv) {
+  if (_deletedConvIds.has(conv.id)) return;
   const arr = loadConvs();
   const idx = arr.findIndex((c) => c.id === conv.id);
   if (idx >= 0) arr[idx] = conv;
@@ -879,8 +881,15 @@ function deleteConvConfirm(id) {
   const conv = getConv(id);
   document.getElementById("deleteModalTitle").textContent = conv ? `Delete "${conv.title}"?` : "Delete conversation?";
   document.getElementById("deleteConfirmBtn").onclick = () => {
+    _deletedConvIds.add(id);
+    if (state.streamConvId === id) {
+      if (conv && _isCoworkConv(conv)) state._coworkStopRequestedFor = id;
+      state.abortCtrl?.abort();
+    }
     deleteConv(id);
     if (conv && _isCoworkConv(conv)) {
+      const _runningId = conv.cowork && conv.cowork.runningInteractionId;
+      if (_runningId) _coworkCancelInteraction(_runningId).catch(() => {});
       const _envId = conv.cowork && conv.cowork.environmentId;
       if (_envId) fetch(CHAT_WORKER_URL + "/cowork/environments/" + encodeURIComponent(_envId), { method: "DELETE" }).catch(() => {});
       _driveTrashCoworkFolder(conv).catch(() => {});
@@ -4733,7 +4742,7 @@ async function handleSend(opts) {
   }
   if (fullText && !aiDiv) {
 
-    aiDiv = _viewingStreamView() ? appendAIMessageDOM("", msgId, false) : buildAIBubbleDOM("", msgId, false);
+    aiDiv = _viewingStreamView() ? appendAIMessageDOM("", msgId, true) : buildAIBubbleDOM("", msgId, false);
     textEl = aiDiv.querySelector(".message-text");
     textEl.classList.remove("stream-reveal");
   }
@@ -4835,6 +4844,7 @@ async function handleSend(opts) {
         aiDiv.querySelector(".message-body").appendChild(_cb);
       }
     }
+    aiDiv.querySelectorAll(".message-actions").forEach((el) => el.remove());
     aiDiv.querySelector(".message-body").appendChild(buildMessageActionsEl(msgId));
     const _suggestions = _extractSuggestions(fullText);
     if (aiDiv) {
@@ -6517,7 +6527,6 @@ function _queueSteerMessage(text, files) {
 function _queueSteerItem(item) {
   if (!state._steerQueue) state._steerQueue = [];
   state._steerQueue.push(item);
-  _renderSteerQueue();
 }
 function _updateSendBtnForSteering() {
   if (!state.isStreaming) return;
@@ -6586,34 +6595,6 @@ function _steerFromHandleSend(text, files) {
   }
   try { _updateSendBtnForSteering(); } catch (_) {}
 }
-function _renderSteerQueue() {
-  const bar = $("steerQueue");
-  if (!bar) return;
-  const q = state._steerQueue || [];
-  bar.innerHTML = "";
-  bar.style.display = q.length ? "" : "none";
-  q.forEach((item, idx) => {
-    const chip = document.createElement("div");
-    chip.className = "steer-chip";
-    const label = document.createElement("span");
-    label.textContent = (item.files && item.files.length ? "📎 " : "") + String(item.text || "").slice(0, 90);
-    label.title = item.text || "";
-    const x = document.createElement("button");
-    x.type = "button";
-    x.textContent = "×";
-    x.title = "Remove queued steering message";
-    x.addEventListener("click", () => { state._steerQueue.splice(idx, 1); _renderSteerQueue(); });
-    chip.appendChild(label);
-    chip.appendChild(x);
-    bar.appendChild(chip);
-  });
-  if (q.length) {
-    const hint = document.createElement("span");
-    hint.className = "steer-hint";
-    hint.textContent = "Steering queued";
-    bar.appendChild(hint);
-  }
-}
 async function _drainSteerQueue(forConvId, forTemp) {
   if (state._steerDraining || !state._steerQueue || !state._steerQueue.length) return;
   state._steerDraining = true;
@@ -6625,9 +6606,9 @@ async function _drainSteerQueue(forConvId, forTemp) {
       if (!item.temp && item.convId !== forConvId) break;
       if (item.temp && !state.isTemp) break;
       const c = item.convId ? getConv(item.convId) : null;
+      if (!item.temp && item.convId && !c) { state._steerQueue.shift(); continue; }
       if (c && _coworkRunningId(c)) break;
       state._steerQueue.shift();
-      _renderSteerQueue();
       if (item.bubbleShown) {
         await handleSend({ silent: true, silentText: item.text || "", files: item.files || [], msgId: item.msgId || null, steerShown: true });
       } else {
