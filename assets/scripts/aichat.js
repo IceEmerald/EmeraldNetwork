@@ -7324,6 +7324,24 @@ async function _coworkRunTurn(opts) {
     _coworkAbortedBackground: wasAborted,
   };
 }
+function _coworkParseSheetContent(content) {
+  const raw = String(content || "").trim();
+  if (!raw) return { rows: [] };
+  if (raw.startsWith("{")) {
+    try { const j = JSON.parse(raw); if (j && typeof j === "object") return j; } catch (_) {}
+  }
+  const isSep = (l) => /^\s*\|?\s*:?-{2,}\s*(\|\s*:?-{2,}\s*)*\|?\s*$/.test(l);
+  const rows = raw.split(/\r?\n/).filter((l) => l.trim() !== "" && !isSep(l)).map((l) => {
+    if (l.includes("|")) {
+      let s = l.trim();
+      if (s.startsWith("|")) s = s.slice(1);
+      if (s.endsWith("|")) s = s.slice(0, -1);
+      return s.split("|").map((c) => c.trim());
+    }
+    return l.split(",").map((c) => c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"'));
+  });
+  return { rows: rows };
+}
 async function _executeCoworkTool(name, args, ctx) {
   args = args || {};
   const conv = ctx.conv;
@@ -7371,7 +7389,11 @@ async function _executeCoworkTool(name, args, ctx) {
       if (app === "slides") {
         const shell = await _esStoreGet("emeraldcore.storage.suite.slides." + id);
         if (!shell) return { error: "not-found" };
-        return { app: app, id: id, title: shell.title || "", slideCount: Array.isArray(shell.slideIds) ? shell.slideIds.length : 0 };
+        const slideTexts = (Array.isArray(shell.slides) ? shell.slides : []).map((s, i) => {
+          const texts = ((s && s.elements) || []).map((el) => (el && (el.text || el.content)) || "").filter(Boolean);
+          return "Slide " + (i + 1) + ": " + texts.join(" | ").slice(0, 1500);
+        });
+        return { app: app, id: id, title: shell.title || "", slideCount: Array.isArray(shell.slides) ? shell.slides.length : 0, content: slideTexts.join("\n\n").slice(0, 20000) };
       }
       if (app === "sheets") {
         const wb = await _esStoreGet("emerald.sheets.workbook." + id);
@@ -7386,7 +7408,13 @@ async function _executeCoworkTool(name, args, ctx) {
       const content = String(args.content || "");
       if (app === "notes") { const id = await _esImportNotes({ title: title, content: content }); return { app: app, id: id, title: title }; }
       if (app === "docs") { const id = await _esImportDoc({ title: title, content: content }); return { app: app, id: id, title: title }; }
-      return { error: "suite_create currently supports notes and docs" };
+      if (app === "slides") { const id = await _esImportSlides({ title: title, content: content }); return { app: app, id: id, title: title }; }
+      if (app === "sheets") {
+        const parsed = _coworkParseSheetContent(content);
+        const id = await _esImportSheets(Object.assign({}, parsed, { title: title }));
+        return { app: app, id: id, title: title };
+      }
+      return { error: "suite_create supports notes, docs, slides and sheets" };
     }
     if (name === "emerald_suite_edit") {
       const app = String(args.app || "").toLowerCase();
@@ -7422,7 +7450,47 @@ async function _executeCoworkTool(name, args, ctx) {
         });
         return { app: app, id: id, title: title };
       }
-      return { error: "suite_edit currently supports notes and docs" };
+      if (app === "slides") {
+        const now = Date.now();
+        const idx = await _esStoreGet("emeraldcore.storage.suite.slides") || [];
+        const list = Array.isArray(idx) ? idx : [];
+        const meta = list.find((m) => m.id === id);
+        if (!meta) return { error: "not-found" };
+        const prev = await _esStoreGet("emeraldcore.storage.suite.slides." + id) || {};
+        const title = args.title ? _esPlainText(String(args.title)) : (meta.title || prev.title || "Untitled Presentation");
+        await _esLoadIconDb();
+        const slides = _esSplitSlides({ title: title, content: content }).map((s, i) => _esBuildSlide(s, { title: title, content: content }, i));
+        meta.title = title; meta.updatedAt = now; meta.slideCount = slides.length;
+        await _esStoreSet("emeraldcore.storage.suite.slides", list);
+        await _esStoreSet("emeraldcore.storage.suite.slides." + id, { id: id, title: title, createdAt: prev.createdAt || now, updatedAt: now, slides: slides });
+        return { app: app, id: id, title: title, slideCount: slides.length };
+      }
+      if (app === "sheets") {
+        const now = Date.now();
+        const prev = await _efSheetsGet(id);
+        const prevData = (prev && prev.data) || null;
+        if (!prev || !prevData) return { error: "not-found" };
+        const parsed = _coworkParseSheetContent(content);
+        const rows = Array.isArray(parsed.rows) ? parsed.rows : [];
+        const prevSheets = Array.isArray(prevData.sheets) ? prevData.sheets : [];
+        const rebuilt = _esBuildSheetData(Object.assign({}, parsed, { rows: rows }), prevSheets[0] && prevSheets[0].id);
+        if (prevSheets[0]) rebuilt.name = prevSheets[0].name;
+        const sheets = prevSheets.length ? prevSheets.map((s, i) => (i === 0 ? rebuilt : s)) : [rebuilt];
+        const title = args.title ? _esPlainText(String(args.title)) : (prevData.title || "Untitled Spreadsheet");
+        const activeId = (prevData.activeSheetId && sheets.some((s) => s.id === prevData.activeSheetId)) ? prevData.activeSheetId : (sheets[0] && sheets[0].id);
+        const wbData = {
+          v: 1, id: id, title: title, createdAt: prevData.createdAt || now,
+          sheets: sheets, activeSheetId: activeId,
+          names: prevData.names && typeof prevData.names === "object" ? prevData.names : {},
+          calcMode: prevData.calcMode === "manual" ? "manual" : "auto",
+          view: (prevData.view && typeof prevData.view === "object")
+            ? Object.assign({ zoom: 1, showFormulaBar: true, showHeadings: true, showFormulas: false }, prevData.view)
+            : { zoom: 1, showFormulaBar: true, showHeadings: true, showFormulas: false },
+        };
+        await _esSheetsPut(id, { id: id, data: wbData, savedAt: now });
+        return { app: app, id: id, title: title };
+      }
+      return { error: "suite_edit supports notes, docs, slides and sheets" };
     }
     if (name === "emerald_image_generate") {
       const prompt = String(args.prompt || "");
