@@ -2618,7 +2618,7 @@ function showMessages() {
   $("messagesArea").style.display = "flex";
   if ($("tempChatBtn")) $("tempChatBtn").style.display = "none";
 
-  if ($("tempBadge")) $("tempBadge").style.display = state.isTemp ? "inline" : "none";
+  if ($("tempBadge")) $("tempBadge").style.display = state.isTemp ? "inline-flex" : "none";
 }
 function typingIndicatorHTML() {
   return `<div class="message" id="typingIndicator" style="display:none;">

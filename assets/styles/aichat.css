@@ -1640,14 +1640,17 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 .temp-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     font-family: "DM Sans", sans-serif;
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 0.83rem;
+    font-weight: 500;
     color: rgb(80, 200, 120);
-    background: rgba(80, 200, 120, 0.1);
+    background: rgba(80, 200, 120, 0.08);
     border: 1px solid rgba(80, 200, 120, 0.2);
-    border-radius: 20px;
-    padding: 2px 10px;
+    border-radius: 8px;
+    padding: 7px 10px;
 }
 
 .icon-btn.active {
