@@ -7897,15 +7897,19 @@ function _coworkActivitySetDetail(entry, which, text) {
   pre.textContent = entry[which];
 }
 function _coworkActivityHeadHTML(labelText) {
-  return '<button type="button" class="cowork-activity-head" aria-expanded="true"><span class="cowork-activity-label">' + labelText + '</span><svg class="cowork-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button>';
+  return '<div class="cowork-activity-head" role="button" tabindex="0" aria-expanded="true"><span class="cowork-activity-label">' + labelText + '</span><svg class="cowork-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></div>';
+}
+function _coworkActivityToggle(block, head) {
+  block.dataset.userToggled = "1";
+  const expanded = block.classList.toggle("is-expanded");
+  if (head) head.setAttribute("aria-expanded", expanded ? "true" : "false");
 }
 function _coworkActivityWireToggle(block) {
   const head = block && block.querySelector(".cowork-activity-head");
   if (!head) return;
-  head.addEventListener("click", () => {
-    block.dataset.userToggled = "1";
-    const expanded = block.classList.toggle("is-expanded");
-    head.setAttribute("aria-expanded", expanded ? "true" : "false");
+  head.addEventListener("click", () => _coworkActivityToggle(block, head));
+  head.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); _coworkActivityToggle(block, head); }
   });
 }
 function _coworkActivityStartLiveTimer(block, elapsedBase) {
@@ -7966,19 +7970,19 @@ function renderStoredCoworkActivity(div, data) {
   const block = document.createElement("div");
   block.className = "cowork-activity" + (live ? " is-expanded" : " is-done");
   block.dataset.state = live ? "working" : "done";
-  const head = document.createElement("button");
-  head.type = "button";
+  const head = document.createElement("div");
   head.className = "cowork-activity-head";
+  head.setAttribute("role", "button");
+  head.setAttribute("tabindex", "0");
   head.setAttribute("aria-expanded", live ? "true" : "false");
   const label = document.createElement("span");
   label.className = "cowork-activity-label";
   label.textContent = _coworkActivityDurationLabel(data.durationMs || 0, !live);
   head.appendChild(label);
   head.insertAdjacentHTML("beforeend", '<svg class="cowork-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>');
-  head.addEventListener("click", () => {
-    block.dataset.userToggled = "1";
-    const expanded = block.classList.toggle("is-expanded");
-    head.setAttribute("aria-expanded", expanded ? "true" : "false");
+  head.addEventListener("click", () => _coworkActivityToggle(block, head));
+  head.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); _coworkActivityToggle(block, head); }
   });
   const body = document.createElement("div");
   body.className = "cowork-activity-body";
