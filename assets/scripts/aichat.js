@@ -7896,7 +7896,7 @@ function createCoworkActivityBlock(aiDiv) {
   const existing = aiDiv.querySelector(".cowork-activity");
   if (existing) return existing;
   const tmp = document.createElement("div");
-  tmp.innerHTML = '<div class="cowork-activity is-expanded"><button type="button" class="cowork-activity-head"><span class="cowork-activity-spinner" aria-hidden="true"></span><span class="cowork-activity-label">Working for 1s</span><svg class="cowork-activity-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div class="cowork-activity-body"></div></div>';
+  tmp.innerHTML = '<div class="cowork-activity is-expanded"><button type="button" class="cowork-activity-head"><span class="cowork-activity-spinner" aria-hidden="true"></span><span class="cowork-activity-label">Working for 1s</span><svg class="cowork-activity-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div class="cowork-activity-body"></div></div>';
   const block = tmp.firstElementChild;
   const sender = aiDiv.querySelector(".message-sender");
   if (!sender) return null;
@@ -7923,6 +7923,19 @@ function _coworkActivityFinish(block) {
   const spin = block.querySelector(".cowork-activity-spinner");
   if (spin) spin.style.display = "none";
   if (!block.dataset.userToggled) block.classList.remove("is-expanded");
+}
+function _coworkHumanizeActivityDetail(text) {
+  const raw = String(text || "").trim();
+  if (raw.startsWith("{") && raw.endsWith("}")) {
+    try {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+        const lines = Object.entries(obj).slice(0, 6).map(([k, v]) => k + ": " + String(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 200));
+        if (lines.length) return lines.join("\n");
+      }
+    } catch (_) {}
+  }
+  return String(text || "");
 }
 function renderStoredCoworkActivity(div, data) {
   if (!div || !data || !Array.isArray(data.entries) || !data.entries.length) return null;
@@ -7962,14 +7975,14 @@ function renderStoredCoworkActivity(div, data) {
       } else {
         const pre = document.createElement("pre");
         pre.className = "cowork-activity-detail";
-        pre.textContent = String(e.detail).slice(0, 4000);
+        pre.textContent = _coworkHumanizeActivityDetail(String(e.detail).slice(0, 4000));
         main.appendChild(pre);
       }
     }
     if (e.output) {
       const pre = document.createElement("pre");
       pre.className = "cowork-activity-output";
-      pre.textContent = String(e.output).slice(0, 4000);
+      pre.textContent = _coworkHumanizeActivityDetail(String(e.output).slice(0, 4000));
       main.appendChild(pre);
     }
     el.appendChild(dot);
@@ -8092,7 +8105,9 @@ function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
     card.appendChild(acts);
     wrap.appendChild(card);
   }
-  body.appendChild(wrap);
+  const existingActions = body.querySelector(":scope > .message-actions");
+  if (existingActions) existingActions.before(wrap);
+  else body.appendChild(wrap);
 }
 function _coworkDownloadPath(convId, path, isDir) {
   const conv = getConv(convId);
