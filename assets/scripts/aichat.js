@@ -690,7 +690,7 @@ function buildContextMenu(type) {
       <a onclick="shareConversation('${id}')">Share Link</a>
       <a onclick="deleteConvConfirm('${id}')" class="ctx-danger">Delete</a>`;
   } else if (type === "message") {
-    const regen = isLatestAIMessage(_ctxTarget) ? '<a onclick="regenFromCtx()">Regenerate</a>' : "";
+    const regen = isLatestAIMessage(_ctxTarget) && !_isCoworkConv(state.convId ? getConv(state.convId) : null) ? '<a onclick="regenFromCtx()">Regenerate</a>' : "";
     menu.innerHTML = `
       <div class="context-title">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
@@ -701,7 +701,7 @@ function buildContextMenu(type) {
       ${regen}`;
   } else if (type === "user-message") {
     const msgId = _ctxTarget?.dataset?.msgId || "";
-    const canEdit = !!msgId && !!state.convId;
+    const canEdit = !!msgId && !!state.convId && !_isCoworkConv(getConv(state.convId));
     menu.innerHTML = `
       <div class="context-title">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
@@ -4244,7 +4244,7 @@ async function handleSend(opts) {
       if (_qText || _qFiles.length) {
         if (_ta) { _ta.value = ""; _ta.style.height = "auto"; }
         clearAttachments();
-        _queueSteerMessage(_qText, _qFiles);
+        _steerFromHandleSend(_qText, _qFiles);
       }
     }
     return;
@@ -4253,7 +4253,7 @@ async function handleSend(opts) {
   const textarea = $("chatInput");
   const text = _silent ? (opts.silentText || "").trim() : textarea.value.trim();
   if (!_silent) await _attachQueue;
-  const files = _silent ? [] : [...state.attachments];
+  const files = _silent ? ((opts && opts.files) || []) : [...state.attachments];
   if (!text && files.length === 0) return;
   const apiKey = getApiKey();
   if (!apiKey) {
@@ -4266,7 +4266,7 @@ async function handleSend(opts) {
     _ensureCoworkSelection();
     if (_existingConvForSend && _coworkRunningId(_existingConvForSend) && state.streamConvId !== _existingConvForSend.id) {
       if (!_silent) {
-        _queueSteerMessage(text, files);
+        _steerFromHandleSend(text, files);
         textarea.value = "";
         textarea.style.height = "auto";
         clearAttachments();
@@ -4293,7 +4293,7 @@ async function handleSend(opts) {
     try { window.EmeraldHistory.action(_histLabel); } catch (_) {}
   }
   showMessages();
-  const userMsgId = genId();
+  const userMsgId = (opts && opts.msgId) || genId();
   if (!_silent) appendUserMessageDOM(text, files, userMsgId);
   scrollToBottom();
   const typingEl = $("typingIndicator");
@@ -4316,7 +4316,7 @@ async function handleSend(opts) {
   }
   if (conv) {
     const isNewConv = !getConv(conv.id);
-    conv.messages.push({ role: "user", text, files: files.map((f) => ({ name: f.name, type: f.type, size: f.size, data: f.data || void 0, extractedText: f.extractedText })), id: userMsgId, _silent: _silent || undefined });
+    conv.messages.push({ role: "user", text, files: files.map((f) => ({ name: f.name, type: f.type, size: f.size, data: f.data || void 0, extractedText: f.extractedText })), id: userMsgId, _silent: (_silent && !(opts && opts.steerShown)) || undefined });
     upsertConv(conv);
     if (isNewConv) updateTopbarTitle(conv.title);
     updateOwnedUrl();
@@ -4582,6 +4582,7 @@ async function handleSend(opts) {
     const _onState = (patch) => {
       if (!conv) return;
       const p = Object.assign({}, patch);
+      if (p.runningInteractionId === null && conv.cowork && conv.cowork.runningInteractionId && p.interactionId && conv.cowork.runningInteractionId !== p.interactionId) delete p.runningInteractionId;
       if (p.runningMsgId === undefined && conv.cowork && conv.cowork.runningMsgId == null && p.runningInteractionId !== null) p.runningMsgId = msgId;
       _coworkPatchConv(conv, p);
     };
@@ -5070,16 +5071,19 @@ function setSendState(sending) {
   const btn = $("sendBtn");
   if (!btn) return;
   document.querySelectorAll(".msg-suggestions").forEach((el) => el.classList.toggle("is-busy", !!sending));
+  let glyph;
   if (sending) {
-    btn.title = "Stop";
-    btn.onclick = stopStreaming;
+    const _hasInput = !!((($("chatInput") || {}).value || "").trim() || (state.attachments && state.attachments.length));
+    btn.title = _hasInput ? "Send steering message" : "Stop";
+    btn.onclick = _hasInput ? (() => handleSend()) : stopStreaming;
+    glyph = _hasInput
+      ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`
+      : `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
   } else {
     btn.title = "Send";
     btn.onclick = handleSend;
+    glyph = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
   }
-  const glyph = sending
-    ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`
-    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
   if (btn.innerHTML === glyph) return;
   btn.dataset.swapping = "1";
   btn.style.opacity = "0";
@@ -5109,7 +5113,7 @@ function stopStreaming() {
 }
 async function regenerateMessage(msgEl) {
   if (state.isStreaming || !state.convId) return;
-  if (_isCoworkConv(getConv(state.convId))) { showToast(_aiSvgWarn + " Regenerate is not available in Cowork chats — send a new message instead.", "error"); return; }
+  if (_isCoworkConv(getConv(state.convId))) return;
   _autoScrollSticky = true;
   const conv = getConv(state.convId);
   if (!conv) return;
@@ -6043,6 +6047,7 @@ function processIncomingFiles(list) {
   return _attachQueue;
 }
 function renderAttachmentPreviews() {
+  try { _updateSendBtnForSteering(); } catch (_) {}
   const wrap = $("attachPreview");
   if (!wrap) return;
   if (state.attachments.length === 0) {
@@ -6504,9 +6509,79 @@ function _refreshCoworkWelcomeCards(on) {
 }
 /* ---- Steering queue: type + send while answering; auto-sends when the current turn finishes ---- */
 function _queueSteerMessage(text, files) {
+  _queueSteerItem({ text: String(text || ""), files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp });
+}
+function _queueSteerItem(item) {
   if (!state._steerQueue) state._steerQueue = [];
-  state._steerQueue.push({ text: String(text || ""), files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp });
+  state._steerQueue.push(item);
   _renderSteerQueue();
+}
+function _updateSendBtnForSteering() {
+  if (!state.isStreaming) return;
+  const btn = $("sendBtn");
+  if (!btn) return;
+  const ta = $("chatInput");
+  const hasInput = !!((ta && ta.value.trim()) || (state.attachments && state.attachments.length));
+  const glyphSend = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg>';
+  const glyphStop = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  const target = hasInput ? glyphSend : glyphStop;
+  btn.onclick = hasInput ? (() => handleSend()) : stopStreaming;
+  btn.title = hasInput ? "Send steering message" : "Stop";
+  if (btn.innerHTML !== target) btn.innerHTML = target;
+}
+async function _coworkSteerNow(item) {
+  const conv = item.convId ? getConv(item.convId) : null;
+  if (!conv || !_isCoworkConv(conv)) return false;
+  const runningId = _coworkRunningId(conv);
+  if (!runningId) return false;
+  try {
+    let collected = "";
+    const done = await _coworkPostTurn({
+      input: { mode: "message", text: "[STEERING MESSAGE FROM USER — adjust the current task and incorporate this immediately:]\n\n" + String(item.text || ""), images: [], inlineAttachments: [] },
+      previousInteractionId: runningId,
+      environmentId: conv.cowork.environmentId || null,
+      browserSessionId: conv.cowork.browserSessionId || null,
+      model: _coworkModelOf(conv) || "auto",
+      configTexts: {},
+      callbacks: {
+        onText: (c) => { collected += c; },
+        onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
+      },
+    });
+    if (done && done.status === "completed") {
+      const summary = await _coworkGetInteraction(done.interactionId || runningId).catch(() => null);
+      const outText = (summary && summary.outputText) || collected || "";
+      _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: (done && done.interactionId) || undefined, environmentId: (done && done.environmentId) || undefined });
+      if (outText.trim()) {
+        const msgId = genId();
+        conv.messages.push({ role: "assistant", text: outText, id: msgId, modelId: _coworkModelOf(conv) || "auto" });
+        conv.updatedAt = Date.now();
+        upsertConv(conv);
+        try { _drainSteerQueue(conv.id, false); } catch (_) {}
+      }
+      return true;
+    }
+    return false;
+  } catch (e) {
+    console.warn("[cowork] immediate steer failed, queueing instead:", e);
+    return false;
+  }
+}
+function _steerFromHandleSend(text, files) {
+  const item = { text: String(text || ""), files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp };
+  try {
+    item.msgId = genId();
+    appendUserMessageDOM(item.text, item.files, item.msgId);
+    item.bubbleShown = true;
+    scrollToBottom();
+  } catch (_) {}
+  const conv = item.convId ? getConv(item.convId) : null;
+  if (conv && _isCoworkConv(conv) && _coworkRunningId(conv)) {
+    _coworkSteerNow(item).then((ok) => { if (!ok) _queueSteerItem(item); }).catch(() => _queueSteerItem(item));
+  } else {
+    _queueSteerItem(item);
+  }
+  try { _updateSendBtnForSteering(); } catch (_) {}
 }
 function _renderSteerQueue() {
   const bar = $("steerQueue");
@@ -6532,7 +6607,7 @@ function _renderSteerQueue() {
   if (q.length) {
     const hint = document.createElement("span");
     hint.className = "steer-hint";
-    hint.textContent = "Steering — sends when the answer finishes";
+    hint.textContent = "Steering queued";
     bar.appendChild(hint);
   }
 }
@@ -6550,10 +6625,14 @@ async function _drainSteerQueue(forConvId, forTemp) {
       if (c && _coworkRunningId(c)) break;
       state._steerQueue.shift();
       _renderSteerQueue();
-      const ta = $("chatInput");
-      if (ta) { ta.value = item.text || ""; ta.style.height = "auto"; }
-      state.attachments = Array.isArray(item.files) ? item.files : [];
-      await handleSend();
+      if (item.bubbleShown) {
+        await handleSend({ silent: true, silentText: item.text || "", files: item.files || [], msgId: item.msgId || null, steerShown: true });
+      } else {
+        const ta = $("chatInput");
+        if (ta) { ta.value = item.text || ""; ta.style.height = "auto"; }
+        state.attachments = Array.isArray(item.files) ? item.files : [];
+        await handleSend();
+      }
     }
   } finally { state._steerDraining = false; }
 }
@@ -8156,7 +8235,7 @@ function _coworkFetchFeatureFlag() {
 function _initCoworkUi() {
   try {
     const s = loadSettings();
-    if (s.sidebarWidth) document.documentElement.style.setProperty("--en-sidebar-w", s.sidebarWidth + "px");
+    document.documentElement.style.removeProperty("--en-sidebar-w");
     const _panelWidthVars = [
       ["coworkPanel", "--cowork-panel-w", s.coworkPanelWidth],
       ["browserPanel", "--browser-panel-w", s.browserPanelWidth],
@@ -8170,7 +8249,6 @@ function _initCoworkUi() {
       if (p) p.style.setProperty(varName, width + "px");
     }
   } catch (_) {}
-  _initSidebarResize();
   _initRightPanelResize($("coworkPanel"), $("coworkResizeHandle"), "--cowork-panel-w", "coworkPanelWidth", 300, 900, 480);
   _initRightPanelResize($("browserPanel"), $("browserResizeHandle"), "--browser-panel-w", "browserPanelWidth", 320, 900, 560);
   _initRightPanelResize($("filePreviewPanel"), $("filePreviewResizeHandle"), "--file-preview-w", "filePreviewWidth", 320, 1100, 600);
@@ -8783,6 +8861,7 @@ async function init() {
   textarea?.addEventListener("input", function() {
     this.style.height = "auto";
     this.style.height = Math.min(this.scrollHeight, 200) + "px";
+    try { _updateSendBtnForSteering(); } catch (_) {}
   });
   textarea?.addEventListener("keydown", function(e) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -13441,7 +13520,7 @@ function cancelUserMsgEdit(msgId) {
 }
 async function submitUserMsgEdit(msgId) {
   if (state.isStreaming) return;
-  if (state.convId && _isCoworkConv(getConv(state.convId))) { showToast(_aiSvgWarn + " Editing messages is not available in Cowork chats — send a new message instead.", "error"); return; }
+  if (state.convId && _isCoworkConv(getConv(state.convId))) return;
   const msgEl = document.querySelector(`.message--user[data-msg-id="${msgId}"]`);
   if (!msgEl) return;
   const ta = msgEl.querySelector(".user-msg-edit-input");
