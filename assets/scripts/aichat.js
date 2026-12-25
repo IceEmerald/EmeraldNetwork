@@ -880,6 +880,11 @@ function deleteConvConfirm(id) {
   document.getElementById("deleteModalTitle").textContent = conv ? `Delete "${conv.title}"?` : "Delete conversation?";
   document.getElementById("deleteConfirmBtn").onclick = () => {
     deleteConv(id);
+    if (conv && _isCoworkConv(conv)) {
+      const _envId = conv.cowork && conv.cowork.environmentId;
+      if (_envId) fetch(CHAT_WORKER_URL + "/cowork/environments/" + encodeURIComponent(_envId), { method: "DELETE" }).catch(() => {});
+      _driveTrashCoworkFolder(conv).catch(() => {});
+    }
     if (state.convId === id) {
       state.convId = null;
       updateOwnedUrl();
@@ -897,9 +902,6 @@ function deleteConvConfirm(id) {
         $("coworkBtn")?.classList.remove("active");
         $("coworkBtn")?.setAttribute("aria-pressed", "false");
         closeCoworkWorkspace();
-        const _envId = conv.cowork && conv.cowork.environmentId;
-        if (_envId) fetch(CHAT_WORKER_URL + "/cowork/environments/" + encodeURIComponent(_envId), { method: "DELETE" }).catch(() => {});
-        _driveTrashCoworkFolder(conv).catch(() => {});
       }
       showWelcome();
     }
@@ -6889,12 +6891,19 @@ async function _driveTrashCoworkFolder(conv) {
     return ids;
   };
   const folderIds = new Set(collect(chatId));
-  for (const f of ctx.folders) if (folderIds.has(f.id)) f.trashed = true;
+  const removedFileIds = [];
   for (const rec of ctx.filesIdx) {
     const folder = ctx.fileFolder.has(rec.id) ? ctx.fileFolder.get(rec.id) : await _driveFolderOf(ctx, rec);
-    if (folderIds.has(folder)) { rec.trashed = true; ctx.touchedFiles.add(rec.id); }
+    if (folderIds.has(folder)) removedFileIds.push(rec.id);
   }
+  const removedSet = new Set(removedFileIds);
+  ctx.filesIdx = ctx.filesIdx.filter((r) => !removedSet.has(r.id));
+  ctx.folders = ctx.folders.filter((f) => !folderIds.has(f.id));
   await _driveCtxSave(ctx);
+  for (const id of removedFileIds) {
+    try { await ctx.store.delete(_COWORK_DRIVE_CONTENT_PREFIX + id); } catch (_) {}
+    try { await ctx.store.delete(_COWORK_DRIVE_FLAGS_PREFIX + id); } catch (_) {}
+  }
 }
 /* ---- Cowork worker client ---- */
 async function _coworkAuthHeaders() {
