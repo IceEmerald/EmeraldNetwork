@@ -542,7 +542,9 @@ function updateOwnedUrl(forceClear) {
   try {
     if (!forceClear && state.convId) {
       const url = new URL(location.href);
-      url.searchParams.set('chat', state.convId);
+      url.searchParams.delete('chat');
+      url.searchParams.delete('cowork');
+      url.searchParams.set(_coworkUrlParamName(getConv(state.convId)), state.convId);
       history.replaceState({}, document.title, url);
     } else if (location.search) {
       history.replaceState({}, document.title, location.pathname);
@@ -6454,6 +6456,7 @@ const _COWORK_WELCOME_CARDS = [
   { title: "Build & Test Code", prompt: "Create a small runnable project in the workspace, test it, and explain what you built and which files you created." }
 ];
 function _isCoworkConv(conv) { return !!conv && (conv.mode === "cowork" || !!conv.cowork); }
+function _coworkUrlParamName(conv) { return _isCoworkConv(conv) ? "cowork" : "chat"; }
 function _coworkRunningId(conv) { return conv && conv.cowork ? conv.cowork.runningInteractionId : (conv ? conv.coworkRunning : null); }
 function _activeCoworkRunningConv() {
   try {
@@ -8651,7 +8654,7 @@ async function init() {
   refreshSidebarProfile();
   showWelcome();
 
-  const ownedParam = (() => { try { return new URLSearchParams(location.search).get('chat'); } catch (e) { return null; } })();
+  const ownedParam = (() => { try { const p = new URLSearchParams(location.search); return p.get('cowork') || p.get('chat'); } catch (e) { return null; } })();
   if (ownedParam) {
     const conv = getConv(ownedParam);
     if (conv) loadConversation(ownedParam);
