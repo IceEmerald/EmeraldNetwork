@@ -1714,6 +1714,10 @@ body.light-mode .chat-input-box.input-busy .input-container {
     margin-top: 10px;
 }
 
+.cowork-inline-file {
+    cursor: pointer;
+}
+
 .cowork-file-chip {
     display: inline-flex;
     align-items: center;
@@ -2149,6 +2153,16 @@ body.light-mode .browser-live-note {
     color: rgba(255, 255, 255, 0.5);
     padding: 6px 2px 8px;
     font-family: "DM Sans", sans-serif;
+}
+
+#browserBtn,
+#workspaceBtn,
+#coworkBtn,
+#tempChatBtn,
+.cowork-badge,
+.temp-badge {
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
 }
 
 .icon-btn.active {

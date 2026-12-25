@@ -4826,6 +4826,7 @@ async function handleSend(opts) {
     if (_allSources.length) _stripSourcesFromHTML(textEl);
     if (_isCoworkSend && conv) {
       if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
+      _coworkLinkifyWorkspaceFiles(aiDiv, conv.id);
       if (_coworkStatus === "incomplete") {
         const _cb = document.createElement("button");
         _cb.className = "cowork-continue-btn";
@@ -7503,6 +7504,7 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
       const t = el.querySelector(".message-text");
       if (t && textOut) t.innerHTML = isFailed ? '<span class="md-error">' + escapeHtml(textOut) + "</span>" : renderMarkdown(textOut);
       if (files.length) _appendCoworkFilesToBubble(el, conv.id, files);
+      _coworkLinkifyWorkspaceFiles(el, conv.id);
       const acts = el.querySelector(".message-actions");
       if (acts) acts.remove();
       const mb = el.querySelector(".message-body");
@@ -7661,6 +7663,102 @@ async function _coworkCheckRunning(conv) {
 }
 function _coworkContinueFromMsg() { sendQuickPrompt("Continue the previous task from where you stopped."); }
 /* ---- Cowork file chips / preview / workspace panel ---- */
+function _coworkNormalizeSandboxPath(raw, convId) {
+  let p = String(raw || "").trim();
+  try { p = decodeURIComponent(p); } catch (_) {}
+  p = p.split(/[?#]/)[0].replace(/[.,;:]+$/, "");
+  p = p.replace(/^\.\//, "").replace(/^\/+/, "");
+  const wi = p.indexOf("workspace/");
+  if (wi >= 0) return p.slice(wi);
+  if (!p.includes("/")) {
+    try {
+      const conv = convId ? getConv(convId) : null;
+      const msgs = (conv && conv.messages) || [];
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const found = (msgs[i].coworkFiles || []).find((f) => (f.name || String(f.path || "").split("/").pop()) === p);
+        if (found && found.path) return found.path;
+      }
+    } catch (_) {}
+    return "workspace/" + p;
+  }
+  return "workspace/" + p;
+}
+async function _coworkInlineFileClick(ev, convId, rawPath) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const conv = convId ? getConv(convId) : null;
+  if (!conv) return;
+  let p = _coworkNormalizeSandboxPath(rawPath, convId);
+  const envId = conv.cowork && conv.cowork.environmentId;
+  if (envId) {
+    try {
+      const list = await _coworkListFiles(envId, "workspace", true);
+      if (!list.some((f) => f.path === p)) {
+        const base = p.split("/").pop();
+        const byName = list.filter((f) => (f.name || String(f.path || "").split("/").pop()) === base);
+        if (byName.length) p = byName[0].path;
+      }
+    } catch (_) {}
+  }
+  _coworkDownloadPath(convId, p, false);
+}
+function _coworkLinkifyWorkspaceFiles(container, convId) {
+  if (!container || !convId) return;
+  container.querySelectorAll("a").forEach((a) => {
+    const href = a.getAttribute("href") || "";
+    if (/^(https?:|mailto:|tel:)/i.test(href)) return;
+    let raw = href;
+    if (!raw || raw === "#") {
+      const t = (a.textContent || "").trim();
+      if (t && /\.[a-z0-9]{1,10}$/i.test(t) && !/^https?:\/\//i.test(t)) raw = t;
+      else return;
+    }
+    const p = _coworkNormalizeSandboxPath(raw, convId);
+    if (!p || !/\.[a-z0-9]{1,10}$/i.test(p)) return;
+    a.setAttribute("href", "#");
+    a.classList.add("cowork-inline-file");
+    a.title = "Download " + p;
+    a.addEventListener("click", (ev) => _coworkInlineFileClick(ev, convId, p));
+  });
+  if (typeof document === "undefined" || typeof document.createTreeWalker !== "function" || typeof NodeFilter === "undefined") return;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => {
+      if (!n.nodeValue || !n.nodeValue.includes("workspace/")) return NodeFilter.FILTER_REJECT;
+      const parent = n.parentElement;
+      if (!parent || parent.closest("a, code, pre, script, style")) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const re = /(workspace\/[^\s)\]>]+)/g;
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    re.lastIndex = 0;
+    if (!re.test(text)) continue;
+    re.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      const full = m[1].replace(/[.,;:]+$/, "");
+      if (!full || full === "workspace/") continue;
+      const start = m.index;
+      const end = start + full.length;
+      if (start > last) frag.appendChild(document.createTextNode(text.slice(last, start)));
+      const a = document.createElement("a");
+      a.href = "#";
+      a.className = "cowork-inline-file";
+      a.textContent = full;
+      a.title = "Download " + full;
+      a.addEventListener("click", (ev) => _coworkInlineFileClick(ev, convId, full));
+      frag.appendChild(a);
+      last = end;
+      re.lastIndex = end;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    if (node.parentNode) node.parentNode.replaceChild(frag, node);
+  }
+}
 function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
   if (!bubbleEl || !Array.isArray(files) || !files.length) return;
   const body = bubbleEl.querySelector(".message-body");
@@ -10056,6 +10154,7 @@ function appendStoredAIMessage(m) {
   if (m.fileEdit && m.fileEdit.ok) renderFileEditBadge(div, m.fileEdit);
   div.querySelector(".message-body").appendChild(buildMessageActionsEl(m.id || genId()));
   if (Array.isArray(m.coworkFiles) && m.coworkFiles.length) _appendCoworkFilesToBubble(div, state.convId || "", m.coworkFiles);
+  if (state.convId) _coworkLinkifyWorkspaceFiles(div, state.convId);
   if (m.coworkIncomplete) {
     const _cb = document.createElement("button");
     _cb.className = "cowork-continue-btn";
