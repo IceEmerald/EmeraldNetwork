@@ -1827,6 +1827,27 @@ body.light-mode .chat-input-box.input-busy .input-container {
     background: rgba(139, 92, 246, 0.35);
 }
 
+.file-preview-panel,
+.code-preview-panel,
+.quiz-panel {
+    position: relative;
+}
+
+.panel-resize-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 7px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 30;
+    touch-action: none;
+}
+
+.panel-resize-handle:hover {
+    background: rgba(80, 200, 120, 0.35);
+}
+
 .cowork-panel-actions {
     display: flex;
     align-items: center;
@@ -2100,6 +2121,17 @@ body.light-mode .browser-live-note {
 .icon-btn.active {
     color: rgb(80, 200, 120);
     background: rgba(80, 200, 120, 0.08);
+}
+
+#coworkBtn.active {
+    color: rgb(167, 139, 250);
+    background: rgba(139, 92, 246, 0.14);
+    border-color: rgba(139, 92, 246, 0.35);
+}
+
+body.light-mode #coworkBtn.active {
+    color: rgb(109, 40, 217);
+    background: rgba(139, 92, 246, 0.12);
 }
 
 .sidebar-empty {
@@ -4667,8 +4699,8 @@ body.light-mode .input-attach-btn:hover {
 }
 
 .file-preview-panel.open {
-    width: 600px;
-    min-width: 600px;
+    width: var(--file-preview-w, 600px);
+    min-width: 320px;
     overflow: hidden;
     opacity: 1;
     transform: translateX(0px);
@@ -4766,8 +4798,8 @@ body.light-mode .fp-panel-close:hover {
 }
 
 .code-preview-panel.open {
-    width: 600px;
-    min-width: 600px;
+    width: var(--code-preview-w, 600px);
+    min-width: 320px;
     overflow: hidden;
     opacity: 1;
     transform: translateX(0px);
@@ -6141,8 +6173,8 @@ body.light-mode .quiz-match-dd-item.selected {
 }
 
 .quiz-panel.open {
-    width: 44rem;
-    min-width: 44rem;
+    width: var(--quiz-panel-w, 44rem);
+    min-width: 300px;
     overflow: hidden;
     opacity: 1;
     transform: translateX(0px);

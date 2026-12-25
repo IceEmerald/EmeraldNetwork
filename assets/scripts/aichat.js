@@ -2728,7 +2728,7 @@ async function loadConversation(id, opts) {
   state.convId = id;
   state.isTemp = false;
   state.isCowork = _isCoworkConv(conv);
-  if (state.isCowork) _ensureCoworkSelection();
+  if (state.isCowork) { _ensureCoworkSelection(); try { refreshModelSelectorUI(); } catch (_) {} }
   animateChatSwitch(() => {
     showMessages();
     $("messagesArea").innerHTML = typingIndicatorHTML();
@@ -4552,6 +4552,7 @@ async function handleSend(opts) {
   let _coworkUsage = null;
   let _coworkStatus = null;
   let _coworkBgRunning = false;
+  let _coworkStopped = false;
   const _doStream = async (h, o) => {
     if (!_isCoworkSend) return _doStreamNormal(h, o);
     const _group = _coworkModelOf(conv) || _coworkModelSnapshot();
@@ -4606,6 +4607,8 @@ async function handleSend(opts) {
     _coworkUsage = _res.usage || _coworkUsage;
     _coworkStatus = _res.status || null;
     _coworkBgRunning = !!_res._coworkAbortedBackground;
+    _coworkStopped = !!_res._coworkStopped;
+    if (_coworkStopped && !fullText) fullText = "Stopped.";
     return _res;
   };
   try {
@@ -4878,7 +4881,8 @@ async function handleSend(opts) {
   state.streamConvId = null;
   state.streamMsgId = null;
   setSendState(false);
-  if (_isCoworkSend && _coworkBgRunning) showToast(_aiSvgInfo + " Cowork continues in the background — reopen this chat to check its result.");
+  if (_isCoworkSend && _coworkStopped) showToast(_aiSvgInfo + " Stopped");
+  else if (_isCoworkSend && _coworkBgRunning) showToast(`${_aiSvgInfo} Connection lost — Cowork is still running in the background, reopen this chat to check its result.`);
   if (_isCoworkSend) _refreshCoworkChrome();
   _syncInputBusyUi();
   scrollToBottom();
@@ -5062,6 +5066,15 @@ function setSendState(sending) {
   }));
 }
 function stopStreaming() {
+  const _streamConv = state.streamConvId ? getConv(state.streamConvId) : (state.convId ? getConv(state.convId) : null);
+  const _isCoworkStream = !!state.isStreaming && _isCoworkConv(_streamConv);
+  if (_isCoworkStream && _streamConv) {
+    state._coworkStopRequestedFor = _streamConv.id;
+    const btn = $("sendBtn");
+    if (btn) btn.title = "Stopping…";
+    state.abortCtrl?.abort();
+    return;
+  }
   state.abortCtrl?.abort();
   state.isStreaming = false;
   state.streamConvId = null;
@@ -6428,7 +6441,7 @@ function _refreshCoworkChrome() {
     const _c = getConv(state.convId);
     if (_c) viewingCowork = _isCoworkConv(_c);
   }
-  if (sel) sel.style.display = viewingCowork ? "none" : "";
+  if (sel) sel.style.display = "";
   if (think) think.style.display = viewingCowork ? "none" : "";
   if (ws) ws.style.display = (state.convId && viewingCowork) ? "" : "none";
   const br = $("browserBtn");
@@ -6774,6 +6787,12 @@ async function _coworkDownloadBlob(envId, path, recursive) {
   if (!res.ok) throw await _coworkJsonError(res);
   return res.blob();
 }
+async function _coworkCancelInteraction(id) {
+  const headers = await _coworkAuthHeaders();
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(id) + ":cancel", { method: "POST", headers: headers });
+  if (!res.ok) throw await _coworkJsonError(res);
+  return res.json().catch(() => ({}));
+}
 async function _coworkGetInteraction(id) {
   const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(id));
   if (!res.ok) throw await _coworkJsonError(res);
@@ -6938,6 +6957,7 @@ async function _coworkRunTurn(opts) {
   const conv = opts.conv;
   const callbacks = opts.callbacks || {};
   const group = opts.group || "auto";
+  if (state._coworkStopRequestedFor === conv.id) state._coworkStopRequestedFor = null;
   const attachments = Array.isArray(opts.files) ? opts.files : [];
   let envId = (conv.cowork && conv.cowork.environmentId) || _coworkDraftEnvId || null;
   const known = { interactionId: (conv.cowork && conv.cowork.interactionId) || null, environmentId: envId };
@@ -7083,6 +7103,15 @@ async function _coworkRunTurn(opts) {
       continue;
     }
     break;
+  }
+  if (done && done._abortedBackground && state._coworkStopRequestedFor === conv.id) {
+    state._coworkStopRequestedFor = null;
+    if (known.interactionId) {
+      try { await _coworkCancelInteraction(known.interactionId); }
+      catch (e) { console.warn("[cowork] cancel interaction failed:", e); }
+    }
+    onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
+    return { finishReason: "STOPPED", status: "cancelled", interactionId: known.interactionId || null, environmentId: known.environmentId || null, usage: (done && done.usage) || null, coworkFiles: [], groundingMetadata: null, modelId: group, _coworkStopped: true, _coworkAbortedBackground: false };
   }
   const allImages = (done && Array.isArray(done.images)) ? done.images : [];
   if (known.environmentId && allImages.length && done && !done._abortedBackground) {
@@ -7973,14 +8002,17 @@ function _initSidebarResize() {
     try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { sidebarWidth: 280 })); } catch (_) {}
   });
 }
-function _initCoworkPanelResize() {
-  const handle = $("coworkResizeHandle");
-  const panel = $("coworkPanel");
-  if (!handle || !panel || handle.dataset.init) return;
+function _initRightPanelResize(panel, handle, varName, settingsKey, minW, maxW, defaultW) {
+  if (!panel || !handle || handle.dataset.init) return;
   handle.dataset.init = "1";
   let dragging = false;
+  let startX = 0;
+  let startW = defaultW;
   handle.addEventListener("pointerdown", (e) => {
     if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) return;
+    const rect = panel.getBoundingClientRect();
+    startW = rect.width >= 50 ? rect.width : (parseInt(panel.style.getPropertyValue(varName), 10) || defaultW);
+    startX = e.clientX;
     dragging = true;
     document.body.classList.add("en-resizing");
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
@@ -7988,21 +8020,21 @@ function _initCoworkPanelResize() {
   });
   handle.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    const w = Math.max(300, Math.min(760, window.innerWidth - e.clientX));
-    panel.style.setProperty("--cowork-panel-w", w + "px");
+    const w = Math.max(minW, Math.min(maxW, Math.round(startW + (startX - e.clientX))));
+    panel.style.setProperty(varName, w + "px");
   });
   const end = () => {
     if (!dragging) return;
     dragging = false;
     document.body.classList.remove("en-resizing");
-    const w = parseInt(panel.style.getPropertyValue("--cowork-panel-w"), 10) || 480;
-    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { coworkPanelWidth: w })); } catch (_) {}
+    const w = parseInt(panel.style.getPropertyValue(varName), 10) || defaultW;
+    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { [settingsKey]: w })); } catch (_) {}
   };
   handle.addEventListener("pointerup", end);
   handle.addEventListener("pointercancel", end);
   handle.addEventListener("dblclick", () => {
-    panel.style.setProperty("--cowork-panel-w", "480px");
-    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { coworkPanelWidth: 480 })); } catch (_) {}
+    panel.style.setProperty(varName, defaultW + "px");
+    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { [settingsKey]: defaultW })); } catch (_) {}
   });
 }
 function _coworkFetchFeatureFlag() {
@@ -8020,10 +8052,25 @@ function _initCoworkUi() {
   try {
     const s = loadSettings();
     if (s.sidebarWidth) document.documentElement.style.setProperty("--en-sidebar-w", s.sidebarWidth + "px");
-    if (s.coworkPanelWidth) { const p = $("coworkPanel"); if (p) p.style.setProperty("--cowork-panel-w", s.coworkPanelWidth + "px"); }
+    const _panelWidthVars = [
+      ["coworkPanel", "--cowork-panel-w", s.coworkPanelWidth],
+      ["browserPanel", "--browser-panel-w", s.browserPanelWidth],
+      ["filePreviewPanel", "--file-preview-w", s.filePreviewWidth],
+      ["codePreviewPanel", "--code-preview-w", s.codePreviewWidth],
+      ["quizPanel", "--quiz-panel-w", s.quizPanelWidth],
+    ];
+    for (const [panelId, varName, width] of _panelWidthVars) {
+      if (!width) continue;
+      const p = $(panelId);
+      if (p) p.style.setProperty(varName, width + "px");
+    }
   } catch (_) {}
   _initSidebarResize();
-  _initCoworkPanelResize();
+  _initRightPanelResize($("coworkPanel"), $("coworkResizeHandle"), "--cowork-panel-w", "coworkPanelWidth", 300, 900, 480);
+  _initRightPanelResize($("browserPanel"), $("browserResizeHandle"), "--browser-panel-w", "browserPanelWidth", 320, 900, 560);
+  _initRightPanelResize($("filePreviewPanel"), $("filePreviewResizeHandle"), "--file-preview-w", "filePreviewWidth", 320, 1100, 600);
+  _initRightPanelResize($("codePreviewPanel"), $("codePreviewResizeHandle"), "--code-preview-w", "codePreviewWidth", 320, 1100, 600);
+  _initRightPanelResize($("quizPanel"), $("quizResizeHandle"), "--quiz-panel-w", "quizPanelWidth", 300, 1000, 704);
   _initBrowserPanel();
   _initBrowserLive();
   _coworkFetchFeatureFlag();
@@ -8216,7 +8263,19 @@ function selectModel(id, ev) {
   }
   const valid = id === "auto" || MODEL_GROUPS.some((g) => g.id === id);
   if (!valid) return;
+  const _coworkConv = state.convId ? getConv(state.convId) : null;
+  const _inCowork = !!state.isCowork || _isCoworkConv(_coworkConv);
+  if (_inCowork && id === "emeraldcore-void") {
+    setSelectedModelId("auto");
+    if (_coworkConv && _isCoworkConv(_coworkConv)) _coworkPatchConv(_coworkConv, { model: "auto" });
+    closeModelDropdown();
+    closeModelModal();
+    refreshModelSelectorUI();
+    showToast(_aiSvgInfo + " EmeraldCore Void can't run Cowork \u2014 switched to Auto");
+    return;
+  }
   setSelectedModelId(id);
+  if (_inCowork && _coworkConv && _isCoworkConv(_coworkConv)) _coworkPatchConv(_coworkConv, { model: id });
   closeModelDropdown();
   closeModelModal();
   refreshModelSelectorUI();
@@ -8228,8 +8287,13 @@ function selectModel(id, ev) {
 function refreshModelSelectorUI() {
   const nameEl = $("modelSelectorName");
   if (!nameEl) return;
-  const id = getSelectedModelId();
-  const opt = id === "auto" ? AUTO_OPTION : getModelById(id);
+  let id = getSelectedModelId();
+  let opt = id === "auto" ? AUTO_OPTION : getModelById(id);
+  const _viewConv = state.convId ? getConv(state.convId) : null;
+  if (_viewConv && _isCoworkConv(_viewConv)) {
+    const _cm = _coworkModelOf(_viewConv);
+    if (_cm && _cm !== "emeraldcore-void") { id = _cm; opt = id === "auto" ? AUTO_OPTION : getModelById(id); }
+  }
   if (opt) {
     nameEl.textContent = opt.name;
     nameEl.title = opt.name + (opt.desc ? " \u2014 " + opt.desc : "");

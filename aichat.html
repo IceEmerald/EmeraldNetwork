@@ -97,17 +97,17 @@
             <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
 
                 <span class="live-timer" id="liveTimer">00:00</span>
-                <button class="icon-btn" id="browserBtn" title="Cowork browser" onclick="toggleBrowserPanel()" style="display: none;">
+                <button class="icon-btn" id="browserBtn" title="Browser" onclick="toggleBrowserPanel()" style="display: none;">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                     </svg>
-                    <span class="btn-tooltip">Cowork Browser</span>
+                    <span class="btn-tooltip">Browser</span>
                 </button>
-                <button class="icon-btn" id="workspaceBtn" title="Cowork workspace" onclick="toggleCoworkWorkspace()" style="display: none;">
+                <button class="icon-btn" id="workspaceBtn" title="Workspace" onclick="toggleCoworkWorkspace()" style="display: none;">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                     </svg>
-                    <span class="btn-tooltip">Cowork Workspace</span>
+                    <span class="btn-tooltip">Workspace</span>
                 </button>
                 <span class="cowork-badge" id="coworkBadge" style="display: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>Cowork</span>
                 <span class="temp-badge" id="tempBadge" style="display: none;"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10"></path><path d="M12 6v6l3 3"></path><path d="M18 2v4M20 4h-4"></path></svg>Temporary Chat</span>
@@ -521,7 +521,7 @@
     <script src="/assets/scripts/auth-client.js?v=30"></script>
     <script src="/assets/scripts/auth-guard.js"></script>
     <script src="/assets/scripts/zipreader.js"></script>
-    <script src="/assets/scripts/aichat.js?v=33"></script>
+    <script src="/assets/scripts/aichat.js?v=36"></script>
     <script src="/assets/scripts/aichat-livevoice.js?v=4"></script>
 
     <div class="file-preview-panel cowork-panel" id="coworkPanel">
@@ -541,6 +541,7 @@
     </div>
 
     <div class="file-preview-panel browser-panel" id="browserPanel">
+        <div class="panel-resize-handle" id="browserResizeHandle" title="Drag to resize"></div>
         <div class="fp-panel-header">
             <span id="browserPanelTitle" class="fp-panel-title">Browser</span>
             <div class="cowork-panel-actions">
@@ -576,6 +577,7 @@
     </div>
 
     <div class="file-preview-panel" id="filePreviewPanel">
+        <div class="panel-resize-handle" id="filePreviewResizeHandle" title="Drag to resize"></div>
         <div class="fp-panel-header">
             <span id="fpPanelTitle" class="fp-panel-title">Preview</span>
             <div class="fp-zoom-bar">
@@ -591,6 +593,7 @@
     </div>
 
     <div class="code-preview-panel" id="codePreviewPanel">
+        <div class="panel-resize-handle" id="codePreviewResizeHandle" title="Drag to resize"></div>
         <div class="fp-panel-header">
             <span id="codePreviewTitle" class="fp-panel-title">Code Preview</span>
             <div style="display:flex;align-items:center;gap:2px;flex-shrink:0">
@@ -699,6 +702,7 @@
     </div>
 
     <div class="quiz-panel" id="quizPanel">
+        <div class="panel-resize-handle" id="quizResizeHandle" title="Drag to resize"></div>
         <div class="fp-panel-header">
             <span id="quizPanelTitle" class="fp-panel-title">Quiz</span>
             <span id="quizPanelCount" class="quiz-panel-count"></span>
