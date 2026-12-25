@@ -74,14 +74,45 @@ body {
 }
 
 .sidebar {
-    width: 280px;
-    min-width: 281px;
+    position: relative;
+    width: var(--en-sidebar-w, 280px);
+    min-width: 52px;
     background-color: rgb(20, 20, 20);
     display: flex;
     flex-direction: column;
     height: 100vh;
     transition: width 0.3s, min-width 0.3s;
     overflow: hidden;
+    flex-shrink: 0;
+}
+
+.sidebar.no-transition {
+    transition: none !important;
+}
+
+.sidebar-resize-handle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 7px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 30;
+    touch-action: none;
+}
+
+.sidebar-resize-handle:hover {
+    background: rgba(80, 200, 120, 0.35);
+}
+
+body.en-resizing {
+    cursor: col-resize !important;
+    user-select: none !important;
+}
+
+body.en-resizing * {
+    cursor: col-resize !important;
+    user-select: none !important;
 }
 
 .sidebar.collapsed {
@@ -1651,6 +1682,419 @@ body.light-mode .chat-input-box.input-busy .input-container {
     border: 1px solid rgba(80, 200, 120, 0.2);
     border-radius: 8px;
     padding: 7px 10px;
+}
+
+.cowork-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 0.83rem;
+    font-weight: 500;
+    color: rgb(167, 139, 250);
+    background: rgba(139, 92, 246, 0.1);
+    border: 1px solid rgba(139, 92, 246, 0.28);
+    border-radius: 8px;
+    padding: 7px 10px;
+    white-space: nowrap;
+}
+
+.cowork-running-dot {
+    width: 9px;
+    height: 9px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(167, 139, 250, 0.35);
+    border-top-color: rgb(167, 139, 250);
+    animation: cowork-spin 0.9s linear infinite;
+}
+
+@keyframes cowork-spin {
+    to { transform: rotate(360deg); }
+}
+
+.history-cowork-spin {
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 7px;
+}
+
+.history-cowork-tag {
+    margin-left: 6px;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: rgb(167, 139, 250);
+    flex-shrink: 0;
+}
+
+.cowork-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 10px;
+}
+
+.cowork-file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    padding: 6px 8px 6px 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    background: rgba(139, 92, 246, 0.08);
+    color: rgb(220, 208, 250);
+    font-size: 0.8rem;
+    font-family: "DM Sans", sans-serif;
+}
+
+.cowork-file-chip .cowork-file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 260px;
+}
+
+.cowork-file-chip .cowork-file-size {
+    color: rgba(220, 208, 250, 0.65);
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.cowork-file-chip button {
+    background: none;
+    border: none;
+    color: rgb(167, 139, 250);
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 3px;
+    font-family: inherit;
+    white-space: nowrap;
+}
+
+.cowork-file-chip button:hover {
+    color: rgb(196, 181, 253);
+    text-decoration: underline;
+}
+
+.cowork-usage {
+    margin-top: 8px;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.45);
+    font-family: "DM Sans", sans-serif;
+}
+
+.cowork-continue-btn {
+    margin-top: 10px;
+    padding: 7px 14px;
+    border-radius: 9px;
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    background: rgba(139, 92, 246, 0.14);
+    color: rgb(220, 208, 250);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: "DM Sans", sans-serif;
+}
+
+.cowork-continue-btn:hover {
+    background: rgba(139, 92, 246, 0.24);
+}
+
+.file-preview-panel.cowork-panel.open {
+    width: var(--cowork-panel-w, 480px);
+    min-width: 300px;
+}
+
+.cowork-panel {
+    position: relative;
+}
+
+.cowork-panel-resize {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 7px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 30;
+    touch-action: none;
+}
+
+.cowork-panel-resize:hover {
+    background: rgba(139, 92, 246, 0.35);
+}
+
+.cowork-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.cowork-panel-search {
+    margin: 10px 14px 4px;
+    padding: 8px 11px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgb(230, 230, 230);
+    font-size: 0.83rem;
+    font-family: "DM Sans", sans-serif;
+    outline: none;
+    flex-shrink: 0;
+}
+
+.cowork-panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px 16px;
+}
+
+.cowork-panel-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.85rem;
+    padding: 18px 8px;
+    font-family: "DM Sans", sans-serif;
+}
+
+.cowork-ws-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    color: rgb(225, 225, 225);
+    font-family: "DM Sans", sans-serif;
+}
+
+.cowork-ws-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.cowork-ws-row .cowork-ws-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.cowork-ws-row .cowork-ws-size {
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.cowork-ws-row button {
+    background: none;
+    border: none;
+    color: rgb(167, 139, 250);
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 3px;
+    font-family: inherit;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.cowork-ws-row button:hover {
+    color: rgb(196, 181, 253);
+    text-decoration: underline;
+}
+
+.cowork-ws-depth-1 { margin-left: 16px; }
+.cowork-ws-depth-2 { margin-left: 32px; }
+.cowork-ws-depth-3 { margin-left: 48px; }
+.cowork-ws-depth-4 { margin-left: 64px; }
+
+body.light-mode .cowork-file-chip {
+    color: rgb(76, 29, 149);
+    background: rgba(139, 92, 246, 0.08);
+}
+
+body.light-mode .cowork-file-chip .cowork-file-size {
+    color: rgba(76, 29, 149, 0.65);
+}
+
+body.light-mode .cowork-usage {
+    color: rgba(0, 0, 0, 0.5);
+}
+
+body.light-mode .cowork-panel-search {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.04);
+    color: rgb(30, 30, 30);
+}
+
+body.light-mode .cowork-ws-row {
+    color: rgb(35, 35, 35);
+}
+
+body.light-mode .cowork-ws-row:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+body.light-mode .cowork-ws-row .cowork-ws-size,
+body.light-mode .cowork-panel-empty {
+    color: rgba(0, 0, 0, 0.5);
+}
+
+.file-preview-panel.browser-panel.open {
+    width: var(--browser-panel-w, 560px);
+    min-width: 320px;
+}
+
+.browser-urlrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 14px;
+    flex-shrink: 0;
+}
+
+.browser-url-input {
+    flex: 1;
+    margin-right: 0;
+}
+
+.browser-go-btn {
+    margin-top: 10px;
+    flex-shrink: 0;
+}
+
+.browser-present {
+    padding: 10px 14px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.browser-present[hidden] {
+    display: none !important;
+}
+
+.browser-present-img {
+    width: 100%;
+    border-radius: 10px;
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    cursor: crosshair;
+    display: block;
+    background: #111;
+}
+
+.browser-present-coords {
+    font-size: 0.76rem;
+    color: rgba(255, 255, 255, 0.55);
+    padding: 7px 2px 2px;
+    font-family: "DM Sans", sans-serif;
+}
+
+.browser-present .cowork-panel-search {
+    margin: 8px 0 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.browser-present-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 0 10px;
+}
+
+.browser-present-actions .cowork-continue-btn {
+    margin-top: 0;
+}
+
+.browser-stop-btn {
+    border-color: rgba(248, 113, 113, 0.45) !important;
+    color: rgb(252, 165, 165) !important;
+}
+
+.browser-shots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 4px 2px;
+}
+
+.browser-thumb {
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    width: 100%;
+    display: block;
+    background: #111;
+}
+
+.browser-thumb-label {
+    font-size: 0.68rem;
+    color: rgba(255, 255, 255, 0.5);
+    padding: 3px 1px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "DM Sans", sans-serif;
+}
+
+body.light-mode .browser-thumb-label,
+body.light-mode .browser-present-coords {
+    color: rgba(0, 0, 0, 0.55);
+}
+
+.browser-live {
+    padding: 10px 14px 2px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.browser-live-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: space-between;
+    padding-bottom: 8px;
+}
+
+.browser-live-head span {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.6);
+    font-family: "DM Sans", sans-serif;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body.light-mode .browser-live-head span,
+body.light-mode .browser-live-note {
+    color: rgba(0, 0, 0, 0.55);
+}
+
+.browser-live-head .cowork-continue-btn {
+    margin-top: 0;
+    flex-shrink: 0;
+}
+
+.browser-live-img {
+    width: 100%;
+    display: block;
+    border-radius: 10px;
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    background: #000;
+    cursor: pointer;
+    touch-action: none;
+    outline: none;
+}
+
+.browser-live-note {
+    font-size: 0.74rem;
+    color: rgba(255, 255, 255, 0.5);
+    padding: 6px 2px 8px;
+    font-family: "DM Sans", sans-serif;
 }
 
 .icon-btn.active {
@@ -6247,8 +6691,16 @@ html, body {
         display: none;
     }
 
-    #tempChatBtn .btn-tooltip {
+    #tempChatBtn .btn-tooltip,
+    #coworkBtn .btn-tooltip,
+    #browserBtn .btn-tooltip,
+    #workspaceBtn .btn-tooltip {
         display: none;
+    }
+
+    .cowork-badge {
+        font-size: 0.76rem;
+        padding: 6px 8px;
     }
 
     .input-footer-note {
@@ -8957,7 +9409,10 @@ body.light-mode .live-view.is-switching {
 }
 
 .chat-main.live-active .model-selector-chevron,
-.chat-main.live-active #tempChatBtn {
+.chat-main.live-active #tempChatBtn,
+.chat-main.live-active #coworkBtn,
+.chat-main.live-active #browserBtn,
+.chat-main.live-active #workspaceBtn {
     display: none;
 }
 

@@ -76,6 +76,7 @@
             </button>
         </div>
 
+        <div class="sidebar-resize-handle" id="sidebarResizeHandle" title="Drag to resize sidebar"></div>
     </aside>
 
     <main class="chat-main" id="chatMain">
@@ -96,6 +97,19 @@
             <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
 
                 <span class="live-timer" id="liveTimer">00:00</span>
+                <button class="icon-btn" id="browserBtn" title="Cowork browser" onclick="toggleBrowserPanel()" style="display: none;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    </svg>
+                    <span class="btn-tooltip">Cowork Browser</span>
+                </button>
+                <button class="icon-btn" id="workspaceBtn" title="Cowork workspace" onclick="toggleCoworkWorkspace()" style="display: none;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <span class="btn-tooltip">Cowork Workspace</span>
+                </button>
+                <span class="cowork-badge" id="coworkBadge" style="display: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>Cowork</span>
                 <span class="temp-badge" id="tempBadge" style="display: none;"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10"></path><path d="M12 6v6l3 3"></path><path d="M18 2v4M20 4h-4"></path></svg>Temporary Chat</span>
                 <button class="icon-btn" id="tempChatBtn" title="Temporary chat" onclick="toggleTempChat()" style="display: none;">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -104,6 +118,12 @@
                         <path d="M18 2v4M20 4h-4"></path>
                     </svg>
                     <span class="btn-tooltip">Temporary Chat</span>
+                </button>
+                <button class="icon-btn" id="coworkBtn" title="Cowork mode" aria-pressed="false" onclick="toggleCoworkChat()" style="display: none;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <span class="btn-tooltip">Cowork</span>
                 </button>
             </div>
         </div>
@@ -501,8 +521,59 @@
     <script src="/assets/scripts/auth-client.js?v=30"></script>
     <script src="/assets/scripts/auth-guard.js"></script>
     <script src="/assets/scripts/zipreader.js"></script>
-    <script src="/assets/scripts/aichat.js?v=31"></script>
+    <script src="/assets/scripts/aichat.js?v=32"></script>
     <script src="/assets/scripts/aichat-livevoice.js?v=4"></script>
+
+    <div class="file-preview-panel cowork-panel" id="coworkPanel">
+        <div class="cowork-panel-resize" id="coworkResizeHandle" title="Drag to resize"></div>
+        <div class="fp-panel-header">
+            <span id="coworkPanelTitle" class="fp-panel-title">Cowork Workspace</span>
+            <div class="cowork-panel-actions">
+                <button class="fp-panel-close" onclick="refreshCoworkWorkspace(true)" title="Refresh"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg></button>
+                <button class="fp-panel-close" onclick="document.getElementById('coworkUploadInput').click()" title="Upload to workspace"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></button>
+                <button class="fp-panel-close" onclick="downloadCoworkWorkspaceTar()" title="Download all as tar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>
+                <button class="fp-panel-close" onclick="closeCoworkWorkspace()" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            </div>
+        </div>
+        <input class="cowork-panel-search" id="coworkPanelSearch" type="text" placeholder="Filter workspace files…" oninput="refreshCoworkWorkspace(false)">
+        <div id="coworkPanelBody" class="cowork-panel-body"><div class="cowork-panel-empty">Open a Cowork chat to see its workspace.</div></div>
+        <input type="file" id="coworkUploadInput" multiple="" style="display:none" onchange="handleCoworkPanelUpload(this)">
+    </div>
+
+    <div class="file-preview-panel browser-panel" id="browserPanel">
+        <div class="fp-panel-header">
+            <span id="browserPanelTitle" class="fp-panel-title">Browser</span>
+            <div class="cowork-panel-actions">
+                <button class="fp-panel-close" onclick="refreshBrowserPanel(true)" title="Refresh"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg></button>
+                <button class="fp-panel-close" onclick="closeBrowserPanel()" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            </div>
+        </div>
+        <div class="browser-urlrow">
+            <input class="cowork-panel-search browser-url-input" id="browserUrlInput" type="text" placeholder="Open a site in the agent browser, e.g. youtube.com">
+            <button class="cowork-continue-btn browser-go-btn" id="browserGoBtn" type="button">Open</button>
+        </div>
+        <div id="browserLiveWrap" class="browser-live">
+            <div class="browser-live-head">
+                <span id="browserLiveStatus">Live view off — screenshots still work.</span>
+                <button class="cowork-continue-btn" id="browserLiveToggle" type="button">Start live view</button>
+            </div>
+            <img id="browserLiveImg" class="browser-live-img" alt="Live browser view" tabindex="0">
+            <div class="browser-live-note">Live: the agent's Chromium streams here. Click, scroll and type to take control — the agent keeps working in the same browser.</div>
+        </div>
+        <div id="browserPresentWrap" class="browser-present" hidden>
+            <div id="browserPresentNote" class="cowork-panel-empty" style="padding:4px 2px 8px;">The agent is showing you the browser.</div>
+            <img id="browserPresentImg" class="browser-present-img" alt="Browser screenshot">
+            <div id="browserPresentCoords" class="browser-present-coords">Click the screenshot to choose a point.</div>
+            <input class="cowork-panel-search" id="browserPresentText" type="text" placeholder="Type text for the agent to enter…">
+            <div class="browser-present-actions">
+                <button class="cowork-continue-btn" id="browserPresentClickBtn" type="button">Send click</button>
+                <button class="cowork-continue-btn" id="browserPresentTypeBtn" type="button">Send typing</button>
+                <button class="cowork-continue-btn" id="browserPresentContinueBtn" type="button">Continue</button>
+                <button class="cowork-continue-btn browser-stop-btn" id="browserPresentStopBtn" type="button">Stop</button>
+            </div>
+        </div>
+        <div id="browserPanelBody" class="cowork-panel-body"><div class="cowork-panel-empty">No browser activity yet. Ask Cowork to open a website.</div></div>
+    </div>
 
     <div class="file-preview-panel" id="filePreviewPanel">
         <div class="fp-panel-header">

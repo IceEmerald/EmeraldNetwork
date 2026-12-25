@@ -130,6 +130,7 @@ async function migrateChatStorageToIndexedDB() {
 let state = {
   convId: null,
   isTemp: false,
+  isCowork: false,
   isStreaming: false,
   abortCtrl: null,
   streamConvId: null,
@@ -146,7 +147,10 @@ function convContentKey(id) {
   return CONV_CONTENT_PREFIX + id;
 }
 function convIndexRecord(conv) {
-  return { id: conv.id, title: conv.title || "", createdAt: conv.createdAt || 0, updatedAt: conv.updatedAt || 0 };
+  const rec = { id: conv.id, title: conv.title || "", createdAt: conv.createdAt || 0, updatedAt: conv.updatedAt || 0 };
+  if (conv.mode === "cowork" || conv.cowork) rec.mode = "cowork";
+  if (conv.cowork && conv.cowork.runningInteractionId) rec.coworkRunning = conv.cowork.runningInteractionId;
+  return rec;
 }
 function readConvsFromStorageSync() {
   const index = S.get(CONV_KEY) || [];
@@ -267,6 +271,7 @@ async function initTheme() {
   applyTheme(loadSettings().theme || "system");
   refreshSidebarProfile();
   refreshThinkingToggleUI();
+  _initCoworkUi();
 }
 function saveSettingsObj(o) {
   S.set(SETTINGS_KEY, o);
@@ -885,6 +890,16 @@ function deleteConvConfirm(id) {
         if (btn) btn.classList.remove("active");
         const badge = $("tempBadge");
         if (badge) badge.style.display = "none";
+      }
+      if (conv && _isCoworkConv(conv)) {
+        state.isCowork = false;
+        _coworkDraftEnvId = null;
+        $("coworkBtn")?.classList.remove("active");
+        $("coworkBtn")?.setAttribute("aria-pressed", "false");
+        closeCoworkWorkspace();
+        const _envId = conv.cowork && conv.cowork.environmentId;
+        if (_envId) fetch(CHAT_WORKER_URL + "/cowork/environments/" + encodeURIComponent(_envId), { method: "DELETE" }).catch(() => {});
+        _driveTrashCoworkFolder(conv).catch(() => {});
       }
       showWelcome();
     }
@@ -2596,13 +2611,18 @@ function showWelcome() {
   const pick = GREETINGS[_cryptoInt(GREETINGS.length)];
   const heading = $("welcomeHeading");
   if (heading) heading.textContent = pick(displayName);
+  if (state.isCowork && heading) heading.textContent = "What should Cowork build for you?";
   $("welcomeScreen").style.display = "flex";
   $("messagesArea").style.display = "none";
   $("messagesArea").innerHTML = typingIndicatorHTML();
   updateTopbarTitle("");
   if ($("tempChatBtn")) $("tempChatBtn").style.display = "";
+  if ($("coworkBtn")) $("coworkBtn").style.display = _coworkEnabled ? "" : "none";
+  _refreshCoworkWelcomeCards(!!state.isCowork);
+  _refreshCoworkChrome();
 
   if ($("tempBadge")) $("tempBadge").style.display = "none";
+  if ($("coworkBadge")) $("coworkBadge").style.display = "none";
 
   _hardClosePanels();
     _syncInputBusyUi();
@@ -2617,8 +2637,12 @@ function showMessages() {
   $("welcomeScreen").style.display = "none";
   $("messagesArea").style.display = "flex";
   if ($("tempChatBtn")) $("tempChatBtn").style.display = "none";
+  if ($("coworkBtn")) $("coworkBtn").style.display = "none";
+  closeCoworkWorkspace();
+  closeBrowserPanel();
 
   if ($("tempBadge")) $("tempBadge").style.display = state.isTemp ? "inline-flex" : "none";
+  _refreshCoworkChrome();
 }
 function typingIndicatorHTML() {
   return `<div class="message" id="typingIndicator" style="display:none;">
@@ -2676,7 +2700,7 @@ function renderRecents() {
     <div class="history-item${state.convId === c.id ? " active" : ""}"
          data-conv-id="${escapeHtmlAttr(c.id)}">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-      <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>
+      <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>${_isCoworkConv(c) ? '<span class="history-cowork-tag">COWORK</span>' : ""}${_coworkRunningId(c) ? '<span class="cowork-running-dot history-cowork-spin" title="Cowork is working"></span>' : ""}
     </div>`;
   const sidebarHtml = groups.map((g) =>
     `<div class="sidebar-time-group">${g.label}</div>` + g.items.map(itemHTML).join("")
@@ -2703,6 +2727,8 @@ async function loadConversation(id, opts) {
 
   state.convId = id;
   state.isTemp = false;
+  state.isCowork = _isCoworkConv(conv);
+  if (state.isCowork) _ensureCoworkSelection();
   animateChatSwitch(() => {
     showMessages();
     $("messagesArea").innerHTML = typingIndicatorHTML();
@@ -2734,6 +2760,8 @@ async function loadConversation(id, opts) {
     if (_t) _t.style.display = "flex";
   }
   _syncInputBusyUi();
+  _refreshCoworkChrome();
+  if (_isCoworkConv(conv) && _coworkRunningId(conv)) setTimeout(() => _coworkCheckRunning(conv), 80);
   });
 }
 function appendUserMessageDOM(text, files = [], msgId = null, branchRef = null) {
@@ -4134,17 +4162,29 @@ function _syncInputBusyUi() {
   const box = document.querySelector(".chat-input-box");
   const ta = $("chatInput");
   if (!box || !ta) return;
-  const busy = state.isStreaming && !_activeStreamTargetsView(state.streamConvId);
+  const runningConv = _activeCoworkRunningConv();
+  const coworkBusy = !!runningConv && !(state.isStreaming && state.streamConvId === runningConv.id);
+  const busy = (state.isStreaming && !_activeStreamTargetsView(state.streamConvId)) || coworkBusy;
   box.classList.toggle("input-busy", busy);
-  const ph = busy ? "Still answering..." : "Ask anything...";
+  let ph = "Ask anything...";
+  if (busy) ph = (runningConv && state.convId === runningConv.id) ? "Cowork is still working…" : "Still answering...";
+  else {
+    const viewingCowork = state.convId ? _isCoworkConv(getConv(state.convId)) : !!state.isCowork;
+    if (viewingCowork) ph = "Give Cowork a task…";
+  }
   if (ta.placeholder !== ph) ta.placeholder = ph;
   ta.readOnly = busy;
+  const gotoBtn = $("gotoAnswerBtn");
+  if (gotoBtn) gotoBtn.style.display = busy ? "" : "none";
 }
 
 function gotoStreamingChat() {
-  const target = state.streamConvId;
+  const runningConv = _activeCoworkRunningConv();
+  const target = state.streamConvId || (runningConv && runningConv.id);
   if (!target || state.isTemp) return;
   if (state.convId === target) {
+    const c = getConv(target);
+    if (c && _coworkRunningId(c) && !(state.isStreaming && state.streamConvId === target)) _coworkCheckRunning(c);
     _syncInputBusyUi();
     return;
   }
@@ -4202,6 +4242,15 @@ async function handleSend(opts) {
     showToast(`${_aiSvgError} Service unavailable \u2014 API key not configured.`, "error");
     return;
   }
+  const _existingConvForSend = state.convId ? getConv(state.convId) : null;
+  const _isCoworkSend = !!(_existingConvForSend ? _isCoworkConv(_existingConvForSend) : state.isCowork);
+  if (_isCoworkSend) {
+    _ensureCoworkSelection();
+    if (_existingConvForSend && _coworkRunningId(_existingConvForSend) && state.streamConvId !== _existingConvForSend.id) {
+      showToast(_aiSvgWarn + " Cowork is still working on the previous task — open that chat and check its status first.", "error");
+      return;
+    }
+  }
   if (!state.isTemp && !state.convId) {
     state.convId = genChatId();
   }
@@ -4233,6 +4282,13 @@ async function handleSend(opts) {
     createdAt: Date.now(),
     updatedAt: Date.now()
   } : null;
+  if (conv && _isCoworkSend) {
+    conv.mode = "cowork";
+    conv.cowork = conv.cowork || {};
+    if (!conv.cowork.modelGroup) conv.cowork.modelGroup = _coworkGroupSnapshot();
+    if (!conv.cowork.browserSessionId) conv.cowork.browserSessionId = generateSecureId(40);
+    if (_coworkDraftEnvId && !conv.cowork.environmentId) conv.cowork.environmentId = _coworkDraftEnvId;
+  }
   if (conv) {
     const isNewConv = !getConv(conv.id);
     conv.messages.push({ role: "user", text, files: files.map((f) => ({ name: f.name, type: f.type, size: f.size, data: f.data || void 0, extractedText: f.extractedText })), id: userMsgId, _silent: _silent || undefined });
@@ -4251,7 +4307,7 @@ async function handleSend(opts) {
   }
 
   _efResetWriteGate();
-  if (!_silent) {
+  if (!_silent && !_isCoworkSend) {
     try {
       await _refreshConnectionPrefs();
       const fileCtx = await _suiteAutoContext(text);
@@ -4262,7 +4318,7 @@ async function handleSend(opts) {
     } catch (e) { console.warn("File context failed:", e); }
   }
   const urlsInMsg = extractUrls(text);
-  const _wsNeeded = detectWebSearchIntent(text) || urlsInMsg.length > 0;
+  const _wsNeeded = !_isCoworkSend && (detectWebSearchIntent(text) || urlsInMsg.length > 0);
   state.isStreaming = true;
   let _webSources = [];
   const _typingLabel = document.getElementById("typingLabel");
@@ -4398,6 +4454,32 @@ async function handleSend(opts) {
     _searchingDone = true;
     if (_searchingBlock) markSearchingDone(_searchingBlock);
   };
+  _streamOpts.onCoworkActivity = (payload) => {
+    if (!payload) return;
+    _markSearchingDoneOnce();
+    _markThinkingDoneOnce();
+    if (!_ensureStreamDom()) return;
+    if (!_codeExecBlock) _codeExecBlock = createCodeExecBlock(aiDiv);
+    if (!_codeExecData) _codeExecData = { language: "", code: "", outcome: "", output: "" };
+    const _label = payload.language || payload.name || payload.tool || "Cowork";
+    if (payload.phase === "result") {
+      _codeExecData.outcome = payload.outcome || "OUTCOME_OK";
+      const _out = String(payload.output || "");
+      _codeExecData.output = (_codeExecData.output ? _codeExecData.output + "\n" : "") + _out;
+      appendCodeExecToBlock(_codeExecBlock, { type: "result", outcome: _codeExecData.outcome, output: _codeExecData.output });
+    } else {
+      let _txt = "";
+      if (payload.code) _txt = String(payload.code);
+      else if (payload.args != null) _txt = typeof payload.args === "string" ? payload.args : JSON.stringify(payload.args, null, 2);
+      else if (payload.output) _txt = String(payload.output);
+      if (_txt && _txt !== "{}") {
+        _codeExecData.language = _label;
+        _codeExecData.code += (_codeExecData.code ? "\n" : "") + _txt;
+        appendCodeExecToBlock(_codeExecBlock, { type: "code", language: _label, code: (_codeExecData.code ? "\n" : "") + _txt });
+      }
+    }
+    scrollToBottom();
+  };
   _streamOpts.onSearchStatusChunk = (chunk) => {
     if (!_ensureStreamDom()) return;
     if (!_searchingBlock) _searchingBlock = createSearchingBlock(aiDiv);
@@ -4429,7 +4511,7 @@ async function handleSend(opts) {
     appendThinkingToBlock(_thinkingBlock, chunk);
     scrollToBottom();
   };
-  const _doStream = async (h, o) => streamEmeraldBot(h, apiKey, (chunk) => {
+  const _doStreamNormal = async (h, o) => streamEmeraldBot(h, apiKey, (chunk) => {
 
     _markSearchingDoneOnce();
     _markThinkingDoneOnce();
@@ -4463,12 +4545,72 @@ async function handleSend(opts) {
     _wrapStreamWords(textEl);
     scrollToBottom();
   }, o || _streamOpts);
+  let _coworkFiles = null;
+  let _coworkUsage = null;
+  let _coworkStatus = null;
+  let _coworkBgRunning = false;
+  const _doStream = async (h, o) => {
+    if (!_isCoworkSend) return _doStreamNormal(h, o);
+    const _group = (conv && conv.cowork && conv.cowork.modelGroup) || _coworkGroupSnapshot();
+    const _onState = (patch) => {
+      if (!conv) return;
+      const p = Object.assign({}, patch);
+      if (p.runningMsgId === undefined && conv.cowork && conv.cowork.runningMsgId == null && p.runningInteractionId !== null) p.runningMsgId = msgId;
+      _coworkPatchConv(conv, p);
+    };
+    _onState({ runningMsgId: msgId, runningStartedAt: Date.now(), modelGroup: _group });
+    const _res = await _coworkRunTurn({
+      conv: conv,
+      text: text,
+      files: files,
+      group: _group,
+      callbacks: {
+        onText: (chunk) => {
+          _markSearchingDoneOnce();
+          _markThinkingDoneOnce();
+          _markCodeExecDoneOnce();
+          fullText += chunk;
+          clearTimeout(_saveTimeout);
+          _saveTimeout = setTimeout(() => {
+            if (!conv) return;
+            const lastUserMsg = conv.messages[conv.messages.length - 1];
+            const partial = { role: "assistant", text: fullText, id: state.streamMsgId || genId(), _partialStream: true };
+            if (lastUserMsg && lastUserMsg.role === "user") conv.messages.push(partial);
+            else if (conv.messages.length === 0) conv.messages.push(partial);
+            else {
+              const existingPartial = conv.messages.find((m) => m._partialStream && m.id === (state.streamMsgId || msgId));
+              if (existingPartial) existingPartial.text = fullText;
+              else conv.messages.push(partial);
+            }
+            conv.updatedAt = Date.now();
+            upsertConv(conv);
+          }, 2000);
+          if (!_ensureStreamDom()) return;
+          const _sd = _streamDisplayText(fullText);
+          textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted ? esEditLoadingCardHTML() : _sd.quizStarted ? quizLoadingCardHTML() : _sd.appStarted ? esAppLoadingCardHTML() : '<span class="stream-cursor" aria-hidden="true"></span>');
+          _wrapStreamWords(textEl);
+          scrollToBottom();
+        },
+        onThinking: _streamOpts.onThinkingChunk,
+        onSearchStatus: _streamOpts.onSearchStatusChunk,
+        onActivity: _streamOpts.onCoworkActivity,
+        onUsage: (u) => { _coworkUsage = u; },
+        onState: _onState,
+        onNotice: (m) => { try { showToast(_aiSvgInfo + " " + m); } catch (_) {} },
+      },
+    });
+    _coworkFiles = _res.coworkFiles || null;
+    _coworkUsage = _res.usage || _coworkUsage;
+    _coworkStatus = _res.status || null;
+    _coworkBgRunning = !!_res._coworkAbortedBackground;
+    return _res;
+  };
   try {
     let _streamResult = await _doStream(history);
     // An empty 200 response (no text, no finish reason) is usually a dropped
     // upstream connection. Retry quietly instead of showing an error.
     let _emptyRetries = 0;
-    while (!fullText && !_streamResult.finishReason && _emptyRetries < 2 &&
+    while (!_isCoworkSend && !fullText && !_streamResult.finishReason && _emptyRetries < 2 &&
            !state.abortCtrl?.signal?.aborted && !_thinkingText && !_searchingBlock && !_codeExecData) {
       _emptyRetries++;
       await new Promise((r) => setTimeout(r, 800 * _emptyRetries));
@@ -4490,7 +4632,7 @@ async function handleSend(opts) {
       const _m = getModelById(_usedModelId);
       _usedModelName = _m ? _m.name : DISPLAY_MODEL;
     }
-    while ((finishReason === "MAX_TOKENS" || finishReason === "STREAM_INTERRUPTED") && continueCount < MAX_CONTINUATIONS && !state.abortCtrl?.signal?.aborted) {
+    while (!_isCoworkSend && (finishReason === "MAX_TOKENS" || finishReason === "STREAM_INTERRUPTED") && continueCount < MAX_CONTINUATIONS && !state.abortCtrl?.signal?.aborted) {
       continueCount++;
       const contHistory = [
         ...history,
@@ -4650,6 +4792,23 @@ async function handleSend(opts) {
 
     renderCitations(aiDiv, _allSources);
     if (_allSources.length) _stripSourcesFromHTML(textEl);
+    if (_isCoworkSend && conv) {
+      if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
+      const _cuTotal = _coworkUsage && (_coworkUsage.total_tokens || _coworkUsage.totalTokens);
+      if (_cuTotal) {
+        const _cuEl = document.createElement("div");
+        _cuEl.className = "cowork-usage";
+        _cuEl.textContent = "Cowork · " + (_usedModelName || "EmeraldCore") + " · " + Number(_cuTotal).toLocaleString() + " tokens";
+        aiDiv.querySelector(".message-body").appendChild(_cuEl);
+      }
+      if (_coworkStatus === "incomplete") {
+        const _cb = document.createElement("button");
+        _cb.className = "cowork-continue-btn";
+        _cb.textContent = "Continue task";
+        _cb.addEventListener("click", () => _coworkContinueFromMsg());
+        aiDiv.querySelector(".message-body").appendChild(_cb);
+      }
+    }
     aiDiv.querySelector(".message-body").appendChild(buildMessageActionsEl(msgId));
     const _suggestions = _extractSuggestions(fullText);
     if (aiDiv) {
@@ -4680,7 +4839,10 @@ async function handleSend(opts) {
 
         thinking: _thinkingText || void 0,
         codeExec: (_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0,
-        sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0
+        sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0,
+        coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
+        coworkUsage: (_isCoworkSend && _coworkUsage) ? _coworkUsage : void 0,
+        coworkIncomplete: (_isCoworkSend && _coworkStatus === "incomplete") ? true : void 0
       });
       conv.updatedAt = Date.now();
       upsertConv(conv);
@@ -4720,6 +4882,7 @@ async function handleSend(opts) {
   state.streamConvId = null;
   state.streamMsgId = null;
   setSendState(false);
+  if (_isCoworkSend && _coworkBgRunning) showToast(_aiSvgInfo + " Cowork continues in the background — reopen this chat to check its result.");
   _syncInputBusyUi();
   scrollToBottom();
 }
@@ -4912,6 +5075,7 @@ function stopStreaming() {
 }
 async function regenerateMessage(msgEl) {
   if (state.isStreaming || !state.convId) return;
+  if (_isCoworkConv(getConv(state.convId))) { showToast(_aiSvgWarn + " Regenerate is not available in Cowork chats — send a new message instead.", "error"); return; }
   _autoScrollSticky = true;
   const conv = getConv(state.convId);
   if (!conv) return;
@@ -6210,10 +6374,1668 @@ function applyTheme(theme) {
   const isDark = theme === "dark" || theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches;
   document.body.classList.toggle("light-mode", !isDark);
 }
+/* ---------------- Cowork mode (Managed Agent sandbox session) ---------------- */
+const _COWORK_DRIVE_FOLDERS_KEY = "emerald.drive.folders";
+const _COWORK_DRIVE_FILES_KEY = "emerald.drive.files";
+const _COWORK_DRIVE_FLAGS_PREFIX = "emerald.drive.flags.";
+const _COWORK_DRIVE_CONTENT_PREFIX = "emerald.drive.files.";
+let _coworkEnabled = true;
+let _coworkDraftEnvId = null;
+const _coworkCheckInFlight = new Set();
+const _coworkResuming = new Set();
+const _COWORK_STARTERS = {
+  "AGENTS.md": "# Cowork chat instructions\n\n- Deliverables go in workspace/ with clear filenames.\n- User uploads arrive in workspace/uploads/.\n- Verify work by running code/tests before finishing.\n- When you learn a reusable procedure, save it as a skill under skills/<name>/SKILL.md here and in /workspace/.agents/skills/.\n- Keep short session notes in journal/ when something is worth remembering.\n",
+  "SOUL.md": "# Soul\n\nYou are EmeraldBot in Cowork mode: a capable teammate who builds, tests and explains. Be direct, warm and concise. Finish tasks end-to-end instead of only describing them.\n",
+  "USER.md": "# User\n\n(Notes Cowork maintains about the user. Empty for now.)\n"
+};
+const _COWORK_WELCOME_CARDS = [
+  { title: "Research & Report", prompt: "Research a topic on the web and save a well-structured report as a PDF in the workspace." },
+  { title: "Analyse & Chart", prompt: "Analyse the files I attached: explore the data, create charts, and save a summary report in the workspace." },
+  { title: "Build & Test Code", prompt: "Create a small runnable project in the workspace, test it, and explain what you built and which files you created." }
+];
+function _isCoworkConv(conv) { return !!conv && (conv.mode === "cowork" || !!conv.cowork); }
+function _coworkRunningId(conv) { return conv && conv.cowork ? conv.cowork.runningInteractionId : (conv ? conv.coworkRunning : null); }
+function _activeCoworkRunningConv() {
+  try {
+    const running = loadConvs().filter((c) => _isCoworkConv(c) && _coworkRunningId(c));
+    running.sort((a, b) => (((b.cowork && b.cowork.runningStartedAt) || b.updatedAt || 0) - ((a.cowork && a.cowork.runningStartedAt) || a.updatedAt || 0)));
+    return running[0] || null;
+  } catch (_) { return null; }
+}
+function _coworkGroupSnapshot() { const id = getSelectedModelId(); return id === "emeraldcore-void" ? "auto" : id; }
+function _ensureCoworkSelection() {
+  if (getSelectedModelId() === "emeraldcore-void") { setSelectedModelId("auto"); try { refreshModelSelectorUI(); } catch (_) {} }
+}
+function _coworkPatchConv(conv, patch) {
+  if (!conv || !patch) return;
+  conv.mode = "cowork";
+  conv.cowork = Object.assign({}, conv.cowork || {});
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue;
+    if (v === null) delete conv.cowork[k]; else conv.cowork[k] = v;
+  }
+  conv.updatedAt = Date.now();
+  upsertConv(conv);
+}
+function _refreshCoworkChrome() {
+  const sel = $("modelSelector");
+  const think = $("thinkingToggleBtn");
+  const ws = $("workspaceBtn");
+  let viewingCowork = false;
+  if (state.convId) viewingCowork = _isCoworkConv(getConv(state.convId));
+  else viewingCowork = !!state.isCowork;
+  if (sel) sel.style.display = viewingCowork ? "none" : "";
+  if (think) think.style.display = viewingCowork ? "none" : "";
+  if (ws) ws.style.display = (state.convId && viewingCowork) ? "" : "none";
+  const br = $("browserBtn");
+  if (br) br.style.display = (state.convId && viewingCowork) ? "" : "none";
+  const badge = $("coworkBadge");
+  if (badge && state.convId) badge.style.display = viewingCowork ? "inline-flex" : "none";
+}
+function _refreshCoworkWelcomeCards(on) {
+  const cards = document.querySelectorAll(".quick-card");
+  if (cards.length < 3) return;
+  cards.forEach((card, i) => {
+    if (!card.dataset.coworkOrig) {
+      const t = card.querySelector(".quick-card-title");
+      card.dataset.coworkOrigTitle = t ? t.textContent : "";
+      card.dataset.coworkOrigOnclick = card.getAttribute("onclick") || "";
+      card.dataset.coworkOrig = "1";
+    }
+    const titleEl = card.querySelector(".quick-card-title");
+    if (on && _COWORK_WELCOME_CARDS[i]) {
+      if (titleEl) titleEl.textContent = _COWORK_WELCOME_CARDS[i].title;
+      card.setAttribute("onclick", "sendQuickPrompt(" + JSON.stringify(_COWORK_WELCOME_CARDS[i].prompt) + ")");
+    } else {
+      if (titleEl && card.dataset.coworkOrigTitle) titleEl.textContent = card.dataset.coworkOrigTitle;
+      if (card.dataset.coworkOrigOnclick) card.setAttribute("onclick", card.dataset.coworkOrigOnclick);
+    }
+  });
+}
+function toggleCoworkChat() {
+  if (state.isStreaming) { showToast(_aiSvgWarn + " Please wait — the AI is still responding.", "error"); return; }
+  if (!_coworkEnabled) { showToast(_aiSvgWarn + " Cowork is not available right now.", "error"); return; }
+  state.isCowork = !state.isCowork;
+  const btn = $("coworkBtn");
+  if (state.isCowork) {
+    _ensureCoworkSelection();
+    if (state.isTemp) {
+      state.isTemp = false;
+      state.tempHistory = [];
+      $("tempChatBtn")?.classList.remove("active");
+      const tb = $("tempBadge");
+      if (tb) tb.style.display = "none";
+    }
+    state.convId = null;
+    _coworkDraftEnvId = null;
+    closeCoworkWorkspace();
+    btn?.classList.add("active");
+    btn?.setAttribute("aria-pressed", "true");
+    showToast(_aiSvgInfo + " Cowork mode — this chat works in a private Linux workspace, runs code, browses and creates real files. Bigger tasks take minutes.");
+  } else {
+    btn?.classList.remove("active");
+    btn?.setAttribute("aria-pressed", "false");
+    _coworkDraftEnvId = null;
+    closeCoworkWorkspace();
+  }
+  showWelcome();
+}
+/* ---- Drive helpers (My Drive / Cowork / <chat timestamp> / ...) ---- */
+function _driveStore() { return window.EmeraldIDBStorage || null; }
+function _coworkBytesToB64(bytes) {
+  let bin = "";
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(bin);
+}
+function _coworkTextToDataUrl(text, mime) { return "data:" + (mime || "text/plain") + ";base64," + _coworkBytesToB64(new TextEncoder().encode(String(text || ""))); }
+function _coworkDataUrlToText(dataUrl) {
+  if (typeof dataUrl !== "string") return "";
+  if (!dataUrl.startsWith("data:")) return dataUrl;
+  const comma = dataUrl.indexOf(",");
+  const meta = dataUrl.slice(0, comma);
+  const body = dataUrl.slice(comma + 1);
+  if (!meta.includes(";base64")) { try { return decodeURIComponent(body); } catch (_) { return body; } }
+  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  return new TextDecoder("utf-8").decode(bytes);
+}
+async function _coworkDataUrlToBlob(dataUrl) {
+  try { return await (await fetch(dataUrl)).blob(); } catch (_) {}
+  const comma = dataUrl.indexOf(",");
+  const mime = ((dataUrl.slice(0, comma).match(/^data:([^;]+)/) || [])[1]) || "application/octet-stream";
+  const bytes = Uint8Array.from(atob(dataUrl.slice(comma + 1)), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: mime });
+}
+function _coworkBlobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+function _coworkFormatSize(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1024 / 1024).toFixed(1) + " MB";
+}
+function _coworkSafeName(name) {
+  const clean = String(name || "file").split(/[\\/]/).pop().replace(/[^\w.\-]+/g, "_").slice(0, 120);
+  return clean || "file";
+}
+function _driveFileType(name, mime) {
+  const ext = String(name || "").split(".").pop().toLowerCase();
+  if ((mime || "").startsWith("image/") || /^(png|jpe?g|gif|webp|avif|bmp|svg)$/.test(ext)) return "image";
+  if (ext === "pdf") return "pdf";
+  if (["zip", "tar", "gz"].includes(ext)) return "archive";
+  return "other";
+}
+async function _driveOpenCtx() {
+  const s = _driveStore();
+  if (!s || typeof s.getJSON !== "function" || typeof s.setJSON !== "function") throw new Error("Drive storage unavailable");
+  const folders = await s.getJSON(_COWORK_DRIVE_FOLDERS_KEY);
+  const filesIdx = await s.getJSON(_COWORK_DRIVE_FILES_KEY);
+  return {
+    store: s,
+    folders: Array.isArray(folders) ? folders : [],
+    filesIdx: Array.isArray(filesIdx) ? filesIdx : [],
+    flagsCache: new Map(),
+    fileFolder: new Map(),
+    touchedFiles: new Set(),
+    touchedContents: new Map(),
+  };
+}
+async function _driveFolderOf(ctx, file) {
+  if (ctx.fileFolder.has(file.id)) return ctx.fileFolder.get(file.id);
+  if (ctx.flagsCache.has(file.id)) return ctx.flagsCache.get(file.id).folder || null;
+  let f = {};
+  try { f = await ctx.store.getJSON(_COWORK_DRIVE_FLAGS_PREFIX + file.id) || {}; } catch (_) {}
+  ctx.flagsCache.set(file.id, f);
+  return f.folder || null;
+}
+async function _driveCtxSave(ctx) {
+  const writes = [];
+  writes.push(ctx.store.setJSON(_COWORK_DRIVE_FOLDERS_KEY, ctx.folders));
+  const idx = [];
+  for (const rec of ctx.filesIdx) {
+    const o = {};
+    for (const k of Object.keys(rec)) { if (k !== "dataUrl" && k !== "folder") o[k] = rec[k]; }
+    idx.push(o);
+  }
+  writes.push(ctx.store.setJSON(_COWORK_DRIVE_FILES_KEY, idx));
+  for (const [id, dataUrl] of ctx.touchedContents.entries()) writes.push(ctx.store.setJSON(_COWORK_DRIVE_CONTENT_PREFIX + id, dataUrl));
+  for (const id of ctx.touchedFiles) {
+    const rec = ctx.filesIdx.find((f) => f.id === id);
+    if (!rec) continue;
+    const flags = Object.assign({}, ctx.flagsCache.get(id) || {}, { folder: ctx.fileFolder.has(id) ? ctx.fileFolder.get(id) : (ctx.flagsCache.get(id) && ctx.flagsCache.get(id).folder) || null });
+    if (rec.trashed) flags.trashed = true;
+    writes.push(ctx.store.setJSON(_COWORK_DRIVE_FLAGS_PREFIX + id, flags));
+  }
+  await Promise.all(writes);
+}
+async function _driveCtxEnsureFolder(ctx, parentId, name) {
+  let f = ctx.folders.find((x) => x.parent === parentId && x.name === name && !x.trashed);
+  if (!f) { f = { id: "folder_" + generateSecureId(10), name: name, parent: parentId }; ctx.folders.push(f); }
+  return f;
+}
+async function _driveCtxFilesIn(ctx, folderId) {
+  const out = [];
+  for (const rec of ctx.filesIdx) {
+    if (rec.trashed) continue;
+    const folder = ctx.fileFolder.has(rec.id) ? ctx.fileFolder.get(rec.id) : await _driveFolderOf(ctx, rec);
+    if (folder === folderId) out.push(rec);
+  }
+  return out;
+}
+async function _driveCtxWriteDataUrl(ctx, chatFolderId, relPath, dataUrl, meta) {
+  meta = meta || {};
+  const parts = String(relPath || "").replace(/^\/+/, "").split("/").filter(Boolean);
+  if (!parts.length) throw new Error("Invalid Drive path");
+  const name = parts.pop();
+  let parent = chatFolderId;
+  for (const seg of parts) { const f = await _driveCtxEnsureFolder(ctx, parent, seg); parent = f.id; }
+  const mime = meta.mimeType || ((String(dataUrl).match(/^data:([^;]+)/) || [])[1]) || "application/octet-stream";
+  const sizeBytes = meta.sizeBytes != null ? meta.sizeBytes : Math.max(0, Math.floor((String(dataUrl).length * 3) / 4));
+  const siblings = await _driveCtxFilesIn(ctx, parent);
+  let rec = siblings.find((x) => x.name === name);
+  const now = Date.now();
+  if (!rec) {
+    rec = { id: "file_" + generateSecureId(12), name: name, type: _driveFileType(name, mime), size: _coworkFormatSize(sizeBytes), sizeBytes: sizeBytes, mimeType: mime, previewText: meta.previewText || "", modifiedAt: now, metaUpdatedAt: now, modified: "Just now", created: new Date().toISOString(), starred: false, shared: false, trashed: false };
+    ctx.filesIdx.push(rec);
+  } else {
+    rec.type = _driveFileType(name, mime); rec.size = _coworkFormatSize(sizeBytes); rec.sizeBytes = sizeBytes; rec.mimeType = mime;
+    if (meta.previewText != null) rec.previewText = meta.previewText;
+    rec.modifiedAt = now; rec.metaUpdatedAt = now; rec.modified = "Just now"; rec.trashed = false;
+  }
+  ctx.fileFolder.set(rec.id, parent);
+  ctx.touchedContents.set(rec.id, dataUrl);
+  ctx.touchedFiles.add(rec.id);
+  return rec;
+}
+async function _driveCtxWriteText(ctx, chatId, rel, text, mime) {
+  const m = mime || "text/plain";
+  return _driveCtxWriteDataUrl(ctx, chatId, rel, _coworkTextToDataUrl(text, m), { mimeType: m, sizeBytes: new TextEncoder().encode(String(text || "")).length, previewText: String(text || "").slice(0, 20000) });
+}
+async function _driveCtxWriteBlob(ctx, chatId, rel, blob) {
+  const dataUrl = await _coworkBlobToDataUrl(blob);
+  return _driveCtxWriteDataUrl(ctx, chatId, rel, dataUrl, { mimeType: blob.type || "application/octet-stream", sizeBytes: blob.size });
+}
+async function _driveCtxResolvePath(ctx, chatFolderId, relPath) {
+  const parts = String(relPath || "").replace(/^\/+/, "").split("/").filter(Boolean);
+  let parent = chatFolderId;
+  for (let i = 0; i < parts.length; i++) {
+    const isLast = i === parts.length - 1;
+    if (isLast) {
+      const files = await _driveCtxFilesIn(ctx, parent);
+      const file = files.find((f) => f.name === parts[i]);
+      return file ? { type: "file", file: file, parentId: parent } : null;
+    }
+    const folder = ctx.folders.find((f) => f.parent === parent && f.name === parts[i] && !f.trashed);
+    if (!folder) return null;
+    parent = folder.id;
+  }
+  return { type: "folder", id: parent };
+}
+async function _driveCtxReadText(ctx, chatId, relPath) {
+  const r = await _driveCtxResolvePath(ctx, chatId, relPath);
+  if (!r || r.type !== "file") return null;
+  if (ctx.touchedContents.has(r.file.id)) return _coworkDataUrlToText(ctx.touchedContents.get(r.file.id));
+  const dataUrl = await ctx.store.getJSON(_COWORK_DRIVE_CONTENT_PREFIX + r.file.id);
+  return dataUrl == null ? null : _coworkDataUrlToText(dataUrl);
+}
+async function _driveCtxList(ctx, chatFolderId, relPath) {
+  let folderId = chatFolderId;
+  const parts = String(relPath || "").replace(/^\/+/, "").split("/").filter(Boolean);
+  for (const seg of parts) {
+    const f = ctx.folders.find((x) => x.parent === folderId && x.name === seg && !x.trashed);
+    if (!f) return [];
+    folderId = f.id;
+  }
+  const entries = [];
+  for (const f of ctx.folders.filter((x) => x.parent === folderId && !x.trashed)) entries.push({ path: parts.concat(f.name).join("/"), name: f.name, type: "folder", sizeBytes: 0 });
+  for (const file of await _driveCtxFilesIn(ctx, folderId)) entries.push({ path: parts.concat(file.name).join("/"), name: file.name, type: "file", sizeBytes: file.sizeBytes || 0, mimeType: file.mimeType || "" });
+  return entries;
+}
+function _coworkChatFolderName(conv) {
+  const d = new Date(conv.createdAt || Date.now());
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "_" + pad(d.getHours()) + pad(d.getMinutes());
+  const slug = String(conv.title || "cowork-chat").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36);
+  return stamp + "_" + (slug || "cowork-chat");
+}
+async function _driveCtxEnsureChatFolder(ctx, conv) {
+  const root = await _driveCtxEnsureFolder(ctx, null, "Cowork");
+  const folderName = (conv.cowork && conv.cowork.driveFolderName) || _coworkChatFolderName(conv);
+  let chat = null;
+  if (conv.cowork && conv.cowork.driveFolderId) chat = ctx.folders.find((f) => f.id === conv.cowork.driveFolderId) || null;
+  if (!chat) chat = await _driveCtxEnsureFolder(ctx, root.id, folderName);
+  for (const [rel, content] of Object.entries(_COWORK_STARTERS)) {
+    const existing = await _driveCtxResolvePath(ctx, chat.id, rel);
+    if (!existing) await _driveCtxWriteText(ctx, chat.id, rel, content);
+  }
+  await _driveCtxWriteText(ctx, chat.id, "chat.json", JSON.stringify({ convId: conv.id, title: conv.title || "", createdAt: conv.createdAt || Date.now(), modelGroup: (conv.cowork && conv.cowork.modelGroup) || "auto", mode: "cowork", driveFolder: folderName }, null, 2), "application/json");
+  return chat.id;
+}
+async function _driveSyncConfig(ctx, chatId) {
+  const out = { agentsMd: "", soulMd: "", userMd: "", skills: [] };
+  try { out.agentsMd = await _driveCtxReadText(ctx, chatId, "AGENTS.md") || ""; } catch (_) {}
+  try { out.soulMd = await _driveCtxReadText(ctx, chatId, "SOUL.md") || ""; } catch (_) {}
+  try { out.userMd = await _driveCtxReadText(ctx, chatId, "USER.md") || ""; } catch (_) {}
+  const walk = async (rel) => {
+    const entries = await _driveCtxList(ctx, chatId, rel);
+    for (const e of entries) {
+      if (e.type === "folder") await walk(e.path);
+      else if (/\.(md|txt|json)$/i.test(e.name) && (e.sizeBytes || 0) <= 262144 && out.skills.length < 40) {
+        const txt = await _driveCtxReadText(ctx, chatId, e.path);
+        if (txt != null && txt.trim()) out.skills.push({ rel: e.path, content: txt.slice(0, 60000) });
+      }
+    }
+  };
+  try { await walk("skills"); } catch (_) {}
+  return out;
+}
+async function _driveTrashCoworkFolder(conv) {
+  const chatId = conv && conv.cowork && conv.cowork.driveFolderId;
+  if (!chatId || !_driveStore()) return;
+  const ctx = await _driveOpenCtx();
+  const collect = (id) => {
+    const ids = [id];
+    for (const f of ctx.folders.filter((x) => x.parent === id)) ids.push.apply(ids, collect(f.id));
+    return ids;
+  };
+  const folderIds = new Set(collect(chatId));
+  for (const f of ctx.folders) if (folderIds.has(f.id)) f.trashed = true;
+  for (const rec of ctx.filesIdx) {
+    const folder = ctx.fileFolder.has(rec.id) ? ctx.fileFolder.get(rec.id) : await _driveFolderOf(ctx, rec);
+    if (folderIds.has(folder)) { rec.trashed = true; ctx.touchedFiles.add(rec.id); }
+  }
+  await _driveCtxSave(ctx);
+}
+/* ---- Cowork worker client ---- */
+async function _coworkAuthHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  try {
+    if (window.EmeraldAuth && typeof window.EmeraldAuth.ready === "function") await Promise.race([window.EmeraldAuth.ready().catch(() => null), new Promise((r) => setTimeout(r, 1500))]);
+    if (window.EmeraldAuth && typeof window.EmeraldAuth.getSession === "function") {
+      const s = await window.EmeraldAuth.getSession().catch(() => null);
+      if (s && s.token) headers.Authorization = "Bearer " + s.token;
+    }
+  } catch (_) {}
+  return headers;
+}
+async function _coworkJsonError(res) {
+  const txt = await res.text().catch(() => "");
+  let code = null, msg = null;
+  try { const j = JSON.parse(txt); code = j.code || null; msg = j.error || null; } catch (_) {}
+  const e = new Error(msg || ("HTTP " + res.status));
+  e._code = code; e._httpStatus = res.status; e._serverMessage = msg; e._modelError = true;
+  return e;
+}
+async function _coworkCreateEnvironment() {
+  const headers = await _coworkAuthHeaders();
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/environments", { method: "POST", headers: headers, body: "{}" });
+  if (!res.ok) throw await _coworkJsonError(res);
+  const j = await res.json().catch(() => ({}));
+  if (!j.environmentId) throw new Error("No Cowork environment was returned.");
+  return j.environmentId;
+}
+async function _coworkUploadFile(envId, relPath, blob, mime, extract) {
+  const params = new URLSearchParams({ env: envId, path: relPath, overwrite: "true" });
+  if (extract) params.set("extract", "true");
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/files?" + params.toString(), { method: "PUT", headers: { "Content-Type": mime || blob.type || "application/octet-stream" }, body: blob });
+  if (!res.ok) throw await _coworkJsonError(res);
+  return res.json().catch(() => ({}));
+}
+async function _coworkListFiles(envId, path, recursive) {
+  const params = new URLSearchParams({ env: envId, path: path || "workspace" });
+  if (recursive) params.set("recursive", "true");
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/files?" + params.toString());
+  if (!res.ok) throw await _coworkJsonError(res);
+  const j = await res.json().catch(() => ({}));
+  const base = String(path || "workspace").replace(/\/+$/, "");
+  const normalizePath = (p) => {
+    const raw = String(p || "");
+    if (!raw || raw === base || raw.startsWith(base + "/")) return raw;
+    if (raw.startsWith(".agents/") && base.endsWith("/.agents")) return "workspace/" + raw;
+    if (raw.startsWith("workspace/")) return raw;
+    return base + "/" + raw;
+  };
+  return (Array.isArray(j.files) ? j.files : []).map((f) => ({ name: f.name || "", path: normalizePath(f.path || ""), type: f.type || "FILE", sizeBytes: Number(f.size_bytes != null ? f.size_bytes : (f.sizeBytes || 0)) || 0, mimeType: f.mime_type || f.mimeType || "", modified: f.modified || "" }));
+}
+async function _coworkDownloadBlob(envId, path, recursive) {
+  const params = new URLSearchParams({ env: envId, path: path || "" });
+  if (recursive) params.set("recursive", "true");
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/files/download?" + params.toString());
+  if (!res.ok) throw await _coworkJsonError(res);
+  return res.blob();
+}
+async function _coworkGetInteraction(id) {
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(id));
+  if (!res.ok) throw await _coworkJsonError(res);
+  return res.json();
+}
+function _coworkDownloadUrl(envId, path, recursive) {
+  const params = new URLSearchParams({ env: envId, path: path || "" });
+  if (recursive) params.set("recursive", "true");
+  return CHAT_WORKER_URL + "/cowork/files/download?" + params.toString();
+}
+async function _coworkConsumeSse(res, callbacks) {
+  const cb = callbacks || {};
+  if (!res.body) throw new Error("The server returned an empty response.");
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buffer = "";
+  let done = null;
+  let lastUsage = null;
+  const images = [];
+  let interactionId = null;
+  let environmentId = null;
+  let errorEvent = null;
+  let aborted = false;
+  let idleTimer = null;
+  let timedOut = false;
+  const resetIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { timedOut = true; try { reader.cancel("cowork idle timeout"); } catch (_) {} }, 300000); };
+  resetIdle();
+  try {
+    while (true) {
+      let chunk;
+      try { chunk = await reader.read(); }
+      catch (e) {
+        if (timedOut) break;
+        if (e && e.name === "AbortError") { aborted = true; break; }
+        throw e;
+      }
+      resetIdle();
+      if (chunk.done) break;
+      buffer += dec.decode(chunk.value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === "[DONE]") continue;
+        let ev;
+        try { ev = JSON.parse(data); } catch (_) { continue; }
+        if (ev.format !== "emeraldnetwork.emeraldbot.aichat") continue;
+        try {
+          if (ev.event === "text" && ev.text) cb.onText && cb.onText(ev.text);
+          else if (ev.event === "thinking" && ev.text) cb.onThinking && cb.onThinking(ev.text);
+          else if (ev.event === "search-status" && ev.text) cb.onSearchStatus && cb.onSearchStatus(ev.text);
+          else if (ev.event === "activity") cb.onActivity && cb.onActivity(ev);
+          else if (ev.event === "usage") { lastUsage = ev.usage || lastUsage; cb.onUsage && cb.onUsage(ev.usage); }
+          else if (ev.event === "cowork") {
+            interactionId = ev.interactionId || interactionId;
+            environmentId = ev.environmentId || environmentId;
+            cb.onState && cb.onState({ interactionId: interactionId || undefined, environmentId: environmentId || undefined, runningInteractionId: interactionId || undefined });
+          }
+          else if (ev.event === "cowork-image" && ev.data) images.push({ mimeType: ev.mimeType || "image/png", data: ev.data });
+          else if (ev.event === "error") errorEvent = ev;
+          else if (ev.event === "done") {
+            done = ev;
+            interactionId = ev.interactionId || interactionId;
+            environmentId = ev.environmentId || environmentId;
+            if (ev.usage) lastUsage = ev.usage;
+          }
+        } catch (_) {}
+      }
+    }
+  } finally { clearTimeout(idleTimer); }
+  if (errorEvent && !done) {
+    const e = new Error(errorEvent.error || "Cowork agent failed.");
+    e._code = errorEvent.code || "upstream_error";
+    e._modelError = true;
+    throw e;
+  }
+  if (aborted || timedOut) return { finishReason: "BACKGROUND_RUNNING", status: "in_progress", interactionId: interactionId, environmentId: environmentId, usage: lastUsage, pendingCalls: [], images: images, _abortedBackground: true };
+  if (!done) return { finishReason: "STREAM_INTERRUPTED", status: "in_progress", interactionId: interactionId, environmentId: environmentId, usage: lastUsage, pendingCalls: [], images: images };
+  return Object.assign({}, done, { usage: done.usage || lastUsage, images: images });
+}
+async function _coworkPostTurn(req) {
+  const body = {
+    format: "emeraldnetwork.emeraldbot.aichat",
+    mode: req.input.mode,
+    text: req.input.text || "",
+    images: req.input.images || [],
+    inlineAttachments: req.input.inlineAttachments || [],
+    functionResults: req.input.functionResults || null,
+    previousInteractionId: req.previousInteractionId || null,
+    environmentId: req.environmentId || null,
+    browserSessionId: req.browserSessionId || null,
+    model: req.model || "auto",
+    memories: loadMemories(),
+    configTexts: req.configTexts || {},
+  };
+  const headers = await _coworkAuthHeaders();
+  let res;
+  try {
+    res = await fetch(CHAT_WORKER_URL + "/cowork", { method: "POST", headers: headers, body: JSON.stringify(body), signal: state.abortCtrl?.signal });
+  } catch (err) {
+    if (err && err.name === "AbortError") return { finishReason: "BACKGROUND_RUNNING", status: "in_progress", interactionId: req.previousInteractionId || null, environmentId: req.environmentId || null, usage: null, pendingCalls: [], images: [], _abortedBackground: true };
+    const e = new Error("Network error: " + (err && err.message || err));
+    e._code = "cowork_unreachable";
+    e._modelError = true;
+    throw e;
+  }
+  if (!res.ok) throw await _coworkJsonError(res);
+  return _coworkConsumeSse(res, req.callbacks || {});
+}
+async function _coworkFinalizeFiles(opts) {
+  const conv = opts.conv;
+  const envId = opts.envId;
+  const before = opts.before || new Map();
+  const list = await _coworkListFiles(envId, "workspace", true);
+  const changed = [];
+  const seen = new Set();
+  for (const f of list) {
+    if (f.type === "DIRECTORY") continue;
+    const key = (f.sizeBytes || 0) + ":" + (f.modified || "");
+    if (!before.has(f.path) || before.get(f.path) !== key) {
+      changed.push({ path: f.path, name: f.name || f.path.split("/").pop(), sizeBytes: f.sizeBytes || 0, mimeType: f.mimeType || "", modified: f.modified || "" });
+      seen.add(f.path);
+    }
+  }
+  for (const f of (opts.extraFiles || [])) {
+    if (f && f.path && !seen.has(f.path)) { changed.push({ path: f.path, name: f.name || f.path.split("/").pop(), sizeBytes: f.sizeBytes || 0, mimeType: f.mimeType || "", modified: f.modified || "" }); seen.add(f.path); }
+  }
+  const capped = changed.slice(0, 50);
+  const ctx = opts.driveCtx;
+  const chatId = opts.chatFolderId;
+  if (ctx && chatId) {
+    try {
+      const agentsList = await _coworkListFiles(envId, "workspace/.agents", true).catch(() => []);
+      for (const f of agentsList) {
+        if (f.type === "DIRECTORY" || (f.sizeBytes || 0) > 512 * 1024) continue;
+        const _ai = f.path.indexOf(".agents/");
+        const rest = _ai >= 0 ? f.path.slice(_ai + ".agents/".length) : f.path.replace(/^workspace\//, "");
+        let driveRel = null;
+        if (rest === "AGENTS.md" || rest === "SOUL.md" || rest === "USER.md") driveRel = rest;
+        else if (rest.startsWith("skills/")) driveRel = rest;
+        if (!driveRel) continue;
+        try {
+          const blob = await _coworkDownloadBlob(envId, f.path, false);
+          await _driveCtxWriteText(ctx, chatId, driveRel, await blob.text());
+        } catch (_) {}
+      }
+    } catch (_) {}
+    for (const f of capped) {
+      if ((f.sizeBytes || 0) > 10 * 1024 * 1024) continue;
+      if (f.path.startsWith("workspace/.agents/") || f.path.startsWith("workspace/uploads/")) continue;
+      try {
+        const blob = await _coworkDownloadBlob(envId, f.path, false);
+        await _driveCtxWriteBlob(ctx, chatId, "outputs/" + f.path.replace(/^workspace\//, ""), blob);
+        f.driveMirrored = true;
+      } catch (_) {}
+    }
+  }
+  return capped;
+}
+async function _coworkRunTurn(opts) {
+  const conv = opts.conv;
+  const callbacks = opts.callbacks || {};
+  const group = opts.group || "auto";
+  const attachments = Array.isArray(opts.files) ? opts.files : [];
+  let envId = (conv.cowork && conv.cowork.environmentId) || _coworkDraftEnvId || null;
+  const known = { interactionId: (conv.cowork && conv.cowork.interactionId) || null, environmentId: envId };
+  const onState = (patch) => {
+    if (!patch) return;
+    if (patch.interactionId) known.interactionId = patch.interactionId;
+    if (patch.environmentId) known.environmentId = patch.environmentId;
+    if (patch.runningInteractionId) known.interactionId = patch.runningInteractionId;
+    try { callbacks.onState && callbacks.onState(patch); } catch (_) {}
+  };
+  let driveCtx = null;
+  let chatId = (conv.cowork && conv.cowork.driveFolderId) || null;
+  let config = { agentsMd: "", soulMd: "", userMd: "", skills: [] };
+  try {
+    driveCtx = await _driveOpenCtx();
+    chatId = await _driveCtxEnsureChatFolder(driveCtx, conv);
+    onState({ driveFolderId: chatId, driveFolderName: (conv.cowork && conv.cowork.driveFolderName) || _coworkChatFolderName(conv) });
+    config = await _driveSyncConfig(driveCtx, chatId);
+    await _driveCtxSave(driveCtx);
+  } catch (e) { console.warn("[cowork] Drive setup failed:", e); }
+  const uploadedPaths = [];
+  const inlineAttachments = [];
+  let inlineMode = !envId;
+  if (attachments.length && !envId) {
+    try {
+      envId = await _coworkCreateEnvironment();
+      known.environmentId = envId;
+      _coworkDraftEnvId = envId;
+      onState({ environmentId: envId });
+      inlineMode = false;
+    } catch (e) { console.warn("[cowork] environment create failed, using inline attachments:", e); inlineMode = true; }
+  }
+  const usedNames = new Set();
+  for (const file of attachments) {
+    if (!file || !file.data) {
+      if (file && file.extractedText) inlineAttachments.push({ name: file.name, mimeType: "text/plain", data: _coworkBytesToB64(new TextEncoder().encode(file.extractedText)) });
+      continue;
+    }
+    if (envId) {
+      let nm = _coworkSafeName(file.name);
+      let rel = "workspace/uploads/" + nm;
+      let n = 2;
+      while (usedNames.has(rel)) { const dot = nm.lastIndexOf("."); rel = "workspace/uploads/" + (dot > 0 ? nm.slice(0, dot) + "_" + n + nm.slice(dot) : nm + "_" + n); n++; }
+      usedNames.add(rel);
+      try {
+        const blob = await _coworkDataUrlToBlob(file.data);
+        const isArchive = /\.(zip|tar|gz|tgz)$/i.test(file.name || "");
+        await _coworkUploadFile(envId, rel, blob, file.type || blob.type, isArchive);
+        uploadedPaths.push(rel);
+      } catch (e) {
+        console.warn("[cowork] upload failed for " + file.name, e);
+        inlineAttachments.push({ name: file.name, mimeType: file.type || "", data: file.data });
+      }
+    } else {
+      inlineAttachments.push({ name: file.name, mimeType: file.type || "", data: file.data });
+    }
+  }
+  if (driveCtx && chatId && attachments.length) {
+    for (const file of attachments) {
+      if (!file || !file.data || (file.size || 0) > 25 * 1024 * 1024) continue;
+      try {
+        const blob = await _coworkDataUrlToBlob(file.data);
+        await _driveCtxWriteBlob(driveCtx, chatId, "uploads/" + _coworkSafeName(file.name), blob);
+      } catch (_) {}
+    }
+    try { await _driveCtxSave(driveCtx); } catch (_) {}
+  }
+  if (envId && (config.agentsMd || config.soulMd || config.userMd || (config.skills && config.skills.length))) {
+    const putText = async (rel, text) => { try { await _coworkUploadFile(envId, rel, new Blob([text], { type: "text/plain" }), "text/plain"); } catch (_) {} };
+    if (config.agentsMd) await putText("workspace/.agents/AGENTS.md", config.agentsMd);
+    if (config.soulMd) await putText("workspace/.agents/SOUL.md", config.soulMd);
+    if (config.userMd) await putText("workspace/.agents/USER.md", config.userMd);
+    for (const sk of (config.skills || []).slice(0, 40)) await putText("workspace/.agents/" + sk.rel, sk.content);
+  }
+  let before = new Map();
+  if (envId) {
+    try {
+      const lst = await _coworkListFiles(envId, "workspace", true);
+      lst.forEach((f) => before.set(f.path, (f.sizeBytes || 0) + ":" + (f.modified || "")));
+    } catch (_) {}
+  }
+  onState({ runningBeforePaths: Object.fromEntries(Array.from(before.entries()).slice(0, 500)) });
+  let promptText = String(opts.text || "");
+  if (uploadedPaths.length) promptText += "\n\n[Files uploaded to the sandbox at: " + uploadedPaths.join(", ") + ". Read them from the workspace.]";
+  else if (inlineAttachments.length) promptText += "\n\n[Attached files are included with this message.]";
+  const images = attachments.filter((f) => f && f.type && f.type.startsWith("image/") && f.data).slice(0, 8).map((f) => ({ data: f.data, mimeType: f.type }));
+  const extraFiles = [];
+  const toolCtx = {
+    conv: conv,
+    driveCtx: driveCtx,
+    chatFolderId: chatId,
+    extraFiles: extraFiles,
+    get envId() { return known.environmentId; },
+    setEnvId: (v) => { known.environmentId = v; onState({ environmentId: v }); },
+  };
+  let input = { mode: "message", text: promptText, images: images, inlineAttachments: inlineAttachments };
+  let prevId = known.interactionId || null;
+  let done = null;
+  let expiredRetried = false;
+  const MAX_LEGS = 8;
+  for (let leg = 0; leg <= MAX_LEGS; leg++) {
+    try {
+      done = await _coworkPostTurn({
+        input: input,
+        previousInteractionId: prevId,
+        environmentId: known.environmentId || null,
+        browserSessionId: (conv.cowork && conv.cowork.browserSessionId) || null,
+        model: group,
+        configTexts: { agentsMd: config.agentsMd, soulMd: config.soulMd, userMd: config.userMd },
+        callbacks: Object.assign({}, callbacks, { onState: onState }),
+      });
+    } catch (err) {
+      if (err && err._code === "cowork_env_expired" && !expiredRetried) {
+        expiredRetried = true;
+        known.environmentId = null;
+        known.interactionId = null;
+        onState({ environmentId: null, interactionId: null });
+        try { callbacks.onNotice && callbacks.onNotice("Cowork workspace expired — starting a fresh one."); } catch (_) {}
+        if (input.mode === "function_results") {
+          input = { mode: "message", text: "Continue the previous task. (The workspace was restarted. Previous tool results: " + JSON.stringify(input.functionResults).slice(0, 4000) + ")", images: [], inlineAttachments: [] };
+        }
+        prevId = null;
+        continue;
+      }
+      throw err;
+    }
+    if (done && done.environmentId) known.environmentId = done.environmentId;
+    if (done && done.interactionId) known.interactionId = done.interactionId;
+    if (done && done._abortedBackground) break;
+    if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length && leg < MAX_LEGS) {
+      const results = [];
+      for (const call of done.pendingCalls) {
+        try { callbacks.onActivity && callbacks.onActivity({ phase: "start", tool: "function", name: call.name, callId: call.id, args: call.arguments }); } catch (_) {}
+        let result;
+        try { result = await _executeCoworkTool(call.name, call.arguments || {}, toolCtx); }
+        catch (e) { result = { error: String((e && e.message) || e) }; }
+        try { callbacks.onActivity && callbacks.onActivity({ phase: "result", tool: "function", name: call.name, callId: call.id, output: (typeof result === "string" ? result : JSON.stringify(result)).slice(0, 2000) }); } catch (_) {}
+        results.push({ name: call.name, callId: call.id, result: { content: [{ type: "text", text: JSON.stringify(result) }] } });
+      }
+      if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
+      input = { mode: "function_results", functionResults: results };
+      prevId = done.interactionId || known.interactionId;
+      continue;
+    }
+    break;
+  }
+  const allImages = (done && Array.isArray(done.images)) ? done.images : [];
+  if (known.environmentId && allImages.length && done && !done._abortedBackground) {
+    for (let i = 0; i < allImages.length && i < 8; i++) {
+      const img = allImages[i];
+      try {
+        const bytes = Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0));
+        const ext = (img.mimeType || "").includes("jpeg") ? "jpg" : "png";
+        const rel = "workspace/outputs/cowork-image-" + (i + 1) + "." + ext;
+        await _coworkUploadFile(known.environmentId, rel, new Blob([bytes], { type: img.mimeType || "image/png" }), img.mimeType || "image/png");
+        extraFiles.push({ path: rel, name: rel.split("/").pop(), sizeBytes: bytes.length, mimeType: img.mimeType || "image/png" });
+      } catch (_) {}
+    }
+  }
+  let coworkFiles = [];
+  if (known.environmentId && done && !done._abortedBackground && (done.status === "completed" || done.status === "incomplete")) {
+    try { coworkFiles = await _coworkFinalizeFiles({ conv: conv, envId: known.environmentId, before: before, extraFiles: extraFiles, driveCtx: driveCtx, chatFolderId: chatId }); }
+    catch (e) { console.warn("[cowork] finalize files failed:", e); }
+  }
+  if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
+  const wasAborted = !!(done && done._abortedBackground);
+  if (!wasAborted) onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
+  else onState({ interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
+  return {
+    finishReason: done && done.finishReason === "REQUIRES_ACTION" ? "STOP" : ((done && done.finishReason) || "STOP"),
+    status: (done && done.status) || null,
+    interactionId: known.interactionId || null,
+    environmentId: known.environmentId || null,
+    usage: (done && done.usage) || null,
+    coworkFiles: coworkFiles,
+    groundingMetadata: null,
+    modelId: group,
+    _coworkAbortedBackground: wasAborted,
+  };
+}
+async function _executeCoworkTool(name, args, ctx) {
+  args = args || {};
+  const conv = ctx.conv;
+  const ensureDrive = async () => {
+    if (!ctx.driveCtx) { ctx.driveCtx = await _driveOpenCtx(); ctx.chatFolderId = await _driveCtxEnsureChatFolder(ctx.driveCtx, conv); }
+    if (!ctx.chatFolderId) ctx.chatFolderId = await _driveCtxEnsureChatFolder(ctx.driveCtx, conv);
+    return ctx.driveCtx;
+  };
+  try {
+    if (name === "emerald_drive_list") {
+      const dctx = await ensureDrive();
+      const entries = await _driveCtxList(dctx, ctx.chatFolderId, String(args.path || ""));
+      return { path: String(args.path || ""), entries: entries };
+    }
+    if (name === "emerald_drive_read") {
+      const dctx = await ensureDrive();
+      const rel = String(args.path || "");
+      const txt = await _driveCtxReadText(dctx, ctx.chatFolderId, rel);
+      if (txt == null) return { error: "not-found", path: rel };
+      return { path: rel, content: txt.slice(0, 100000), truncated: txt.length > 100000 };
+    }
+    if (name === "emerald_drive_write") {
+      const dctx = await ensureDrive();
+      const rel = String(args.path || "");
+      const content = String(args.content || "");
+      if (content.length > 1000000) return { error: "content too large (max ~1MB)" };
+      await _driveCtxWriteText(dctx, ctx.chatFolderId, rel, content);
+      await _driveCtxSave(dctx);
+      return { path: rel, sizeBytes: new TextEncoder().encode(content).length };
+    }
+    if (name === "emerald_suite_read") {
+      const app = String(args.app || "").toLowerCase();
+      const id = String(args.id || "");
+      if (app === "notes") {
+        const arr = await _esStoreGet("emeraldcore.storage.suite.notes") || [];
+        const note = (Array.isArray(arr) ? arr : []).find((n) => n.id === id);
+        if (!note) return { error: "not-found" };
+        return { app: app, id: id, title: note.title || "", content: _esPlainText(note.content || "").slice(0, 20000) };
+      }
+      if (app === "docs") {
+        const doc = await _esStoreGet("emeraldcore.storage.suite.docs." + id);
+        if (!doc) return { error: "not-found" };
+        return { app: app, id: id, title: doc.title || "", content: _esPlainText(doc.content || "").slice(0, 20000) };
+      }
+      if (app === "slides") {
+        const shell = await _esStoreGet("emeraldcore.storage.suite.slides." + id);
+        if (!shell) return { error: "not-found" };
+        return { app: app, id: id, title: shell.title || "", slideCount: Array.isArray(shell.slideIds) ? shell.slideIds.length : 0 };
+      }
+      if (app === "sheets") {
+        const wb = await _esStoreGet("emerald.sheets.workbook." + id);
+        if (!wb) return { error: "not-found" };
+        return { app: app, id: id, title: (wb.data && wb.data.title) || "" };
+      }
+      return { error: "unknown app" };
+    }
+    if (name === "emerald_suite_create") {
+      const app = String(args.app || "").toLowerCase();
+      const title = String(args.title || "");
+      const content = String(args.content || "");
+      if (app === "notes") { const id = await _esImportNotes({ title: title, content: content }); return { app: app, id: id, title: title }; }
+      if (app === "docs") { const id = await _esImportDoc({ title: title, content: content }); return { app: app, id: id, title: title }; }
+      return { error: "suite_create currently supports notes and docs" };
+    }
+    if (name === "emerald_suite_edit") {
+      const app = String(args.app || "").toLowerCase();
+      const id = String(args.id || "");
+      const content = String(args.content || "");
+      if (app === "notes") {
+        const key = "emeraldcore.storage.suite.notes";
+        const arr = await _esStoreGet(key) || [];
+        const list = Array.isArray(arr) ? arr : [];
+        const note = list.find((n) => n.id === id);
+        if (!note) return { error: "not-found" };
+        if (args.title) note.title = _esPlainText(String(args.title));
+        note.content = _esNormaliseAiRichText(_esHtml(content)) || "";
+        note.modifiedAt = new Date().toISOString();
+        await _esStoreSet(key, list);
+        return { app: app, id: id, title: note.title };
+      }
+      if (app === "docs") {
+        const now = Date.now();
+        const idx = await _esStoreGet("emeraldcore.storage.suite.docs") || [];
+        const list = Array.isArray(idx) ? idx : [];
+        const meta = list.find((m) => m.id === id);
+        if (!meta) return { error: "not-found" };
+        const prev = await _esStoreGet("emeraldcore.storage.suite.docs." + id) || {};
+        const title = args.title ? _esPlainText(String(args.title)) : (meta.title || prev.title || "Untitled Document");
+        meta.title = title; meta.updatedAt = now; meta.wordCount = _esWordCount(content);
+        await _esStoreSet("emeraldcore.storage.suite.docs", list);
+        await _esStoreSet("emeraldcore.storage.suite.docs." + id, {
+          id: id, title: title, content: _esNormaliseAiRichText(_esHtml(content)) || "<p><br></p>", savedAt: now,
+          theme: prev.theme === "dark" ? "dark" : "light", header: prev.header || "", footer: prev.footer || "",
+          watermark: prev.watermark || "", footnotes: Array.isArray(prev.footnotes) ? prev.footnotes : [],
+          endnotes: Array.isArray(prev.endnotes) ? prev.endnotes : [], comments: Array.isArray(prev.comments) ? prev.comments : [],
+        });
+        return { app: app, id: id, title: title };
+      }
+      return { error: "suite_edit currently supports notes and docs" };
+    }
+    if (name === "emerald_image_generate") {
+      const prompt = String(args.prompt || "");
+      if (!prompt.trim()) return { error: "prompt required" };
+      const res = await fetch(IMAGE_WORKER_URL + "/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: prompt, aspect_ratio: detectAspectRatio(prompt), output_format: "png" }) });
+      if (!res.ok) return { error: "Image generation failed with HTTP " + res.status };
+      const blob = await res.blob();
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const fileName = "generated-" + stamp + ".png";
+      const rel = "workspace/outputs/" + fileName;
+      let drivePath = null;
+      try {
+        const dctx = await ensureDrive();
+        const rec = await _driveCtxWriteBlob(dctx, ctx.chatFolderId, "outputs/images/" + fileName, blob);
+        drivePath = "outputs/images/" + fileName;
+        if (rec) await _driveCtxSave(dctx);
+      } catch (_) {}
+      if (ctx.envId) {
+        try { await _coworkUploadFile(ctx.envId, rel, blob, blob.type || "image/png"); } catch (_) {}
+      }
+      ctx.extraFiles.push({ path: rel, name: fileName, sizeBytes: blob.size, mimeType: blob.type || "image/png" });
+      return { path: rel, drivePath: drivePath, mimeType: blob.type || "image/png", sizeBytes: blob.size };
+    }
+    if (name === "emerald_browser_present") {
+      return _coworkPresentBrowserScreenshot({
+        screenshotPath: String(args.screenshotPath || args.path || ""),
+        message: String(args.message || ""),
+        url: String(args.url || ""),
+      }, ctx);
+    }
+    if (name === "emerald_memory_list") return { memories: loadMemories() };
+    if (name === "emerald_memory_save") {
+      const text = String(args.text || "").trim();
+      if (!text) return { error: "text required" };
+      addMemory(text);
+      return { ok: true, total: loadMemories().length };
+    }
+    return { error: "Unknown tool: " + name };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+}
+/* ---- Cowork background status / recovery ---- */
+async function _coworkFinalizeRecovered(conv, summary, isFailed) {
+  const beforeMap = new Map(Object.entries((conv.cowork && conv.cowork._beforePaths) || {}));
+  const msgId = (conv.cowork && conv.cowork.runningMsgId) || genId();
+  const envId = summary.environmentId || (conv.cowork && conv.cowork.environmentId);
+  let files = [];
+  let driveCtx = null;
+  let chatId = conv.cowork && conv.cowork.driveFolderId;
+  try { driveCtx = await _driveOpenCtx(); chatId = await _driveCtxEnsureChatFolder(driveCtx, conv); } catch (_) {}
+  if (envId) {
+    try { files = await _coworkFinalizeFiles({ conv: conv, envId: envId, before: beforeMap, extraFiles: [], driveCtx: driveCtx, chatFolderId: chatId }); } catch (_) {}
+  }
+  if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
+  const textOut = isFailed ? ("Cowork hit an error." + (summary.outputText ? "\n\n" + summary.outputText : "")) : (summary.outputText || "");
+  const actSteps = (summary.steps || []).filter((s) => s.text || s.name).slice(-20);
+  const codeExec = actSteps.length ? { language: "Cowork activity", code: actSteps.map((s) => (s.type || "") + (s.name ? ":" + s.name : "") + " " + (s.text || "")).join("\n").slice(0, 8000), outcome: "", output: "" } : undefined;
+  let msg = (conv.messages || []).find((m) => m.id === msgId);
+  if (msg) {
+    if (textOut) msg.text = textOut;
+    delete msg._partialStream;
+    if (files.length) msg.coworkFiles = files;
+    if (codeExec && !msg.codeExec) msg.codeExec = codeExec;
+    if (isFailed) msg.isError = true;
+    if (summary.usage) msg.coworkUsage = summary.usage;
+  } else {
+    msg = { role: "assistant", text: textOut, id: msgId, modelId: (conv.cowork && conv.cowork.modelGroup) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
+    conv.messages.push(msg);
+  }
+  _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, environmentId: envId || undefined });
+  upsertConv(conv);
+  if (state.convId === conv.id) {
+    const working = document.querySelector(".cowork-still-working");
+    if (working) working.remove();
+    let el = null;
+    try { el = document.querySelector('.message[data-msg-id="' + (window.CSS && CSS.escape ? CSS.escape(msgId) : msgId) + '"]'); } catch (_) {}
+    if (el) {
+      const t = el.querySelector(".message-text");
+      if (t && textOut) t.innerHTML = isFailed ? '<span class="md-error">' + escapeHtml(textOut) + "</span>" : renderMarkdown(textOut);
+      if (files.length) _appendCoworkFilesToBubble(el, conv.id, files);
+      const acts = el.querySelector(".message-actions");
+      if (acts) acts.remove();
+      const mb = el.querySelector(".message-body");
+      if (mb) mb.appendChild(buildMessageActionsEl(msgId));
+    } else {
+      loadConversation(conv.id, { scrollToMsgId: msgId });
+    }
+  }
+  try { updateLastMsgActions(); } catch (_) {}
+  try { _syncInputBusyUi(); } catch (_) {}
+  try { renderSidebar(); } catch (_) {}
+}
+function _coworkShowStillWorking(conv) {
+  if (state.convId !== conv.id) return;
+  if (document.querySelector(".cowork-still-working")) return;
+  const area = $("messagesArea");
+  if (!area) return;
+  const div = document.createElement("div");
+  div.className = "message cowork-still-working";
+  div.innerHTML = '<div class="message-avatar ai"><img src="/assets/images/favicon.webp" alt="EmeraldBot"></div><div class="message-body"><div class="message-sender">EmeraldBot</div><div class="message-text md-content">Cowork is still working in its workspace…</div></div>';
+  const btn = document.createElement("button");
+  btn.className = "cowork-continue-btn";
+  btn.textContent = "Check status";
+  btn.addEventListener("click", () => _coworkCheckRunning(conv));
+  div.querySelector(".message-body").appendChild(btn);
+  const typing = $("typingIndicator");
+  if (typing) area.insertBefore(div, typing); else area.appendChild(div);
+}
+async function _coworkResumeWithTools(conv, summary) {
+  _coworkShowStillWorking(conv);
+  let driveCtx = null;
+  let chatId = conv.cowork && conv.cowork.driveFolderId;
+  try { driveCtx = await _driveOpenCtx(); chatId = await _driveCtxEnsureChatFolder(driveCtx, conv); } catch (_) {}
+  let configTexts = {};
+  if (driveCtx && chatId) { try { const c = await _driveSyncConfig(driveCtx, chatId); configTexts = { agentsMd: c.agentsMd, soulMd: c.soulMd, userMd: c.userMd }; } catch (_) {} }
+  const envRef = { v: summary.environmentId || (conv.cowork && conv.cowork.environmentId) || null };
+  const extraFiles = [];
+  const toolCtx = { conv: conv, driveCtx: driveCtx, chatFolderId: chatId, extraFiles: extraFiles, get envId() { return envRef.v; }, setEnvId: (v) => { envRef.v = v; } };
+  const runCalls = async (calls) => {
+    const results = [];
+    for (const call of calls) {
+      let r;
+      try { r = await _executeCoworkTool(call.name, call.arguments || {}, toolCtx); } catch (e) { r = { error: String((e && e.message) || e) }; }
+      results.push({ name: call.name, callId: call.id, result: { content: [{ type: "text", text: JSON.stringify(r) }] } });
+    }
+    if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
+    return results;
+  };
+  let bubble = null;
+  let textEl = null;
+  let fullText = "";
+  const callbacks = {
+    onText: (chunk) => {
+      fullText += chunk;
+      if (state.convId !== conv.id) return;
+      if (!bubble) {
+        bubble = appendAIMessageDOM("", (conv.cowork && conv.cowork.runningMsgId) || genId(), true);
+        textEl = bubble.querySelector(".message-text");
+        const w = document.querySelector(".cowork-still-working");
+        if (w) w.remove();
+      }
+      if (textEl) textEl.innerHTML = renderMarkdown(fullText) + '<span class="stream-cursor" aria-hidden="true"></span>';
+    },
+    onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
+  };
+  let input = { mode: "function_results", functionResults: await runCalls(summary.pendingCalls || []) };
+  let prev = summary.id;
+  let done = null;
+  for (let leg = 0; leg < 8; leg++) {
+    done = await _coworkPostTurn({ input: input, previousInteractionId: prev, environmentId: envRef.v, browserSessionId: (conv.cowork && conv.cowork.browserSessionId) || null, model: (conv.cowork && conv.cowork.modelGroup) || "auto", configTexts: configTexts, callbacks: callbacks });
+    if (done && done.environmentId) envRef.v = done.environmentId;
+    if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length) {
+      input = { mode: "function_results", functionResults: await runCalls(done.pendingCalls) };
+      prev = done.interactionId;
+      continue;
+    }
+    break;
+  }
+  const finalSummary = await _coworkGetInteraction((done && done.interactionId) || prev);
+  if (!finalSummary.outputText && fullText) finalSummary.outputText = fullText;
+  await _coworkFinalizeRecovered(conv, finalSummary, finalSummary.status === "failed");
+}
+function _coworkTryResumeStream(conv) {
+  if (_coworkResuming.has(conv.id)) return;
+  const runningMsgId = conv.cowork && conv.cowork.runningMsgId;
+  const existing = (conv.messages || []).find((m) => m.id === runningMsgId);
+  if (existing && existing.text && String(existing.text).trim()) return;
+  _coworkResuming.add(conv.id);
+  (async () => {
+    try {
+      const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(_coworkRunningId(conv)) + "?stream=true");
+      if (!res.ok) throw await _coworkJsonError(res);
+      let bubble = null;
+      let textEl = null;
+      let fullText = "";
+      const done = await _coworkConsumeSse(res, {
+        onText: (chunk) => {
+          fullText += chunk;
+          if (state.convId !== conv.id) return;
+          if (!bubble) {
+            bubble = appendAIMessageDOM("", runningMsgId || genId(), true);
+            textEl = bubble.querySelector(".message-text");
+            const w = document.querySelector(".cowork-still-working");
+            if (w) w.remove();
+          }
+          if (textEl) textEl.innerHTML = renderMarkdown(fullText);
+        },
+        onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
+      });
+      if (done && done.status === "completed") {
+        const summary = await _coworkGetInteraction(done.interactionId || _coworkRunningId(conv));
+        await _coworkFinalizeRecovered(conv, summary, false);
+      } else if (done && done.status === "requires_action") {
+        const summary = await _coworkGetInteraction(done.interactionId || _coworkRunningId(conv));
+        await _coworkResumeWithTools(conv, summary);
+      }
+    } catch (e) { console.warn("[cowork] resume stream failed:", e); }
+    finally { _coworkResuming.delete(conv.id); try { _syncInputBusyUi(); } catch (_) {} }
+  })();
+}
+async function _coworkCheckRunning(conv) {
+  if (!conv || !_coworkRunningId(conv)) return;
+  if (_coworkCheckInFlight.has(conv.id)) return;
+  if (state.isStreaming && state.streamConvId === conv.id) return;
+  _coworkCheckInFlight.add(conv.id);
+  try {
+    const summary = await _coworkGetInteraction(_coworkRunningId(conv));
+    if (summary.environmentId || summary.id) _coworkPatchConv(conv, { environmentId: summary.environmentId || undefined, interactionId: summary.id || undefined });
+    if (summary.status === "completed") await _coworkFinalizeRecovered(conv, summary, false);
+    else if (summary.status === "failed" || summary.status === "error") await _coworkFinalizeRecovered(conv, summary, true);
+    else if (summary.status === "requires_action" && summary.pendingCalls && summary.pendingCalls.length) await _coworkResumeWithTools(conv, summary);
+    else { _coworkShowStillWorking(conv); _coworkTryResumeStream(conv); }
+  } catch (e) { console.warn("[cowork] status check failed:", e); }
+  finally {
+    _coworkCheckInFlight.delete(conv.id);
+    try { _syncInputBusyUi(); } catch (_) {}
+    try { renderSidebar(); } catch (_) {}
+  }
+}
+function _coworkContinueFromMsg() { sendQuickPrompt("Continue the previous task from where you stopped."); }
+/* ---- Cowork file chips / preview / workspace panel ---- */
+function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
+  if (!bubbleEl || !Array.isArray(files) || !files.length) return;
+  const body = bubbleEl.querySelector(".message-body");
+  if (!body || body.querySelector(".cowork-files")) return;
+  const wrap = document.createElement("div");
+  wrap.className = "cowork-files";
+  for (const f of files.slice(0, 50)) {
+    const chip = document.createElement("div");
+    chip.className = "cowork-file-chip";
+    const nm = document.createElement("span");
+    nm.className = "cowork-file-name";
+    nm.textContent = f.name || String(f.path || "").split("/").pop();
+    nm.title = f.path || "";
+    const sz = document.createElement("span");
+    sz.className = "cowork-file-size";
+    sz.textContent = _coworkFormatSize(f.sizeBytes);
+    chip.appendChild(nm);
+    chip.appendChild(sz);
+    const mk = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", fn);
+      chip.appendChild(b);
+    };
+    mk("Preview", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+    mk("Download", () => _coworkDownloadPath(convId, f.path, false));
+    if ((f.sizeBytes || 0) > 10 * 1024 * 1024 && !f.driveMirrored) {
+      mk("Save to Drive", async () => {
+        try {
+          const c = getConv(convId);
+          const envId = c && c.cowork && c.cowork.environmentId;
+          if (!envId) throw new Error("No workspace environment for this chat.");
+          const ctx = await _driveOpenCtx();
+          const chatId = await _driveCtxEnsureChatFolder(ctx, c);
+          const blob = await _coworkDownloadBlob(envId, f.path, false);
+          await _driveCtxWriteBlob(ctx, chatId, "outputs/" + String(f.path).replace(/^workspace\//, ""), blob);
+          await _driveCtxSave(ctx);
+          f.driveMirrored = true;
+          showToast(_aiSvgCheck + " Saved to Drive: Cowork outputs");
+        } catch (e) { showToast(_aiSvgWarn + " Could not save to Drive.", "error"); }
+      });
+    }
+    wrap.appendChild(chip);
+  }
+  body.appendChild(wrap);
+}
+function _coworkDownloadPath(convId, path, isDir) {
+  const conv = getConv(convId);
+  const envId = conv && conv.cowork && conv.cowork.environmentId;
+  if (!envId) { showToast(_aiSvgWarn + " No Cowork workspace for this chat yet.", "error"); return; }
+  const a = document.createElement("a");
+  a.href = _coworkDownloadUrl(envId, path, !!isDir);
+  a.download = String(path || "workspace").split("/").pop() || "workspace";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+async function _coworkPreviewPath(convId, path, name, mimeType) {
+  const conv = getConv(convId);
+  const envId = conv && conv.cowork && conv.cowork.environmentId;
+  if (!envId) { showToast(_aiSvgWarn + " No Cowork workspace for this chat yet.", "error"); return; }
+  closeCoworkWorkspace();
+  const panel = $("filePreviewPanel");
+  const body = $("fpPanelBody");
+  const title = $("fpPanelTitle");
+  if (!panel || !body) return;
+  if (title) title.textContent = name || String(path || "").split("/").pop();
+  body.innerHTML = '<div class="cowork-panel-empty">Loading preview…</div>';
+  panel.classList.add("open");
+  panel.classList.remove("closing");
+  try {
+    const res = await fetch(_coworkDownloadUrl(envId, path, false));
+    if (!res.ok) throw await _coworkJsonError(res);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    body.innerHTML = "";
+    const fname = String(name || path || "");
+    if (blob.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(fname)) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = fname;
+      img.style.maxWidth = "100%";
+      body.appendChild(img);
+    } else if (/\.pdf$/i.test(fname) || blob.type === "application/pdf") {
+      const fr = document.createElement("iframe");
+      fr.src = url;
+      fr.className = "fp-pdf-frame";
+      body.appendChild(fr);
+    } else if (/\.html?$/i.test(fname)) {
+      const fr = document.createElement("iframe");
+      fr.src = url;
+      fr.className = "fp-pdf-frame";
+      fr.setAttribute("sandbox", "allow-scripts");
+      body.appendChild(fr);
+    } else if (blob.type.startsWith("text/") || /\.(txt|md|json|csv|tsv|xml|ya?ml|log|js|jsx|ts|tsx|css|py|sh|java|c|cpp|go|rs|sql)$/i.test(fname)) {
+      const pre = document.createElement("pre");
+      pre.className = "fp-text";
+      pre.textContent = (await blob.text()).slice(0, 200000);
+      body.appendChild(pre);
+    } else {
+      const p = document.createElement("p");
+      p.className = "cowork-panel-empty";
+      p.textContent = "No preview for this file type.";
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fname;
+      a.textContent = "Download file";
+      body.appendChild(p);
+      body.appendChild(a);
+    }
+  } catch (e) {
+    body.innerHTML = '<div class="cowork-panel-empty">Could not load preview.</div>';
+  }
+}
+function toggleCoworkWorkspace() {
+  const p = $("coworkPanel");
+  if (!p) return;
+  if (p.classList.contains("open")) closeCoworkWorkspace();
+  else { closeBrowserPanel(); p.classList.add("open"); refreshCoworkWorkspace(false); }
+}
+function closeCoworkWorkspace() { const p = $("coworkPanel"); if (p) p.classList.remove("open"); }
+function _coworkAskAboutPath(text) {
+  const ta = $("chatInput");
+  if (!ta) return;
+  const val = String(text || "");
+  const insert = val.startsWith("workspace/") && val.length < 300 ? "@" + val + " " : val + "\n";
+  ta.value = insert + ta.value;
+  ta.focus();
+  try { ta.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+}
+async function refreshCoworkWorkspace(manual) {
+  const body = $("coworkPanelBody");
+  if (!body) return;
+  const conv = state.convId ? getConv(state.convId) : null;
+  if (!conv || !_isCoworkConv(conv)) { body.innerHTML = '<div class="cowork-panel-empty">Open a Cowork chat to see its workspace.</div>'; return; }
+  const envId = conv.cowork && conv.cowork.environmentId;
+  if (!envId) { body.innerHTML = '<div class="cowork-panel-empty">This Cowork workspace will be created when you send your first message.</div>'; return; }
+  body.innerHTML = '<div class="cowork-panel-empty">Loading workspace…</div>';
+  try {
+    const files = await _coworkListFiles(envId, "workspace", true);
+    const q = String(($("coworkPanelSearch") && $("coworkPanelSearch").value) || "").trim().toLowerCase();
+    const rows = files.filter((f) => !q || f.path.toLowerCase().includes(q)).sort((a, b) => a.path.localeCompare(b.path));
+    body.innerHTML = "";
+    if (!rows.length) { body.innerHTML = '<div class="cowork-panel-empty">No files match.</div>'; return; }
+    for (const f of rows) {
+      const depth = Math.max(0, f.path.split("/").length - 2);
+      const row = document.createElement("div");
+      row.className = "cowork-ws-row cowork-ws-depth-" + Math.min(4, depth);
+      const icon = document.createElement("span");
+      if (f.type === "DIRECTORY") icon.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+      else { try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "•"; } }
+      const nm = document.createElement("span");
+      nm.className = "cowork-ws-name";
+      nm.textContent = f.path.replace(/^workspace\//, "");
+      nm.title = f.path;
+      row.appendChild(icon);
+      row.appendChild(nm);
+      const mk = (label, title, fn) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener("click", fn);
+        row.appendChild(b);
+      };
+      if (f.type === "DIRECTORY") {
+        mk("Download .tar", "Download folder as tar", () => _coworkDownloadPath(conv.id, f.path, true));
+      } else {
+        const sz = document.createElement("span");
+        sz.className = "cowork-ws-size";
+        sz.textContent = _coworkFormatSize(f.sizeBytes);
+        row.appendChild(sz);
+        mk("Preview", "Preview file", () => _coworkPreviewPath(conv.id, f.path, f.name, f.mimeType));
+        mk("Download", "Download file", () => _coworkDownloadPath(conv.id, f.path, false));
+        mk("Ask", "Ask Cowork about this file", () => _coworkAskAboutPath(f.path));
+        mk("Delete", "Ask Cowork to delete this file", () => _coworkAskAboutPath("Delete the file " + f.path + " from the workspace and confirm when done."));
+      }
+      body.appendChild(row);
+    }
+  } catch (e) {
+    body.innerHTML = '<div class="cowork-panel-empty">' + escapeHtml((e && e._serverMessage) || (e && e.message) || "Could not load workspace.") + "</div>";
+  }
+}
+function downloadCoworkWorkspaceTar() {
+  const conv = state.convId ? getConv(state.convId) : null;
+  if (!conv || !_isCoworkConv(conv)) return;
+  _coworkDownloadPath(conv.id, "workspace", true);
+}
+async function handleCoworkPanelUpload(input) {
+  const files = Array.from((input && input.files) || []);
+  if (input) input.value = "";
+  if (!files.length) return;
+  const conv = state.convId ? getConv(state.convId) : null;
+  const envId = conv && conv.cowork && conv.cowork.environmentId;
+  if (!envId) { showToast(_aiSvgWarn + " Send a Cowork message first to create the workspace.", "error"); return; }
+  let ok = 0;
+  for (const file of files) {
+    try {
+      await _coworkUploadFile(envId, "workspace/uploads/" + _coworkSafeName(file.name), file, file.type);
+      ok++;
+    } catch (e) { showToast(_aiSvgWarn + " Upload failed: " + escapeHtml(file.name), "error"); }
+  }
+  if (ok) {
+    try {
+      const ctx = await _driveOpenCtx();
+      const chatId = await _driveCtxEnsureChatFolder(ctx, conv);
+      for (const file of files) {
+        if ((file.size || 0) > 25 * 1024 * 1024) continue;
+        try { await _driveCtxWriteBlob(ctx, chatId, "uploads/" + _coworkSafeName(file.name), file); } catch (_) {}
+      }
+      await _driveCtxSave(ctx);
+    } catch (_) {}
+    showToast(_aiSvgCheck + " Uploaded " + ok + " file" + (ok === 1 ? "" : "s") + " to the Cowork workspace");
+  }
+  refreshCoworkWorkspace(false);
+}
+/* ---- Cowork browser panel + user takeover (emerald_browser_present) ---- */
+let _browserPresentResolve = null;
+let _browserPresentClick = null;
+let _browserPresentUrl = null;
+function toggleBrowserPanel() {
+  const p = $("browserPanel");
+  if (!p) return;
+  if (p.classList.contains("open")) closeBrowserPanel();
+  else { closeCoworkWorkspace(); p.classList.add("open"); refreshBrowserPanel(false); }
+}
+function closeBrowserPanel() {
+  const p = $("browserPanel");
+  if (p) p.classList.remove("open");
+  _coworkBrowserLiveStop();
+  if (_browserPresentResolve) {
+    const r = _browserPresentResolve;
+    _browserPresentResolve = null;
+    try { r({ action: "stop" }); } catch (_) {}
+  }
+  const wrap = $("browserPresentWrap");
+  if (wrap) wrap.hidden = true;
+}
+async function _coworkPresentBrowserScreenshot(opts, ctx) {
+  const panel = $("browserPanel");
+  const wrap = $("browserPresentWrap");
+  const img = $("browserPresentImg");
+  if (!panel || !wrap || !img || !ctx || !ctx.envId) return { error: "Browser panel is not available right now." };
+  const rawPath = String((opts && opts.screenshotPath) || "");
+  if (!rawPath) return { error: "screenshotPath required" };
+  const path = rawPath.startsWith("workspace/") ? rawPath : "workspace/" + rawPath.replace(/^\/+/, "");
+  let blob;
+  try { blob = await _coworkDownloadBlob(ctx.envId, path, false); }
+  catch (e) { return { error: "Could not load that screenshot from the workspace." }; }
+  if (opts.url) {
+    _browserPresentUrl = opts.url;
+    try { _coworkPatchConv(ctx.conv, { browserUrl: opts.url }); } catch (_) {}
+  }
+  const url = URL.createObjectURL(blob);
+  img.src = url;
+  _browserPresentClick = null;
+  const coords = $("browserPresentCoords");
+  if (coords) coords.textContent = "Click the screenshot to choose a point, then Send click — or type below.";
+  const note = $("browserPresentNote");
+  if (note) note.textContent = (opts && opts.message) || "The agent is showing you the browser. Take control: click a point or type, then send — or just Continue.";
+  const txt = $("browserPresentText");
+  if (txt) txt.value = "";
+  closeCoworkWorkspace();
+  panel.classList.add("open");
+  wrap.hidden = false;
+  try { img.scrollIntoView({ block: "nearest" }); } catch (_) {}
+  return new Promise((resolve) => {
+    _browserPresentResolve = (val) => {
+      wrap.hidden = true;
+      try { URL.revokeObjectURL(url); } catch (_) {}
+      resolve(val);
+    };
+  });
+}
+function _browserPresentFinish(val) {
+  if (!_browserPresentResolve) return;
+  const r = _browserPresentResolve;
+  _browserPresentResolve = null;
+  try { r(val); } catch (_) {}
+}
+function _initBrowserPanel() {
+  const img = $("browserPresentImg");
+  if (img && !img.dataset.init) {
+    img.dataset.init = "1";
+    img.addEventListener("click", (e) => {
+      const rect = img.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+      _browserPresentClick = { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+      const coords = $("browserPresentCoords");
+      if (coords) coords.textContent = "Point selected: " + Math.round(x * 100) + "%, " + Math.round(y * 100) + "% — Send click when ready.";
+    });
+  }
+  const bind = (id, fn) => { const el = $(id); if (el && !el.dataset.init) { el.dataset.init = "1"; el.addEventListener("click", fn); } };
+  bind("browserPresentClickBtn", () => {
+    if (_browserPresentClick) _browserPresentFinish({ action: "click", x: _browserPresentClick.x, y: _browserPresentClick.y });
+    else _browserPresentFinish({ action: "continue" });
+  });
+  bind("browserPresentTypeBtn", () => {
+    const t = $("browserPresentText");
+    _browserPresentFinish({ action: "type", text: t ? t.value : "" });
+  });
+  bind("browserPresentContinueBtn", () => _browserPresentFinish({ action: "continue" }));
+  bind("browserPresentStopBtn", () => _browserPresentFinish({ action: "stop" }));
+  bind("browserGoBtn", () => {
+    const inp = $("browserUrlInput");
+    const url = inp ? inp.value.trim() : "";
+    if (!url) return;
+    _coworkAskAboutPath("Open " + url + " in the browser, take a screenshot, and describe what you see on the page.");
+    if (inp) inp.value = "";
+  });
+  const urlInp = $("browserUrlInput");
+  if (urlInp && !urlInp.dataset.enterInit) {
+    urlInp.dataset.enterInit = "1";
+    urlInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("browserGoBtn")?.click(); } });
+  }
+  const txtInp = $("browserPresentText");
+  if (txtInp && !txtInp.dataset.enterInit) {
+    txtInp.dataset.enterInit = "1";
+    txtInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); _browserPresentFinish({ action: "type", text: txtInp.value }); } });
+  }
+}
+async function refreshBrowserPanel(manual) {
+  const body = $("browserPanelBody");
+  if (!body) return;
+  const conv = state.convId ? getConv(state.convId) : null;
+  if (!conv || !_isCoworkConv(conv)) { body.innerHTML = '<div class="cowork-panel-empty">Open a Cowork chat to use its browser.</div>'; return; }
+  const envId = conv.cowork && conv.cowork.environmentId;
+  const title = $("browserPanelTitle");
+  const knownUrl = (conv.cowork && conv.cowork.browserUrl) || _browserPresentUrl;
+  if (title) title.textContent = knownUrl ? ("Browser — " + knownUrl) : "Browser";
+  if (!envId) { body.innerHTML = '<div class="cowork-panel-empty">The agent browser starts with this chat\'s first Cowork message. Ask it to open a website — screenshots will appear here.</div>'; return; }
+  body.innerHTML = '<div class="cowork-panel-empty">Loading browser activity…</div>';
+  try {
+    const files = await _coworkListFiles(envId, "workspace/browser", true);
+    const shots = files.filter((f) => f.type !== "DIRECTORY" && /\.(png|jpe?g|webp)$/i.test(f.path)).sort((a, b) => a.path.localeCompare(b.path));
+    const snaps = files.filter((f) => f.type !== "DIRECTORY" && /\.(txt|html?|json)$/i.test(f.path)).sort((a, b) => a.path.localeCompare(b.path));
+    body.innerHTML = "";
+    if (!shots.length && !snaps.length) {
+      body.innerHTML = '<div class="cowork-panel-empty">No browser activity yet. Ask Cowork to open a website — screenshots will appear here after each step.</div>';
+      return;
+    }
+    if (shots.length) {
+      const grid = document.createElement("div");
+      grid.className = "browser-shots";
+      for (const shot of shots.slice(-24)) {
+        const cell = document.createElement("div");
+        const img = document.createElement("img");
+        img.className = "browser-thumb";
+        img.src = _coworkDownloadUrl(envId, shot.path, false);
+        img.alt = shot.name || shot.path;
+        img.addEventListener("click", () => _coworkPreviewPath(conv.id, shot.path, shot.name, shot.mimeType));
+        const lab = document.createElement("div");
+        lab.className = "browser-thumb-label";
+        lab.textContent = shot.path.replace(/^workspace\/browser\//, "");
+        lab.title = shot.path;
+        cell.appendChild(img);
+        cell.appendChild(lab);
+        grid.appendChild(cell);
+      }
+      body.appendChild(grid);
+    }
+    for (const snap of snaps.slice(-20)) {
+      const row = document.createElement("div");
+      row.className = "cowork-ws-row";
+      const nm = document.createElement("span");
+      nm.className = "cowork-ws-name";
+      nm.textContent = snap.path.replace(/^workspace\/browser\//, "");
+      nm.title = snap.path;
+      row.appendChild(nm);
+      const pv = document.createElement("button");
+      pv.type = "button";
+      pv.textContent = "Preview";
+      pv.addEventListener("click", () => _coworkPreviewPath(conv.id, snap.path, snap.name, snap.mimeType));
+      row.appendChild(pv);
+      body.appendChild(row);
+    }
+  } catch (e) {
+    body.innerHTML = '<div class="cowork-panel-empty">' + escapeHtml((e && e._serverMessage) || (e && e.message) || "Could not load browser activity.") + "</div>";
+  }
+}
+
+/* ---- Cowork live browser stream (screencast relay) ---- */
+let _coworkBrowserLiveEnabled = false;
+let _browserLiveWs = null;
+let _browserLiveObjectUrl = null;
+function _coworkBrowserLiveStart() {
+  const conv = state.convId ? getConv(state.convId) : null;
+  const sessionId = conv && conv.cowork && conv.cowork.browserSessionId;
+  const img = $("browserLiveImg");
+  const status = $("browserLiveStatus");
+  const btn = $("browserLiveToggle");
+  if (!conv || !sessionId) {
+    if (status) status.textContent = "Send a Cowork message first so this chat gets a live browser session.";
+    return false;
+  }
+  if (!img) return false;
+  if (!_coworkBrowserLiveEnabled) {
+    if (status) status.textContent = "Live view relay is not configured on the server yet — screenshots still work.";
+    return false;
+  }
+  if (_browserLiveWs) return true;
+  const wsUrl = CHAT_WORKER_URL.replace(/^https:/, "wss:") + "/cowork/browser/live?session=" + encodeURIComponent(sessionId) + "&role=viewer";
+  let ws;
+  try { ws = new WebSocket(wsUrl); } catch (e) { if (status) status.textContent = "Could not open live view."; return false; }
+  _browserLiveWs = ws;
+  try { ws.binaryType = "arraybuffer"; } catch (_) {}
+  if (btn) btn.textContent = "Stop live view";
+  if (status) status.textContent = "Connecting… ask Cowork to open a website to start the stream.";
+  ws.addEventListener("open", () => { if (status) status.textContent = "Live connected — waiting for the agent browser…"; });
+  ws.addEventListener("message", (ev) => {
+    if (ev.data instanceof ArrayBuffer) {
+      const blob = new Blob([ev.data], { type: "image/jpeg" });
+      const u = URL.createObjectURL(blob);
+      if (img) img.src = u;
+      if (_browserLiveObjectUrl) { try { URL.revokeObjectURL(_browserLiveObjectUrl); } catch (_) {} }
+      _browserLiveObjectUrl = u;
+      if (status) status.textContent = "Live — you are watching (and can drive) the agent browser.";
+      return;
+    }
+    try {
+      const m = JSON.parse(String(ev.data));
+      if (m.type === "status" && m.text && status) status.textContent = "Live: " + m.text;
+      else if (m.type === "peer" && m.role === "agent" && status) status.textContent = "Agent browser connected.";
+    } catch (_) {}
+  });
+  ws.addEventListener("close", () => {
+    if (_browserLiveWs === ws) _browserLiveWs = null;
+    if (btn) btn.textContent = "Start live view";
+    if (status) status.textContent = "Live view disconnected — screenshots still work.";
+  });
+  ws.addEventListener("error", () => { if (status) status.textContent = "Live view connection failed."; });
+  return true;
+}
+function _coworkBrowserLiveStop() {
+  if (_browserLiveWs) { try { _browserLiveWs.close(); } catch (_) {} _browserLiveWs = null; }
+  const btn = $("browserLiveToggle");
+  if (btn) btn.textContent = "Start live view";
+  const status = $("browserLiveStatus");
+  if (status) status.textContent = "Live view off — screenshots still work.";
+}
+function _browserLiveSendInput(payload) {
+  if (_browserLiveWs && _browserLiveWs.readyState === 1) { try { _browserLiveWs.send(JSON.stringify(payload)); } catch (_) {} }
+}
+function _initBrowserLive() {
+  const toggle = $("browserLiveToggle");
+  if (toggle && !toggle.dataset.init) {
+    toggle.dataset.init = "1";
+    toggle.addEventListener("click", () => { if (_browserLiveWs) _coworkBrowserLiveStop(); else _coworkBrowserLiveStart(); });
+  }
+  const img = $("browserLiveImg");
+  if (img && !img.dataset.init) {
+    img.dataset.init = "1";
+    const toNative = (e) => {
+      const r = img.getBoundingClientRect();
+      const nw = img.naturalWidth || r.width;
+      const nh = img.naturalHeight || r.height;
+      if (!r.width || !r.height) return { x: 0, y: 0 };
+      return { x: Math.round((e.clientX - r.left) * (nw / r.width)), y: Math.round((e.clientY - r.top) * (nh / r.height)) };
+    };
+    img.addEventListener("pointerdown", (e) => {
+      try { img.focus(); } catch (_) {}
+      const p = toNative(e);
+      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 } });
+      try { img.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    img.addEventListener("pointermove", (e) => {
+      if (e.buttons !== 1) return;
+      const p = toNative(e);
+      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mouseMoved", x: p.x, y: p.y, button: "left", buttons: 1 } });
+    });
+    img.addEventListener("pointerup", (e) => {
+      const p = toNative(e);
+      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 } });
+    });
+    img.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const p = toNative(e);
+      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mouseWheel", x: p.x, y: p.y, deltaX: e.deltaX, deltaY: e.deltaY } });
+    }, { passive: false });
+    img.addEventListener("keydown", (e) => {
+      const key = e.key;
+      const special = ["Tab", "Enter", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"];
+      if (special.includes(key)) {
+        e.preventDefault();
+        _browserLiveSendInput({ type: "input", method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: key, code: key } });
+        _browserLiveSendInput({ type: "input", method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: key, code: key } });
+        return;
+      }
+      if (key && key.length === 1) {
+        e.preventDefault();
+        _browserLiveSendInput({ type: "input", method: "Input.dispatchKeyEvent", params: { type: "char", text: key } });
+      }
+    });
+  }
+}
+
+/* ---- Resizable sidebar / workspace panel + feature flag ---- */
+function _initSidebarResize() {
+  const handle = $("sidebarResizeHandle");
+  const sb = $("sidebar");
+  if (!handle || !sb || handle.dataset.init) return;
+  handle.dataset.init = "1";
+  let dragging = false;
+  handle.addEventListener("pointerdown", (e) => {
+    if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) return;
+    dragging = true;
+    sb.classList.add("no-transition");
+    document.body.classList.add("en-resizing");
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const w = Math.max(200, Math.min(440, e.clientX));
+    document.documentElement.style.setProperty("--en-sidebar-w", w + "px");
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    sb.classList.remove("no-transition");
+    document.body.classList.remove("en-resizing");
+    const w = parseInt(document.documentElement.style.getPropertyValue("--en-sidebar-w"), 10) || 280;
+    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { sidebarWidth: w })); } catch (_) {}
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("dblclick", () => {
+    document.documentElement.style.setProperty("--en-sidebar-w", "280px");
+    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { sidebarWidth: 280 })); } catch (_) {}
+  });
+}
+function _initCoworkPanelResize() {
+  const handle = $("coworkResizeHandle");
+  const panel = $("coworkPanel");
+  if (!handle || !panel || handle.dataset.init) return;
+  handle.dataset.init = "1";
+  let dragging = false;
+  handle.addEventListener("pointerdown", (e) => {
+    if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) return;
+    dragging = true;
+    document.body.classList.add("en-resizing");
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const w = Math.max(300, Math.min(760, window.innerWidth - e.clientX));
+    panel.style.setProperty("--cowork-panel-w", w + "px");
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    document.body.classList.remove("en-resizing");
+    const w = parseInt(panel.style.getPropertyValue("--cowork-panel-w"), 10) || 480;
+    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { coworkPanelWidth: w })); } catch (_) {}
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("dblclick", () => {
+    panel.style.setProperty("--cowork-panel-w", "480px");
+    try { const s = loadSettings(); saveSettingsObj(Object.assign({}, s, { coworkPanelWidth: 480 })); } catch (_) {}
+  });
+}
+function _coworkFetchFeatureFlag() {
+  fetch(CHAT_WORKER_URL + "/models").then((r) => r.ok ? r.json() : null).then((j) => {
+    if (j && j.cowork) _coworkBrowserLiveEnabled = !!j.cowork.browserLive;
+    if (j && j.cowork && j.cowork.enabled === false) {
+      _coworkEnabled = false;
+      const b = $("coworkBtn");
+      if (b) b.style.display = "none";
+      if (state.isCowork) { state.isCowork = false; b?.classList.remove("active"); _refreshCoworkChrome(); }
+    }
+  }).catch(() => {});
+}
+function _initCoworkUi() {
+  try {
+    const s = loadSettings();
+    if (s.sidebarWidth) document.documentElement.style.setProperty("--en-sidebar-w", s.sidebarWidth + "px");
+    if (s.coworkPanelWidth) { const p = $("coworkPanel"); if (p) p.style.setProperty("--cowork-panel-w", s.coworkPanelWidth + "px"); }
+  } catch (_) {}
+  _initSidebarResize();
+  _initCoworkPanelResize();
+  _initBrowserPanel();
+  _initBrowserLive();
+  _coworkFetchFeatureFlag();
+}
+
 function toggleTempChat() {
   state.isTemp = !state.isTemp;
   state.convId = null;
   state.tempHistory = [];
+  if (state.isTemp && state.isCowork) {
+    state.isCowork = false;
+    _coworkDraftEnvId = null;
+    $("coworkBtn")?.classList.remove("active");
+    $("coworkBtn")?.setAttribute("aria-pressed", "false");
+    closeCoworkWorkspace();
+  }
   const btn = $("tempChatBtn");
   const badge = $("tempBadge");
   if (state.isTemp) {
@@ -6255,6 +8077,11 @@ function doSearch() {
 }
 function newChat() {
   state.convId = null;
+  state.isCowork = false;
+  _coworkDraftEnvId = null;
+  $("coworkBtn")?.classList.remove("active");
+  $("coworkBtn")?.setAttribute("aria-pressed", "false");
+  closeCoworkWorkspace();
   _efSuiteLatch = false;
   _efResetWriteGate();
   updateOwnedUrl();
@@ -6525,6 +8352,10 @@ function aiChatErrorText(err, action) {
   if (code === "upstream_dropped") return "The connection to the model dropped before the answer finished. Please try again.";
   if (code === "upstream_error") return "The server is having trouble right now \u2014 please try again in a moment.";
   if (code === "bad_request") return "EmeraldCore couldn\u2019t process that request. Try rephrasing it or removing attachments.";
+  if (code === "cowork_env_expired") return "This Cowork workspace has expired. Send your message again to start a fresh workspace.";
+  if (code === "cowork_env_create_failed") return "Couldn\u2019t create a Cowork workspace right now. Please try again in a moment.";
+  if (code === "cowork_unreachable") return "Couldn\u2019t reach the Cowork agent. Please try again in a moment.";
+  if (code === "cowork_disabled") return "Cowork is not available right now.";
   if (code === "unknown") return aiErrorMessage(action);
 
   const status = err?._httpStatus;
@@ -7964,6 +9795,20 @@ function appendStoredAIMessage(m) {
   }
   if (m.fileEdit && m.fileEdit.ok) renderFileEditBadge(div, m.fileEdit);
   div.querySelector(".message-body").appendChild(buildMessageActionsEl(m.id || genId()));
+  if (Array.isArray(m.coworkFiles) && m.coworkFiles.length) _appendCoworkFilesToBubble(div, state.convId || "", m.coworkFiles);
+  if (m.coworkUsage && (m.coworkUsage.total_tokens || m.coworkUsage.totalTokens)) {
+    const _cu = document.createElement("div");
+    _cu.className = "cowork-usage";
+    _cu.textContent = "Cowork · " + (m.modelName || "EmeraldCore") + " · " + Number(m.coworkUsage.total_tokens || m.coworkUsage.totalTokens).toLocaleString() + " tokens";
+    div.querySelector(".message-body").appendChild(_cu);
+  }
+  if (m.coworkIncomplete) {
+    const _cb = document.createElement("button");
+    _cb.className = "cowork-continue-btn";
+    _cb.textContent = "Continue task";
+    _cb.addEventListener("click", () => _coworkContinueFromMsg());
+    div.querySelector(".message-body").appendChild(_cb);
+  }
   const _imgDataSafe = m.imageData ? _safeMediaSrc(m.imageData, "image") : '';
   if (m.imageData && _imgDataSafe) {
     const wrapper = buildImageResultEl({
@@ -11430,6 +13275,7 @@ function cancelUserMsgEdit(msgId) {
 }
 async function submitUserMsgEdit(msgId) {
   if (state.isStreaming) return;
+  if (state.convId && _isCoworkConv(getConv(state.convId))) { showToast(_aiSvgWarn + " Editing messages is not available in Cowork chats — send a new message instead.", "error"); return; }
   const msgEl = document.querySelector(`.message--user[data-msg-id="${msgId}"]`);
   if (!msgEl) return;
   const ta = msgEl.querySelector(".user-msg-edit-input");
@@ -13157,6 +15003,16 @@ try {
   if (typeof toggleThinkingBlock !== "undefined" && typeof window.toggleThinkingBlock === "undefined") window.toggleThinkingBlock = toggleThinkingBlock;
   if (typeof toggleSearchingBlock !== "undefined" && typeof window.toggleSearchingBlock === "undefined") window.toggleSearchingBlock = toggleSearchingBlock;
   if (typeof toggleTempChat !== "undefined" && typeof window.toggleTempChat === "undefined") window.toggleTempChat = toggleTempChat;
+  if (typeof toggleCoworkChat !== "undefined" && typeof window.toggleCoworkChat === "undefined") window.toggleCoworkChat = toggleCoworkChat;
+  if (typeof toggleCoworkWorkspace !== "undefined" && typeof window.toggleCoworkWorkspace === "undefined") window.toggleCoworkWorkspace = toggleCoworkWorkspace;
+  if (typeof closeCoworkWorkspace !== "undefined" && typeof window.closeCoworkWorkspace === "undefined") window.closeCoworkWorkspace = closeCoworkWorkspace;
+  if (typeof refreshCoworkWorkspace !== "undefined" && typeof window.refreshCoworkWorkspace === "undefined") window.refreshCoworkWorkspace = refreshCoworkWorkspace;
+  if (typeof downloadCoworkWorkspaceTar !== "undefined" && typeof window.downloadCoworkWorkspaceTar === "undefined") window.downloadCoworkWorkspaceTar = downloadCoworkWorkspaceTar;
+  if (typeof handleCoworkPanelUpload !== "undefined" && typeof window.handleCoworkPanelUpload === "undefined") window.handleCoworkPanelUpload = handleCoworkPanelUpload;
+  if (typeof toggleBrowserPanel !== "undefined" && typeof window.toggleBrowserPanel === "undefined") window.toggleBrowserPanel = toggleBrowserPanel;
+  if (typeof closeBrowserPanel !== "undefined" && typeof window.closeBrowserPanel === "undefined") window.closeBrowserPanel = closeBrowserPanel;
+  if (typeof refreshBrowserPanel !== "undefined" && typeof window.refreshBrowserPanel === "undefined") window.refreshBrowserPanel = refreshBrowserPanel;
+  if (typeof _coworkContinueFromMsg !== "undefined" && typeof window._coworkContinueFromMsg === "undefined") window._coworkContinueFromMsg = _coworkContinueFromMsg;
   if (typeof typingIndicatorHTML !== "undefined" && typeof window.typingIndicatorHTML === "undefined") window.typingIndicatorHTML = typingIndicatorHTML;
   if (typeof updateBranchNavDOM !== "undefined" && typeof window.updateBranchNavDOM === "undefined") window.updateBranchNavDOM = updateBranchNavDOM;
   if (typeof updateLastMsgActions !== "undefined" && typeof window.updateLastMsgActions === "undefined") window.updateLastMsgActions = updateLastMsgActions;
