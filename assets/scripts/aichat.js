@@ -4880,7 +4880,6 @@ async function handleSend(opts) {
     renderCitations(aiDiv, _allSources);
     if (_allSources.length) _stripSourcesFromHTML(textEl);
     if (_isCoworkSend && conv) {
-      _coworkFiles = _coworkArtifactFilesForMsg({ text: fullText, coworkFiles: _coworkFiles || [] }, conv.id);
       if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
       _coworkLinkifyWorkspaceFiles(aiDiv, conv.id);
       _coworkActivityFinish(_coworkActivityBlock);
@@ -7302,6 +7301,12 @@ async function _coworkRunTurn(opts) {
     }
   }
   let coworkFiles = [];
+  if (!known.environmentId && done && !done._abortedBackground && done.interactionId && (done.status === "completed" || done.status === "incomplete")) {
+    try {
+      const _sum = await _coworkGetInteraction(done.interactionId);
+      if (_sum && _sum.environmentId) { known.environmentId = _sum.environmentId; onState({ environmentId: _sum.environmentId }); }
+    } catch (_) {}
+  }
   if (known.environmentId && done && !done._abortedBackground && (done.status === "completed" || done.status === "incomplete")) {
     try { coworkFiles = await _coworkFinalizeFiles({ conv: conv, envId: known.environmentId, before: before, extraFiles: extraFiles, driveCtx: driveCtx, chatFolderId: chatId }); }
     catch (e) { console.warn("[cowork] finalize files failed:", e); }
@@ -7570,8 +7575,7 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     if (el) {
       const t = el.querySelector(".message-text");
       if (t && textOut) t.innerHTML = isFailed ? '<span class="md-error">' + escapeHtml(textOut) + "</span>" : renderMarkdown(textOut);
-      const _recFiles = _coworkArtifactFilesForMsg({ text: textOut, coworkFiles: files }, conv.id);
-      if (_recFiles.length) _appendCoworkFilesToBubble(el, conv.id, _recFiles);
+      if (files.length) _appendCoworkFilesToBubble(el, conv.id, files);
       _coworkLinkifyWorkspaceFiles(el, conv.id);
       const acts = el.querySelector(".message-actions");
       if (acts) acts.remove();
@@ -7984,89 +7988,89 @@ function _coworkArtifactFilesForMsg(m, convId) {
   }
   return Array.from(byPath.values()).slice(0, 20);
 }
+function _coworkFileKind(f) {
+  const p = String((f && f.path) || "").toLowerCase();
+  const mime = String((f && f.mimeType) || "");
+  const ext = (p.split(".").pop() || "").toLowerCase();
+  if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].includes(ext)) return { kind: "image", label: "Image" };
+  if (ext === "pdf" || mime === "application/pdf") return { kind: "pdf", label: "PDF" };
+  if (ext === "html" || ext === "htm") return { kind: "html", label: "HTML file" };
+  if (["ppt", "pptx"].includes(ext)) return { kind: "slides", label: "Presentation" };
+  if (["doc", "docx"].includes(ext)) return { kind: "doc", label: "Document" };
+  if (["xls", "xlsx", "csv"].includes(ext)) return { kind: "sheet", label: "Spreadsheet" };
+  if (["zip", "tar", "gz", "tgz"].includes(ext)) return { kind: "archive", label: "Archive" };
+  if (["js", "ts", "jsx", "tsx", "py", "java", "c", "cpp", "go", "rs", "sh", "json", "css", "md", "txt"].includes(ext)) return { kind: "code", label: "Code file" };
+  if (["mp3", "wav", "ogg"].includes(ext)) return { kind: "audio", label: "Audio" };
+  if (["mp4", "mov", "webm"].includes(ext)) return { kind: "video", label: "Video" };
+  return { kind: "file", label: "File" };
+}
 function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
   if (!bubbleEl || !Array.isArray(files) || !files.length) return;
   const body = bubbleEl.querySelector(".message-body");
   if (!body || body.querySelector(".cowork-files")) return;
-  const conv = convId ? getConv(convId) : null;
-  const envId = conv && conv.cowork && conv.cowork.environmentId;
   const wrap = document.createElement("div");
   wrap.className = "cowork-files";
-  const svgEye = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  const svgEye = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
   const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-  const svgDrive = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>';
-  for (const f of files.slice(0, 20)) {
-    const kind = _coworkArtifactKind(f);
+  const svgDrive = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
+  const svgChev = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+  for (const f of files.slice(0, 50)) {
+    const kindInfo = _coworkFileKind(f);
     const card = document.createElement("div");
-    card.className = "artifact-card";
+    card.className = "cowork-file-card";
     card.title = f.path || "";
+    card.setAttribute("role", "button");
+    card.addEventListener("click", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
     const icon = document.createElement("span");
-    icon.className = "artifact-icon " + kind.cls;
-    if (kind.cls === "is-image" && envId) {
-      const thumb = document.createElement("img");
-      thumb.className = "artifact-thumb";
-      thumb.src = _coworkDownloadUrl(envId, f.path, false);
-      thumb.alt = "";
-      thumb.loading = "lazy";
-      icon.appendChild(thumb);
-    } else {
-      try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "•"; }
-    }
+    icon.className = "cowork-file-card-icon is-" + kindInfo.kind;
+    try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "\u2022"; }
     const main = document.createElement("span");
-    main.className = "artifact-main";
+    main.className = "cowork-file-card-main";
     const nm = document.createElement("span");
-    nm.className = "artifact-name";
+    nm.className = "cowork-file-card-name";
     nm.textContent = f.name || String(f.path || "").split("/").pop();
     const meta = document.createElement("span");
-    meta.className = "artifact-meta";
-    const dir = String(f.path || "").split("/").slice(0, -1).join("/");
-    meta.textContent = kind.label + ((f.sizeBytes ? " • " + _coworkFormatSize(f.sizeBytes) : "") + (dir ? " • " + dir : ""));
+    meta.className = "cowork-file-card-meta";
+    meta.textContent = _coworkFormatSize(f.sizeBytes) + " \u00b7 " + kindInfo.label + (f.driveMirrored ? " \u00b7 Saved to Drive" : "");
     main.appendChild(nm);
     main.appendChild(meta);
     const acts = document.createElement("span");
-    acts.className = "artifact-actions";
-    const previewBtn = document.createElement("button");
-    previewBtn.type = "button";
-    previewBtn.className = "artifact-btn artifact-btn-primary";
-    previewBtn.innerHTML = svgEye + "<span>Preview</span>";
-    previewBtn.addEventListener("click", (e) => { e.stopPropagation(); _coworkPreviewPath(convId, f.path, f.name, f.mimeType); });
-    acts.appendChild(previewBtn);
-    const dlBtn = document.createElement("button");
-    dlBtn.type = "button";
-    dlBtn.className = "artifact-btn artifact-btn-icon";
-    dlBtn.innerHTML = svgDl;
-    dlBtn.title = "Download";
-    dlBtn.setAttribute("aria-label", "Download " + (f.name || f.path || ""));
-    dlBtn.addEventListener("click", (e) => { e.stopPropagation(); _coworkDownloadPath(convId, f.path, false); });
-    acts.appendChild(dlBtn);
+    acts.className = "cowork-file-card-actions";
+    const mk = (svg, title, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cowork-file-card-btn";
+      b.innerHTML = svg;
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      acts.appendChild(b);
+    };
+    mk(svgEye, "Preview", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+    mk(svgDl, "Download", () => _coworkDownloadPath(convId, f.path, false));
     if ((f.sizeBytes || 0) > 10 * 1024 * 1024 && !f.driveMirrored) {
-      const driveBtn = document.createElement("button");
-      driveBtn.type = "button";
-      driveBtn.className = "artifact-btn artifact-btn-icon";
-      driveBtn.innerHTML = svgDrive;
-      driveBtn.title = "Save to Drive";
-      driveBtn.setAttribute("aria-label", "Save to Drive");
-      driveBtn.addEventListener("click", async (e) => {
-        e.stopPropagation();
+      mk(svgDrive, "Save to Drive", async () => {
         try {
           const c = getConv(convId);
-          const eid = c && c.cowork && c.cowork.environmentId;
-          if (!eid) throw new Error("No workspace environment for this chat.");
+          const envId = c && c.cowork && c.cowork.environmentId;
+          if (!envId) throw new Error("No workspace environment for this chat.");
           const ctx = await _driveOpenCtx();
           const chatId = await _driveCtxEnsureChatFolder(ctx, c);
-          const blob = await _coworkDownloadBlob(eid, f.path, false);
+          const blob = await _coworkDownloadBlob(envId, f.path, false);
           await _driveCtxWriteBlob(ctx, chatId, "outputs/" + String(f.path).replace(/^workspace\//, ""), blob);
           await _driveCtxSave(ctx);
           f.driveMirrored = true;
           showToast(_aiSvgCheck + " Saved to Drive: Cowork outputs");
-        } catch (err) { showToast(_aiSvgWarn + " Could not save to Drive.", "error"); }
+        } catch (e) { showToast(_aiSvgWarn + " Could not save to Drive.", "error"); }
       });
-      acts.appendChild(driveBtn);
     }
+    const chev = document.createElement("span");
+    chev.className = "cowork-file-card-chev";
+    chev.innerHTML = svgChev;
     card.appendChild(icon);
     card.appendChild(main);
     card.appendChild(acts);
-    card.addEventListener("click", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+    card.appendChild(chev);
     wrap.appendChild(card);
   }
   body.appendChild(wrap);
