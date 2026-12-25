@@ -6414,6 +6414,15 @@ function _activeCoworkRunningConv() {
 }
 function _coworkModelSnapshot() { const id = getSelectedModelId(); return id === "emeraldcore-void" ? "auto" : id; }
 function _coworkModelOf(conv) { return conv && conv.cowork ? (conv.cowork.model || conv.cowork.modelGroup || null) : null; }
+function _coworkInContext() {
+  if (state.isCowork) return true;
+  const c = state.convId ? getConv(state.convId) : null;
+  return _isCoworkConv(c);
+}
+function _coworkModelOptions() {
+  const all = [AUTO_OPTION, ...MODEL_GROUPS];
+  return _coworkInContext() ? all.filter((o) => o.id !== "emeraldcore-void") : all;
+}
 function _ensureCoworkSelection() {
   if (getSelectedModelId() === "emeraldcore-void") { setSelectedModelId("auto"); try { refreshModelSelectorUI(); } catch (_) {} }
 }
@@ -8213,7 +8222,7 @@ function renderModelDropdown() {
   const dd = $("modelDropdown");
   if (!dd) return;
   const selectedId = getSelectedModelId();
-  const options = [AUTO_OPTION, ...MODEL_GROUPS];
+  const options = _coworkModelOptions();
   dd.innerHTML = `<div class="model-dropdown-primary">${options.map((opt) => _modelDropdownItemHTML(opt, selectedId)).join("")}</div>`;
 }
 
@@ -8252,7 +8261,7 @@ function renderModelModal() {
   const body = $("modelModalBody");
   if (!body) return;
   const selectedId = getSelectedModelId();
-  const options = [AUTO_OPTION, ...MODEL_GROUPS].map((opt) => _modelDropdownItemHTML(opt, selectedId)).join("");
+  const options = _coworkModelOptions().map((opt) => _modelDropdownItemHTML(opt, selectedId)).join("");
   body.innerHTML = `<div class="model-modal-list">${options}</div>`;
 }
 
@@ -8271,7 +8280,6 @@ function selectModel(id, ev) {
     closeModelDropdown();
     closeModelModal();
     refreshModelSelectorUI();
-    showToast(_aiSvgInfo + " EmeraldCore Void can't run Cowork \u2014 switched to Auto");
     return;
   }
   setSelectedModelId(id);
