@@ -1716,9 +1716,30 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 .cowork-activity {
-    margin: 2px 0 10px;
-    padding-left: 12px;
-    border-left: 2px solid rgba(255, 255, 255, 0.12);
+    margin: 8px 0 10px;
+    padding-left: 14px;
+    position: relative;
+}
+
+.cowork-activity::before {
+    content: "";
+    position: absolute;
+    left: 0px;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: #6b6b6b;
+    border-radius: 2px;
+    transition: background 0.3s, opacity 0.3s;
+}
+
+.cowork-activity:not(.is-done)::before {
+    background: #50c878;
+    opacity: 0.55;
+}
+
+.cowork-activity.is-done::before {
+    opacity: 0.85;
 }
 
 .cowork-activity-head {
@@ -1727,11 +1748,29 @@ body.light-mode .chat-input-box.input-busy .input-container {
     gap: 8px;
     background: none;
     border: none;
-    color: rgba(255, 255, 255, 0.62);
-    font-size: 0.85rem;
+    color: #8a8a8a;
+    font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
     font-family: inherit;
-    padding: 2px 0;
+    padding: 4px 6px 4px 0;
+    border-radius: 4px;
     cursor: pointer;
+}
+
+.cowork-activity:not(.is-done) .cowork-activity-label {
+    background-image: linear-gradient(90deg, #8a8a8a 0%, #c4c4c4 22%, #ffffff 50%, #c4c4c4 78%, #8a8a8a 100%), linear-gradient(#8a8a8a, #8a8a8a);
+    background-repeat: no-repeat, no-repeat;
+    background-size: 200% 100%, 100% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: panel-label-sweep 2100ms cubic-bezier(0.4, 0, 0.2, 1) 0s infinite normal none running;
+}
+
+.cowork-activity.is-done .cowork-activity-label {
+    color: #7a7a7a;
 }
 
 .cowork-activity-spinner {
@@ -1803,17 +1842,41 @@ body.light-mode .chat-input-box.input-busy .input-container {
 
 .cowork-activity-detail,
 .cowork-activity-output {
-    margin: 4px 0 2px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 0.74rem;
-    line-height: 1.5;
-    max-height: 180px;
+    margin: 6px 0 2px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgb(36, 36, 36);
+    background: rgb(20, 20, 20);
+    color: rgb(220, 220, 220);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    line-height: 1.55;
+    max-height: 220px;
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+.cowork-activity-thought {
+    margin: 2px 0 2px;
+    padding: 6px 12px 8px 0;
+    border: none;
+    background: none;
+    color: #8a8a8a;
+    font-family: "DM Sans", sans-serif;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    max-height: 240px;
+    overflow-y: auto;
+    white-space: normal;
+}
+
+.cowork-activity-thought p {
+    margin: 0 0 8px;
+}
+
+.cowork-activity-thought strong {
+    color: #d6d6d6;
 }
 
 .cowork-activity-output {
@@ -1839,7 +1902,18 @@ body.light-mode .cowork-activity-entry.is-thought .cowork-activity-entry-title {
 body.light-mode .cowork-activity-detail,
 body.light-mode .cowork-activity-output {
     background: rgba(0, 0, 0, 0.04);
+    border-color: rgba(0, 0, 0, 0.1);
     color: rgba(0, 0, 0, 0.72);
+}
+
+body.light-mode .cowork-activity-thought {
+    background: none;
+    border: none;
+    color: #6f6f6f;
+}
+
+body.light-mode .cowork-activity-thought strong {
+    color: #333333;
 }
 
 body.light-mode .cowork-activity-output {
@@ -1938,13 +2012,6 @@ body.light-mode .cowork-activity-output {
     color: rgb(255, 255, 255);
 }
 
-.cowork-file-card-chev {
-    flex: none;
-    display: grid;
-    place-items: center;
-    color: rgba(255, 255, 255, 0.35);
-}
-
 body.light-mode .cowork-file-card {
     border-color: rgba(0, 0, 0, 0.1);
     background: rgba(0, 0, 0, 0.03);
@@ -1972,11 +2039,7 @@ body.light-mode .cowork-file-card-btn:hover {
     color: rgb(17, 17, 17);
 }
 
-body.light-mode .cowork-file-card-chev {
-    color: rgba(0, 0, 0, 0.35);
-}
-
-.cowork-inline-file {
+body.light-mode .cowork-inline-file {
     cursor: pointer;
 }
 

@@ -4526,11 +4526,14 @@ async function handleSend(opts) {
     let summary = "";
     const argsObj = payload.args && typeof payload.args === "object" ? payload.args : null;
     if (argsObj) {
-      const pth = argsObj.path || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
+      const pth = argsObj.path || argsObj.DirectoryPath || argsObj.directoryPath || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
       const cmd = argsObj.command || argsObj.code || argsObj.script || "";
       if (pth) summary += String(pth);
       if (cmd) summary += (summary ? "\n" : "") + String(cmd).split("\n")[0].slice(0, 160);
-      if (!summary) { try { summary = JSON.stringify(argsObj).slice(0, 300); } catch (_) {} }
+      if (!summary) {
+        const _pairs = Object.entries(argsObj).filter(([, v]) => v != null && v !== "").slice(0, 3).map(([k, v]) => k + ": " + String(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 120));
+        summary = _pairs.join("\n").slice(0, 300);
+      }
     } else if (payload.code) {
       summary = String(payload.code).split("\n")[0].slice(0, 200);
     }
@@ -7844,7 +7847,7 @@ function _coworkActivityMakeEl(block, entry) {
   if (!body || entry.el) return entry;
   const el = document.createElement("div");
   el.className = "cowork-activity-entry is-" + entry.kind;
-  el.innerHTML = '<span class="cowork-activity-dot"></span><div class="cowork-activity-entry-main"><div class="cowork-activity-entry-title"></div><pre class="cowork-activity-detail" style="display:none"></pre><pre class="cowork-activity-output" style="display:none"></pre></div>';
+  el.innerHTML = '<span class="cowork-activity-dot"></span><div class="cowork-activity-entry-main"><div class="cowork-activity-entry-title"></div>' + (entry.kind === "thought" ? '<div class="cowork-activity-thought cowork-activity-detail" style="display:none"></div>' : '<pre class="cowork-activity-detail" style="display:none"></pre>') + '<pre class="cowork-activity-output" style="display:none"></pre></div>';
   el.querySelector(".cowork-activity-entry-title").textContent = entry.title;
   body.appendChild(el);
   entry.el = el;
@@ -7874,6 +7877,18 @@ function _coworkActivitySetDetail(entry, which, text) {
   const pre = entry.el.querySelector(which === "detail" ? ".cowork-activity-detail" : ".cowork-activity-output");
   if (!pre) return;
   pre.style.display = entry[which] ? "" : "none";
+  if (which === "detail" && entry.kind === "thought") {
+    try {
+      pre.innerHTML = (typeof renderMarkdown === "function") ? renderMarkdown(entry[which]) : "";
+      if (!pre.innerHTML) pre.textContent = entry[which];
+    } catch (_) { pre.textContent = entry[which]; }
+    return;
+  }
+  if (which === "detail" && entry.kind === "code") {
+    try {
+      if (typeof _codeExecHighlight === "function") { pre.innerHTML = _codeExecHighlight(entry[which]); return; }
+    } catch (_) {}
+  }
   pre.textContent = entry[which];
 }
 function createCoworkActivityBlock(aiDiv) {
@@ -7901,6 +7916,7 @@ function createCoworkActivityBlock(aiDiv) {
 function _coworkActivityFinish(block) {
   if (!block) return;
   block.dataset.state = "done";
+  block.classList.add("is-done");
   if (block._coworkTimer) clearInterval(block._coworkTimer);
   const label = block.querySelector(".cowork-activity-label");
   if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), true);
@@ -7911,7 +7927,7 @@ function _coworkActivityFinish(block) {
 function renderStoredCoworkActivity(div, data) {
   if (!div || !data || !Array.isArray(data.entries) || !data.entries.length) return null;
   const block = document.createElement("div");
-  block.className = "cowork-activity" + (data.live ? " is-expanded" : "");
+  block.className = "cowork-activity is-done" + (data.live ? " is-expanded" : "");
   block.dataset.state = "done";
   const head = document.createElement("button");
   head.type = "button";
@@ -7920,7 +7936,6 @@ function renderStoredCoworkActivity(div, data) {
   label.className = "cowork-activity-label";
   label.textContent = _coworkActivityDurationLabel(data.durationMs || 0, true);
   const chev = document.createElement("span");
-  chev.innerHTML = '<svg class="cowork-activity-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
   head.appendChild(label);
   head.appendChild(chev);
   head.addEventListener("click", () => block.classList.toggle("is-expanded"));
@@ -7938,10 +7953,18 @@ function renderStoredCoworkActivity(div, data) {
     t.textContent = e.title || "Task";
     main.appendChild(t);
     if (e.detail) {
-      const pre = document.createElement("pre");
-      pre.className = "cowork-activity-detail";
-      pre.textContent = String(e.detail).slice(0, 4000);
-      main.appendChild(pre);
+      if (e.kind === "thought") {
+        const th = document.createElement("div");
+        th.className = "cowork-activity-thought cowork-activity-detail md-content";
+        try { th.innerHTML = (typeof renderMarkdown === "function") ? renderMarkdown(String(e.detail).slice(0, 8000)) : ""; } catch (_) {}
+        if (!th.innerHTML) th.textContent = String(e.detail).slice(0, 4000);
+        main.appendChild(th);
+      } else {
+        const pre = document.createElement("pre");
+        pre.className = "cowork-activity-detail";
+        pre.textContent = String(e.detail).slice(0, 4000);
+        main.appendChild(pre);
+      }
     }
     if (e.output) {
       const pre = document.createElement("pre");
@@ -8013,7 +8036,6 @@ function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
   const svgEye = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
   const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
   const svgDrive = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
-  const svgChev = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
   for (const f of files.slice(0, 50)) {
     const kindInfo = _coworkFileKind(f);
     const card = document.createElement("div");
@@ -8065,12 +8087,9 @@ function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
       });
     }
     const chev = document.createElement("span");
-    chev.className = "cowork-file-card-chev";
-    chev.innerHTML = svgChev;
     card.appendChild(icon);
     card.appendChild(main);
     card.appendChild(acts);
-    card.appendChild(chev);
     wrap.appendChild(card);
   }
   body.appendChild(wrap);
@@ -15338,6 +15357,7 @@ try {
 } catch (e) {
   console.warn("[chat] window exposure block failed:", e);
 }
+
 
 
 
