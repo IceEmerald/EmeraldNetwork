@@ -1761,16 +1761,8 @@ body.light-mode .chat-input-box.input-busy .input-container {
     outline: none;
 }
 
-.cowork-activity-head:hover {
-    background: rgba(255, 255, 255, 0.04);
-}
-
 .cowork-activity-head:focus-visible {
     box-shadow: rgba(80, 200, 120, 0.3) 0px 0px 0px 2px;
-}
-
-body.light-mode .cowork-activity-head:hover {
-    background: rgba(0, 0, 0, 0.04);
 }
 
 .cowork-activity:not(.is-done) .cowork-activity-label {
@@ -1788,19 +1780,10 @@ body.light-mode .cowork-activity-head:hover {
     color: #7a7a7a;
 }
 
-.cowork-activity-spinner {
-    width: 12px;
-    height: 12px;
-    flex: none;
-    border-radius: 50%;
-    border: 2px solid rgba(167, 139, 250, 0.3);
-    border-top-color: rgb(167, 139, 250);
-    animation: cowork-spin 0.8s linear infinite;
-}
-
 .cowork-activity-chevron {
+    display: block;
     transition: transform 0.2s ease, opacity 0.2s ease;
-    opacity: 0.75;
+    opacity: 0.9;
     flex: none;
 }
 
@@ -1825,8 +1808,7 @@ body.light-mode .cowork-activity-head:hover {
 }
 
 .cowork-activity-entry {
-    display: flex;
-    gap: 10px;
+    display: block;
     padding: 4px 0;
     position: relative;
     animation: cowork-entry-in 0.25s ease both;
@@ -1843,10 +1825,11 @@ body.light-mode .cowork-activity-head:hover {
 }
 
 .cowork-activity-dot {
+    position: absolute;
+    left: -16px;
+    top: 9px;
     width: 7px;
     height: 7px;
-    flex: none;
-    margin-top: 6px;
     border-radius: 50%;
     background: rgb(167, 139, 250);
 }

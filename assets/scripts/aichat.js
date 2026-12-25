@@ -7896,7 +7896,7 @@ function createCoworkActivityBlock(aiDiv) {
   const existing = aiDiv.querySelector(".cowork-activity");
   if (existing) return existing;
   const tmp = document.createElement("div");
-  tmp.innerHTML = '<div class="cowork-activity is-expanded"><button type="button" class="cowork-activity-head"><span class="cowork-activity-spinner" aria-hidden="true"></span><span class="cowork-activity-label">Working for 1s</span><svg class="cowork-activity-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div class="cowork-activity-body"></div></div>';
+  tmp.innerHTML = '<div class="cowork-activity is-expanded"><button type="button" class="cowork-activity-head"><span class="cowork-activity-label">Working for 1s</span><svg class="cowork-activity-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div class="cowork-activity-body"></div></div>';
   const block = tmp.firstElementChild;
   const sender = aiDiv.querySelector(".message-sender");
   if (!sender) return null;
@@ -7920,8 +7920,6 @@ function _coworkActivityFinish(block) {
   if (block._coworkTimer) clearInterval(block._coworkTimer);
   const label = block.querySelector(".cowork-activity-label");
   if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), true);
-  const spin = block.querySelector(".cowork-activity-spinner");
-  if (spin) spin.style.display = "none";
   if (!block.dataset.userToggled) block.classList.remove("is-expanded");
 }
 function _coworkHumanizeActivityDetail(text) {
