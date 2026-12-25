@@ -2651,7 +2651,6 @@ function showMessages() {
   if ($("tempChatBtn")) $("tempChatBtn").style.display = "none";
   if ($("coworkBtn")) $("coworkBtn").style.display = "none";
   closeCoworkWorkspace();
-  closeBrowserPanel();
 
   if ($("tempBadge")) $("tempBadge").style.display = state.isTemp ? "inline-flex" : "none";
   _refreshCoworkChrome();
@@ -4322,7 +4321,6 @@ async function handleSend(opts) {
     conv.mode = "cowork";
     conv.cowork = conv.cowork || {};
     if (!conv.cowork.model && !conv.cowork.modelGroup) conv.cowork.model = _coworkModelSnapshot();
-    if (!conv.cowork.browserSessionId) conv.cowork.browserSessionId = generateSecureId(40);
     if (_coworkDraftEnvId && !conv.cowork.environmentId) conv.cowork.environmentId = _coworkDraftEnvId;
   }
   if (conv) {
@@ -6505,8 +6503,6 @@ function _refreshCoworkChrome() {
   if (sel) sel.style.display = "";
   if (think) think.style.display = viewingCowork ? "none" : "";
   if (ws) ws.style.display = (state.convId && viewingCowork) ? "" : "none";
-  const br = $("browserBtn");
-  if (br) br.style.display = (state.convId && viewingCowork) ? "" : "none";
   const badge = $("coworkBadge");
   if (badge && state.convId) badge.style.display = viewingCowork ? "inline-flex" : "none";
 }
@@ -7013,7 +7009,6 @@ async function _coworkPostTurn(req) {
     functionResults: req.input.functionResults || null,
     previousInteractionId: req.previousInteractionId || null,
     environmentId: req.environmentId || null,
-    browserSessionId: req.browserSessionId || null,
     model: req.model || "auto",
     memories: loadMemories(),
     configTexts: req.configTexts || {},
@@ -7193,7 +7188,6 @@ async function _coworkRunTurn(opts) {
         input: input,
         previousInteractionId: prevId,
         environmentId: known.environmentId || null,
-        browserSessionId: (conv.cowork && conv.cowork.browserSessionId) || null,
         model: group,
         configTexts: { agentsMd: config.agentsMd, soulMd: config.soulMd, userMd: config.userMd },
         callbacks: Object.assign({}, callbacks, { onState: onState }),
@@ -7467,13 +7461,6 @@ async function _executeCoworkTool(name, args, ctx) {
       ctx.extraFiles.push({ path: rel, name: fileName, sizeBytes: blob.size, mimeType: blob.type || "image/png" });
       return { path: rel, drivePath: drivePath, mimeType: blob.type || "image/png", sizeBytes: blob.size };
     }
-    if (name === "emerald_browser_present") {
-      return _coworkPresentBrowserScreenshot({
-        screenshotPath: String(args.screenshotPath || args.path || ""),
-        message: String(args.message || ""),
-        url: String(args.url || ""),
-      }, ctx);
-    }
     if (name === "emerald_memory_list") return { memories: loadMemories() };
     if (name === "emerald_memory_save") {
       const text = String(args.text || "").trim();
@@ -7586,7 +7573,7 @@ async function _coworkResumeWithTools(conv, summary) {
   let prev = summary.id;
   let done = null;
   for (let leg = 0; leg < 8; leg++) {
-    done = await _coworkPostTurn({ input: input, previousInteractionId: prev, environmentId: envRef.v, browserSessionId: (conv.cowork && conv.cowork.browserSessionId) || null, model: _coworkModelOf(conv) || "auto", configTexts: configTexts, callbacks: callbacks });
+    done = await _coworkPostTurn({ input: input, previousInteractionId: prev, environmentId: envRef.v, model: _coworkModelOf(conv) || "auto", configTexts: configTexts, callbacks: callbacks });
     if (done && done.environmentId) envRef.v = done.environmentId;
     if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length) {
       input = { mode: "function_results", functionResults: await runCalls(done.pendingCalls) };
@@ -7899,7 +7886,7 @@ function toggleCoworkWorkspace() {
   const p = $("coworkPanel");
   if (!p) return;
   if (p.classList.contains("open")) closeCoworkWorkspace();
-  else { closeBrowserPanel(); p.classList.add("open"); refreshCoworkWorkspace(false); }
+  else { p.classList.add("open"); refreshCoworkWorkspace(false); }
 }
 function closeCoworkWorkspace() { const p = $("coworkPanel"); if (p) p.classList.remove("open"); }
 function _coworkAskAboutPath(text) {
@@ -7926,359 +7913,60 @@ async function refreshCoworkWorkspace(manual) {
     body.innerHTML = "";
     if (!rows.length) { body.innerHTML = '<div class="cowork-panel-empty">No files match.</div>'; return; }
     for (const f of rows) {
+      const isDir = f.type === "DIRECTORY";
       const depth = Math.max(0, f.path.split("/").length - 2);
       const row = document.createElement("div");
       row.className = "cowork-ws-row cowork-ws-depth-" + Math.min(4, depth);
+      row.title = f.path;
       const icon = document.createElement("span");
-      if (f.type === "DIRECTORY") icon.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+      icon.className = "cowork-ws-icon" + (isDir ? " is-folder" : "");
+      if (isDir) icon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
       else { try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "•"; } }
+      const main = document.createElement("span");
+      main.className = "cowork-ws-main";
       const nm = document.createElement("span");
       nm.className = "cowork-ws-name";
       nm.textContent = f.path.replace(/^workspace\//, "");
-      nm.title = f.path;
-      row.appendChild(icon);
-      row.appendChild(nm);
-      const mk = (label, title, fn) => {
+      const meta = document.createElement("span");
+      meta.className = "cowork-ws-meta";
+      meta.textContent = isDir ? "Folder" : _coworkFormatSize(f.sizeBytes) + (f.modified ? " \u2022 " + String(f.modified).slice(0, 10) : "");
+      main.appendChild(nm);
+      main.appendChild(meta);
+      const acts = document.createElement("span");
+      acts.className = "cowork-ws-actions";
+      const svgEye = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+      const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+      const svgAsk = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
+      const svgTrash = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+      const mkIcon = (svg, title, danger, fn) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.textContent = label;
+        b.className = "cowork-ws-act" + (danger ? " is-danger" : "");
+        b.innerHTML = svg;
         b.title = title;
-        b.addEventListener("click", fn);
-        row.appendChild(b);
+        b.setAttribute("aria-label", title);
+        b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+        acts.appendChild(b);
       };
-      if (f.type === "DIRECTORY") {
-        mk("Download .tar", "Download folder as tar", () => _coworkDownloadPath(conv.id, f.path, true));
+      if (isDir) {
+        mkIcon(svgDl, "Download folder (.tar)", false, () => _coworkDownloadPath(conv.id, f.path, true));
+        row.addEventListener("click", () => _coworkDownloadPath(conv.id, f.path, true));
       } else {
-        const sz = document.createElement("span");
-        sz.className = "cowork-ws-size";
-        sz.textContent = _coworkFormatSize(f.sizeBytes);
-        row.appendChild(sz);
-        mk("Preview", "Preview file", () => _coworkPreviewPath(conv.id, f.path, f.name, f.mimeType));
-        mk("Download", "Download file", () => _coworkDownloadPath(conv.id, f.path, false));
-        mk("Ask", "Ask Cowork about this file", () => _coworkAskAboutPath(f.path));
-        mk("Delete", "Ask Cowork to delete this file", () => _coworkAskAboutPath("Delete the file " + f.path + " from the workspace and confirm when done."));
+        mkIcon(svgEye, "Preview", false, () => _coworkPreviewPath(conv.id, f.path, f.name, f.mimeType));
+        mkIcon(svgDl, "Download", false, () => _coworkDownloadPath(conv.id, f.path, false));
+        mkIcon(svgAsk, "Ask Cowork about this file", false, () => _coworkAskAboutPath(f.path));
+        mkIcon(svgTrash, "Delete file (asks Cowork)", true, () => _coworkAskAboutPath("Delete the file " + f.path + " from the workspace and confirm when done."));
+        row.addEventListener("click", () => _coworkPreviewPath(conv.id, f.path, f.name, f.mimeType));
       }
+      row.appendChild(icon);
+      row.appendChild(main);
+      row.appendChild(acts);
       body.appendChild(row);
     }
   } catch (e) {
     body.innerHTML = '<div class="cowork-panel-empty">' + escapeHtml((e && e._serverMessage) || (e && e.message) || "Could not load workspace.") + "</div>";
   }
 }
-function downloadCoworkWorkspaceTar() {
-  const conv = state.convId ? getConv(state.convId) : null;
-  if (!conv || !_isCoworkConv(conv)) return;
-  _coworkDownloadPath(conv.id, "workspace", true);
-}
-async function handleCoworkPanelUpload(input) {
-  const files = Array.from((input && input.files) || []);
-  if (input) input.value = "";
-  if (!files.length) return;
-  const conv = state.convId ? getConv(state.convId) : null;
-  const envId = conv && conv.cowork && conv.cowork.environmentId;
-  if (!envId) { showToast(_aiSvgWarn + " Send a Cowork message first to create the workspace.", "error"); return; }
-  let ok = 0;
-  for (const file of files) {
-    try {
-      await _coworkUploadFile(envId, "workspace/uploads/" + _coworkSafeName(file.name), file, file.type);
-      ok++;
-    } catch (e) { showToast(_aiSvgWarn + " Upload failed: " + escapeHtml(file.name), "error"); }
-  }
-  if (ok) {
-    try {
-      const ctx = await _driveOpenCtx();
-      const chatId = await _driveCtxEnsureChatFolder(ctx, conv);
-      for (const file of files) {
-        if ((file.size || 0) > 25 * 1024 * 1024) continue;
-        try { await _driveCtxWriteBlob(ctx, chatId, "uploads/" + _coworkSafeName(file.name), file); } catch (_) {}
-      }
-      await _driveCtxSave(ctx);
-    } catch (_) {}
-    showToast(_aiSvgCheck + " Uploaded " + ok + " file" + (ok === 1 ? "" : "s") + " to the Cowork workspace");
-  }
-  refreshCoworkWorkspace(false);
-}
-/* ---- Cowork browser panel + user takeover (emerald_browser_present) ---- */
-let _browserPresentResolve = null;
-let _browserPresentClick = null;
-let _browserPresentUrl = null;
-function toggleBrowserPanel() {
-  const p = $("browserPanel");
-  if (!p) return;
-  if (p.classList.contains("open")) closeBrowserPanel();
-  else { closeCoworkWorkspace(); p.classList.add("open"); refreshBrowserPanel(false); }
-}
-function closeBrowserPanel() {
-  const p = $("browserPanel");
-  if (p) p.classList.remove("open");
-  _coworkBrowserLiveStop();
-  if (_browserPresentResolve) {
-    const r = _browserPresentResolve;
-    _browserPresentResolve = null;
-    try { r({ action: "stop" }); } catch (_) {}
-  }
-  const wrap = $("browserPresentWrap");
-  if (wrap) wrap.hidden = true;
-}
-async function _coworkPresentBrowserScreenshot(opts, ctx) {
-  const panel = $("browserPanel");
-  const wrap = $("browserPresentWrap");
-  const img = $("browserPresentImg");
-  if (!panel || !wrap || !img || !ctx || !ctx.envId) return { error: "Browser panel is not available right now." };
-  const rawPath = String((opts && opts.screenshotPath) || "");
-  if (!rawPath) return { error: "screenshotPath required" };
-  const path = rawPath.startsWith("workspace/") ? rawPath : "workspace/" + rawPath.replace(/^\/+/, "");
-  let blob;
-  try { blob = await _coworkDownloadBlob(ctx.envId, path, false); }
-  catch (e) { return { error: "Could not load that screenshot from the workspace." }; }
-  if (opts.url) {
-    _browserPresentUrl = opts.url;
-    try { _coworkPatchConv(ctx.conv, { browserUrl: opts.url }); } catch (_) {}
-  }
-  const url = URL.createObjectURL(blob);
-  img.src = url;
-  _browserPresentClick = null;
-  const coords = $("browserPresentCoords");
-  if (coords) coords.textContent = "Click the screenshot to choose a point, then Send click — or type below.";
-  const note = $("browserPresentNote");
-  if (note) note.textContent = (opts && opts.message) || "The agent is showing you the browser. Take control: click a point or type, then send — or just Continue.";
-  const txt = $("browserPresentText");
-  if (txt) txt.value = "";
-  closeCoworkWorkspace();
-  panel.classList.add("open");
-  wrap.hidden = false;
-  try { img.scrollIntoView({ block: "nearest" }); } catch (_) {}
-  return new Promise((resolve) => {
-    _browserPresentResolve = (val) => {
-      wrap.hidden = true;
-      try { URL.revokeObjectURL(url); } catch (_) {}
-      resolve(val);
-    };
-  });
-}
-function _browserPresentFinish(val) {
-  if (!_browserPresentResolve) return;
-  const r = _browserPresentResolve;
-  _browserPresentResolve = null;
-  try { r(val); } catch (_) {}
-}
-function _initBrowserPanel() {
-  const img = $("browserPresentImg");
-  if (img && !img.dataset.init) {
-    img.dataset.init = "1";
-    img.addEventListener("click", (e) => {
-      const rect = img.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-      const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-      _browserPresentClick = { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
-      const coords = $("browserPresentCoords");
-      if (coords) coords.textContent = "Point selected: " + Math.round(x * 100) + "%, " + Math.round(y * 100) + "% — Send click when ready.";
-    });
-  }
-  const bind = (id, fn) => { const el = $(id); if (el && !el.dataset.init) { el.dataset.init = "1"; el.addEventListener("click", fn); } };
-  bind("browserPresentClickBtn", () => {
-    if (_browserPresentClick) _browserPresentFinish({ action: "click", x: _browserPresentClick.x, y: _browserPresentClick.y });
-    else _browserPresentFinish({ action: "continue" });
-  });
-  bind("browserPresentTypeBtn", () => {
-    const t = $("browserPresentText");
-    _browserPresentFinish({ action: "type", text: t ? t.value : "" });
-  });
-  bind("browserPresentContinueBtn", () => _browserPresentFinish({ action: "continue" }));
-  bind("browserPresentStopBtn", () => _browserPresentFinish({ action: "stop" }));
-  bind("browserGoBtn", () => {
-    const inp = $("browserUrlInput");
-    const url = inp ? inp.value.trim() : "";
-    if (!url) return;
-    _coworkAskAboutPath("Open " + url + " in the browser, take a screenshot, and describe what you see on the page.");
-    if (inp) inp.value = "";
-  });
-  const urlInp = $("browserUrlInput");
-  if (urlInp && !urlInp.dataset.enterInit) {
-    urlInp.dataset.enterInit = "1";
-    urlInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("browserGoBtn")?.click(); } });
-  }
-  const txtInp = $("browserPresentText");
-  if (txtInp && !txtInp.dataset.enterInit) {
-    txtInp.dataset.enterInit = "1";
-    txtInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); _browserPresentFinish({ action: "type", text: txtInp.value }); } });
-  }
-}
-async function refreshBrowserPanel(manual) {
-  const body = $("browserPanelBody");
-  if (!body) return;
-  const conv = state.convId ? getConv(state.convId) : null;
-  if (!conv || !_isCoworkConv(conv)) { body.innerHTML = '<div class="cowork-panel-empty">Open a Cowork chat to use its browser.</div>'; return; }
-  const envId = conv.cowork && conv.cowork.environmentId;
-  const title = $("browserPanelTitle");
-  const knownUrl = (conv.cowork && conv.cowork.browserUrl) || _browserPresentUrl;
-  if (title) title.textContent = knownUrl ? ("Browser — " + knownUrl) : "Browser";
-  if (!envId) { body.innerHTML = '<div class="cowork-panel-empty">The agent browser starts with this chat\'s first Cowork message. Ask it to open a website — screenshots will appear here.</div>'; return; }
-  body.innerHTML = '<div class="cowork-panel-empty">Loading browser activity…</div>';
-  try {
-    const files = await _coworkListFiles(envId, "workspace/browser", true);
-    const shots = files.filter((f) => f.type !== "DIRECTORY" && /\.(png|jpe?g|webp)$/i.test(f.path)).sort((a, b) => a.path.localeCompare(b.path));
-    const snaps = files.filter((f) => f.type !== "DIRECTORY" && /\.(txt|html?|json)$/i.test(f.path)).sort((a, b) => a.path.localeCompare(b.path));
-    body.innerHTML = "";
-    if (!shots.length && !snaps.length) {
-      body.innerHTML = '<div class="cowork-panel-empty">No browser activity yet. Ask Cowork to open a website — screenshots will appear here after each step.</div>';
-      return;
-    }
-    if (shots.length) {
-      const grid = document.createElement("div");
-      grid.className = "browser-shots";
-      for (const shot of shots.slice(-24)) {
-        const cell = document.createElement("div");
-        const img = document.createElement("img");
-        img.className = "browser-thumb";
-        img.src = _coworkDownloadUrl(envId, shot.path, false);
-        img.alt = shot.name || shot.path;
-        img.addEventListener("click", () => _coworkPreviewPath(conv.id, shot.path, shot.name, shot.mimeType));
-        const lab = document.createElement("div");
-        lab.className = "browser-thumb-label";
-        lab.textContent = shot.path.replace(/^workspace\/browser\//, "");
-        lab.title = shot.path;
-        cell.appendChild(img);
-        cell.appendChild(lab);
-        grid.appendChild(cell);
-      }
-      body.appendChild(grid);
-    }
-    for (const snap of snaps.slice(-20)) {
-      const row = document.createElement("div");
-      row.className = "cowork-ws-row";
-      const nm = document.createElement("span");
-      nm.className = "cowork-ws-name";
-      nm.textContent = snap.path.replace(/^workspace\/browser\//, "");
-      nm.title = snap.path;
-      row.appendChild(nm);
-      const pv = document.createElement("button");
-      pv.type = "button";
-      pv.textContent = "Preview";
-      pv.addEventListener("click", () => _coworkPreviewPath(conv.id, snap.path, snap.name, snap.mimeType));
-      row.appendChild(pv);
-      body.appendChild(row);
-    }
-  } catch (e) {
-    body.innerHTML = '<div class="cowork-panel-empty">' + escapeHtml((e && e._serverMessage) || (e && e.message) || "Could not load browser activity.") + "</div>";
-  }
-}
-
-/* ---- Cowork live browser stream (screencast relay) ---- */
-let _coworkBrowserLiveEnabled = false;
-let _browserLiveWs = null;
-let _browserLiveObjectUrl = null;
-function _coworkBrowserLiveStart() {
-  const conv = state.convId ? getConv(state.convId) : null;
-  const sessionId = conv && conv.cowork && conv.cowork.browserSessionId;
-  const img = $("browserLiveImg");
-  const status = $("browserLiveStatus");
-  const btn = $("browserLiveToggle");
-  if (!conv || !sessionId) {
-    if (status) status.textContent = "Send a Cowork message first so this chat gets a live browser session.";
-    return false;
-  }
-  if (!img) return false;
-  if (!_coworkBrowserLiveEnabled) {
-    if (status) status.textContent = "Live view relay is not configured on the server yet — screenshots still work.";
-    return false;
-  }
-  if (_browserLiveWs) return true;
-  const wsUrl = CHAT_WORKER_URL.replace(/^https:/, "wss:") + "/cowork/browser/live?session=" + encodeURIComponent(sessionId) + "&role=viewer";
-  let ws;
-  try { ws = new WebSocket(wsUrl); } catch (e) { if (status) status.textContent = "Could not open live view."; return false; }
-  _browserLiveWs = ws;
-  try { ws.binaryType = "arraybuffer"; } catch (_) {}
-  if (btn) btn.textContent = "Stop live view";
-  if (status) status.textContent = "Connecting… ask Cowork to open a website to start the stream.";
-  ws.addEventListener("open", () => { if (status) status.textContent = "Live connected — waiting for the agent browser…"; });
-  ws.addEventListener("message", (ev) => {
-    if (ev.data instanceof ArrayBuffer) {
-      const blob = new Blob([ev.data], { type: "image/jpeg" });
-      const u = URL.createObjectURL(blob);
-      if (img) img.src = u;
-      if (_browserLiveObjectUrl) { try { URL.revokeObjectURL(_browserLiveObjectUrl); } catch (_) {} }
-      _browserLiveObjectUrl = u;
-      if (status) status.textContent = "Live — you are watching (and can drive) the agent browser.";
-      return;
-    }
-    try {
-      const m = JSON.parse(String(ev.data));
-      if (m.type === "status" && m.text && status) status.textContent = "Live: " + m.text;
-      else if (m.type === "peer" && m.role === "agent" && status) status.textContent = "Agent browser connected.";
-    } catch (_) {}
-  });
-  ws.addEventListener("close", () => {
-    if (_browserLiveWs === ws) _browserLiveWs = null;
-    if (btn) btn.textContent = "Start live view";
-    if (status) status.textContent = "Live view disconnected — screenshots still work.";
-  });
-  ws.addEventListener("error", () => { if (status) status.textContent = "Live view connection failed."; });
-  return true;
-}
-function _coworkBrowserLiveStop() {
-  if (_browserLiveWs) { try { _browserLiveWs.close(); } catch (_) {} _browserLiveWs = null; }
-  const btn = $("browserLiveToggle");
-  if (btn) btn.textContent = "Start live view";
-  const status = $("browserLiveStatus");
-  if (status) status.textContent = "Live view off — screenshots still work.";
-}
-function _browserLiveSendInput(payload) {
-  if (_browserLiveWs && _browserLiveWs.readyState === 1) { try { _browserLiveWs.send(JSON.stringify(payload)); } catch (_) {} }
-}
-function _initBrowserLive() {
-  const toggle = $("browserLiveToggle");
-  if (toggle && !toggle.dataset.init) {
-    toggle.dataset.init = "1";
-    toggle.addEventListener("click", () => { if (_browserLiveWs) _coworkBrowserLiveStop(); else _coworkBrowserLiveStart(); });
-  }
-  const img = $("browserLiveImg");
-  if (img && !img.dataset.init) {
-    img.dataset.init = "1";
-    const toNative = (e) => {
-      const r = img.getBoundingClientRect();
-      const nw = img.naturalWidth || r.width;
-      const nh = img.naturalHeight || r.height;
-      if (!r.width || !r.height) return { x: 0, y: 0 };
-      return { x: Math.round((e.clientX - r.left) * (nw / r.width)), y: Math.round((e.clientY - r.top) * (nh / r.height)) };
-    };
-    img.addEventListener("pointerdown", (e) => {
-      try { img.focus(); } catch (_) {}
-      const p = toNative(e);
-      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 } });
-      try { img.setPointerCapture(e.pointerId); } catch (_) {}
-    });
-    img.addEventListener("pointermove", (e) => {
-      if (e.buttons !== 1) return;
-      const p = toNative(e);
-      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mouseMoved", x: p.x, y: p.y, button: "left", buttons: 1 } });
-    });
-    img.addEventListener("pointerup", (e) => {
-      const p = toNative(e);
-      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 } });
-    });
-    img.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const p = toNative(e);
-      _browserLiveSendInput({ type: "input", method: "Input.dispatchMouseEvent", params: { type: "mouseWheel", x: p.x, y: p.y, deltaX: e.deltaX, deltaY: e.deltaY } });
-    }, { passive: false });
-    img.addEventListener("keydown", (e) => {
-      const key = e.key;
-      const special = ["Tab", "Enter", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"];
-      if (special.includes(key)) {
-        e.preventDefault();
-        _browserLiveSendInput({ type: "input", method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: key, code: key } });
-        _browserLiveSendInput({ type: "input", method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: key, code: key } });
-        return;
-      }
-      if (key && key.length === 1) {
-        e.preventDefault();
-        _browserLiveSendInput({ type: "input", method: "Input.dispatchKeyEvent", params: { type: "char", text: key } });
-      }
-    });
-  }
-}
-
 /* ---- Resizable sidebar / workspace panel + feature flag ---- */
 function _initSidebarResize() {
   const handle = $("sidebarResizeHandle");
@@ -8351,7 +8039,6 @@ function _initRightPanelResize(panel, handle, varName, settingsKey, minW, maxW, 
 }
 function _coworkFetchFeatureFlag() {
   fetch(CHAT_WORKER_URL + "/models").then((r) => r.ok ? r.json() : null).then((j) => {
-    if (j && j.cowork) _coworkBrowserLiveEnabled = !!j.cowork.browserLive;
     if (j && j.cowork && j.cowork.enabled === false) {
       _coworkEnabled = false;
       const b = $("coworkBtn");
@@ -8366,7 +8053,6 @@ function _initCoworkUi() {
     document.documentElement.style.removeProperty("--en-sidebar-w");
     const _panelWidthVars = [
       ["coworkPanel", "--cowork-panel-w", s.coworkPanelWidth],
-      ["browserPanel", "--browser-panel-w", s.browserPanelWidth],
       ["filePreviewPanel", "--file-preview-w", s.filePreviewWidth],
       ["codePreviewPanel", "--code-preview-w", s.codePreviewWidth],
       ["quizPanel", "--quiz-panel-w", s.quizPanelWidth],
@@ -8378,12 +8064,9 @@ function _initCoworkUi() {
     }
   } catch (_) {}
   _initRightPanelResize($("coworkPanel"), $("coworkResizeHandle"), "--cowork-panel-w", "coworkPanelWidth", 300, 900, 480);
-  _initRightPanelResize($("browserPanel"), $("browserResizeHandle"), "--browser-panel-w", "browserPanelWidth", 320, 900, 560);
   _initRightPanelResize($("filePreviewPanel"), $("filePreviewResizeHandle"), "--file-preview-w", "filePreviewWidth", 320, 1100, 600);
   _initRightPanelResize($("codePreviewPanel"), $("codePreviewResizeHandle"), "--code-preview-w", "codePreviewWidth", 320, 1100, 600);
   _initRightPanelResize($("quizPanel"), $("quizResizeHandle"), "--quiz-panel-w", "quizPanelWidth", 300, 1000, 704);
-  _initBrowserPanel();
-  _initBrowserLive();
   _coworkFetchFeatureFlag();
 }
 
@@ -15381,11 +15064,6 @@ try {
   if (typeof toggleCoworkWorkspace !== "undefined" && typeof window.toggleCoworkWorkspace === "undefined") window.toggleCoworkWorkspace = toggleCoworkWorkspace;
   if (typeof closeCoworkWorkspace !== "undefined" && typeof window.closeCoworkWorkspace === "undefined") window.closeCoworkWorkspace = closeCoworkWorkspace;
   if (typeof refreshCoworkWorkspace !== "undefined" && typeof window.refreshCoworkWorkspace === "undefined") window.refreshCoworkWorkspace = refreshCoworkWorkspace;
-  if (typeof downloadCoworkWorkspaceTar !== "undefined" && typeof window.downloadCoworkWorkspaceTar === "undefined") window.downloadCoworkWorkspaceTar = downloadCoworkWorkspaceTar;
-  if (typeof handleCoworkPanelUpload !== "undefined" && typeof window.handleCoworkPanelUpload === "undefined") window.handleCoworkPanelUpload = handleCoworkPanelUpload;
-  if (typeof toggleBrowserPanel !== "undefined" && typeof window.toggleBrowserPanel === "undefined") window.toggleBrowserPanel = toggleBrowserPanel;
-  if (typeof closeBrowserPanel !== "undefined" && typeof window.closeBrowserPanel === "undefined") window.closeBrowserPanel = closeBrowserPanel;
-  if (typeof refreshBrowserPanel !== "undefined" && typeof window.refreshBrowserPanel === "undefined") window.refreshBrowserPanel = refreshBrowserPanel;
   if (typeof _coworkContinueFromMsg !== "undefined" && typeof window._coworkContinueFromMsg === "undefined") window._coworkContinueFromMsg = _coworkContinueFromMsg;
   if (typeof typingIndicatorHTML !== "undefined" && typeof window.typingIndicatorHTML === "undefined") window.typingIndicatorHTML = typingIndicatorHTML;
   if (typeof updateBranchNavDOM !== "undefined" && typeof window.updateBranchNavDOM === "undefined") window.updateBranchNavDOM = updateBranchNavDOM;
@@ -15396,3 +15074,6 @@ try {
 } catch (e) {
   console.warn("[chat] window exposure block failed:", e);
 }
+
+
+
