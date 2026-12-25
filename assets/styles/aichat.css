@@ -1716,7 +1716,15 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 .cowork-activity {
-    margin: 8px 0 10px;
+    --ca-bar: #6b6b6b;
+    --ca-bar-active: #50c878;
+    --ca-label: #8a8a8a;
+    --ca-label-done: #7a7a7a;
+    --ca-chevron: #8a8a8a;
+    --pl-sweep-dim: #8a8a8a;
+    --pl-sweep-body: #c4c4c4;
+    --pl-sweep-hot: #ffffff;
+    margin: 8px 0px 8px 0px;
     padding-left: 14px;
     position: relative;
 }
@@ -1728,13 +1736,13 @@ body.light-mode .chat-input-box.input-busy .input-container {
     top: 4px;
     bottom: 4px;
     width: 3px;
-    background: #6b6b6b;
+    background: var(--ca-bar);
     border-radius: 2px;
     transition: background 0.3s, opacity 0.3s;
 }
 
 .cowork-activity:not(.is-done)::before {
-    background: #50c878;
+    background: var(--ca-bar-active);
     opacity: 0.55;
 }
 
@@ -1748,7 +1756,7 @@ body.light-mode .chat-input-box.input-busy .input-container {
     gap: 8px;
     background: none;
     border: none;
-    color: #8a8a8a;
+    color: var(--ca-label);
     font-size: 0.82rem;
     font-weight: 500;
     letter-spacing: 0.01em;
@@ -1761,12 +1769,20 @@ body.light-mode .chat-input-box.input-busy .input-container {
     outline: none;
 }
 
+.cowork-activity-head:hover {
+    background: rgba(255, 255, 255, 0.04);
+}
+
 .cowork-activity-head:focus-visible {
     box-shadow: rgba(80, 200, 120, 0.3) 0px 0px 0px 2px;
 }
 
+body.light-mode .cowork-activity-head:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
 .cowork-activity:not(.is-done) .cowork-activity-label {
-    background-image: linear-gradient(90deg, #8a8a8a 0%, #c4c4c4 22%, #ffffff 50%, #c4c4c4 78%, #8a8a8a 100%), linear-gradient(#8a8a8a, #8a8a8a);
+    background-image: linear-gradient(90deg, var(--pl-sweep-dim) 0%, var(--pl-sweep-body) 22%, var(--pl-sweep-hot) 50%, var(--pl-sweep-body) 78%, var(--pl-sweep-dim) 100%), linear-gradient(var(--pl-sweep-dim), var(--pl-sweep-dim));
     background-repeat: no-repeat, no-repeat;
     background-size: 200% 100%, 100% 100%;
     -webkit-background-clip: text;
@@ -1777,17 +1793,18 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 .cowork-activity.is-done .cowork-activity-label {
-    color: #7a7a7a;
+    color: var(--ca-label-done);
 }
 
 .cowork-activity-chevron {
-    display: block;
+    color: var(--ca-chevron);
+    flex-shrink: 0;
+    opacity: 0.6;
     transition: transform 0.2s ease, opacity 0.2s ease;
-    opacity: 0.9;
-    flex: none;
 }
 
-.cowork-activity-head:hover .cowork-activity-chevron {
+.cowork-activity-head:hover .cowork-activity-chevron,
+.cowork-activity-head:focus-visible .cowork-activity-chevron {
     opacity: 1;
 }
 
@@ -1808,7 +1825,8 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 .cowork-activity-entry {
-    display: block;
+    display: flex;
+    gap: 10px;
     padding: 4px 0;
     position: relative;
     animation: cowork-entry-in 0.25s ease both;
@@ -1825,11 +1843,10 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 .cowork-activity-dot {
-    position: absolute;
-    left: -16px;
-    top: 9px;
     width: 7px;
     height: 7px;
+    flex: none;
+    margin-top: 6px;
     border-radius: 50%;
     background: rgb(167, 139, 250);
 }
@@ -1900,7 +1917,14 @@ body.light-mode .chat-input-box.input-busy .input-container {
 }
 
 body.light-mode .cowork-activity {
-    border-left-color: rgba(0, 0, 0, 0.12);
+    --ca-bar: #b0b0b0;
+    --ca-bar-active: #2a9d54;
+    --ca-label: #555;
+    --ca-label-done: #666;
+    --ca-chevron: #888;
+    --pl-sweep-dim: #6f6f6f;
+    --pl-sweep-body: #3a3a3a;
+    --pl-sweep-hot: #0d0d0d;
 }
 
 body.light-mode .cowork-activity-head {

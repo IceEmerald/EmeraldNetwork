@@ -4538,7 +4538,7 @@ async function handleSend(opts) {
       summary = String(payload.code).split("\n")[0].slice(0, 200);
     }
     if (payload.phase === "result") {
-      if (payload.tool === "code_execution") { entry.title = "Ran code"; const tEl = entry.el.querySelector(".cowork-activity-entry-title"); if (tEl) tEl.textContent = "Ran code"; }
+      if (payload.tool === "code_execution") { entry.title = "Ran code"; const tEl = entry.el && entry.el.querySelector(".cowork-activity-entry-title"); if (tEl) tEl.textContent = "Ran code"; }
       if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
       if (summary && !entry.detail) _coworkActivitySetDetail(entry, "detail", summary);
     } else {
@@ -4667,8 +4667,11 @@ async function handleSend(opts) {
             else if (conv.messages.length === 0) conv.messages.push(partial);
             else {
               const existingPartial = conv.messages.find((m) => m._partialStream && m.id === (state.streamMsgId || msgId));
-              if (existingPartial) existingPartial.text = fullText;
-              else conv.messages.push(partial);
+              if (existingPartial) {
+                existingPartial.text = fullText;
+                if (partial.coworkActivity) existingPartial.coworkActivity = partial.coworkActivity;
+                if (partial.thinking) existingPartial.thinking = partial.thinking;
+              } else conv.messages.push(partial);
             }
             conv.updatedAt = Date.now();
             upsertConv(conv);
@@ -7576,6 +7579,8 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     let el = null;
     try { el = document.querySelector('.message[data-msg-id="' + (window.CSS && CSS.escape ? CSS.escape(msgId) : msgId) + '"]'); } catch (_) {}
     if (el) {
+      const _actEl = el.querySelector(".cowork-activity");
+      if (_actEl) _coworkActivityFinish(_actEl);
       const t = el.querySelector(".message-text");
       if (t && textOut) t.innerHTML = isFailed ? '<span class="md-error">' + escapeHtml(textOut) + "</span>" : renderMarkdown(textOut);
       if (files.length) _appendCoworkFilesToBubble(el, conv.id, files);
@@ -7891,36 +7896,56 @@ function _coworkActivitySetDetail(entry, which, text) {
   }
   pre.textContent = entry[which];
 }
+function _coworkActivityHeadHTML(labelText) {
+  return '<button type="button" class="cowork-activity-head" aria-expanded="true"><span class="cowork-activity-label">' + labelText + '</span><svg class="cowork-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button>';
+}
+function _coworkActivityWireToggle(block) {
+  const head = block && block.querySelector(".cowork-activity-head");
+  if (!head) return;
+  head.addEventListener("click", () => {
+    block.dataset.userToggled = "1";
+    const expanded = block.classList.toggle("is-expanded");
+    head.setAttribute("aria-expanded", expanded ? "true" : "false");
+  });
+}
+function _coworkActivityStartLiveTimer(block, elapsedBase) {
+  if (!block) return;
+  const label = block.querySelector(".cowork-activity-label");
+  const startedAt = Date.now() - Math.max(0, Number(elapsedBase) || 0);
+  block.dataset.startedAt = String(startedAt);
+  if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - startedAt, false);
+  if (block._coworkTimer) clearInterval(block._coworkTimer);
+  block._coworkTimer = setInterval(() => {
+    if (block.dataset.state === "done") { clearInterval(block._coworkTimer); return; }
+    if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - startedAt, false);
+  }, 500);
+}
 function createCoworkActivityBlock(aiDiv) {
   if (!aiDiv) return null;
   const existing = aiDiv.querySelector(".cowork-activity");
   if (existing) return existing;
   const tmp = document.createElement("div");
-  tmp.innerHTML = '<div class="cowork-activity is-expanded"><button type="button" class="cowork-activity-head"><span class="cowork-activity-label">Working for 1s</span><svg class="cowork-activity-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div class="cowork-activity-body"></div></div>';
+  tmp.innerHTML = '<div class="cowork-activity is-expanded" data-state="working">' + _coworkActivityHeadHTML("Working for 1s") + '<div class="cowork-activity-body"></div></div>';
   const block = tmp.firstElementChild;
   const sender = aiDiv.querySelector(".message-sender");
   if (!sender) return null;
   sender.insertAdjacentElement("afterend", block);
-  block.dataset.startedAt = String(Date.now());
-  block.querySelector(".cowork-activity-head").addEventListener("click", () => {
-    block.dataset.userToggled = "1";
-    block.classList.toggle("is-expanded");
-  });
-  const label = block.querySelector(".cowork-activity-label");
-  block._coworkTimer = setInterval(() => {
-    if (block.dataset.state === "done") { clearInterval(block._coworkTimer); return; }
-    if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), false);
-  }, 500);
+  _coworkActivityWireToggle(block);
+  _coworkActivityStartLiveTimer(block, 0);
   return block;
 }
 function _coworkActivityFinish(block) {
   if (!block) return;
   block.dataset.state = "done";
   block.classList.add("is-done");
-  if (block._coworkTimer) clearInterval(block._coworkTimer);
+  if (block._coworkTimer) { clearInterval(block._coworkTimer); block._coworkTimer = null; }
   const label = block.querySelector(".cowork-activity-label");
   if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), true);
-  if (!block.dataset.userToggled) block.classList.remove("is-expanded");
+  const head = block.querySelector(".cowork-activity-head");
+  if (!block.dataset.userToggled) {
+    block.classList.remove("is-expanded");
+    if (head) head.setAttribute("aria-expanded", "false");
+  }
 }
 function _coworkHumanizeActivityDetail(text) {
   const raw = String(text || "").trim();
@@ -7937,19 +7962,24 @@ function _coworkHumanizeActivityDetail(text) {
 }
 function renderStoredCoworkActivity(div, data) {
   if (!div || !data || !Array.isArray(data.entries) || !data.entries.length) return null;
+  const live = !!data.live;
   const block = document.createElement("div");
-  block.className = "cowork-activity is-done" + (data.live ? " is-expanded" : "");
-  block.dataset.state = "done";
+  block.className = "cowork-activity" + (live ? " is-expanded" : " is-done");
+  block.dataset.state = live ? "working" : "done";
   const head = document.createElement("button");
   head.type = "button";
   head.className = "cowork-activity-head";
+  head.setAttribute("aria-expanded", live ? "true" : "false");
   const label = document.createElement("span");
   label.className = "cowork-activity-label";
-  label.textContent = _coworkActivityDurationLabel(data.durationMs || 0, true);
-  const chev = document.createElement("span");
+  label.textContent = _coworkActivityDurationLabel(data.durationMs || 0, !live);
   head.appendChild(label);
-  head.appendChild(chev);
-  head.addEventListener("click", () => block.classList.toggle("is-expanded"));
+  head.insertAdjacentHTML("beforeend", '<svg class="cowork-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>');
+  head.addEventListener("click", () => {
+    block.dataset.userToggled = "1";
+    const expanded = block.classList.toggle("is-expanded");
+    head.setAttribute("aria-expanded", expanded ? "true" : "false");
+  });
   const body = document.createElement("div");
   body.className = "cowork-activity-body";
   for (const e of data.entries.slice(0, 40)) {
@@ -7991,6 +8021,7 @@ function renderStoredCoworkActivity(div, data) {
   block.appendChild(body);
   const sender = div.querySelector(".message-sender");
   if (sender) sender.insertAdjacentElement("afterend", block);
+  if (live) _coworkActivityStartLiveTimer(block, data.durationMs || 0);
   return block;
 }
 function _coworkArtifactKind(f) {
