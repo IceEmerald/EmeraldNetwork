@@ -855,6 +855,7 @@ function showUsedModel() {
 function _safeModelLabel(modelId, modelName) {
   const byId = modelId ? getModelById(modelId) : null;
   if (byId) return byId.name;
+  if (modelId === "auto") return AUTO_OPTION.name;
   const n = String(modelName || "").trim();
   if (!n) return modelId ? DISPLAY_MODEL : "";
   if (n === AUTO_OPTION.name) return n;
@@ -7272,7 +7273,7 @@ async function _coworkRunTurn(opts) {
     usage: (done && done.usage) || null,
     coworkFiles: coworkFiles,
     groundingMetadata: null,
-    modelId: group,
+    modelId: (done && done.modelGroup) || group,
     _coworkAbortedBackground: wasAborted,
   };
 }
@@ -7504,13 +7505,14 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   let msg = (conv.messages || []).find((m) => m.id === msgId);
   if (msg) {
     if (textOut) msg.text = textOut;
+    if (summary.modelGroup) msg.modelId = summary.modelGroup;
     delete msg._partialStream;
     if (files.length) msg.coworkFiles = files;
     if (codeExec && !msg.codeExec) msg.codeExec = codeExec;
     if (isFailed) msg.isError = true;
     if (summary.usage) msg.coworkUsage = summary.usage;
   } else {
-    msg = { role: "assistant", text: textOut, id: msgId, modelId: _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
+    msg = { role: "assistant", text: textOut, id: msgId, modelId: summary.modelGroup || _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
   _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, completedInteractionId: isFailed ? undefined : (summary.id || undefined), environmentId: envId || undefined });
@@ -14253,7 +14255,7 @@ function updateRegenNavDOM(branchId) {
 }
 function detectWebSearchIntent(text) {
   if (!text) return false;
-  return /\b(search(?: the)? (?:web|internet|online)|look up|look it up|google|browse(?: the web| online)?|find out|latest|current(?: events| news| info| price| stock)?|today'?s (?:news|weather)|breaking news|real.?time|stock price|weather|recent|this week|this year|news|updates?|what'?s happening|happened)\b/i.test(text);
+  return /\b(search(?: the)? (?:web|internet|online)|look up|look it up|browse(?: the web| online)?|find out|latest|current(?: events| news| info| price| stock)?|today'?s (?:news|weather)|breaking news|real.?time|stock price|weather|recent|this week|this year|news|updates?|what'?s happening|happened)\b/i.test(text);
 }
 function extractUrls(text) {
   if (!text) return [];
@@ -14327,7 +14329,7 @@ async function performAdvancedSearch(text) {
     }
   }
   const deepIntent = /\b(read|about|open|tell me about|look at|deep|detailed|full info|full information)\b/i.test(text);
-  let subject = text.replace(/\b(what'?s the latest on|tell me about|find out about|info about|information about|look up|look it up|search for|look for|google|can you|could you|would you)\b/gi, " ").replace(/\b(search|find|read|about|open|check|the|a|an|its|his|her|their|and|then|page|info|information|me|please|thanks|thank you|thx)\b/gi, " ").replace(/\b(on\s+yt\b|on\s+youtube\b|youtube\b|yt\b|on\s+github\b|on\s+gh\b|github\b|gh\b|on\s+reddit\b|reddit\b|on\s+quora\b|quora\b|on\s+stack\s*overflow\b|on\s+so\b|stack\s*overflow\b|on\s+twitter\b|on\s+x\b|twitter\b|on\s+medium\b|medium\b|on\s+dev\.?to\b|devto\b|on\s+hacker\s*news\b|hn\b|on\s+wikipedia\b|wikipedia\b|wiki\b|on\s+linkedin\b|linkedin\b|on\s+instagram\b|instagram\b|insta\b|on\s+facebook\b|facebook\b|fb\b|on\s+tiktok\b|tiktok\b)\b/gi, " ").replace(/[?!.]+$/g, " ").replace(/\s+/g, " ").trim();
+  let subject = text.replace(/\b(what'?s the latest on|tell me about|find out about|info about|information about|look up|look it up|search for|look for|can you|could you|would you)\b/gi, " ").replace(/\b(search|find|read|about|open|check|the|a|an|its|his|her|their|and|then|page|info|information|me|please|thanks|thank you|thx)\b/gi, " ").replace(/\b(on\s+yt\b|on\s+youtube\b|youtube\b|yt\b|on\s+github\b|on\s+gh\b|github\b|gh\b|on\s+reddit\b|reddit\b|on\s+quora\b|quora\b|on\s+stack\s*overflow\b|on\s+so\b|stack\s*overflow\b|on\s+twitter\b|on\s+x\b|twitter\b|on\s+medium\b|medium\b|on\s+dev\.?to\b|devto\b|on\s+hacker\s*news\b|hn\b|on\s+wikipedia\b|wikipedia\b|wiki\b|on\s+linkedin\b|linkedin\b|on\s+instagram\b|instagram\b|insta\b|on\s+facebook\b|facebook\b|fb\b|on\s+tiktok\b|tiktok\b)\b/gi, " ").replace(/[?!.]+$/g, " ").replace(/\s+/g, " ").trim();
   if (!subject) {
     subject = text.replace(/^\s*(search|find|look\s+(?:up|for))\s+/i, "").trim() || text;
   }
@@ -14587,8 +14589,8 @@ function renderCitations(aiDiv, sources) {
   wrap.className = "esb-citations";
   const seen =  new Set();
 
-  const _JUNK_HOST_RE = /(^|\.)bing\.com$|(^|\.)duckduckgo\.com$|(^|\.)(unknownlink|vertexaigoogle|aigoogle|makingcouldthisbeup)(\.|$)/i;
-  const _JUNK_TITLE_RE = /https?:\/\/(?!\/)|unknownlink|vertexaigoogle|aigoogle/i;
+  const _JUNK_HOST_RE = /(^|\.)bing\.com$|(^|\.)duckduckgo\.com$|(^|\.)(unknownlink|makingcouldthisbeup)(\.|$)/i;
+  const _JUNK_TITLE_RE = /https?:\/\/(?!\/)|unknownlink/i;
   sources.forEach((s) => {
     if (!s?.uri || seen.has(s.uri)) return;
     const href = _safeHref(s.uri);
