@@ -1709,188 +1709,168 @@ body.light-mode .chat-input-box.input-busy .input-container {
 
 .cowork-files {
     display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-    margin-top: 10px;
-}
-
-.cowork-activity {
-    margin: 2px 0 10px;
-    padding-left: 12px;
-    border-left: 2px solid rgba(255, 255, 255, 0.12);
-}
-
-.cowork-activity-head {
-    display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 8px;
-    background: none;
-    border: none;
-    color: rgba(255, 255, 255, 0.62);
-    font-size: 0.85rem;
-    font-family: inherit;
-    padding: 2px 0;
-    cursor: pointer;
+    margin-top: 12px;
+    max-width: 460px;
 }
 
-.cowork-activity-spinner {
-    width: 12px;
-    height: 12px;
-    flex: none;
-    border-radius: 50%;
-    border: 2px solid rgba(167, 139, 250, 0.3);
-    border-top-color: rgb(167, 139, 250);
-    animation: cowork-spin 0.8s linear infinite;
-}
-
-.cowork-activity-chevron {
-    transition: transform 0.2s ease;
-    opacity: 0.6;
-    flex: none;
-}
-
-.cowork-activity.is-expanded .cowork-activity-chevron {
-    transform: rotate(180deg);
-}
-
-.cowork-activity-body {
-    display: none;
-    margin-top: 4px;
-}
-
-.cowork-activity.is-expanded .cowork-activity-body {
-    display: block;
-}
-
-.cowork-activity-entry {
+.artifact-card {
     display: flex;
-    gap: 10px;
-    padding: 4px 0;
-    position: relative;
-}
-
-.cowork-activity-dot {
-    width: 7px;
-    height: 7px;
-    flex: none;
-    margin-top: 6px;
-    border-radius: 50%;
-    background: rgb(167, 139, 250);
-}
-
-.cowork-activity-entry.is-thought .cowork-activity-dot {
-    background: rgb(150, 150, 150);
-}
-
-.cowork-activity-entry.is-search .cowork-activity-dot {
-    background: rgb(96, 165, 250);
-}
-
-.cowork-activity-entry-main {
-    flex: 1;
-    min-width: 0;
-}
-
-.cowork-activity-entry-title {
-    font-size: 0.84rem;
-    color: rgba(255, 255, 255, 0.78);
-}
-
-.cowork-activity-entry.is-thought .cowork-activity-entry-title {
-    color: rgba(255, 255, 255, 0.5);
-}
-
-.cowork-activity-detail,
-.cowork-activity-output {
-    margin: 4px 0 2px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 0.74rem;
-    line-height: 1.5;
-    max-height: 180px;
-    overflow: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.cowork-activity-output {
-    color: rgba(255, 255, 255, 0.52);
-}
-
-body.light-mode .cowork-activity {
-    border-left-color: rgba(0, 0, 0, 0.12);
-}
-
-body.light-mode .cowork-activity-head {
-    color: rgba(0, 0, 0, 0.55);
-}
-
-body.light-mode .cowork-activity-entry-title {
-    color: rgba(0, 0, 0, 0.8);
-}
-
-body.light-mode .cowork-activity-entry.is-thought .cowork-activity-entry-title {
-    color: rgba(0, 0, 0, 0.5);
-}
-
-body.light-mode .cowork-activity-detail,
-body.light-mode .cowork-activity-output {
-    background: rgba(0, 0, 0, 0.04);
-    color: rgba(0, 0, 0, 0.72);
-}
-
-body.light-mode .cowork-activity-output {
-    color: rgba(0, 0, 0, 0.52);
-}
-
-.cowork-inline-file {
-    cursor: pointer;
-}
-
-.cowork-file-chip {
-    display: inline-flex;
     align-items: center;
-    gap: 7px;
-    max-width: 100%;
-    padding: 6px 8px 6px 10px;
-    border-radius: 9px;
-    border: 1px solid rgba(139, 92, 246, 0.3);
-    background: rgba(139, 92, 246, 0.08);
-    color: rgb(220, 208, 250);
-    font-size: 0.8rem;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
     font-family: "DM Sans", sans-serif;
 }
 
-.cowork-file-chip .cowork-file-name {
+.artifact-card:hover {
+    border-color: rgba(167, 139, 250, 0.45);
+    background: rgba(139, 92, 246, 0.07);
+    transform: translateY(-1px);
+}
+
+.artifact-icon {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgb(200, 200, 200);
+    overflow: hidden;
+}
+
+.artifact-icon.is-html { background: rgba(249, 115, 22, 0.16); color: rgb(251, 146, 60); }
+.artifact-icon.is-image { background: rgba(34, 197, 94, 0.14); color: rgb(74, 222, 128); }
+.artifact-icon.is-pdf { background: rgba(239, 68, 68, 0.14); color: rgb(248, 113, 113); }
+.artifact-icon.is-pptx { background: rgba(249, 115, 22, 0.16); color: rgb(251, 146, 60); }
+.artifact-icon.is-doc { background: rgba(59, 130, 246, 0.14); color: rgb(96, 165, 250); }
+.artifact-icon.is-sheet { background: rgba(34, 197, 94, 0.14); color: rgb(74, 222, 128); }
+.artifact-icon.is-code { background: rgba(167, 139, 250, 0.16); color: rgb(196, 181, 253); }
+.artifact-icon.is-archive { background: rgba(245, 197, 66, 0.14); color: rgb(232, 185, 62); }
+
+.artifact-thumb {
+    width: 38px;
+    height: 38px;
+    object-fit: cover;
+    display: block;
+}
+
+.artifact-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.artifact-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: rgb(240, 240, 240);
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 260px;
 }
 
-.cowork-file-chip .cowork-file-size {
-    color: rgba(220, 208, 250, 0.65);
-    font-size: 0.72rem;
-    white-space: nowrap;
-}
-
-.cowork-file-chip button {
-    background: none;
-    border: none;
-    color: rgb(167, 139, 250);
+.artifact-meta {
     font-size: 0.74rem;
-    font-weight: 600;
-    cursor: pointer;
-    padding: 2px 3px;
-    font-family: inherit;
+    color: rgba(255, 255, 255, 0.48);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.cowork-file-chip button:hover {
-    color: rgb(196, 181, 253);
-    text-decoration: underline;
+.artifact-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+.artifact-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.75);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.artifact-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgb(255, 255, 255);
+}
+
+.artifact-btn-primary {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(139, 92, 246, 0.4);
+    color: rgb(220, 208, 250);
+}
+
+.artifact-btn-primary:hover {
+    background: rgba(139, 92, 246, 0.3);
+    color: rgb(255, 255, 255);
+}
+
+.artifact-btn-icon {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+}
+
+body.light-mode .artifact-card {
+    border-color: rgba(0, 0, 0, 0.1);
+    background: rgba(0, 0, 0, 0.02);
+}
+
+body.light-mode .artifact-card:hover {
+    border-color: rgba(139, 92, 246, 0.45);
+    background: rgba(139, 92, 246, 0.06);
+}
+
+body.light-mode .artifact-name {
+    color: rgb(30, 30, 30);
+}
+
+body.light-mode .artifact-meta {
+    color: rgba(0, 0, 0, 0.5);
+}
+
+body.light-mode .artifact-icon {
+    background: rgba(0, 0, 0, 0.05);
+    color: rgb(90, 90, 90);
+}
+
+body.light-mode .artifact-btn {
+    border-color: rgba(0, 0, 0, 0.12);
+    background: rgba(0, 0, 0, 0.03);
+    color: rgba(0, 0, 0, 0.7);
+}
+
+body.light-mode .artifact-btn:hover {
+    background: rgba(0, 0, 0, 0.08);
+    color: rgb(20, 20, 20);
+}
+
+body.light-mode .artifact-btn-primary {
+    background: rgba(139, 92, 246, 0.14);
+    border-color: rgba(139, 92, 246, 0.35);
+    color: rgb(76, 29, 149);
 }
 
 .cowork-usage {
@@ -2100,15 +2080,6 @@ body.light-mode .cowork-activity-output {
 .cowork-ws-depth-2 { margin-left: 32px; }
 .cowork-ws-depth-3 { margin-left: 48px; }
 .cowork-ws-depth-4 { margin-left: 64px; }
-
-body.light-mode .cowork-file-chip {
-    color: rgb(76, 29, 149);
-    background: rgba(139, 92, 246, 0.08);
-}
-
-body.light-mode .cowork-file-chip .cowork-file-size {
-    color: rgba(76, 29, 149, 0.65);
-}
 
 body.light-mode .cowork-usage {
     color: rgba(0, 0, 0, 0.5);

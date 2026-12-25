@@ -4479,6 +4479,7 @@ async function handleSend(opts) {
   let _coworkActivityBlock = null;
   let _coworkActivityEntries = [];
   let _coworkActivityByKey = new Map();
+  let _coworkActivityStartedAt = 0;
   const _markCodeExecDoneOnce = () => {
     if (_codeExecDone) return;
     _codeExecDone = true;
@@ -4496,11 +4497,10 @@ async function handleSend(opts) {
   };
   _streamOpts.onCoworkActivity = (payload) => {
     if (!payload) return;
-    if (!_ensureStreamDom()) return;
-    if (!_coworkActivityBlock) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
-    const block = _coworkActivityBlock;
-    if (!block) return;
-    const ensure = (key, kind, title) => _coworkActivityEntry(block, _coworkActivityEntries, _coworkActivityByKey, key, kind, title);
+    const ensure = (key, kind, title) => {
+      if (!_coworkActivityBlock && _ensureStreamDom()) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
+      return _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, key, kind, title);
+    };
     if (payload.tool === "google_search" || /search/i.test(payload.stepType || "")) {
       const e = ensure("search", "search", "Searching the web");
       const _q = payload.query || payload.output || "";
@@ -4547,13 +4547,10 @@ async function handleSend(opts) {
   };
     _streamOpts.onSearchStatusChunk = (chunk) => {
     if (_isCoworkSend) {
-      if (!_ensureStreamDom()) return;
-      if (!_coworkActivityBlock) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
-      if (_coworkActivityBlock) {
-        const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "search", "search", "Searching the web");
-        _coworkActivitySetDetail(e, "detail", String(chunk));
-      }
-      scrollToBottom();
+      if (!_coworkActivityBlock && _ensureStreamDom()) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
+      const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "search", "search", "Searching the web");
+      _coworkActivitySetDetail(e, "detail", String(chunk));
+      if (_coworkActivityBlock) scrollToBottom();
       return;
     }
     if (!_ensureStreamDom()) return;
@@ -4582,13 +4579,10 @@ async function handleSend(opts) {
 
     _thinkingText += chunk;
     if (_isCoworkSend) {
-      if (!_ensureStreamDom()) return;
-      if (!_coworkActivityBlock) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
-      if (_coworkActivityBlock) {
-        const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "thought", "thought", "Thought process");
-        _coworkActivitySetDetail(e, "detail", String(e.detail || "") + chunk);
-      }
-      scrollToBottom();
+      if (!_coworkActivityBlock && _ensureStreamDom()) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
+      const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "thought", "thought", "Thought process");
+      _coworkActivitySetDetail(e, "detail", String(e.detail || "") + chunk);
+      if (_coworkActivityBlock) scrollToBottom();
       return;
     }
     if (!_ensureStreamDom()) return;
@@ -4647,6 +4641,7 @@ async function handleSend(opts) {
       _coworkPatchConv(conv, p);
     };
     _onState({ runningMsgId: msgId, runningStartedAt: Date.now(), model: _group });
+    _coworkActivityStartedAt = Date.now();
     const _res = await _coworkRunTurn({
       conv: conv,
       text: text,
@@ -4663,6 +4658,8 @@ async function handleSend(opts) {
             if (!conv) return;
             const lastUserMsg = conv.messages[conv.messages.length - 1];
             const partial = { role: "assistant", text: fullText, id: state.streamMsgId || genId(), _partialStream: true };
+            if (_coworkActivityEntries.length) partial.coworkActivity = { durationMs: _coworkActivityStartedAt ? Date.now() - _coworkActivityStartedAt : 0, live: true, entries: _coworkActivityEntries.map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).slice(0, 40) };
+            if (_thinkingText) partial.thinking = _thinkingText;
             if (lastUserMsg && lastUserMsg.role === "user") conv.messages.push(partial);
             else if (conv.messages.length === 0) conv.messages.push(partial);
             else {
@@ -4883,6 +4880,7 @@ async function handleSend(opts) {
     renderCitations(aiDiv, _allSources);
     if (_allSources.length) _stripSourcesFromHTML(textEl);
     if (_isCoworkSend && conv) {
+      _coworkFiles = _coworkArtifactFilesForMsg({ text: fullText, coworkFiles: _coworkFiles || [] }, conv.id);
       if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
       _coworkLinkifyWorkspaceFiles(aiDiv, conv.id);
       _coworkActivityFinish(_coworkActivityBlock);
@@ -4924,9 +4922,9 @@ async function handleSend(opts) {
         imagePrompt: _imgPromptFinal || void 0,
         imageMode: _imgEditPrompt ? "edit" : (_imgPrompt ? "generate" : void 0),
 
-        thinking: _isCoworkSend ? void 0 : (_thinkingText || void 0),
+        thinking: _thinkingText || void 0,
         codeExec: _isCoworkSend ? void 0 : ((_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0),
-        coworkActivity: _isCoworkSend ? { durationMs: _coworkActivityBlock ? (Date.now() - Number(_coworkActivityBlock.dataset.startedAt || Date.now())) : 0, entries: _coworkActivityEntries.map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).filter((e) => e.detail || e.output || e.title).slice(0, 40) } : void 0,
+        coworkActivity: _isCoworkSend ? { durationMs: _coworkActivityStartedAt ? (Date.now() - _coworkActivityStartedAt) : 0, entries: _coworkActivityEntries.map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).filter((e) => e.detail || e.output || e.title).slice(0, 40) } : void 0,
         sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0,
         coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
         coworkIncomplete: (_isCoworkSend && _coworkStatus === "incomplete") ? true : void 0
@@ -7572,7 +7570,8 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     if (el) {
       const t = el.querySelector(".message-text");
       if (t && textOut) t.innerHTML = isFailed ? '<span class="md-error">' + escapeHtml(textOut) + "</span>" : renderMarkdown(textOut);
-      if (files.length) _appendCoworkFilesToBubble(el, conv.id, files);
+      const _recFiles = _coworkArtifactFilesForMsg({ text: textOut, coworkFiles: files }, conv.id);
+      if (_recFiles.length) _appendCoworkFilesToBubble(el, conv.id, _recFiles);
       _coworkLinkifyWorkspaceFiles(el, conv.id);
       const acts = el.querySelector(".message-actions");
       if (acts) acts.remove();
@@ -7836,20 +7835,32 @@ function _coworkActivityDurationLabel(ms, done) {
   const r = s % 60;
   return "Worked for " + m + "m" + (r ? " " + r + "s" : "");
 }
-function _coworkActivityEntry(block, entries, byKey, key, kind, title) {
-  if (byKey.has(key)) return byKey.get(key);
-  const entry = { key: key, kind: kind, title: title, detail: "", output: "" };
-  entries.push(entry);
-  const body = block.querySelector(".cowork-activity-body");
-  if (!body) return entry;
+function _coworkActivityMakeEl(block, entry) {
+  const body = block ? block.querySelector(".cowork-activity-body") : null;
+  if (!body || entry.el) return entry;
   const el = document.createElement("div");
-  el.className = "cowork-activity-entry is-" + kind;
+  el.className = "cowork-activity-entry is-" + entry.kind;
   el.innerHTML = '<span class="cowork-activity-dot"></span><div class="cowork-activity-entry-main"><div class="cowork-activity-entry-title"></div><pre class="cowork-activity-detail" style="display:none"></pre><pre class="cowork-activity-output" style="display:none"></pre></div>';
-  el.querySelector(".cowork-activity-entry-title").textContent = title;
+  el.querySelector(".cowork-activity-entry-title").textContent = entry.title;
   body.appendChild(el);
   entry.el = el;
+  if (entry.detail) _coworkActivitySetDetail(entry, "detail", entry.detail);
+  if (entry.output) _coworkActivitySetDetail(entry, "output", entry.output);
+  return entry;
+}
+function _coworkActivityEntry(block, entries, byKey, key, kind, title) {
+  if (byKey.has(key)) {
+    const existing = byKey.get(key);
+    if (block && !existing.el) _coworkActivityMakeEl(block, existing);
+    return existing;
+  }
+  const entry = { key: key, kind: kind, title: title, detail: "", output: "" };
+  entries.push(entry);
   byKey.set(key, entry);
-  if (!block.dataset.userToggled) block.classList.add("is-expanded");
+  if (block) {
+    _coworkActivityMakeEl(block, entry);
+    if (!block.dataset.userToggled) block.classList.add("is-expanded");
+  }
   return entry;
 }
 function _coworkActivitySetDetail(entry, which, text) {
@@ -7896,7 +7907,7 @@ function _coworkActivityFinish(block) {
 function renderStoredCoworkActivity(div, data) {
   if (!div || !data || !Array.isArray(data.entries) || !data.entries.length) return null;
   const block = document.createElement("div");
-  block.className = "cowork-activity";
+  block.className = "cowork-activity" + (data.live ? " is-expanded" : "");
   block.dataset.state = "done";
   const head = document.createElement("button");
   head.type = "button";
@@ -7944,50 +7955,119 @@ function renderStoredCoworkActivity(div, data) {
   if (sender) sender.insertAdjacentElement("afterend", block);
   return block;
 }
+function _coworkArtifactKind(f) {
+  const name = String((f && (f.name || f.path)) || "").toLowerCase();
+  const mime = String((f && f.mimeType) || "");
+  if (/\.html?$/.test(name) || mime === "text/html") return { label: "HTML", cls: "is-html" };
+  if (/\.(png|jpe?g|gif|webp|svg|avif)$/.test(name) || mime.startsWith("image/")) return { label: "Image", cls: "is-image" };
+  if (/\.pdf$/.test(name)) return { label: "PDF", cls: "is-pdf" };
+  if (/\.pptx?$/.test(name)) return { label: "PowerPoint", cls: "is-pptx" };
+  if (/\.docx?$/.test(name)) return { label: "Word", cls: "is-doc" };
+  if (/\.(xlsx?|csv)$/.test(name)) return { label: "Spreadsheet", cls: "is-sheet" };
+  if (/\.(zip|tar|gz|tgz)$/.test(name)) return { label: "Archive", cls: "is-archive" };
+  if (/\.(js|jsx|ts|tsx|py|json|css|java|c|cpp|go|rs|sh|md|txt|html)$/.test(name) || mime.startsWith("text/")) return { label: "Code / Text", cls: "is-code" };
+  return { label: "File", cls: "is-file" };
+}
+function _coworkArtifactFilesForMsg(m, convId) {
+  const byPath = new Map();
+  for (const f of ((m && m.coworkFiles) || [])) {
+    if (f && f.path) byPath.set(f.path, f);
+  }
+  const text = String((m && m.text) || "");
+  const re = /(workspace\/[^\s)\]>]+)/g;
+  let mm;
+  while ((mm = re.exec(text))) {
+    const path = mm[1].replace(/[.,;:]+$/, "");
+    if (path && path !== "workspace/" && /\.[a-z0-9]{1,10}$/i.test(path) && !byPath.has(path)) {
+      byPath.set(path, { path: path, name: path.split("/").pop(), sizeBytes: 0, mimeType: "" });
+    }
+  }
+  return Array.from(byPath.values()).slice(0, 20);
+}
 function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
   if (!bubbleEl || !Array.isArray(files) || !files.length) return;
   const body = bubbleEl.querySelector(".message-body");
   if (!body || body.querySelector(".cowork-files")) return;
+  const conv = convId ? getConv(convId) : null;
+  const envId = conv && conv.cowork && conv.cowork.environmentId;
   const wrap = document.createElement("div");
   wrap.className = "cowork-files";
-  for (const f of files.slice(0, 50)) {
-    const chip = document.createElement("div");
-    chip.className = "cowork-file-chip";
+  const svgEye = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+  const svgDrive = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>';
+  for (const f of files.slice(0, 20)) {
+    const kind = _coworkArtifactKind(f);
+    const card = document.createElement("div");
+    card.className = "artifact-card";
+    card.title = f.path || "";
+    const icon = document.createElement("span");
+    icon.className = "artifact-icon " + kind.cls;
+    if (kind.cls === "is-image" && envId) {
+      const thumb = document.createElement("img");
+      thumb.className = "artifact-thumb";
+      thumb.src = _coworkDownloadUrl(envId, f.path, false);
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      icon.appendChild(thumb);
+    } else {
+      try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "•"; }
+    }
+    const main = document.createElement("span");
+    main.className = "artifact-main";
     const nm = document.createElement("span");
-    nm.className = "cowork-file-name";
+    nm.className = "artifact-name";
     nm.textContent = f.name || String(f.path || "").split("/").pop();
-    nm.title = f.path || "";
-    const sz = document.createElement("span");
-    sz.className = "cowork-file-size";
-    sz.textContent = _coworkFormatSize(f.sizeBytes);
-    chip.appendChild(nm);
-    chip.appendChild(sz);
-    const mk = (label, fn) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = label;
-      b.addEventListener("click", fn);
-      chip.appendChild(b);
-    };
-    mk("Preview", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
-    mk("Download", () => _coworkDownloadPath(convId, f.path, false));
+    const meta = document.createElement("span");
+    meta.className = "artifact-meta";
+    const dir = String(f.path || "").split("/").slice(0, -1).join("/");
+    meta.textContent = kind.label + ((f.sizeBytes ? " • " + _coworkFormatSize(f.sizeBytes) : "") + (dir ? " • " + dir : ""));
+    main.appendChild(nm);
+    main.appendChild(meta);
+    const acts = document.createElement("span");
+    acts.className = "artifact-actions";
+    const previewBtn = document.createElement("button");
+    previewBtn.type = "button";
+    previewBtn.className = "artifact-btn artifact-btn-primary";
+    previewBtn.innerHTML = svgEye + "<span>Preview</span>";
+    previewBtn.addEventListener("click", (e) => { e.stopPropagation(); _coworkPreviewPath(convId, f.path, f.name, f.mimeType); });
+    acts.appendChild(previewBtn);
+    const dlBtn = document.createElement("button");
+    dlBtn.type = "button";
+    dlBtn.className = "artifact-btn artifact-btn-icon";
+    dlBtn.innerHTML = svgDl;
+    dlBtn.title = "Download";
+    dlBtn.setAttribute("aria-label", "Download " + (f.name || f.path || ""));
+    dlBtn.addEventListener("click", (e) => { e.stopPropagation(); _coworkDownloadPath(convId, f.path, false); });
+    acts.appendChild(dlBtn);
     if ((f.sizeBytes || 0) > 10 * 1024 * 1024 && !f.driveMirrored) {
-      mk("Save to Drive", async () => {
+      const driveBtn = document.createElement("button");
+      driveBtn.type = "button";
+      driveBtn.className = "artifact-btn artifact-btn-icon";
+      driveBtn.innerHTML = svgDrive;
+      driveBtn.title = "Save to Drive";
+      driveBtn.setAttribute("aria-label", "Save to Drive");
+      driveBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         try {
           const c = getConv(convId);
-          const envId = c && c.cowork && c.cowork.environmentId;
-          if (!envId) throw new Error("No workspace environment for this chat.");
+          const eid = c && c.cowork && c.cowork.environmentId;
+          if (!eid) throw new Error("No workspace environment for this chat.");
           const ctx = await _driveOpenCtx();
           const chatId = await _driveCtxEnsureChatFolder(ctx, c);
-          const blob = await _coworkDownloadBlob(envId, f.path, false);
+          const blob = await _coworkDownloadBlob(eid, f.path, false);
           await _driveCtxWriteBlob(ctx, chatId, "outputs/" + String(f.path).replace(/^workspace\//, ""), blob);
           await _driveCtxSave(ctx);
           f.driveMirrored = true;
           showToast(_aiSvgCheck + " Saved to Drive: Cowork outputs");
-        } catch (e) { showToast(_aiSvgWarn + " Could not save to Drive.", "error"); }
+        } catch (err) { showToast(_aiSvgWarn + " Could not save to Drive.", "error"); }
       });
+      acts.appendChild(driveBtn);
     }
-    wrap.appendChild(chip);
+    card.appendChild(icon);
+    card.appendChild(main);
+    card.appendChild(acts);
+    card.addEventListener("click", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+    wrap.appendChild(card);
   }
   body.appendChild(wrap);
 }
@@ -9976,9 +10056,10 @@ function appendStoredAIMessage(m) {
       <div class="message-text md-content"${_initText ? "" : ' style="display:none"'}>${_initHTML}</div>
     </div>`;
 
-  if (m.coworkActivity) renderStoredCoworkActivity(div, m.coworkActivity);
+  const _hasCoworkActivity = !!(m.coworkActivity && Array.isArray(m.coworkActivity.entries) && m.coworkActivity.entries.length);
+  if (_hasCoworkActivity) renderStoredCoworkActivity(div, m.coworkActivity);
   const _storedThinking = m.thinking || m.reasoning;
-  if (!m.coworkActivity && _storedThinking && typeof _storedThinking === "string" && _storedThinking.trim()) {
+  if (!_hasCoworkActivity && _storedThinking && typeof _storedThinking === "string" && _storedThinking.trim()) {
     const _rb = document.createElement("div");
     _rb.innerHTML = thinkingBlockHTML(true);
     const block = _rb.firstElementChild;
@@ -9986,7 +10067,7 @@ function appendStoredAIMessage(m) {
     block.dataset.thinkingRaw = _storedThinking;
     div.querySelector(".message-text").insertAdjacentElement("beforebegin", block);
   }
-  if (!m.coworkActivity && m.codeExec && typeof m.codeExec === "object") {
+  if (!_hasCoworkActivity && m.codeExec && typeof m.codeExec === "object") {
     renderStoredCodeExecBlock(div, m.codeExec);
   }
   if (hasMemory) {
@@ -10035,7 +10116,8 @@ function appendStoredAIMessage(m) {
   }
   if (m.fileEdit && m.fileEdit.ok) renderFileEditBadge(div, m.fileEdit);
   div.querySelector(".message-body").appendChild(buildMessageActionsEl(m.id || genId()));
-  if (Array.isArray(m.coworkFiles) && m.coworkFiles.length) _appendCoworkFilesToBubble(div, state.convId || "", m.coworkFiles);
+  const _artifactFiles = _coworkArtifactFilesForMsg(m, state.convId || "");
+  if (_artifactFiles.length) _appendCoworkFilesToBubble(div, state.convId || "", _artifactFiles);
   if (state.convId) _coworkLinkifyWorkspaceFiles(div, state.convId);
   if (m.coworkIncomplete) {
     const _cb = document.createElement("button");
