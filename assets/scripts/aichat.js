@@ -2774,7 +2774,6 @@ async function loadConversation(id, opts) {
   }
   _syncInputBusyUi();
   _refreshCoworkChrome();
-  _drainSteerQueue(id, false);
   if (_isCoworkConv(conv) && _coworkRunningId(conv)) setTimeout(() => _coworkCheckRunning(conv), 80);
   });
 }
@@ -4327,7 +4326,7 @@ async function handleSend(opts) {
   }
   if (conv) {
     const isNewConv = !getConv(conv.id);
-    conv.messages.push({ role: "user", text, files: files.map((f) => ({ name: f.name, type: f.type, size: f.size, data: f.data || void 0, extractedText: f.extractedText })), id: userMsgId, _silent: (_silent && !(opts && opts.steerShown)) || undefined });
+    conv.messages.push({ role: "user", text: (opts && opts.recordText != null) ? opts.recordText : text, files: files.map((f) => ({ name: f.name, type: f.type, size: f.size, data: f.data || void 0, extractedText: f.extractedText })), id: userMsgId, _silent: (_silent && !(opts && opts.steerShown)) || undefined });
     upsertConv(conv);
     if (isNewConv) updateTopbarTitle(conv.title);
     updateOwnedUrl();
@@ -4587,6 +4586,7 @@ async function handleSend(opts) {
   let _coworkStatus = null;
   let _coworkBgRunning = false;
   let _coworkStopped = false;
+  const _isSteerRestartTarget = () => !!state._steerRestartItem && (state._steerRestartFor === "temp" ? !conv : !!conv && state._steerRestartFor === conv.id);
   const _doStream = async (h, o) => {
     if (!_isCoworkSend) return _doStreamNormal(h, o);
     const _group = _coworkModelOf(conv) || _coworkModelSnapshot();
@@ -4852,7 +4852,7 @@ async function handleSend(opts) {
       aiDiv.dataset.modelName = _usedModelName || "";
     }
     const savedText = memoryAdded ? memMatches.map((m) => m.tag).join(" ") + " " + displayText : displayText;
-    if (conv) {
+    if (conv && !_isSteerRestartTarget()) {
       conv.messages = conv.messages.filter((m) => !(m._partialStream && m.id === msgId));
       conv.messages.push({
         role: "assistant",
@@ -4882,7 +4882,7 @@ async function handleSend(opts) {
       });
       conv.updatedAt = Date.now();
       upsertConv(conv);
-    } else {
+    } else if (!_isSteerRestartTarget()) {
       state.tempHistory.push({ role: "model", parts: [{ text: savedText }] });
 
       if (quizData) state.tempHistory.push({ role: "user", parts: [{ text: "[User started a quiz — no text message]" }] });
@@ -4898,11 +4898,11 @@ async function handleSend(opts) {
 
     const errorText = textEl.querySelector(".md-error")?.textContent || "An error occurred.";
     aiDiv.querySelector(".message-body").appendChild(buildMessageActionsEl(msgId));
-    if (conv) {
+    if (conv && !_isSteerRestartTarget()) {
       conv.messages.push({ role: "assistant", text: errorText, id: msgId, isError: true });
       conv.updatedAt = Date.now();
       upsertConv(conv);
-    } else {
+    } else if (!_isSteerRestartTarget()) {
       state.tempHistory.push({ role: "model", parts: [{ text: errorText }] });
     }
   }
@@ -4918,12 +4918,21 @@ async function handleSend(opts) {
   state.streamConvId = null;
   state.streamMsgId = null;
   setSendState(false);
-  if (_isCoworkSend && _coworkStopped) showToast(_aiSvgInfo + " Stopped");
+  if (_isCoworkSend && _coworkStopped && !state._steerRestartItem) showToast(_aiSvgInfo + " Stopped");
   else if (_isCoworkSend && _coworkBgRunning) showToast(`${_aiSvgInfo} Connection lost — Cowork is still running in the background, reopen this chat to check its result.`);
   if (_isCoworkSend) _refreshCoworkChrome();
   _syncInputBusyUi();
   scrollToBottom();
-  try { _drainSteerQueue(conv ? conv.id : null, !conv && state.isTemp); } catch (_) {}
+  if (_isSteerRestartTarget()) {
+    const _ritem = state._steerRestartItem;
+    state._steerRestartItem = null;
+    state._steerRestartFor = null;
+    if (aiDiv) { try { aiDiv.remove(); } catch (_) {} }
+    if (conv) { conv.messages = conv.messages.filter((m) => m.id !== msgId); upsertConv(conv); }
+    handleSend({ silent: true, silentText: _ritem.mergedText, recordText: _ritem.text, msgId: _ritem.msgId, steerShown: true, files: _ritem.files });
+  } else {
+    state._steerLastMerged = null;
+  }
 }
 const HISTORY_MAX_MSGS = 30;
 const HISTORY_FULL_TAIL = 6;
@@ -6520,14 +6529,7 @@ function _refreshCoworkWelcomeCards(on) {
     }
   });
 }
-/* ---- Steering queue: type + send while answering; auto-sends when the current turn finishes ---- */
-function _queueSteerMessage(text, files) {
-  _queueSteerItem({ text: String(text || ""), files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp });
-}
-function _queueSteerItem(item) {
-  if (!state._steerQueue) state._steerQueue = [];
-  state._steerQueue.push(item);
-}
+/* ---- Steering: interrupt the current answer and restart ONE merged answer ---- */
 function _updateSendBtnForSteering() {
   if (!state.isStreaming) return;
   const btn = $("sendBtn");
@@ -6541,84 +6543,52 @@ function _updateSendBtnForSteering() {
   btn.title = hasInput ? "Send steering message" : "Stop";
   if (btn.innerHTML !== target) btn.innerHTML = target;
 }
-async function _coworkSteerNow(item) {
-  const conv = item.convId ? getConv(item.convId) : null;
-  if (!conv || !_isCoworkConv(conv)) return false;
-  const runningId = _coworkRunningId(conv);
-  if (!runningId) return false;
-  try {
-    let collected = "";
-    const done = await _coworkPostTurn({
-      input: { mode: "message", text: "[STEERING MESSAGE FROM USER — adjust the current task and incorporate this immediately:]\n\n" + String(item.text || ""), images: [], inlineAttachments: [] },
-      previousInteractionId: runningId,
-      environmentId: conv.cowork.environmentId || null,
-      browserSessionId: conv.cowork.browserSessionId || null,
-      model: _coworkModelOf(conv) || "auto",
-      configTexts: {},
-      callbacks: {
-        onText: (c) => { collected += c; },
-        onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
-      },
-    });
-    if (done && done.status === "completed") {
-      const summary = await _coworkGetInteraction(done.interactionId || runningId).catch(() => null);
-      const outText = (summary && summary.outputText) || collected || "";
-      _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: (done && done.interactionId) || undefined, environmentId: (done && done.environmentId) || undefined });
-      if (outText.trim()) {
-        const msgId = genId();
-        conv.messages.push({ role: "assistant", text: outText, id: msgId, modelId: _coworkModelOf(conv) || "auto" });
-        conv.updatedAt = Date.now();
-        upsertConv(conv);
-        try { _drainSteerQueue(conv.id, false); } catch (_) {}
-      }
-      return true;
-    }
-    return false;
-  } catch (e) {
-    console.warn("[cowork] immediate steer failed, queueing instead:", e);
-    return false;
+function _steerLastUserText(conv) {
+  if (conv) {
+    const ums = (conv.messages || []).filter((m) => m.role === "user" && !m._silent);
+    return ums.length ? String(ums[ums.length - 1].text || "") : "";
   }
+  const ums = (state.tempHistory || []).filter((m) => m.role === "user");
+  return ums.length ? String((ums[ums.length - 1].parts && ums[ums.length - 1].parts[0] && ums[ums.length - 1].parts[0].text) || "") : "";
+}
+function _steerMergedText(originalText, steerText) {
+  return originalText ? originalText + "\n\n[The user added this while you were answering — answer both together in a single reply:]\n" + steerText : steerText;
 }
 function _steerFromHandleSend(text, files) {
-  const item = { text: String(text || ""), files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp };
-  try {
-    item.msgId = genId();
-    appendUserMessageDOM(item.text, item.files, item.msgId);
-    item.bubbleShown = true;
-    scrollToBottom();
-  } catch (_) {}
-  const conv = item.convId ? getConv(item.convId) : null;
-  if (conv && _isCoworkConv(conv) && _coworkRunningId(conv)) {
-    _coworkSteerNow(item).then((ok) => { if (!ok) _queueSteerItem(item); }).catch(() => _queueSteerItem(item));
-  } else {
-    _queueSteerItem(item);
+  const conv = state.convId ? getConv(state.convId) : null;
+  const steerText = String(text || "");
+  if (state._steerRestartItem) {
+    const it = state._steerRestartItem;
+    it.text = (it.text ? it.text + "\n" : "") + steerText;
+    it.files = (it.files || []).concat(Array.isArray(files) ? files : []);
+    it.mergedText = _steerMergedText(it.originalText, it.text);
+    state._steerLastMerged = it.mergedText;
+    try { appendUserMessageDOM(steerText, Array.isArray(files) ? files : [], genId()); scrollToBottom(); } catch (_) {}
+    try { _updateSendBtnForSteering(); } catch (_) {}
+    return;
+  }
+  const item = { text: steerText, files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp, msgId: genId() };
+  item.originalText = state._steerLastMerged || _steerLastUserText(conv);
+  item.mergedText = _steerMergedText(item.originalText, item.text);
+  state._steerLastMerged = item.mergedText;
+  try { appendUserMessageDOM(item.text, item.files, item.msgId); item.bubbleShown = true; scrollToBottom(); } catch (_) {}
+  state._steerRestartItem = item;
+  state._steerRestartFor = item.temp ? "temp" : item.convId;
+  if (conv && _isCoworkConv(conv)) state._coworkStopRequestedFor = conv.id;
+  if (state.isStreaming) {
+    state.abortCtrl?.abort();
+  } else if (conv && _isCoworkConv(conv) && _coworkRunningId(conv)) {
+    const runningId = _coworkRunningId(conv);
+    const it = item;
+    state._steerRestartItem = null;
+    state._steerRestartFor = null;
+    (async () => {
+      try { await _coworkCancelInteraction(runningId); } catch (_) {}
+      _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: conv.cowork.completedInteractionId || undefined });
+      await handleSend({ silent: true, silentText: it.mergedText, recordText: it.text, msgId: it.msgId, steerShown: true, files: it.files });
+    })();
   }
   try { _updateSendBtnForSteering(); } catch (_) {}
-}
-async function _drainSteerQueue(forConvId, forTemp) {
-  if (state._steerDraining || !state._steerQueue || !state._steerQueue.length) return;
-  state._steerDraining = true;
-  try {
-    while (state._steerQueue.length) {
-      if (state.isStreaming) break;
-      const item = state._steerQueue[0];
-      if (!!forTemp !== !!item.temp) break;
-      if (!item.temp && item.convId !== forConvId) break;
-      if (item.temp && !state.isTemp) break;
-      const c = item.convId ? getConv(item.convId) : null;
-      if (!item.temp && item.convId && !c) { state._steerQueue.shift(); continue; }
-      if (c && _coworkRunningId(c)) break;
-      state._steerQueue.shift();
-      if (item.bubbleShown) {
-        await handleSend({ silent: true, silentText: item.text || "", files: item.files || [], msgId: item.msgId || null, steerShown: true });
-      } else {
-        const ta = $("chatInput");
-        if (ta) { ta.value = item.text || ""; ta.style.height = "auto"; }
-        state.attachments = Array.isArray(item.files) ? item.files : [];
-        await handleSend();
-      }
-    }
-  } finally { state._steerDraining = false; }
 }
 function toggleCoworkChat() {
   if (state.isStreaming) { showToast(_aiSvgWarn + " Please wait — the AI is still responding.", "error"); return; }
@@ -7212,7 +7182,7 @@ async function _coworkRunTurn(opts) {
     setEnvId: (v) => { known.environmentId = v; onState({ environmentId: v }); },
   };
   let input = { mode: "message", text: promptText, images: images, inlineAttachments: inlineAttachments };
-  let prevId = known.interactionId || null;
+  let prevId = (conv.cowork && conv.cowork.completedInteractionId) || (conv.cowork && conv.cowork.runningInteractionId ? null : known.interactionId) || null;
   let done = null;
   let expiredRetried = false;
   const MAX_LEGS = 8;
@@ -7244,6 +7214,7 @@ async function _coworkRunTurn(opts) {
     }
     if (done && done.environmentId) known.environmentId = done.environmentId;
     if (done && done.interactionId) known.interactionId = done.interactionId;
+    if (done && (done.status === "completed" || done.status === "incomplete") && done.interactionId) onState({ completedInteractionId: done.interactionId });
     if (done && done._abortedBackground) break;
     if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length && leg < MAX_LEGS) {
       const results = [];
@@ -7268,7 +7239,7 @@ async function _coworkRunTurn(opts) {
       try { await _coworkCancelInteraction(known.interactionId); }
       catch (e) { console.warn("[cowork] cancel interaction failed:", e); }
     }
-    onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
+    onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: (conv.cowork && conv.cowork.completedInteractionId) || undefined, environmentId: known.environmentId || undefined });
     return { finishReason: "STOPPED", status: "cancelled", interactionId: known.interactionId || null, environmentId: known.environmentId || null, usage: (done && done.usage) || null, coworkFiles: [], groundingMetadata: null, modelId: group, _coworkStopped: true, _coworkAbortedBackground: false };
   }
   const allImages = (done && Array.isArray(done.images)) ? done.images : [];
@@ -7291,7 +7262,7 @@ async function _coworkRunTurn(opts) {
   }
   if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
   const wasAborted = !!(done && done._abortedBackground);
-  if (!wasAborted) onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
+  if (!wasAborted) onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: known.interactionId || undefined, completedInteractionId: (done && done.interactionId) || undefined, environmentId: known.environmentId || undefined });
   else onState({ interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
   return {
     finishReason: done && done.finishReason === "REQUIRES_ACTION" ? "STOP" : ((done && done.finishReason) || "STOP"),
@@ -7542,7 +7513,7 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     msg = { role: "assistant", text: textOut, id: msgId, modelId: _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
-  _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, environmentId: envId || undefined });
+  _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, completedInteractionId: isFailed ? undefined : (summary.id || undefined), environmentId: envId || undefined });
   upsertConv(conv);
   if (state.convId === conv.id) {
     const working = document.querySelector(".cowork-still-working");
@@ -7565,7 +7536,6 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   try { updateLastMsgActions(); } catch (_) {}
   try { _syncInputBusyUi(); } catch (_) {}
   try { renderSidebar(); } catch (_) {}
-  try { _drainSteerQueue(conv.id, false); } catch (_) {}
 }
 async function _coworkResumeWithTools(conv, summary) {
   let driveCtx = null;
