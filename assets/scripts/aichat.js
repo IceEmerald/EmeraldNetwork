@@ -2700,7 +2700,7 @@ function renderRecents() {
     <div class="history-item${state.convId === c.id ? " active" : ""}"
          data-conv-id="${escapeHtmlAttr(c.id)}">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-      <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>${_isCoworkConv(c) ? '<span class="history-cowork-tag">COWORK</span>' : ""}${_coworkRunningId(c) ? '<span class="cowork-running-dot history-cowork-spin" title="Cowork is working"></span>' : ""}
+      <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>${_coworkRunningId(c) ? '<span class="cowork-running-dot history-cowork-spin" title="Cowork is working"></span>' : ""}
     </div>`;
   const sidebarHtml = groups.map((g) =>
     `<div class="sidebar-time-group">${g.label}</div>` + g.items.map(itemHTML).join("")
@@ -2732,7 +2732,9 @@ async function loadConversation(id, opts) {
   animateChatSwitch(() => {
     showMessages();
     $("messagesArea").innerHTML = typingIndicatorHTML();
+    const _finalMsgIds = new Set(conv.messages.filter((m) => !m._partialStream && m.id).map((m) => m.id));
     conv.messages.forEach((m) => {
+      if (m._partialStream && m.id && _finalMsgIds.has(m.id)) return;
       if (m.role === "user" && !m._silent) appendUserMessageDOM(m.text, m.files || [], m.id || null, m._editBranchRef || null);
       else if (m.role === "user" && m._silent) {  }
       else appendStoredAIMessage(m);
@@ -4285,7 +4287,7 @@ async function handleSend(opts) {
   if (conv && _isCoworkSend) {
     conv.mode = "cowork";
     conv.cowork = conv.cowork || {};
-    if (!conv.cowork.modelGroup) conv.cowork.modelGroup = _coworkGroupSnapshot();
+    if (!conv.cowork.model && !conv.cowork.modelGroup) conv.cowork.model = _coworkModelSnapshot();
     if (!conv.cowork.browserSessionId) conv.cowork.browserSessionId = generateSecureId(40);
     if (_coworkDraftEnvId && !conv.cowork.environmentId) conv.cowork.environmentId = _coworkDraftEnvId;
   }
@@ -4296,6 +4298,7 @@ async function handleSend(opts) {
     if (isNewConv) updateTopbarTitle(conv.title);
     updateOwnedUrl();
     renderSidebar();
+    if (_isCoworkSend) _refreshCoworkChrome();
     addFilesToLibrary(files, conv.id, userMsgId);
   } else {
     state.tempHistory.push({ role: "user", parts: [{ text }] });
@@ -4551,14 +4554,14 @@ async function handleSend(opts) {
   let _coworkBgRunning = false;
   const _doStream = async (h, o) => {
     if (!_isCoworkSend) return _doStreamNormal(h, o);
-    const _group = (conv && conv.cowork && conv.cowork.modelGroup) || _coworkGroupSnapshot();
+    const _group = _coworkModelOf(conv) || _coworkModelSnapshot();
     const _onState = (patch) => {
       if (!conv) return;
       const p = Object.assign({}, patch);
       if (p.runningMsgId === undefined && conv.cowork && conv.cowork.runningMsgId == null && p.runningInteractionId !== null) p.runningMsgId = msgId;
       _coworkPatchConv(conv, p);
     };
-    _onState({ runningMsgId: msgId, runningStartedAt: Date.now(), modelGroup: _group });
+    _onState({ runningMsgId: msgId, runningStartedAt: Date.now(), model: _group });
     const _res = await _coworkRunTurn({
       conv: conv,
       text: text,
@@ -4794,13 +4797,6 @@ async function handleSend(opts) {
     if (_allSources.length) _stripSourcesFromHTML(textEl);
     if (_isCoworkSend && conv) {
       if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
-      const _cuTotal = _coworkUsage && (_coworkUsage.total_tokens || _coworkUsage.totalTokens);
-      if (_cuTotal) {
-        const _cuEl = document.createElement("div");
-        _cuEl.className = "cowork-usage";
-        _cuEl.textContent = "Cowork · " + (_usedModelName || "EmeraldCore") + " · " + Number(_cuTotal).toLocaleString() + " tokens";
-        aiDiv.querySelector(".message-body").appendChild(_cuEl);
-      }
       if (_coworkStatus === "incomplete") {
         const _cb = document.createElement("button");
         _cb.className = "cowork-continue-btn";
@@ -4817,6 +4813,7 @@ async function handleSend(opts) {
     }
     const savedText = memoryAdded ? memMatches.map((m) => m.tag).join(" ") + " " + displayText : displayText;
     if (conv) {
+      conv.messages = conv.messages.filter((m) => !(m._partialStream && m.id === msgId));
       conv.messages.push({
         role: "assistant",
         text: savedText,
@@ -4841,7 +4838,6 @@ async function handleSend(opts) {
         codeExec: (_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0,
         sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0,
         coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
-        coworkUsage: (_isCoworkSend && _coworkUsage) ? _coworkUsage : void 0,
         coworkIncomplete: (_isCoworkSend && _coworkStatus === "incomplete") ? true : void 0
       });
       conv.updatedAt = Date.now();
@@ -4883,6 +4879,7 @@ async function handleSend(opts) {
   state.streamMsgId = null;
   setSendState(false);
   if (_isCoworkSend && _coworkBgRunning) showToast(_aiSvgInfo + " Cowork continues in the background — reopen this chat to check its result.");
+  if (_isCoworkSend) _refreshCoworkChrome();
   _syncInputBusyUi();
   scrollToBottom();
 }
@@ -6402,7 +6399,8 @@ function _activeCoworkRunningConv() {
     return running[0] || null;
   } catch (_) { return null; }
 }
-function _coworkGroupSnapshot() { const id = getSelectedModelId(); return id === "emeraldcore-void" ? "auto" : id; }
+function _coworkModelSnapshot() { const id = getSelectedModelId(); return id === "emeraldcore-void" ? "auto" : id; }
+function _coworkModelOf(conv) { return conv && conv.cowork ? (conv.cowork.model || conv.cowork.modelGroup || null) : null; }
 function _ensureCoworkSelection() {
   if (getSelectedModelId() === "emeraldcore-void") { setSelectedModelId("auto"); try { refreshModelSelectorUI(); } catch (_) {} }
 }
@@ -6410,6 +6408,10 @@ function _coworkPatchConv(conv, patch) {
   if (!conv || !patch) return;
   conv.mode = "cowork";
   conv.cowork = Object.assign({}, conv.cowork || {});
+  if (conv.cowork.modelGroup) {
+    if (!conv.cowork.model) conv.cowork.model = conv.cowork.modelGroup;
+    delete conv.cowork.modelGroup;
+  }
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) continue;
     if (v === null) delete conv.cowork[k]; else conv.cowork[k] = v;
@@ -6421,9 +6423,11 @@ function _refreshCoworkChrome() {
   const sel = $("modelSelector");
   const think = $("thinkingToggleBtn");
   const ws = $("workspaceBtn");
-  let viewingCowork = false;
-  if (state.convId) viewingCowork = _isCoworkConv(getConv(state.convId));
-  else viewingCowork = !!state.isCowork;
+  let viewingCowork = !!state.isCowork;
+  if (state.convId) {
+    const _c = getConv(state.convId);
+    if (_c) viewingCowork = _isCoworkConv(_c);
+  }
   if (sel) sel.style.display = viewingCowork ? "none" : "";
   if (think) think.style.display = viewingCowork ? "none" : "";
   if (ws) ws.style.display = (state.convId && viewingCowork) ? "" : "none";
@@ -6471,7 +6475,7 @@ function toggleCoworkChat() {
     closeCoworkWorkspace();
     btn?.classList.add("active");
     btn?.setAttribute("aria-pressed", "true");
-    showToast(_aiSvgInfo + " Cowork mode — this chat works in a private Linux workspace, runs code, browses and creates real files. Bigger tasks take minutes.");
+    showToast(`${_aiSvgInfo} Cowork \u2014 this chat becomes an agent workspace`);
   } else {
     btn?.classList.remove("active");
     btn?.setAttribute("aria-pressed", "false");
@@ -6674,7 +6678,7 @@ async function _driveCtxEnsureChatFolder(ctx, conv) {
     const existing = await _driveCtxResolvePath(ctx, chat.id, rel);
     if (!existing) await _driveCtxWriteText(ctx, chat.id, rel, content);
   }
-  await _driveCtxWriteText(ctx, chat.id, "chat.json", JSON.stringify({ convId: conv.id, title: conv.title || "", createdAt: conv.createdAt || Date.now(), modelGroup: (conv.cowork && conv.cowork.modelGroup) || "auto", mode: "cowork", driveFolder: folderName }, null, 2), "application/json");
+  await _driveCtxWriteText(ctx, chat.id, "chat.json", JSON.stringify({ convId: conv.id, title: conv.title || "", createdAt: conv.createdAt || Date.now(), model: _coworkModelOf(conv) || "auto", mode: "cowork", driveFolder: folderName }, null, 2), "application/json");
   return chat.id;
 }
 async function _driveSyncConfig(ctx, chatId) {
@@ -7280,7 +7284,7 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     if (isFailed) msg.isError = true;
     if (summary.usage) msg.coworkUsage = summary.usage;
   } else {
-    msg = { role: "assistant", text: textOut, id: msgId, modelId: (conv.cowork && conv.cowork.modelGroup) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
+    msg = { role: "assistant", text: textOut, id: msgId, modelId: _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
   _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, environmentId: envId || undefined });
@@ -7363,7 +7367,7 @@ async function _coworkResumeWithTools(conv, summary) {
   let prev = summary.id;
   let done = null;
   for (let leg = 0; leg < 8; leg++) {
-    done = await _coworkPostTurn({ input: input, previousInteractionId: prev, environmentId: envRef.v, browserSessionId: (conv.cowork && conv.cowork.browserSessionId) || null, model: (conv.cowork && conv.cowork.modelGroup) || "auto", configTexts: configTexts, callbacks: callbacks });
+    done = await _coworkPostTurn({ input: input, previousInteractionId: prev, environmentId: envRef.v, browserSessionId: (conv.cowork && conv.cowork.browserSessionId) || null, model: _coworkModelOf(conv) || "auto", configTexts: configTexts, callbacks: callbacks });
     if (done && done.environmentId) envRef.v = done.environmentId;
     if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length) {
       input = { mode: "function_results", functionResults: await runCalls(done.pendingCalls) };
@@ -9796,12 +9800,6 @@ function appendStoredAIMessage(m) {
   if (m.fileEdit && m.fileEdit.ok) renderFileEditBadge(div, m.fileEdit);
   div.querySelector(".message-body").appendChild(buildMessageActionsEl(m.id || genId()));
   if (Array.isArray(m.coworkFiles) && m.coworkFiles.length) _appendCoworkFilesToBubble(div, state.convId || "", m.coworkFiles);
-  if (m.coworkUsage && (m.coworkUsage.total_tokens || m.coworkUsage.totalTokens)) {
-    const _cu = document.createElement("div");
-    _cu.className = "cowork-usage";
-    _cu.textContent = "Cowork · " + (m.modelName || "EmeraldCore") + " · " + Number(m.coworkUsage.total_tokens || m.coworkUsage.totalTokens).toLocaleString() + " tokens";
-    div.querySelector(".message-body").appendChild(_cu);
-  }
   if (m.coworkIncomplete) {
     const _cb = document.createElement("button");
     _cb.className = "cowork-continue-btn";
