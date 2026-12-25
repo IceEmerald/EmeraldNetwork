@@ -1803,6 +1803,60 @@ body.light-mode .chat-input-box.input-busy .input-container {
     background: rgba(139, 92, 246, 0.24);
 }
 
+.steer-queue {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px 8px;
+}
+
+.steer-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 6px 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    background: rgba(139, 92, 246, 0.1);
+    color: rgb(220, 208, 250);
+    font-size: 0.78rem;
+    font-family: "DM Sans", sans-serif;
+}
+
+.steer-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 320px;
+}
+
+.steer-chip button {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 3px;
+    font-family: inherit;
+}
+
+.steer-hint {
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.45);
+    font-family: "DM Sans", sans-serif;
+}
+
+body.light-mode .steer-chip {
+    color: rgb(76, 29, 149);
+}
+
+body.light-mode .steer-hint {
+    color: rgba(0, 0, 0, 0.5);
+}
+
 .file-preview-panel.cowork-panel.open {
     width: var(--cowork-panel-w, 480px);
     min-width: 300px;

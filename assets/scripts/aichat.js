@@ -2700,7 +2700,7 @@ function renderRecents() {
     <div class="history-item${state.convId === c.id ? " active" : ""}"
          data-conv-id="${escapeHtmlAttr(c.id)}">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-      <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>${_coworkRunningId(c) ? '<span class="cowork-running-dot history-cowork-spin" title="Cowork is working"></span>' : ""}
+      <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>
     </div>`;
   const sidebarHtml = groups.map((g) =>
     `<div class="sidebar-time-group">${g.label}</div>` + g.items.map(itemHTML).join("")
@@ -2763,6 +2763,7 @@ async function loadConversation(id, opts) {
   }
   _syncInputBusyUi();
   _refreshCoworkChrome();
+  _drainSteerQueue(id, false);
   if (_isCoworkConv(conv) && _coworkRunningId(conv)) setTimeout(() => _coworkCheckRunning(conv), 80);
   });
 }
@@ -4165,11 +4166,12 @@ function _syncInputBusyUi() {
   const ta = $("chatInput");
   if (!box || !ta) return;
   const runningConv = _activeCoworkRunningConv();
-  const coworkBusy = !!runningConv && !(state.isStreaming && state.streamConvId === runningConv.id);
-  const busy = (state.isStreaming && !_activeStreamTargetsView(state.streamConvId)) || coworkBusy;
+  const viewingRunning = !!runningConv && state.convId === runningConv.id;
+  const busy = (state.isStreaming && !_activeStreamTargetsView(state.streamConvId)) || (!!runningConv && !viewingRunning);
   box.classList.toggle("input-busy", busy);
   let ph = "Ask anything...";
-  if (busy) ph = (runningConv && state.convId === runningConv.id) ? "Cowork is still working…" : "Still answering...";
+  if (busy) ph = "Still answering...";
+  else if (viewingRunning) ph = "Message Cowork while it works…";
   else {
     const viewingCowork = state.convId ? _isCoworkConv(getConv(state.convId)) : !!state.isCowork;
     if (viewingCowork) ph = "Give Cowork a task…";
@@ -4177,7 +4179,10 @@ function _syncInputBusyUi() {
   if (ta.placeholder !== ph) ta.placeholder = ph;
   ta.readOnly = busy;
   const gotoBtn = $("gotoAnswerBtn");
-  if (gotoBtn) gotoBtn.style.display = busy ? "" : "none";
+  if (gotoBtn) {
+    const _viewingTarget = (runningConv && state.convId === runningConv.id) || (state.isStreaming && state.convId === state.streamConvId);
+    gotoBtn.style.display = (busy && !_viewingTarget) ? "" : "none";
+  }
 }
 
 function gotoStreamingChat() {
@@ -4231,6 +4236,17 @@ async function handleSend(opts) {
   const _silent = !!(opts && opts.silent);
   if (state.isStreaming) {
     if (_silent) showToast(`${_aiSvgWarn} Please wait — the AI is still responding.`);
+    else {
+      await _attachQueue;
+      const _ta = $("chatInput");
+      const _qText = _ta ? _ta.value.trim() : "";
+      const _qFiles = [...state.attachments];
+      if (_qText || _qFiles.length) {
+        if (_ta) { _ta.value = ""; _ta.style.height = "auto"; }
+        clearAttachments();
+        _queueSteerMessage(_qText, _qFiles);
+      }
+    }
     return;
   }
   _autoScrollSticky = true;
@@ -4249,7 +4265,14 @@ async function handleSend(opts) {
   if (_isCoworkSend) {
     _ensureCoworkSelection();
     if (_existingConvForSend && _coworkRunningId(_existingConvForSend) && state.streamConvId !== _existingConvForSend.id) {
-      showToast(_aiSvgWarn + " Cowork is still working on the previous task — open that chat and check its status first.", "error");
+      if (!_silent) {
+        _queueSteerMessage(text, files);
+        textarea.value = "";
+        textarea.style.height = "auto";
+        clearAttachments();
+      } else {
+        showToast(_aiSvgWarn + " Cowork is still working on the previous task.", "error");
+      }
       return;
     }
   }
@@ -4886,6 +4909,7 @@ async function handleSend(opts) {
   if (_isCoworkSend) _refreshCoworkChrome();
   _syncInputBusyUi();
   scrollToBottom();
+  try { _drainSteerQueue(conv ? conv.id : null, !conv && state.isTemp); } catch (_) {}
 }
 const HISTORY_MAX_MSGS = 30;
 const HISTORY_FULL_TAIL = 6;
@@ -6478,6 +6502,61 @@ function _refreshCoworkWelcomeCards(on) {
     }
   });
 }
+/* ---- Steering queue: type + send while answering; auto-sends when the current turn finishes ---- */
+function _queueSteerMessage(text, files) {
+  if (!state._steerQueue) state._steerQueue = [];
+  state._steerQueue.push({ text: String(text || ""), files: Array.isArray(files) ? files : [], convId: state.convId || null, temp: !!state.isTemp });
+  _renderSteerQueue();
+}
+function _renderSteerQueue() {
+  const bar = $("steerQueue");
+  if (!bar) return;
+  const q = state._steerQueue || [];
+  bar.innerHTML = "";
+  bar.style.display = q.length ? "" : "none";
+  q.forEach((item, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "steer-chip";
+    const label = document.createElement("span");
+    label.textContent = (item.files && item.files.length ? "📎 " : "") + String(item.text || "").slice(0, 90);
+    label.title = item.text || "";
+    const x = document.createElement("button");
+    x.type = "button";
+    x.textContent = "×";
+    x.title = "Remove queued steering message";
+    x.addEventListener("click", () => { state._steerQueue.splice(idx, 1); _renderSteerQueue(); });
+    chip.appendChild(label);
+    chip.appendChild(x);
+    bar.appendChild(chip);
+  });
+  if (q.length) {
+    const hint = document.createElement("span");
+    hint.className = "steer-hint";
+    hint.textContent = "Steering — sends when the answer finishes";
+    bar.appendChild(hint);
+  }
+}
+async function _drainSteerQueue(forConvId, forTemp) {
+  if (state._steerDraining || !state._steerQueue || !state._steerQueue.length) return;
+  state._steerDraining = true;
+  try {
+    while (state._steerQueue.length) {
+      if (state.isStreaming) break;
+      const item = state._steerQueue[0];
+      if (!!forTemp !== !!item.temp) break;
+      if (!item.temp && item.convId !== forConvId) break;
+      if (item.temp && !state.isTemp) break;
+      const c = item.convId ? getConv(item.convId) : null;
+      if (c && _coworkRunningId(c)) break;
+      state._steerQueue.shift();
+      _renderSteerQueue();
+      const ta = $("chatInput");
+      if (ta) { ta.value = item.text || ""; ta.style.height = "auto"; }
+      state.attachments = Array.isArray(item.files) ? item.files : [];
+      await handleSend();
+    }
+  } finally { state._steerDraining = false; }
+}
 function toggleCoworkChat() {
   if (state.isStreaming) { showToast(_aiSvgWarn + " Please wait — the AI is still responding.", "error"); return; }
   if (!_coworkEnabled) { showToast(_aiSvgWarn + " Cowork is not available right now.", "error"); return; }
@@ -7347,25 +7426,9 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   try { updateLastMsgActions(); } catch (_) {}
   try { _syncInputBusyUi(); } catch (_) {}
   try { renderSidebar(); } catch (_) {}
-}
-function _coworkShowStillWorking(conv) {
-  if (state.convId !== conv.id) return;
-  if (document.querySelector(".cowork-still-working")) return;
-  const area = $("messagesArea");
-  if (!area) return;
-  const div = document.createElement("div");
-  div.className = "message cowork-still-working";
-  div.innerHTML = '<div class="message-avatar ai"><img src="/assets/images/favicon.webp" alt="EmeraldBot"></div><div class="message-body"><div class="message-sender">EmeraldBot</div><div class="message-text md-content">Cowork is still working in its workspace…</div></div>';
-  const btn = document.createElement("button");
-  btn.className = "cowork-continue-btn";
-  btn.textContent = "Check status";
-  btn.addEventListener("click", () => _coworkCheckRunning(conv));
-  div.querySelector(".message-body").appendChild(btn);
-  const typing = $("typingIndicator");
-  if (typing) area.insertBefore(div, typing); else area.appendChild(div);
+  try { _drainSteerQueue(conv.id, false); } catch (_) {}
 }
 async function _coworkResumeWithTools(conv, summary) {
-  _coworkShowStillWorking(conv);
   let driveCtx = null;
   let chatId = conv.cowork && conv.cowork.driveFolderId;
   try { driveCtx = await _driveOpenCtx(); chatId = await _driveCtxEnsureChatFolder(driveCtx, conv); } catch (_) {}
@@ -7386,6 +7449,13 @@ async function _coworkResumeWithTools(conv, summary) {
   };
   let bubble = null;
   let textEl = null;
+  if (state.convId === conv.id) {
+    try {
+      bubble = appendAIMessageDOM("", (conv.cowork && conv.cowork.runningMsgId) || genId(), true);
+      textEl = bubble.querySelector(".message-text");
+      if (textEl) textEl.innerHTML = '<span class="stream-cursor" aria-hidden="true"></span>';
+    } catch (_) {}
+  }
   let fullText = "";
   const callbacks = {
     onText: (chunk) => {
@@ -7422,7 +7492,7 @@ function _coworkTryResumeStream(conv) {
   if (_coworkResuming.has(conv.id)) return;
   const runningMsgId = conv.cowork && conv.cowork.runningMsgId;
   const existing = (conv.messages || []).find((m) => m.id === runningMsgId);
-  if (existing && existing.text && String(existing.text).trim()) return;
+  const existingText = existing && existing.text ? String(existing.text) : "";
   _coworkResuming.add(conv.id);
   (async () => {
     try {
@@ -7430,18 +7500,39 @@ function _coworkTryResumeStream(conv) {
       if (!res.ok) throw await _coworkJsonError(res);
       let bubble = null;
       let textEl = null;
-      let fullText = "";
+      let resumed = "";
+      let swapped = !existingText;
+      let fullText = existingText;
+      const ensureBubble = () => {
+        if (bubble) return bubble;
+        if (state.convId !== conv.id) return null;
+        let el = null;
+        try { el = document.querySelector('.message[data-msg-id="' + (window.CSS && CSS.escape ? CSS.escape(runningMsgId || "") : (runningMsgId || "")) + '"]'); } catch (_) {}
+        if (el) bubble = el;
+        else {
+          try { bubble = appendAIMessageDOM("", runningMsgId || genId(), true); } catch (_) { return null; }
+        }
+        textEl = bubble.querySelector(".message-text");
+        const w = document.querySelector(".cowork-still-working");
+        if (w) w.remove();
+        try { _hideTypingIndicator(); } catch (_) {}
+        if (textEl && !textEl.innerHTML.trim()) textEl.innerHTML = existingText ? renderMarkdown(existingText) + '<span class="stream-cursor" aria-hidden="true"></span>' : '<span class="stream-cursor" aria-hidden="true"></span>';
+        return bubble;
+      };
+      if (state.convId === conv.id) ensureBubble();
       const done = await _coworkConsumeSse(res, {
         onText: (chunk) => {
-          fullText += chunk;
-          if (state.convId !== conv.id) return;
-          if (!bubble) {
-            bubble = appendAIMessageDOM("", runningMsgId || genId(), true);
-            textEl = bubble.querySelector(".message-text");
-            const w = document.querySelector(".cowork-still-working");
-            if (w) w.remove();
+          resumed += chunk;
+          if (!swapped) {
+            if (existingText && resumed.length >= existingText.length) { swapped = true; fullText = resumed; }
+            else return;
+          } else {
+            fullText = resumed;
           }
-          if (textEl) textEl.innerHTML = renderMarkdown(fullText);
+          if (state.convId !== conv.id) return;
+          if (!ensureBubble()) return;
+          if (textEl) textEl.innerHTML = renderMarkdown(fullText) + '<span class="stream-cursor" aria-hidden="true"></span>';
+          scrollToBottom();
         },
         onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
       });
@@ -7451,6 +7542,11 @@ function _coworkTryResumeStream(conv) {
       } else if (done && done.status === "requires_action") {
         const summary = await _coworkGetInteraction(done.interactionId || _coworkRunningId(conv));
         await _coworkResumeWithTools(conv, summary);
+      } else if (fullText && existing) {
+        existing.text = fullText;
+        existing._partialStream = true;
+        conv.updatedAt = Date.now();
+        upsertConv(conv);
       }
     } catch (e) { console.warn("[cowork] resume stream failed:", e); }
     finally { _coworkResuming.delete(conv.id); try { _syncInputBusyUi(); } catch (_) {} }
@@ -7467,7 +7563,7 @@ async function _coworkCheckRunning(conv) {
     if (summary.status === "completed") await _coworkFinalizeRecovered(conv, summary, false);
     else if (summary.status === "failed" || summary.status === "error") await _coworkFinalizeRecovered(conv, summary, true);
     else if (summary.status === "requires_action" && summary.pendingCalls && summary.pendingCalls.length) await _coworkResumeWithTools(conv, summary);
-    else { _coworkShowStillWorking(conv); _coworkTryResumeStream(conv); }
+    else { _coworkTryResumeStream(conv); }
   } catch (e) { console.warn("[cowork] status check failed:", e); }
   finally {
     _coworkCheckInFlight.delete(conv.id);
