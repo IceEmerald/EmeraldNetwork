@@ -4711,7 +4711,7 @@ async function handleSend(opts) {
     _coworkStatus = _res.status || null;
     _coworkBgRunning = !!_res._coworkAbortedBackground;
     _coworkStopped = !!_res._coworkStopped;
-    if (_coworkStopped && !fullText) fullText = "Stopped.";
+    if (_coworkStopped && !fullText && !_isSteerRestartTarget()) fullText = "Stopped.";
     return _res;
   };
   try {
@@ -4787,7 +4787,7 @@ async function handleSend(opts) {
       aiDiv = _viewingStreamView() ? appendAIMessageDOM("", msgId, true) : _buildAIDOM("", true);
       textEl = aiDiv.querySelector(".message-text");
     }
-    if (!(err.name === "AbortError" && fullText)) {
+    if (!_isSteerRestartTarget() && !(err.name === "AbortError" && fullText)) {
       if (fullText) {
         showToast(`${_aiSvgWarn} The connection dropped \u2014 the partial answer was kept.`, "error");
       } else {
@@ -4801,11 +4801,11 @@ async function handleSend(opts) {
   _markSearchingDoneOnce();
   _markThinkingDoneOnce();
   _markCodeExecDoneOnce();
-  if (!fullText && !aiDiv) {
+  if (!fullText && !aiDiv && !_isSteerRestartTarget()) {
     aiDiv = _viewingStreamView() ? appendAIMessageDOM("", msgId, true) : _buildAIDOM("", true);
     textEl = aiDiv.querySelector(".message-text");
   }
-  if (!fullText && aiDiv && textEl && !textEl.querySelector(".md-error")) {
+  if (!fullText && aiDiv && textEl && !_isSteerRestartTarget() && !textEl.querySelector(".md-error")) {
     textEl.innerHTML = `<span class="md-error">${escapeHtml(aiErrorMessage("generating the response"))}</span>`;
   }
   if (fullText && !aiDiv) {
@@ -4921,7 +4921,7 @@ async function handleSend(opts) {
       aiDiv.dataset.modelName = _usedModelName || "";
     }
     const savedText = memoryAdded ? memMatches.map((m) => m.tag).join(" ") + " " + displayText : displayText;
-    if (conv && !_isSteerRestartTarget()) {
+    if (conv) {
       conv.messages = conv.messages.filter((m) => !(m._partialStream && m.id === msgId));
       conv.messages.push({
         role: "assistant",
@@ -4954,7 +4954,7 @@ async function handleSend(opts) {
       });
       conv.updatedAt = Date.now();
       upsertConv(conv);
-    } else if (!_isSteerRestartTarget()) {
+    } else {
       state.tempHistory.push({ role: "model", parts: [{ text: savedText }] });
 
       if (quizData) state.tempHistory.push({ role: "user", parts: [{ text: "[User started a quiz — no text message]" }] });
@@ -4966,15 +4966,52 @@ async function handleSend(opts) {
     processImageSearchTags(aiDiv, state.convId, msgId);
 
     if (_suggestions.length) insertSuggestionsEl(aiDiv.querySelector(".message-body"), _suggestions);
+  } else if (aiDiv && textEl && _isSteerRestartTarget()) {
+    if (_isCoworkSend) {
+      try { _coworkActivityFinish(_coworkAct.block); } catch (_) {}
+    }
+    const staleErr = textEl.querySelector(".md-error");
+    if (staleErr) staleErr.remove();
+    const _actSnap = _isCoworkSend ? _coworkActivitySnapshot(_coworkAct, _coworkActivityStartedAt, false) : void 0;
+    const _codeExec = (!_isCoworkSend && _codeExecData && (_codeExecData.code || _codeExecData.output))
+      ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output }
+      : void 0;
+    const _hasRetained = !!(_actSnap || _thinkingText || _thinkingBlock || _codeExec || _searchingBlock);
+    if (_hasRetained) {
+      const retainedMsg = {
+        role: "assistant",
+        text: "",
+        id: msgId,
+        modelId: _usedModelId || void 0,
+        modelName: _usedModelName || void 0,
+        thinking: _thinkingText || void 0,
+        thinkingMs: _thinkingMs || void 0,
+        codeExec: _codeExec,
+        codeExecMs: _codeExecMs || void 0,
+        coworkActivity: _actSnap || void 0,
+        _activityOnly: true
+      };
+      if (conv) {
+        conv.messages = (conv.messages || []).filter((m) => !(m._partialStream && m.id === msgId));
+        conv.messages.push(retainedMsg);
+        conv.updatedAt = Date.now();
+        upsertConv(conv);
+      }
+      aiDiv.dataset.modelId = _usedModelId || "";
+      aiDiv.dataset.modelName = _usedModelName || "";
+    } else {
+      try { aiDiv.remove(); } catch (_) {}
+      aiDiv = null;
+      textEl = null;
+    }
   } else if (aiDiv && textEl) {
-
     const errorText = textEl.querySelector(".md-error")?.textContent || "An error occurred.";
     aiDiv.querySelector(".message-body").appendChild(buildMessageActionsEl(msgId));
-    if (conv && !_isSteerRestartTarget()) {
+    if (conv) {
       conv.messages.push({ role: "assistant", text: errorText, id: msgId, isError: true });
       conv.updatedAt = Date.now();
       upsertConv(conv);
-    } else if (!_isSteerRestartTarget()) {
+    } else {
       state.tempHistory.push({ role: "model", parts: [{ text: errorText }] });
     }
   }
@@ -4999,8 +5036,6 @@ async function handleSend(opts) {
     const _ritem = state._steerRestartItem;
     state._steerRestartItem = null;
     state._steerRestartFor = null;
-    if (aiDiv) { try { aiDiv.remove(); } catch (_) {} }
-    if (conv) { conv.messages = conv.messages.filter((m) => m.id !== msgId); upsertConv(conv); }
     handleSend({ silent: true, silentText: _ritem.mergedText, recordText: _ritem.text, msgId: _ritem.msgId, steerShown: true, files: _ritem.files });
   } else {
     state._steerLastMerged = null;
@@ -5011,8 +5046,8 @@ const HISTORY_FULL_TAIL = 6;
 const HISTORY_MAX_CHARS = 1200;
 function buildHistory(conv) {
   if (conv) {
-    const allMsgs = conv.messages;
-    const msgs = allMsgs.slice(-HISTORY_MAX_MSGS).map((m, idx, arr) => {
+    const allMsgs = conv.messages.slice(-HISTORY_MAX_MSGS).filter((m) => !m._activityOnly);
+    const msgs = allMsgs.map((m, idx, arr) => {
       let text = m.text || "";
       text = text.replace(/<quiz(?:\s[^>]*)?>[\s\S]*?<\/quiz\s*>/gi, "[A quiz was provided here]");
       text = text.replace(/<es-app(?:\s[^>]*)?>[\s\S]*?<\/es-app\s*>/gi, "[Content was offered for import to EmeraldSuite]");
@@ -6663,12 +6698,26 @@ function _steerFromHandleSend(text, files) {
     const oldMsgId = conv.cowork && conv.cowork.runningMsgId;
     const completedId = conv.cowork && conv.cowork.completedInteractionId;
     if (oldMsgId) {
+      const existing = (conv.messages || []).find((m) => m.id === oldMsgId);
+      if (existing) {
+        delete existing._partialStream;
+        if (existing.coworkActivity && existing.coworkActivity.live) {
+          let dur = Number(existing.coworkActivity.durationMs) || 0;
+          if (!dur && conv.cowork && conv.cowork.runningStartedAt) dur = Math.max(0, Date.now() - conv.cowork.runningStartedAt);
+          existing.coworkActivity = Object.assign({}, existing.coworkActivity, { live: false, durationMs: dur });
+        }
+      }
       try {
         document.querySelectorAll(".message[data-msg-id]").forEach((el) => {
-          if (el.dataset.msgId === oldMsgId) el.remove();
+          if (el.dataset.msgId !== oldMsgId) return;
+          const block = el.querySelector(".cowork-activity");
+          if (!block) return;
+          if (!block.dataset.startedAt) block.dataset.startedAt = String(Date.now() - (Number(block.dataset.durationMs || (existing && existing.coworkActivity && existing.coworkActivity.durationMs) || 0)));
+          if (block.dataset.state !== "done") _coworkActivityFinish(block);
+          if (existing && existing.coworkActivity && !existing.coworkActivity.durationMs) existing.coworkActivity.durationMs = Number(block.dataset.durationMs) || 0;
         });
       } catch (_) {}
-      conv.messages = (conv.messages || []).filter((m) => !(m.id === oldMsgId && m._partialStream));
+      if (existing) { conv.updatedAt = Date.now(); upsertConv(conv); }
     }
     _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: completedId || null });
     try { _coworkCancelInteraction(runningId).catch(() => {}); } catch (_) {}
