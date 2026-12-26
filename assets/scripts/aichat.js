@@ -7523,7 +7523,13 @@ async function _coworkPostTurn(req) {
     throw e;
   }
   if (!res.ok) throw await _coworkJsonError(res);
-  return _coworkConsumeSse(res, req.callbacks || {});
+  const result = await _coworkConsumeSse(res, req.callbacks || {});
+  const modelGroup = _resolveModelGroupId(res.headers.get("X-Model-Used"))
+    || _resolveModelGroupId(result.modelGroup)
+    || _resolveModelGroupId(req.model)
+    || "auto";
+  result.modelGroup = modelGroup;
+  return result;
 }
 async function _coworkFinalizeFiles(opts) {
   const conv = opts.conv;
