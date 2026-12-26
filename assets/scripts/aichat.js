@@ -44,8 +44,59 @@ const MODEL_GROUPS = [
 ];
 
 const MODEL_DEFAULT_ID = "auto";
+// Older chats (and raw backend headers/legacy saved selections) may carry an
+// individual model id or a pre-grouping codename. Map those to the closest
+// user-facing group so labels never degenerate to a bare "EmeraldCore".
+const MODEL_GROUP_ALIASES = Object.freeze({
+  "emeraldcore flash": "emeraldcore-flash",
+  "emeraldcore void": "emeraldcore-void",
+  "emeraldcore pulse": "emeraldcore-pulse",
+  "emeraldcore pro": "emeraldcore-pro",
+  "emeraldcore ultra": "emeraldcore-ultra",
+  "flash": "emeraldcore-flash",
+  "void": "emeraldcore-void",
+  "pulse": "emeraldcore-pulse",
+  "pro": "emeraldcore-pro",
+  "ultra": "emeraldcore-ultra",
+  "gemini-3.5-flash-lite": "emeraldcore-flash",
+  "gemini-3.1-flash-lite": "emeraldcore-flash",
+  "gemini-2.5-flash": "emeraldcore-flash",
+  "gemini-2.5-flash-lite": "emeraldcore-flash",
+  "gemini-3.5-flash": "emeraldcore-pulse",
+  "gemini-3.6-flash": "emeraldcore-pulse",
+  "gemini-3-flash-preview": "emeraldcore-pulse",
+  "gemini-helium": "emeraldcore-pro",
+  "gemini-3.7-flash": "emeraldcore-pro",
+  "gemini-3.8-flash": "emeraldcore-pro",
+  "gemini-4-hydrogen": "emeraldcore-ultra",
+  "qwen/qwen4-35b-a3b-uncensored": "emeraldcore-void",
+  "qwen4-35b-a3b-uncensored": "emeraldcore-void",
+  "cream": "emeraldcore-flash",
+  "starlight": "emeraldcore-flash",
+  "kappa": "emeraldcore-flash",
+  "gold": "emeraldcore-pulse",
+  "diamond": "emeraldcore-pulse",
+  "magnum": "emeraldcore-pro",
+  "gamma": "emeraldcore-pro",
+  "ruby": "emeraldcore-pro",
+  "astra": "emeraldcore-ultra"
+});
+function _resolveModelGroupId(id) {
+  if (id == null) return null;
+  const raw = String(id).trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower === "auto" || lower === "emeraldcore auto") return "auto";
+  if (MODEL_GROUPS.some((g) => g.id === lower)) return lower;
+  return MODEL_GROUP_ALIASES[lower] || null;
+}
+function _canonicalModelId(id) {
+  return _resolveModelGroupId(id) || id || "";
+}
 function getModelById(id) {
-  return MODEL_GROUPS.find((m) => m.id === id) || null;
+  const groupId = _resolveModelGroupId(id);
+  if (!groupId || groupId === "auto") return null;
+  return MODEL_GROUPS.find((m) => m.id === groupId) || null;
 }
 function getSelectedModelId() {
   const s = loadSettings();
@@ -852,17 +903,41 @@ function showUsedModel() {
   }
 }
 
-// Only ever surface a known group name — never an individual model name,
-// version tag, or raw id (older saved messages may contain legacy values).
+// Only ever surface a known full group name — never an individual model name,
+// version tag, raw id, or a bare "EmeraldCore" (older saved messages and raw
+// backend headers may contain legacy values).
+function _contextModelLabel() {
+  try {
+    const conv = state && state.convId ? getConv(state.convId) : null;
+    if (conv && _isCoworkConv(conv)) {
+      const cid = _resolveModelGroupId(_coworkModelOf(conv));
+      if (cid === "auto") return AUTO_OPTION.name;
+      const cg = cid ? getModelById(cid) : null;
+      if (cg) return cg.name;
+    }
+  } catch (_) {}
+  const sid = getSelectedModelId();
+  if (sid === "auto") return AUTO_OPTION.name;
+  const sg = getModelById(sid);
+  return sg ? sg.name : AUTO_OPTION.name;
+}
 function _safeModelLabel(modelId, modelName) {
-  const byId = modelId ? getModelById(modelId) : null;
+  const gid = _resolveModelGroupId(modelId);
+  if (gid === "auto") return AUTO_OPTION.name;
+  const byId = gid ? getModelById(gid) : null;
   if (byId) return byId.name;
-  if (modelId === "auto") return AUTO_OPTION.name;
   const n = String(modelName || "").trim();
-  if (!n) return modelId ? DISPLAY_MODEL : "";
-  if (n === AUTO_OPTION.name) return n;
-  const match = MODEL_GROUPS.find((g) => g.name === n);
-  return match ? match.name : DISPLAY_MODEL;
+  const lower = n.toLowerCase();
+  if (lower && lower !== "emeraldcore") {
+    if (lower === "auto" || lower === "emeraldcore auto") return AUTO_OPTION.name;
+    const byName = MODEL_GROUPS.find((g) => g.name.toLowerCase() === lower);
+    if (byName) return byName.name;
+    const aliasId = MODEL_GROUP_ALIASES[lower];
+    const aliasGroup = aliasId ? getModelById(aliasId) : null;
+    if (aliasGroup) return aliasGroup.name;
+  }
+  if (!modelId && !n) return "";
+  return _contextModelLabel();
 }
 function renameConvPrompt(id) {
   const conv = getConv(id);
@@ -4765,9 +4840,8 @@ async function handleSend(opts) {
       }
     }
     if (_streamResult.modelId) {
-      _usedModelId = _streamResult.modelId;
-      const _m = getModelById(_usedModelId);
-      _usedModelName = _m ? _m.name : DISPLAY_MODEL;
+      _usedModelId = _canonicalModelId(_streamResult.modelId);
+      _usedModelName = _safeModelLabel(_usedModelId, "");
     }
     while (!_isCoworkSend && (finishReason === "MAX_TOKENS" || finishReason === "STREAM_INTERRUPTED") && continueCount < MAX_CONTINUATIONS && !state.abortCtrl?.signal?.aborted) {
       continueCount++;
@@ -5527,9 +5601,8 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + _streamPreviewHT
       }
     }
     if (_streamResult.modelId) {
-      _usedModelId = _streamResult.modelId;
-      const _m = getModelById(_usedModelId);
-      _usedModelName = _m ? _m.name : DISPLAY_MODEL;
+      _usedModelId = _canonicalModelId(_streamResult.modelId);
+      _usedModelName = _safeModelLabel(_usedModelId, "");
     }
   } catch (err) {
     _hideTypingIndicator();
@@ -6688,7 +6761,12 @@ function _activeCoworkRunningConv() {
   } catch (_) { return null; }
 }
 function _coworkModelSnapshot() { const id = getSelectedModelId(); return id === "emeraldcore-void" ? "auto" : id; }
-function _coworkModelOf(conv) { return conv && conv.cowork ? (conv.cowork.model || conv.cowork.modelGroup || null) : null; }
+function _coworkModelOf(conv) {
+  const raw = conv && conv.cowork ? (conv.cowork.model || conv.cowork.modelGroup || null) : null;
+  if (!raw) return null;
+  const resolved = typeof _resolveModelGroupId === "function" ? _resolveModelGroupId(raw) : null;
+  return resolved || raw;
+}
 function _coworkInContext() {
   if (state.isCowork) return true;
   const c = state.convId ? getConv(state.convId) : null;
@@ -6712,6 +6790,10 @@ function _coworkPatchConv(conv, patch) {
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) continue;
     if (v === null) delete conv.cowork[k]; else conv.cowork[k] = v;
+  }
+  if (conv.cowork.model && typeof _resolveModelGroupId === "function") {
+    const resolved = _resolveModelGroupId(conv.cowork.model);
+    if (resolved) conv.cowork.model = resolved;
   }
   conv.updatedAt = Date.now();
   upsertConv(conv);
@@ -8145,7 +8227,8 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   let msg = _recExisting;
   if (msg) {
     if (textOut) msg.text = textOut;
-    if (summary.modelGroup) msg.modelId = summary.modelGroup;
+    if (summary.modelGroup) msg.modelId = _canonicalModelId(summary.modelGroup);
+    msg.modelName = _safeModelLabel(msg.modelId || _coworkModelOf(conv) || "auto", msg.modelName || "");
     if (_recActivity) msg.coworkActivity = _recActivity;
     delete msg._partialStream;
     if (files.length) msg.coworkFiles = files;
@@ -8153,7 +8236,8 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     if (isFailed) msg.isError = true;
     if (summary.usage) msg.coworkUsage = summary.usage;
   } else {
-    msg = { role: "assistant", text: textOut, id: msgId, modelId: summary.modelGroup || _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkActivity: _recActivity, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
+    const _msgModelId = _canonicalModelId(summary.modelGroup || _coworkModelOf(conv) || "auto");
+    msg = { role: "assistant", text: textOut, id: msgId, modelId: _msgModelId, modelName: _safeModelLabel(_msgModelId, ""), coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkActivity: _recActivity, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
   const _recoveredAskCards = _askCoworkTakeCards(conv, msgId);
@@ -9579,10 +9663,21 @@ function _modelDropdownItemHTML(opt, selectedId) {
     </div>`;
 }
 
+function _activeModelIdForView() {
+  let id = getSelectedModelId();
+  try {
+    const conv = state.convId ? getConv(state.convId) : null;
+    if (conv && _isCoworkConv(conv)) {
+      const cm = _resolveModelGroupId(_coworkModelOf(conv));
+      if (cm && cm !== "emeraldcore-void") id = cm;
+    }
+  } catch (_) {}
+  return id;
+}
 function renderModelDropdown() {
   const dd = $("modelDropdown");
   if (!dd) return;
-  const selectedId = getSelectedModelId();
+  const selectedId = _activeModelIdForView();
   const options = _coworkModelOptions();
   dd.innerHTML = `<div class="model-dropdown-primary">${options.map((opt) => _modelDropdownItemHTML(opt, selectedId)).join("")}</div>`;
 }
@@ -9621,7 +9716,7 @@ function closeModelModal() {
 function renderModelModal() {
   const body = $("modelModalBody");
   if (!body) return;
-  const selectedId = getSelectedModelId();
+  const selectedId = _activeModelIdForView();
   const options = _coworkModelOptions().map((opt) => _modelDropdownItemHTML(opt, selectedId)).join("");
   body.innerHTML = `<div class="model-modal-list">${options}</div>`;
 }
@@ -9656,18 +9751,12 @@ function selectModel(id, ev) {
 function refreshModelSelectorUI() {
   const nameEl = $("modelSelectorName");
   if (!nameEl) return;
-  let id = getSelectedModelId();
+  const id = _activeModelIdForView();
   let opt = id === "auto" ? AUTO_OPTION : getModelById(id);
-  const _viewConv = state.convId ? getConv(state.convId) : null;
-  if (_viewConv && _isCoworkConv(_viewConv)) {
-    const _cm = _coworkModelOf(_viewConv);
-    if (_cm && _cm !== "emeraldcore-void") { id = _cm; opt = id === "auto" ? AUTO_OPTION : getModelById(id); }
-  }
-  if (opt) {
-    nameEl.textContent = opt.name;
-    nameEl.title = opt.name + (opt.desc ? " \u2014 " + opt.desc : "");
-    try { $("modelSelectorBtn")?.setAttribute("aria-label", "Switch model \u2014 currently " + opt.name); } catch {}
-  }
+  if (!opt) opt = AUTO_OPTION;
+  nameEl.textContent = opt.name;
+  nameEl.title = opt.name + (opt.desc ? " \u2014 " + opt.desc : "");
+  try { $("modelSelectorBtn")?.setAttribute("aria-label", "Switch model \u2014 currently " + opt.name); } catch {}
   const sel = $("modelSelector");
   if (sel && sel.classList.contains("open")) renderModelDropdown();
   const modal = $("modelModal");
@@ -15428,9 +15517,8 @@ async function submitUserMsgEdit(msgId) {
       }
     }
     if (_streamResult.modelId) {
-      _usedModelId = _streamResult.modelId;
-      const _m = getModelById(_usedModelId);
-      _usedModelName = _m ? _m.name : DISPLAY_MODEL;
+      _usedModelId = _canonicalModelId(_streamResult.modelId);
+      _usedModelName = _safeModelLabel(_usedModelId, "");
     }
   } catch (err) {
     if (err?._jailbreakBlocked) {
