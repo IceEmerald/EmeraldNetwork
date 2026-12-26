@@ -4335,8 +4335,6 @@ async function handleSend(opts) {
         textarea.value = "";
         textarea.style.height = "auto";
         clearAttachments();
-      } else {
-        showToast(_aiSvgWarn + " Cowork is still working on the previous task.", "error");
       }
       return;
     }
@@ -4391,6 +4389,12 @@ async function handleSend(opts) {
     state.tempHistory.push({ role: "user", parts: [{ text }] });
   }
   const history = buildHistory(conv);
+  if (_silent && opts && opts.steerShown && text && history.length) {
+    const lastHist = history[history.length - 1];
+    if (lastHist && lastHist.role === "user" && Array.isArray(lastHist.parts) && lastHist.parts.length) {
+      lastHist.parts[0] = { text: text };
+    }
+  }
   const fileParts = _safeBuildFileParts(files);
   if (fileParts.length && history.length && history[history.length - 1]?.parts) {
     history[history.length - 1].parts.push(...fileParts);
@@ -4649,7 +4653,6 @@ async function handleSend(opts) {
     const _onState = (patch) => {
       if (!conv) return;
       const p = Object.assign({}, patch);
-      if (p.runningInteractionId === null && conv.cowork && conv.cowork.runningInteractionId && p.interactionId && conv.cowork.runningInteractionId !== p.interactionId) delete p.runningInteractionId;
       if (p.runningMsgId === undefined && conv.cowork && conv.cowork.runningMsgId == null && p.runningInteractionId !== null) p.runningMsgId = msgId;
       _coworkPatchConv(conv, p);
     };
@@ -6657,14 +6660,23 @@ function _steerFromHandleSend(text, files) {
     state.abortCtrl?.abort();
   } else if (conv && _isCoworkConv(conv) && _coworkRunningId(conv)) {
     const runningId = _coworkRunningId(conv);
+    const oldMsgId = conv.cowork && conv.cowork.runningMsgId;
+    const completedId = conv.cowork && conv.cowork.completedInteractionId;
+    if (oldMsgId) {
+      try {
+        document.querySelectorAll(".message[data-msg-id]").forEach((el) => {
+          if (el.dataset.msgId === oldMsgId) el.remove();
+        });
+      } catch (_) {}
+      conv.messages = (conv.messages || []).filter((m) => !(m.id === oldMsgId && m._partialStream));
+    }
+    _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: completedId || null });
+    try { _coworkCancelInteraction(runningId).catch(() => {}); } catch (_) {}
     const it = item;
     state._steerRestartItem = null;
     state._steerRestartFor = null;
-    (async () => {
-      try { await _coworkCancelInteraction(runningId); } catch (_) {}
-      _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: conv.cowork.completedInteractionId || undefined });
-      await handleSend({ silent: true, silentText: it.mergedText, recordText: it.text, msgId: it.msgId, steerShown: true, files: it.files });
-    })();
+    try { _syncInputBusyUi(); } catch (_) {}
+    handleSend({ silent: true, silentText: it.mergedText, recordText: it.text, msgId: it.msgId, steerShown: true, files: it.files });
   }
   try { _updateSendBtnForSteering(); } catch (_) {}
 }
@@ -6860,6 +6872,12 @@ async function _driveCtxReadText(ctx, chatId, relPath) {
   const dataUrl = await ctx.store.getJSON(_COWORK_DRIVE_CONTENT_PREFIX + r.file.id);
   return dataUrl == null ? null : _coworkDataUrlToText(dataUrl);
 }
+async function _driveCtxReadDataUrl(ctx, chatId, relPath) {
+  const r = await _driveCtxResolvePath(ctx, chatId, relPath);
+  if (!r || r.type !== "file") return null;
+  if (ctx.touchedContents.has(r.file.id)) return ctx.touchedContents.get(r.file.id);
+  return await ctx.store.getJSON(_COWORK_DRIVE_CONTENT_PREFIX + r.file.id);
+}
 async function _driveCtxList(ctx, chatFolderId, relPath) {
   let folderId = chatFolderId;
   const parts = String(relPath || "").replace(/^\/+/, "").split("/").filter(Boolean);
@@ -7003,6 +7021,84 @@ async function _coworkGetInteraction(id) {
   const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(id));
   if (!res.ok) throw await _coworkJsonError(res);
   return res.json();
+}
+async function _coworkHydrateEnvironmentFromDrive(envId, conv, opts) {
+  const out = { uploaded: 0 };
+  if (!envId) return out;
+  opts = opts || {};
+  let ctx = opts.driveCtx || null;
+  if (!ctx) { try { ctx = await _driveOpenCtx(); } catch (_) { ctx = null; } }
+  if (!ctx) return out;
+  let chatId = opts.chatId || (conv && conv.cowork && conv.cowork.driveFolderId) || null;
+  if (!chatId && conv) { try { chatId = await _driveCtxEnsureChatFolder(ctx, conv); } catch (_) { chatId = null; } }
+  if (!chatId) return out;
+  let config = opts.config || null;
+  if (!config) { try { config = await _driveSyncConfig(ctx, chatId); } catch (_) { config = null; } }
+  const seen = new Set();
+  const put = async (rel, blob, mime) => {
+    if (!rel || seen.has(rel)) return;
+    seen.add(rel);
+    try {
+      await _coworkUploadFile(envId, rel, blob, mime || blob.type || "application/octet-stream");
+      out.uploaded++;
+    } catch (e) { console.warn("[cowork] restore upload failed for " + rel, e); }
+  };
+  const putText = async (rel, text) => {
+    if (!text) return;
+    await put(rel, new Blob([String(text)], { type: "text/plain" }), "text/plain");
+  };
+  if (config) {
+    await putText("workspace/.agents/AGENTS.md", config.agentsMd);
+    await putText("workspace/.agents/SOUL.md", config.soulMd);
+    await putText("workspace/.agents/USER.md", config.userMd);
+    for (const sk of (config.skills || []).slice(0, 40)) {
+      if (sk && sk.rel) await putText("workspace/.agents/" + sk.rel, sk.content);
+    }
+  }
+  const walk = async (rel) => {
+    let entries = [];
+    try { entries = await _driveCtxList(ctx, chatId, rel); } catch (_) { return; }
+    for (const e of entries) {
+      if (!e) continue;
+      if (e.type === "folder") { await walk(e.path); continue; }
+      const p = String(e.path || "");
+      if (!p || p === "chat.json" || p === "AGENTS.md" || p === "SOUL.md" || p === "USER.md") continue;
+      let dest = null;
+      if (p.startsWith("outputs/")) dest = "workspace/" + p.slice("outputs/".length);
+      else if (p.startsWith("uploads/")) dest = "workspace/" + p;
+      else if (p.startsWith("skills/")) dest = "workspace/.agents/" + p;
+      if (!dest || seen.has(dest)) continue;
+      if ((e.sizeBytes || 0) > 25 * 1024 * 1024) continue;
+      let dataUrl = null;
+      try { dataUrl = await _driveCtxReadDataUrl(ctx, chatId, p); } catch (_) { dataUrl = null; }
+      if (!dataUrl) continue;
+      let blob = null;
+      try { blob = await _coworkDataUrlToBlob(dataUrl); } catch (_) { blob = null; }
+      if (!blob) continue;
+      await put(dest, blob, e.mimeType || blob.type);
+    }
+  };
+  await walk("");
+  return out;
+}
+const _coworkEnvRecoveries = new Map();
+async function _coworkRecoverEnvironment(conv, opts) {
+  if (!conv || !conv.id) return null;
+  if (_coworkEnvRecoveries.has(conv.id)) return _coworkEnvRecoveries.get(conv.id);
+  const task = (async () => {
+    const envId = await _coworkCreateEnvironment();
+    try { await _coworkHydrateEnvironmentFromDrive(envId, conv, opts); }
+    catch (e) { console.warn("[cowork] environment restore from Drive failed:", e); }
+    const patch = { environmentId: envId, interactionId: null, completedInteractionId: null };
+    if (!(opts && opts.keepRunning)) {
+      Object.assign(patch, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null });
+    }
+    _coworkPatchConv(conv, patch);
+    if (state.convId === conv.id) _coworkDraftEnvId = envId;
+    return envId;
+  })();
+  _coworkEnvRecoveries.set(conv.id, task);
+  try { return await task; } finally { _coworkEnvRecoveries.delete(conv.id); }
 }
 function _coworkDownloadUrl(envId, path, recursive) {
   const params = new URLSearchParams({ env: envId, path: path || "" });
@@ -7184,16 +7280,15 @@ async function _coworkRunTurn(opts) {
     await _driveCtxSave(driveCtx);
   } catch (e) { console.warn("[cowork] Drive setup failed:", e); }
   const uploadedPaths = [];
+  const uploadedEntries = [];
   const inlineAttachments = [];
-  let inlineMode = !envId;
-  if (attachments.length && !envId) {
+  if (!envId) {
     try {
       envId = await _coworkCreateEnvironment();
       known.environmentId = envId;
       _coworkDraftEnvId = envId;
       onState({ environmentId: envId });
-      inlineMode = false;
-    } catch (e) { console.warn("[cowork] environment create failed, using inline attachments:", e); inlineMode = true; }
+    } catch (e) { console.warn("[cowork] environment create failed, continuing with remote environment:", e); }
   }
   const usedNames = new Set();
   for (const file of attachments) {
@@ -7212,6 +7307,7 @@ async function _coworkRunTurn(opts) {
         const isArchive = /\.(zip|tar|gz|tgz)$/i.test(file.name || "");
         await _coworkUploadFile(envId, rel, blob, file.type || blob.type, isArchive);
         uploadedPaths.push(rel);
+        uploadedEntries.push({ file: file, rel: rel });
       } catch (e) {
         console.warn("[cowork] upload failed for " + file.name, e);
         inlineAttachments.push({ name: file.name, mimeType: file.type || "", data: file.data });
@@ -7279,7 +7375,29 @@ async function _coworkRunTurn(opts) {
         known.environmentId = null;
         known.interactionId = null;
         onState({ environmentId: null, interactionId: null });
-        try { callbacks.onNotice && callbacks.onNotice("Cowork workspace expired — starting a fresh one."); } catch (_) {}
+        let restoredEnv = null;
+        try {
+          restoredEnv = await _coworkRecoverEnvironment(conv, { driveCtx: driveCtx, chatId: chatId, config: config, keepRunning: true });
+        } catch (re) { console.warn("[cowork] expired workspace restore failed:", re); }
+        try { callbacks.onNotice && callbacks.onNotice(restoredEnv ? "Cowork workspace expired — restored from Drive." : "Cowork workspace expired — starting a fresh workspace."); } catch (_) {}
+        if (restoredEnv) {
+          known.environmentId = restoredEnv;
+          _coworkDraftEnvId = restoredEnv;
+          onState({ environmentId: restoredEnv, interactionId: null });
+          for (const entry of uploadedEntries) {
+            try {
+              const blob = await _coworkDataUrlToBlob(entry.file.data);
+              const isArchive = /\.(zip|tar|gz|tgz)$/i.test(entry.file.name || "");
+              await _coworkUploadFile(restoredEnv, entry.rel, blob, entry.file.type || blob.type, isArchive);
+            } catch (e) { console.warn("[cowork] re-upload after workspace restore failed for " + entry.rel, e); }
+          }
+          before = new Map();
+          try {
+            const lst = await _coworkListFiles(restoredEnv, "workspace", true);
+            lst.forEach((f) => before.set(f.path, (f.sizeBytes || 0) + ":" + (f.modified || "")));
+          } catch (_) {}
+          onState({ runningBeforePaths: Object.fromEntries(Array.from(before.entries()).slice(0, 500)) });
+        }
         if (input.mode === "function_results") {
           input = { mode: "message", text: "Continue the previous task. (The workspace was restarted. Previous tool results: " + JSON.stringify(input.functionResults).slice(0, 4000) + ")", images: [], inlineAttachments: [] };
         }
@@ -7894,7 +8012,15 @@ async function _coworkInlineFileClick(ev, convId, rawPath) {
   const envId = conv.cowork && conv.cowork.environmentId;
   if (envId) {
     try {
-      const list = await _coworkListFiles(envId, "workspace", true);
+      let list = null;
+      try { list = await _coworkListFiles(envId, "workspace", true); }
+      catch (e) {
+        if (e && e._code === "cowork_env_expired") {
+          const newEnv = await _coworkRecoverEnvironment(conv).catch(() => null);
+          if (newEnv) list = await _coworkListFiles(newEnv, "workspace", true).catch(() => []);
+        }
+        if (!list) list = [];
+      }
       let match = list.find((f) => f.path === p || f.path === p.replace(/\/+$/, ""));
       if (!match) {
         const base = p.replace(/\/+$/, "").split("/").pop();
@@ -8429,8 +8555,17 @@ async function _coworkPreviewPath(convId, path, name, mimeType) {
   panel.classList.add("open");
   panel.classList.remove("closing");
   try {
-    const res = await fetch(_coworkDownloadUrl(envId, path, false));
-    if (!res.ok) throw await _coworkJsonError(res);
+    let res = await fetch(_coworkDownloadUrl(envId, path, false));
+    if (!res.ok) {
+      let err = await _coworkJsonError(res);
+      if (err && err._code === "cowork_env_expired") {
+        const newEnv = await _coworkRecoverEnvironment(conv);
+        res = await fetch(_coworkDownloadUrl(newEnv, path, false));
+        if (!res.ok) err = await _coworkJsonError(res);
+        else err = null;
+      }
+      if (err) throw err;
+    }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     body.innerHTML = "";
@@ -8640,13 +8775,22 @@ async function refreshCoworkWorkspace(manual) {
   const reqId = ++_coworkWsReqId;
   _coworkWsPending = { envId, id: reqId };
   try {
-    const files = await _coworkListFiles(envId, "workspace", true);
+    let activeEnv = envId;
+    let files = null;
+    try {
+      files = await _coworkListFiles(activeEnv, "workspace", true);
+    } catch (err) {
+      if (!(err && err._code === "cowork_env_expired")) throw err;
+      if (!cached) _coworkSetWorkspaceSubtitle("Restoring workspace\u2026");
+      activeEnv = await _coworkRecoverEnvironment(conv);
+      files = await _coworkListFiles(activeEnv, "workspace", true);
+    }
     if (!_coworkWsPending || _coworkWsPending.id !== reqId) return;
     _coworkWsPending = null;
     const curr = state.convId ? getConv(state.convId) : null;
     const currEnv = curr && curr.cowork && curr.cowork.environmentId;
-    if (!curr || currEnv !== envId) return;
-    _coworkWsCache = { envId, files: Array.isArray(files) ? files : [] };
+    if (!curr || currEnv !== activeEnv) return;
+    _coworkWsCache = { envId: activeEnv, files: Array.isArray(files) ? files : [] };
     _coworkRenderWorkspaceFiles(curr.id, _coworkWsCache.files);
   } catch (e) {
     if (!_coworkWsPending || _coworkWsPending.id !== reqId) return;
