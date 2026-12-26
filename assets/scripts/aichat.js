@@ -2789,6 +2789,16 @@ function updateTopbarTitle(title) {
 function renderSidebar() {
   renderRecents();
 }
+function historyItemIconHTML(conv) {
+  const svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  if (_isCoworkConv(conv)) {
+    return svg + '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>';
+  }
+  if (conv && conv.live) {
+    return svg + '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><path d="M12 19v3"></path></svg>';
+  }
+  return svg + '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
+}
 function _categorizeByTime(convs) {
   const now = new Date();
   const today    = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -2828,7 +2838,7 @@ function renderRecents() {
   const itemHTML = (c) => `
     <div class="history-item${state.convId === c.id ? " active" : ""}"
          data-conv-id="${escapeHtmlAttr(c.id)}">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      ${historyItemIconHTML(c)}
       <span class="history-item-text">${escapeHtml(c.title || "Untitled")}</span>
     </div>`;
   const sidebarHtml = groups.map((g) =>
