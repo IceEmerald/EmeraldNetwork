@@ -4656,9 +4656,13 @@ async function handleSend(opts) {
       if (p.runningMsgId === undefined && conv.cowork && conv.cowork.runningMsgId == null && p.runningInteractionId !== null) p.runningMsgId = msgId;
       _coworkPatchConv(conv, p);
     };
-    _onState({ runningMsgId: msgId, runningStartedAt: Date.now(), model: _group });
+    const _staleRunning = conv && conv.cowork && conv.cowork.runningInteractionId;
+    if (_staleRunning) { try { _coworkCancelInteraction(_staleRunning).catch(() => {}); } catch (_) {} }
+    _onState({ runningInteractionId: null, runningBeforePaths: null, runningMsgId: msgId, runningStartedAt: Date.now(), model: _group });
     _coworkActivityStartedAt = Date.now();
-    const _res = await _coworkRunTurn({
+    let _res;
+    try {
+    _res = await _coworkRunTurn({
       conv: conv,
       text: text,
       files: files,
@@ -4706,6 +4710,15 @@ async function handleSend(opts) {
         onNotice: (m) => { try { showToast(_aiSvgInfo + " " + m); } catch (_) {} },
       },
     });
+    } catch (err) {
+      if (conv) {
+        const _completedId = (conv.cowork && conv.cowork.completedInteractionId) || null;
+        const _runningId = conv.cowork && conv.cowork.runningInteractionId;
+        if (_runningId && _runningId !== _completedId) { try { _coworkCancelInteraction(_runningId).catch(() => {}); } catch (_) {} }
+        _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: _completedId });
+      }
+      throw err;
+    }
     _coworkFiles = _res.coworkFiles || null;
     _coworkUsage = _res.usage || _coworkUsage;
     _coworkStatus = _res.status || null;
@@ -5006,9 +5019,17 @@ async function handleSend(opts) {
     }
   } else if (aiDiv && textEl) {
     const errorText = textEl.querySelector(".md-error")?.textContent || "An error occurred.";
+    if (_isCoworkSend) { try { _coworkActivityFinish(_coworkAct.block); } catch (_) {} }
     aiDiv.querySelector(".message-body").appendChild(buildMessageActionsEl(msgId));
     if (conv) {
-      conv.messages.push({ role: "assistant", text: errorText, id: msgId, isError: true });
+      const _errMsg = { role: "assistant", text: errorText, id: msgId, isError: true };
+      if (_isCoworkSend) {
+        const _aSnap = _coworkActivitySnapshot(_coworkAct, _coworkActivityStartedAt, false);
+        if (_aSnap) _errMsg.coworkActivity = _aSnap;
+        if (_thinkingText) _errMsg.thinking = _thinkingText;
+        if (_thinkingMs) _errMsg.thinkingMs = _thinkingMs;
+      }
+      conv.messages.push(_errMsg);
       conv.updatedAt = Date.now();
       upsertConv(conv);
     } else {
@@ -7066,10 +7087,94 @@ async function _coworkCancelInteraction(id) {
   if (!res.ok) throw await _coworkJsonError(res);
   return res.json().catch(() => ({}));
 }
-async function _coworkGetInteraction(id) {
-  const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(id));
+async function _coworkGetInteraction(id, opts) {
+  const init = opts && opts.signal ? { signal: opts.signal } : undefined;
+  const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(id), init);
   if (!res.ok) throw await _coworkJsonError(res);
   return res.json();
+}
+function _coworkSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) { const e = new Error("Aborted"); e.name = "AbortError"; reject(e); return; }
+    let timer = null;
+    const onAbort = () => { if (timer) clearTimeout(timer); const e = new Error("Aborted"); e.name = "AbortError"; reject(e); };
+    timer = setTimeout(() => { if (signal) signal.removeEventListener("abort", onAbort); resolve(); }, ms);
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+async function _coworkAwaitInteraction(id, opts) {
+  opts = opts || {};
+  const signal = opts.signal;
+  const intervalMs = opts.intervalMs || 2500;
+  const timeoutMs = opts.timeoutMs || 300000;
+  const startedAt = Date.now();
+  let lastErr = null;
+  while (true) {
+    if (signal && signal.aborted) { const e = new Error("Aborted"); e.name = "AbortError"; throw e; }
+    if (opts.shouldStop && opts.shouldStop()) { const e = new Error("Stale"); e.name = "AbortError"; throw e; }
+    let sum = null;
+    try { sum = await _coworkGetInteraction(id, { signal: signal }); lastErr = null; }
+    catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      if (e && e._code === "cowork_env_expired") throw e;
+      lastErr = e;
+    }
+    if (sum) {
+      const st = sum.status ? String(sum.status) : "";
+      if (st === "completed" || st === "incomplete" || st === "failed" || st === "cancelled" || st === "error" || st === "requires_action") return sum;
+    }
+    if (Date.now() - startedAt >= timeoutMs) {
+      const e = new Error("Cowork did not respond in time.");
+      e._code = "upstream_timeout";
+      e._timedOut = true;
+      if (lastErr) e._lastError = lastErr;
+      throw e;
+    }
+    if (typeof opts.onTick === "function") { try { opts.onTick(sum); } catch (_) {} }
+    await _coworkSleep(intervalMs, signal);
+  }
+}
+function _coworkReplaySummaryActivity(summary, cbs) {
+  if (!summary || !cbs) return;
+  const steps = Array.isArray(summary.steps) ? summary.steps : [];
+  for (const s of steps) {
+    if (!s) continue;
+    const type = String(s.type || "");
+    const callId = s.callId || s.call_id || s.id || undefined;
+    try {
+      if (/thought/i.test(type)) {
+        const text = String(s.text || s.output || "");
+        if (text) cbs.onThinking && cbs.onThinking(text);
+      } else if (/code_execution/.test(type) && /call/.test(type)) {
+        cbs.onActivity && cbs.onActivity({ phase: "start", tool: "code_execution", callId: callId, code: s.code || s.text || "", language: s.language || "code", stepType: type });
+      } else if (/code_execution/.test(type) && /result/.test(type)) {
+        cbs.onActivity && cbs.onActivity({ phase: "result", tool: "code_execution", callId: callId, output: s.output || s.text || "", outcome: s.outcome || "", stepType: type });
+      } else if (/function_call/.test(type)) {
+        cbs.onActivity && cbs.onActivity({ phase: "start", tool: "function", name: s.name || "", callId: callId, args: s.arguments, stepType: type });
+      } else if (/function_result/.test(type)) {
+        cbs.onActivity && cbs.onActivity({ phase: "result", tool: "function", name: s.name || "", callId: callId, output: s.text || s.output || "", stepType: type });
+      } else if (/search/i.test(type)) {
+        cbs.onSearchStatus && cbs.onSearchStatus("Searched the web");
+      }
+    } catch (_) {}
+  }
+}
+function _coworkWithTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    const timer = setTimeout(() => {
+      if (finished) return;
+      finished = true;
+      reject(new Error((label || "Tool") + " timed out after " + Math.round(ms / 1000) + "s"));
+    }, ms);
+    Promise.resolve(promise).then((v) => {
+      if (finished) return;
+      finished = true; clearTimeout(timer); resolve(v);
+    }, (e) => {
+      if (finished) return;
+      finished = true; clearTimeout(timer); reject(e);
+    });
+  });
 }
 async function _coworkHydrateEnvironmentFromDrive(envId, conv, opts) {
   const out = { uploaded: 0 };
@@ -7169,7 +7274,7 @@ async function _coworkConsumeSse(res, callbacks) {
   let aborted = false;
   let idleTimer = null;
   let timedOut = false;
-  const resetIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { timedOut = true; try { reader.cancel("cowork idle timeout"); } catch (_) {} }, 300000); };
+  const resetIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { timedOut = true; try { reader.cancel("cowork idle timeout"); } catch (_) {} }, 120000); };
   resetIdle();
   try {
     while (true) {
@@ -7180,7 +7285,6 @@ async function _coworkConsumeSse(res, callbacks) {
         if (e && e.name === "AbortError") { aborted = true; break; }
         throw e;
       }
-      resetIdle();
       if (chunk.done) break;
       buffer += dec.decode(chunk.value, { stream: true });
       const lines = buffer.split("\n");
@@ -7192,6 +7296,7 @@ async function _coworkConsumeSse(res, callbacks) {
         let ev;
         try { ev = JSON.parse(data); } catch (_) { continue; }
         if (ev.format !== "emeraldnetwork.emeraldbot.aichat") continue;
+        resetIdle();
         try {
           if (ev.event === "text" && ev.text) cb.onText && cb.onText(ev.text);
           else if (ev.event === "thinking" && ev.text) cb.onThinking && cb.onThinking(ev.text);
@@ -7215,13 +7320,13 @@ async function _coworkConsumeSse(res, callbacks) {
       }
     }
   } finally { clearTimeout(idleTimer); }
-  if (errorEvent && !done) {
+  if (errorEvent && (!done || done.finishReason === "UPSTREAM_ERROR" || done.status === "failed")) {
     const e = new Error(errorEvent.error || "Cowork agent failed.");
     e._code = errorEvent.code || "upstream_error";
     e._modelError = true;
     throw e;
   }
-  if (aborted || timedOut) return { finishReason: "BACKGROUND_RUNNING", status: "in_progress", interactionId: interactionId, environmentId: environmentId, usage: lastUsage, pendingCalls: [], images: images, _abortedBackground: true };
+  if (aborted || timedOut) return { finishReason: "BACKGROUND_RUNNING", status: "in_progress", interactionId: interactionId, environmentId: environmentId, usage: lastUsage, pendingCalls: [], images: images, _abortedBackground: true, _idleTimedOut: !!(timedOut && !aborted) };
   if (!done) return { finishReason: "STREAM_INTERRUPTED", status: "in_progress", interactionId: interactionId, environmentId: environmentId, usage: lastUsage, pendingCalls: [], images: images };
   return Object.assign({}, done, { usage: done.usage || lastUsage, images: images });
 }
@@ -7318,6 +7423,13 @@ async function _coworkRunTurn(opts) {
     if (patch.runningInteractionId) known.interactionId = patch.runningInteractionId;
     try { callbacks.onState && callbacks.onState(patch); } catch (_) {}
   };
+  const _clearTurnFailure = async () => {
+    const _prev = (conv.cowork && conv.cowork.completedInteractionId) || null;
+    if (known.interactionId && known.interactionId !== _prev) {
+      try { await _coworkCancelInteraction(known.interactionId); } catch (_) {}
+    }
+    onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: _prev, environmentId: known.environmentId || undefined });
+  };
   let driveCtx = null;
   let chatId = (conv.cowork && conv.cowork.driveFolderId) || null;
   let config = { agentsMd: "", soulMd: "", userMd: "", skills: [] };
@@ -7404,9 +7516,22 @@ async function _coworkRunTurn(opts) {
     setEnvId: (v) => { known.environmentId = v; onState({ environmentId: v }); },
   };
   let input = { mode: "message", text: promptText, images: images, inlineAttachments: inlineAttachments };
-  let prevId = (conv.cowork && conv.cowork.completedInteractionId) || (conv.cowork && conv.cowork.runningInteractionId ? null : known.interactionId) || null;
+  const _prevCompleted = (conv.cowork && conv.cowork.completedInteractionId) || null;
+  const _noRunning = !(conv.cowork && (conv.cowork.runningInteractionId || conv.cowork.runningMsgId));
+  const _legacyId = (conv.cowork && conv.cowork.interactionId && conv.cowork.interactionId !== _prevCompleted) ? conv.cowork.interactionId : null;
+  let prevId = _prevCompleted || (_noRunning ? _legacyId : null) || null;
   let done = null;
   let expiredRetried = false;
+  let sessionRetried = false;
+  let streamedText = "";
+  let streamedEvents = 0;
+  const turnCallbacks = Object.assign({}, callbacks, {
+    onState: onState,
+    onText: (chunk) => { if (!chunk) return; streamedText += chunk; try { callbacks.onText && callbacks.onText(chunk); } catch (_) {} },
+    onThinking: (chunk) => { if (!chunk) return; streamedEvents++; try { callbacks.onThinking && callbacks.onThinking(chunk); } catch (_) {} },
+    onSearchStatus: (chunk) => { if (!chunk) return; streamedEvents++; try { callbacks.onSearchStatus && callbacks.onSearchStatus(chunk); } catch (_) {} },
+    onActivity: (payload) => { streamedEvents++; try { callbacks.onActivity && callbacks.onActivity(payload); } catch (_) {} },
+  });
   const MAX_LEGS = 8;
   for (let leg = 0; leg <= MAX_LEGS; leg++) {
     try {
@@ -7416,9 +7541,16 @@ async function _coworkRunTurn(opts) {
         environmentId: known.environmentId || null,
         model: group,
         configTexts: { agentsMd: config.agentsMd, soulMd: config.soulMd, userMd: config.userMd },
-        callbacks: Object.assign({}, callbacks, { onState: onState }),
+        callbacks: turnCallbacks,
       });
     } catch (err) {
+      if (err && err._code === "cowork_session_reset" && !sessionRetried) {
+        sessionRetried = true;
+        prevId = null;
+        known.interactionId = null;
+        onState({ interactionId: null, completedInteractionId: null, runningInteractionId: null });
+        continue;
+      }
       if (err && err._code === "cowork_env_expired" && !expiredRetried) {
         expiredRetried = true;
         known.environmentId = null;
@@ -7453,7 +7585,84 @@ async function _coworkRunTurn(opts) {
         prevId = null;
         continue;
       }
+      await _clearTurnFailure();
       throw err;
+    }
+    const _doneStatus = done && done.status ? String(done.status) : "";
+    const _terminal = _doneStatus === "completed" || _doneStatus === "incomplete" || _doneStatus === "failed" || _doneStatus === "error" || _doneStatus === "cancelled" || _doneStatus === "requires_action";
+    const _interrupted = !!(done && !done._abortedBackground && done.interactionId && !_terminal && (done.finishReason === "STREAM_INTERRUPTED" || !done.finishReason));
+    const _idleTimedOut = !!(done && done._idleTimedOut && done.interactionId && state._coworkStopRequestedFor !== conv.id);
+    if (_interrupted || _idleTimedOut) {
+      const _reconcileId = done.interactionId || known.interactionId;
+      let _sum = null;
+      try {
+        _sum = await _coworkAwaitInteraction(_reconcileId, { signal: state.abortCtrl?.signal, timeoutMs: 300000 });
+      } catch (e) {
+        if (e && e.name === "AbortError") {
+          done = Object.assign({}, done, { _abortedBackground: true, _idleTimedOut: false });
+        } else if (e && e._code === "cowork_env_expired") {
+          await _clearTurnFailure();
+          throw e;
+        } else {
+          if (_reconcileId) { try { await _coworkCancelInteraction(_reconcileId); } catch (_) {} }
+          await _clearTurnFailure();
+          const te = new Error("Cowork did not finish in time.");
+          te._code = "upstream_timeout";
+          te._timedOut = true;
+          te._modelError = true;
+          throw te;
+        }
+      }
+      if (_sum) {
+        if (_sum.environmentId) known.environmentId = _sum.environmentId;
+        if (_sum.id) known.interactionId = _sum.id;
+        if (_sum.status === "failed" || _sum.status === "error") {
+          const em = new Error("Cowork couldn't finish this task." + (_sum.outputText ? " " + String(_sum.outputText).slice(0, 300) : ""));
+          em._code = "cowork_failed";
+          em._modelError = true;
+          await _clearTurnFailure();
+          throw em;
+        }
+        if (_sum.status === "completed" || _sum.status === "incomplete") {
+          if (streamedEvents === 0 && Array.isArray(_sum.steps) && _sum.steps.length) _coworkReplaySummaryActivity(_sum, turnCallbacks);
+          const _finalText = String(_sum.outputText || "");
+          if (_finalText) {
+            if (!streamedText) { if (turnCallbacks.onText) turnCallbacks.onText(_finalText); }
+            else if (_finalText.startsWith(streamedText) && _finalText.length > streamedText.length) { if (turnCallbacks.onText) turnCallbacks.onText(_finalText.slice(streamedText.length)); }
+          }
+          done = {
+            finishReason: _sum.status === "incomplete" ? "MAX_TOKENS" : "STOP",
+            status: _sum.status,
+            interactionId: _sum.id || done.interactionId,
+            environmentId: _sum.environmentId || done.environmentId,
+            usage: _sum.usage || done.usage || null,
+            pendingCalls: [],
+            images: done.images || [],
+            modelGroup: _sum.modelGroup || done.modelGroup || null,
+            _reconciled: true
+          };
+        } else if (_sum.status === "requires_action") {
+          done = Object.assign({}, done, {
+            finishReason: "REQUIRES_ACTION",
+            status: "requires_action",
+            interactionId: _sum.id || done.interactionId,
+            environmentId: _sum.environmentId || done.environmentId,
+            pendingCalls: Array.isArray(_sum.pendingCalls) ? _sum.pendingCalls : [],
+            usage: _sum.usage || done.usage || null,
+            images: [],
+            modelGroup: _sum.modelGroup || done.modelGroup || null
+          });
+        } else if (_sum.status === "cancelled") {
+          done = Object.assign({}, done, {
+            finishReason: "STOPPED",
+            status: "cancelled",
+            interactionId: _sum.id || done.interactionId,
+            environmentId: _sum.environmentId || done.environmentId,
+            pendingCalls: [],
+            images: []
+          });
+        }
+      }
     }
     if (done && done.environmentId) known.environmentId = done.environmentId;
     if (done && done.interactionId) known.interactionId = done.interactionId;
@@ -7482,7 +7691,7 @@ async function _coworkRunTurn(opts) {
       try { await _coworkCancelInteraction(known.interactionId); }
       catch (e) { console.warn("[cowork] cancel interaction failed:", e); }
     }
-    onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: (conv.cowork && conv.cowork.completedInteractionId) || undefined, environmentId: known.environmentId || undefined });
+    onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: (conv.cowork && conv.cowork.completedInteractionId) || null, environmentId: known.environmentId || undefined });
     return { finishReason: "STOPPED", status: "cancelled", interactionId: known.interactionId || null, environmentId: known.environmentId || null, usage: (done && done.usage) || null, coworkFiles: [], groundingMetadata: null, modelId: group, _coworkStopped: true, _coworkAbortedBackground: false };
   }
   const allImages = (done && Array.isArray(done.images)) ? done.images : [];
@@ -7511,8 +7720,17 @@ async function _coworkRunTurn(opts) {
   }
   if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
   const wasAborted = !!(done && done._abortedBackground);
-  if (!wasAborted) onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: known.interactionId || undefined, completedInteractionId: (done && done.interactionId) || undefined, environmentId: known.environmentId || undefined });
-  else onState({ interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
+  const _completedOk = !!done && !!done.interactionId && (done.status === "completed" || done.status === "incomplete");
+  const _prevCompletedId = (conv.cowork && conv.cowork.completedInteractionId) || null;
+  if (!wasAborted) {
+    const _cleanPatch = {
+      runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null,
+      interactionId: _completedOk ? done.interactionId : _prevCompletedId,
+      environmentId: known.environmentId || undefined
+    };
+    if (_completedOk) _cleanPatch.completedInteractionId = done.interactionId;
+    onState(_cleanPatch);
+  } else onState({ interactionId: known.interactionId || undefined, environmentId: known.environmentId || undefined });
   return {
     finishReason: done && done.finishReason === "REQUIRES_ACTION" ? "STOP" : ((done && done.finishReason) || "STOP"),
     status: (done && done.status) || null,
@@ -7523,6 +7741,7 @@ async function _coworkRunTurn(opts) {
     groundingMetadata: null,
     modelId: (done && done.modelGroup) || group,
     _coworkAbortedBackground: wasAborted,
+    _coworkStopped: !!(done && done.status === "cancelled"),
   };
 }
 function _coworkParseSheetContent(content) {
@@ -7740,7 +7959,8 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     try { files = await _coworkFinalizeFiles({ conv: conv, envId: envId, before: beforeMap, extraFiles: [], driveCtx: driveCtx, chatFolderId: chatId }); } catch (_) {}
   }
   if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
-  const textOut = isFailed ? ("Cowork hit an error." + (summary.outputText ? "\n\n" + summary.outputText : "")) : (summary.outputText || "");
+  const _sumStatus = String((summary && summary.status) || "");
+  const textOut = isFailed ? ("Cowork hit an error." + (summary.outputText ? "\n\n" + summary.outputText : "")) : (summary.outputText || (_sumStatus === "cancelled" ? "Stopped." : ""));
   const actSteps = (summary.steps || []).filter((s) => s.text || s.name).slice(-20);
   const codeExec = actSteps.length ? { language: "Cowork activity", code: actSteps.map((s) => (s.type || "") + (s.name ? ":" + s.name : "") + " " + (s.text || "")).join("\n").slice(0, 8000), outcome: "", output: "" } : undefined;
   const _recBuilt = [];
@@ -7818,7 +8038,15 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     msg = { role: "assistant", text: textOut, id: msgId, modelId: summary.modelGroup || _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkActivity: _recActivity, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
-  _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: summary.id || undefined, completedInteractionId: isFailed ? undefined : (summary.id || undefined), environmentId: envId || undefined });
+  const _prevCompletedId = (conv.cowork && conv.cowork.completedInteractionId) || null;
+  const _completedNow = !isFailed && (_sumStatus === "completed" || _sumStatus === "incomplete") && !!summary.id;
+  const _finalPatch = {
+    runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null,
+    interactionId: _completedNow ? summary.id : _prevCompletedId,
+    environmentId: envId || undefined
+  };
+  if (_completedNow) _finalPatch.completedInteractionId = summary.id;
+  _coworkPatchConv(conv, _finalPatch);
   upsertConv(conv);
   if (state.convId === conv.id) {
     const working = document.querySelector(".cowork-still-working");
@@ -7845,6 +8073,13 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   try { renderSidebar(); } catch (_) {}
 }
 async function _coworkResumeWithTools(conv, summary) {
+  const resumeId0 = _coworkRunningId(conv);
+  const resumeMsgId0 = conv && conv.cowork && conv.cowork.runningMsgId;
+  const isStillCurrent = () => {
+    if (resumeId0 && _coworkRunningId(conv) !== resumeId0) return false;
+    if (resumeMsgId0 && conv && conv.cowork && conv.cowork.runningMsgId !== resumeMsgId0) return false;
+    return true;
+  };
   let driveCtx = null;
   let chatId = conv.cowork && conv.cowork.driveFolderId;
   try { driveCtx = await _driveOpenCtx(); chatId = await _driveCtxEnsureChatFolder(driveCtx, conv); } catch (_) {}
@@ -7881,6 +8116,7 @@ async function _coworkResumeWithTools(conv, summary) {
   }
   const act = _coworkNewActivityState(conv.cowork && conv.cowork.runningStartedAt ? Math.max(0, Date.now() - conv.cowork.runningStartedAt) : 0);
   const recordResumeActivity = (fn) => {
+    if (!isStillCurrent()) return;
     if (state.convId !== conv.id) return;
     const host = ensureResumeBubble();
     if (!host) return;
@@ -7891,20 +8127,22 @@ async function _coworkResumeWithTools(conv, summary) {
   const callbacks = {
     onText: (chunk) => {
       fullText += chunk;
-      if (state.convId !== conv.id) return;
+      if (!isStillCurrent() || state.convId !== conv.id) return;
       if (!ensureResumeBubble()) return;
       if (textEl) textEl.innerHTML = renderMarkdown(fullText) + '<span class="stream-cursor" aria-hidden="true"></span>';
     },
     onActivity: (payload) => recordResumeActivity((s, host) => _coworkRecordActivity(s, host, payload)),
     onThinking: (chunk) => recordResumeActivity((s, host) => _coworkRecordThinking(s, host, chunk)),
     onSearchStatus: (chunk) => recordResumeActivity((s, host) => _coworkRecordSearch(s, host, chunk)),
-    onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
+    onState: (p) => { if (!isStillCurrent()) return; try { _coworkPatchConv(conv, p); } catch (_) {} },
   };
   let input = { mode: "function_results", functionResults: await runCalls(summary.pendingCalls || []) };
   let prev = summary.id;
   let done = null;
   for (let leg = 0; leg < 8; leg++) {
+    if (!isStillCurrent()) return;
     done = await _coworkPostTurn({ input: input, previousInteractionId: prev, environmentId: envRef.v, model: _coworkModelOf(conv) || "auto", configTexts: configTexts, callbacks: callbacks });
+    if (!isStillCurrent()) return;
     if (done && done.environmentId) envRef.v = done.environmentId;
     if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length) {
       input = { mode: "function_results", functionResults: await runCalls(done.pendingCalls) };
@@ -7913,20 +8151,42 @@ async function _coworkResumeWithTools(conv, summary) {
     }
     break;
   }
-  const finalSummary = await _coworkGetInteraction((done && done.interactionId) || prev);
+  const postId = (done && done.interactionId) || prev;
+  let finalSummary = null;
+  const _doneSt = done && done.status ? String(done.status) : "";
+  if (!done || done._abortedBackground || !_doneSt || _doneSt === "in_progress") {
+    try { finalSummary = await _coworkAwaitInteraction(postId, { timeoutMs: 300000, shouldStop: () => !isStillCurrent() }); }
+    catch (e) {
+      if (!isStillCurrent()) return;
+      if (e && e._code === "cowork_env_expired") throw e;
+      try { await _coworkCancelInteraction(postId).catch(() => {}); } catch (_) {}
+      finalSummary = { id: postId, status: "failed", outputText: "Cowork took too long and was stopped. Send your message again to try again." };
+    }
+  } else {
+    finalSummary = await _coworkGetInteraction(postId);
+  }
+  if (!isStillCurrent()) return;
+  if (finalSummary && finalSummary.status === "requires_action" && finalSummary.pendingCalls && finalSummary.pendingCalls.length) {
+    await _coworkResumeWithTools(conv, finalSummary);
+    return;
+  }
   if (!finalSummary.outputText && fullText) finalSummary.outputText = fullText;
-  await _coworkFinalizeRecovered(conv, finalSummary, finalSummary.status === "failed");
+  await _coworkFinalizeRecovered(conv, finalSummary, finalSummary.status === "failed" || finalSummary.status === "error");
 }
 function _coworkTryResumeStream(conv) {
   if (_coworkResuming.has(conv.id)) return;
+  const resumeRunningId = _coworkRunningId(conv);
+  if (!resumeRunningId) return;
   const runningMsgId = conv.cowork && conv.cowork.runningMsgId;
   const existing = (conv.messages || []).find((m) => m.id === runningMsgId);
   const existingText = existing && existing.text ? String(existing.text) : "";
+  const isCurrentRun = () => _coworkRunningId(conv) === resumeRunningId && (!runningMsgId || (conv.cowork && conv.cowork.runningMsgId) === runningMsgId);
   _coworkResuming.add(conv.id);
   (async () => {
     try {
-      const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(_coworkRunningId(conv)) + "?stream=true");
+      const res = await fetch(CHAT_WORKER_URL + "/cowork/interactions/" + encodeURIComponent(resumeRunningId) + "?stream=true");
       if (!res.ok) throw await _coworkJsonError(res);
+      if (!isCurrentRun()) return;
       let bubble = null;
       let textEl = null;
       let resumed = "";
@@ -7968,7 +8228,7 @@ function _coworkTryResumeStream(conv) {
         act = _coworkNewActivityState(elapsedBase);
       };
       const recordResumeActivity = (fn) => {
-        if (state.convId !== conv.id) return;
+        if (!isCurrentRun() || state.convId !== conv.id) return;
         const host = ensureBubble();
         if (!host) return;
         resetResumeActivity(host);
@@ -7984,7 +8244,7 @@ function _coworkTryResumeStream(conv) {
           } else {
             fullText = resumed;
           }
-          if (state.convId !== conv.id) return;
+          if (!isCurrentRun() || state.convId !== conv.id) return;
           if (!ensureBubble()) return;
           if (textEl) textEl.innerHTML = renderMarkdown(fullText) + '<span class="stream-cursor" aria-hidden="true"></span>';
           scrollToBottom();
@@ -7992,21 +8252,55 @@ function _coworkTryResumeStream(conv) {
         onActivity: (payload) => recordResumeActivity((s, host) => _coworkRecordActivity(s, host, payload)),
         onThinking: (chunk) => recordResumeActivity((s, host) => _coworkRecordThinking(s, host, chunk)),
         onSearchStatus: (chunk) => recordResumeActivity((s, host) => _coworkRecordSearch(s, host, chunk)),
-        onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
+        onState: (p) => { if (!isCurrentRun()) return; try { _coworkPatchConv(conv, p); } catch (_) {} },
       });
-      if (done && done.status === "completed") {
-        const summary = await _coworkGetInteraction(done.interactionId || _coworkRunningId(conv));
-        await _coworkFinalizeRecovered(conv, summary, false);
-      } else if (done && done.status === "requires_action") {
-        const summary = await _coworkGetInteraction(done.interactionId || _coworkRunningId(conv));
+      if (!isCurrentRun()) return;
+      const runningId = (done && done.interactionId) || resumeRunningId;
+      const doneStatus = done && done.status ? String(done.status) : "";
+      if (doneStatus === "requires_action") {
+        const summary = await _coworkGetInteraction(runningId);
+        if (!isCurrentRun()) return;
         await _coworkResumeWithTools(conv, summary);
+        return;
+      }
+      let finalSummary = null;
+      if (doneStatus === "completed" || doneStatus === "incomplete" || doneStatus === "failed" || doneStatus === "error" || doneStatus === "cancelled") {
+        finalSummary = await _coworkGetInteraction(runningId).catch(() => ({ id: runningId, status: doneStatus, outputText: fullText }));
+      } else if (runningId) {
+        try {
+          finalSummary = await _coworkAwaitInteraction(runningId, { timeoutMs: 300000, shouldStop: () => !isCurrentRun() });
+        } catch (pe) {
+          if (!isCurrentRun()) return;
+          if (pe && pe._code === "cowork_env_expired") throw pe;
+          try { await _coworkCancelInteraction(runningId).catch(() => {}); } catch (_) {}
+          finalSummary = { id: runningId, status: "failed", outputText: "Cowork took too long and was stopped. Send your message again to try again." };
+        }
+      }
+      if (!isCurrentRun()) return;
+      if (finalSummary) {
+        if (finalSummary.status === "requires_action") await _coworkResumeWithTools(conv, finalSummary);
+        else {
+          if (!finalSummary.outputText && fullText) finalSummary.outputText = fullText;
+          await _coworkFinalizeRecovered(conv, finalSummary, finalSummary.status === "failed" || finalSummary.status === "error");
+        }
       } else if (fullText && existing) {
         existing.text = fullText;
         existing._partialStream = true;
         conv.updatedAt = Date.now();
         upsertConv(conv);
       }
-    } catch (e) { console.warn("[cowork] resume stream failed:", e); }
+    } catch (e) {
+      console.warn("[cowork] resume stream failed:", e);
+      if (!isCurrentRun()) return;
+      if (e && e._code === "cowork_env_expired") {
+        try { await _coworkRecoverEnvironment(conv); } catch (_) {
+          _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null });
+        }
+        const oldId = conv.cowork && conv.cowork.runningMsgId;
+        const em = oldId ? (conv.messages || []).find((m) => m.id === oldId) : null;
+        if (em) { delete em._partialStream; em.isError = true; em.text = "Cowork workspace expired — restored from Drive. Please send your message again."; upsertConv(conv); }
+      }
+    }
     finally { _coworkResuming.delete(conv.id); try { _syncInputBusyUi(); } catch (_) {} }
   })();
 }
@@ -8014,15 +8308,42 @@ async function _coworkCheckRunning(conv) {
   if (!conv || !_coworkRunningId(conv)) return;
   if (_coworkCheckInFlight.has(conv.id)) return;
   if (state.isStreaming && state.streamConvId === conv.id) return;
+  const checkedId = _coworkRunningId(conv);
   _coworkCheckInFlight.add(conv.id);
   try {
-    const summary = await _coworkGetInteraction(_coworkRunningId(conv));
+    const summary = await _coworkGetInteraction(checkedId);
+    if (_coworkRunningId(conv) !== checkedId) return;
     if (summary.environmentId || summary.id) _coworkPatchConv(conv, { environmentId: summary.environmentId || undefined, interactionId: summary.id || undefined });
-    if (summary.status === "completed") await _coworkFinalizeRecovered(conv, summary, false);
-    else if (summary.status === "failed" || summary.status === "error") await _coworkFinalizeRecovered(conv, summary, true);
-    else if (summary.status === "requires_action" && summary.pendingCalls && summary.pendingCalls.length) await _coworkResumeWithTools(conv, summary);
+    const st = summary && summary.status ? String(summary.status) : "";
+    if (st === "completed" || st === "incomplete") await _coworkFinalizeRecovered(conv, summary, false);
+    else if (st === "failed" || st === "error") await _coworkFinalizeRecovered(conv, summary, true);
+    else if (st === "cancelled") await _coworkFinalizeRecovered(conv, summary, false);
+    else if (st === "requires_action" && summary.pendingCalls && summary.pendingCalls.length) await _coworkResumeWithTools(conv, summary);
     else { _coworkTryResumeStream(conv); }
-  } catch (e) { console.warn("[cowork] status check failed:", e); }
+  } catch (e) {
+    console.warn("[cowork] status check failed:", e);
+    if (_coworkRunningId(conv) !== checkedId) return;
+    if (e && e._code === "cowork_env_expired") {
+      const oldMsgId = conv.cowork && conv.cowork.runningMsgId;
+      try { await _coworkRecoverEnvironment(conv); } catch (_) {
+        _coworkPatchConv(conv, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null });
+      }
+      const em = oldMsgId ? (conv.messages || []).find((m) => m.id === oldMsgId) : null;
+      if (em) { delete em._partialStream; em.isError = true; em.text = em.text || "Cowork workspace expired — restored from Drive. Please send your message again."; conv.updatedAt = Date.now(); upsertConv(conv); }
+      if (state.convId === conv.id) {
+        try { showToast(_aiSvgInfo + " Cowork workspace expired — restored from Drive."); } catch (_) {}
+        try {
+          const el = oldMsgId ? document.querySelector('.message[data-msg-id="' + (window.CSS && CSS.escape ? CSS.escape(oldMsgId) : oldMsgId) + '"]') : null;
+          if (el) {
+            const blk = el.querySelector(".cowork-activity");
+            if (blk) _coworkActivityFinish(blk);
+            const t = el.querySelector(".message-text");
+            if (t) t.innerHTML = '<span class="md-error">' + escapeHtml(em && em.text || "Cowork workspace expired — restored from Drive. Please send your message again.") + "</span>";
+          }
+        } catch (_) {}
+      }
+    }
+  }
   finally {
     _coworkCheckInFlight.delete(conv.id);
     try { _syncInputBusyUi(); } catch (_) {}
@@ -9314,6 +9635,8 @@ function aiChatErrorText(err, action) {
   if (code === "cowork_env_expired") return "This Cowork workspace has expired. Send your message again to start a fresh workspace.";
   if (code === "cowork_env_create_failed") return "Couldn\u2019t create a Cowork workspace right now. Please try again in a moment.";
   if (code === "cowork_unreachable") return "Couldn\u2019t reach the Cowork agent. Please try again in a moment.";
+  if (code === "cowork_session_reset") return "The Cowork session was reset. Please send your message again.";
+  if (code === "cowork_failed") return "Cowork hit an error while running this task. Please try again.";
   if (code === "cowork_disabled") return "Cowork is not available right now.";
   if (code === "unknown") return aiErrorMessage(action);
 
