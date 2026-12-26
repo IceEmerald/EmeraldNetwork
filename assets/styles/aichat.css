@@ -2391,11 +2391,6 @@ body.light-mode .cowork-inline-file {
     color: rgb(255, 255, 255);
 }
 
-.cowork-ws-act.is-danger:hover {
-    background: rgba(248, 113, 113, 0.16);
-    color: rgb(252, 165, 165);
-}
-
 .cowork-ws-row.cowork-ws-depth-1 { padding-left: 30px; }
 .cowork-ws-row.cowork-ws-depth-2 { padding-left: 46px; }
 .cowork-ws-row.cowork-ws-depth-3 { padding-left: 62px; }
@@ -2593,11 +2588,6 @@ body.light-mode .cowork-ws-act {
 body.light-mode .cowork-ws-act:hover {
     background: rgba(0, 0, 0, 0.08);
     color: rgb(20, 20, 20);
-}
-
-body.light-mode .cowork-ws-act.is-danger:hover {
-    background: rgba(220, 38, 38, 0.1);
-    color: #b91c1c;
 }
 
 body.light-mode .cowork-ws-empty-icon {

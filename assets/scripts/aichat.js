@@ -948,6 +948,30 @@ function closeModal(id) {
     el.classList.remove("closing");
   }, 230);
 }
+function _normalizeMarkdownHref(rawHref) {
+  let href = String(rawHref ?? "").trim();
+  if (/^(?:file|sandbox):/i.test(href)) {
+    href = href.replace(/^(?:file|sandbox):\/\/(?:localhost)?/i, "").replace(/^(?:file|sandbox):/i, "");
+    if (!href.startsWith("/")) href = "/" + href;
+  }
+  return href;
+}
+function _workspacePathFromMarkdownHref(rawHref) {
+  let href = String(rawHref ?? "").trim();
+  if (!href) return "";
+  const scheme = href.match(/^([a-z][a-z0-9+.-]*):/i);
+  if (scheme) {
+    if (!/^(?:file|sandbox)$/i.test(scheme[1])) return "";
+    href = href.replace(/^(?:file|sandbox):\/\/(?:localhost)?/i, "").replace(/^(?:file|sandbox):/i, "");
+  }
+  if (href.startsWith("//")) return "";
+  try { href = decodeURIComponent(href); } catch (_) {}
+  href = href.split(/[?#]/)[0].replace(/\\/g, "/");
+  const m = href.match(/(?:^|\/)workspace\/(.+)$/i);
+  if (!m) return "";
+  const rest = m[1].split("/").filter((p) => p && p !== "." && p !== "..").join("/");
+  return rest ? "workspace/" + rest : "";
+}
 function setupMarked() {
   if (typeof marked === "undefined") return;
   function _codeRenderer(token) {
@@ -993,7 +1017,7 @@ function setupMarked() {
         const raw = typeof c === "object" ? c.text ?? "" : String(c ?? "");
         try {
           const inline = marked.parseInline(raw);
-          return typeof DOMPurify !== "undefined" ? DOMPurify.sanitize(inline, { ADD_ATTR: ["target", "loading", "referrerpolicy", "data-web-img"] }) : inline;
+          return typeof DOMPurify !== "undefined" ? DOMPurify.sanitize(inline, { ADD_ATTR: ["target", "loading", "referrerpolicy", "data-web-img", "data-cowork-path"] }) : inline;
         } catch {
           return escapeHtml(raw);
         }
@@ -1021,10 +1045,13 @@ function setupMarked() {
     return `<blockquote class="md-blockquote">${body}</blockquote>`;
   }
   function _linkRenderer(token) {
-    const href = token && typeof token === "object" ? String(token.href ?? "") : String(token ?? "");
+    const rawHref = token && typeof token === "object" ? String(token.href ?? "") : String(token ?? "");
+    const wsPath = _workspacePathFromMarkdownHref(rawHref);
+    const href = wsPath ? "#" : _normalizeMarkdownHref(rawHref);
+    const wsAttr = wsPath ? ` data-cowork-path="${escapeHtmlAttr(wsPath)}"` : "";
     const title = token && typeof token === "object" && token.title ? ` title="${escapeHtmlAttr(token.title)}"` : "";
-    const text = token && typeof token === "object" ? token.text || escapeHtml(href) : escapeHtml(href);
-    return `<a href="${escapeHtmlAttr(href)}" target="_blank" rel="noopener noreferrer"${title}>${text}</a>`;
+    const text = token && typeof token === "object" ? token.text || escapeHtml(rawHref || href) : escapeHtml(rawHref || href);
+    return `<a href="${escapeHtmlAttr(href)}"${wsAttr} target="_blank" rel="noopener noreferrer"${title}>${text}</a>`;
   }
   try {
     marked.use({
@@ -1900,7 +1927,7 @@ function renderMarkdown(raw) {
   text = text.replace(/\x02CODEBLOCK(\d+)\x02/g, (_, i) => codeBlocks[+i]);
   let html = marked.parse(text);
   if (typeof DOMPurify !== "undefined") {
-    html = DOMPurify.sanitize(html, { ADD_ATTR: ["target", "loading", "referrerpolicy", "data-web-img"] });
+    html = DOMPurify.sanitize(html, { ADD_ATTR: ["target", "loading", "referrerpolicy", "data-web-img", "data-cowork-path"] });
   }
 
   html = html.replace(/WEBIMAGE(\d+)WEBIMAGE/g, (_, i) => {
@@ -3706,25 +3733,34 @@ function _fmtThinkingElapsed(sec) {
   const s = sec % 60;
   return `${m}m ${String(s).padStart(2, "0")}s`;
 }
-function _setThinkingLabel(block, verb ) {
+function _fmtDurationMs(ms) {
+  const sec = Math.max(1, Math.round((Number(ms) || 0) / 1000));
+  return _fmtThinkingElapsed(sec);
+}
+function _setThinkingLabel(block, verb, durationMs) {
   if (!block) return;
   const label = block.querySelector(".thinking-label");
   if (!label) return;
+  const knownMs = Number(durationMs);
+  if (Number.isFinite(knownMs) && knownMs > 0) {
+    label.textContent = `${verb} for ${_fmtDurationMs(knownMs)}`;
+    return;
+  }
   const start = Number(block.dataset.startedAt || 0);
   if (!start) {
     label.textContent = verb === "Thought" ? "Thought for a moment" : "Thinking";
     return;
   }
-  const sec = Math.max(1, Math.round((Date.now() - start) / 1000));
-  label.textContent = `${verb} for ${_fmtThinkingElapsed(sec)}`;
+  label.textContent = `${verb} for ${_fmtDurationMs(Date.now() - start)}`;
 }
 
-function thinkingBlockHTML(isDone) {
-
+function thinkingBlockHTML(isDone, durationMs) {
+  const knownMs = Number(durationMs);
+  const doneLabel = Number.isFinite(knownMs) && knownMs > 0 ? `Thought for ${_fmtDurationMs(knownMs)}` : "Thought for a moment";
   return `<div class="thinking-block${isDone ? " is-done" : ""}" data-state="${isDone ? "done" : "thinking"}">
     <div class="thinking-header" role="button" tabindex="0" aria-expanded="${isDone ? "false" : "true"}" onclick="toggleThinkingBlock(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleThinkingBlock(this);}">
       <div class="thinking-title">
-        <span class="thinking-label">${isDone ? "Thought for a moment" : "Thinking"}</span>
+        <span class="thinking-label">${isDone ? doneLabel : "Thinking"}</span>
       </div>
       <svg class="thinking-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
@@ -3772,13 +3808,16 @@ function appendThinkingToBlock(block, chunk) {
   if (body && _autoScrollSticky) body.scrollTop = body.scrollHeight;
 }
 function markThinkingDone(block) {
-  if (!block) return;
+  if (!block) return 0;
   block.classList.add("is-done");
   block.dataset.state = "done";
 
   const timer = _thinkingTimers.get(block);
   if (timer) { clearInterval(timer); _thinkingTimers.delete(block); }
-  _setThinkingLabel(block, "Thought");
+  const start = Number(block.dataset.startedAt || 0);
+  const dur = start ? Math.max(1, Date.now() - start) : 0;
+  if (dur > 0) block.dataset.durationMs = String(dur);
+  _setThinkingLabel(block, "Thought", dur);
   const header = block.querySelector(".thinking-header");
   if (header) header.setAttribute("aria-expanded", "false");
 
@@ -3790,6 +3829,7 @@ function markThinkingDone(block) {
       }
     }, 350);
   }
+  return dur;
 }
 function toggleThinkingBlock(headerEl) {
   const block = headerEl?.closest(".thinking-block");
@@ -4020,24 +4060,31 @@ function _codeExecHighlight(code) {
   return escapeHtml(code);
 }
 
-function _setCodeExecLabel(block, verb) {
+function _setCodeExecLabel(block, verb, durationMs) {
   if (!block) return;
   const label = block.querySelector(".codeexec-label");
   if (!label) return;
+  const base = verb === "Ran" ? "Ran code" : "Running code";
+  const knownMs = Number(durationMs);
+  if (Number.isFinite(knownMs) && knownMs > 0) {
+    label.textContent = `${base} for ${_fmtDurationMs(knownMs)}`;
+    return;
+  }
   const start = Number(block.dataset.startedAt || 0);
   if (!start) {
     label.textContent = verb === "Ran" ? "Ran code for a moment" : "Running code";
     return;
   }
-  const sec = Math.max(1, Math.round((Date.now() - start) / 1000));
-  label.textContent = `${verb === "Ran" ? "Ran code" : "Running code"} for ${_fmtThinkingElapsed(sec)}`;
+  label.textContent = `${base} for ${_fmtDurationMs(Date.now() - start)}`;
 }
 
-function codeExecBlockHTML(isDone) {
+function codeExecBlockHTML(isDone, durationMs) {
+  const knownMs = Number(durationMs);
+  const doneLabel = Number.isFinite(knownMs) && knownMs > 0 ? `Ran code for ${_fmtDurationMs(knownMs)}` : "Ran code for a moment";
   return `<div class="codeexec-block${isDone ? " is-done" : ""}" data-state="${isDone ? "done" : "running"}">
     <div class="codeexec-header" role="button" tabindex="0" aria-expanded="${isDone ? "false" : "true"}" onclick="toggleCodeExecBlock(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCodeExecBlock(this);}">
       <div class="codeexec-title">
-        <span class="codeexec-label">${isDone ? "Ran code for a moment" : "Running code"}</span>
+        <span class="codeexec-label">${isDone ? doneLabel : "Running code"}</span>
       </div>
       <svg class="codeexec-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
@@ -4100,12 +4147,15 @@ function appendCodeExecToBlock(block, payload) {
 }
 
 function markCodeExecDone(block) {
-  if (!block) return;
+  if (!block) return 0;
   block.classList.add("is-done");
   block.dataset.state = "done";
   const timer = _codeExecTimers.get(block);
   if (timer) { clearInterval(timer); _codeExecTimers.delete(block); }
-  _setCodeExecLabel(block, "Ran");
+  const start = Number(block.dataset.startedAt || 0);
+  const dur = start ? Math.max(1, Date.now() - start) : 0;
+  if (dur > 0) block.dataset.durationMs = String(dur);
+  _setCodeExecLabel(block, "Ran", dur);
   const header = block.querySelector(".codeexec-header");
   if (header) header.setAttribute("aria-expanded", "false");
   if (!block.classList.contains("is-user-toggled")) {
@@ -4115,6 +4165,7 @@ function markCodeExecDone(block) {
       }
     }, 350);
   }
+  return dur;
 }
 
 function toggleCodeExecBlock(headerEl) {
@@ -4126,11 +4177,13 @@ function toggleCodeExecBlock(headerEl) {
   headerEl.setAttribute("aria-expanded", isExpanded ? "true" : "false");
 }
 
-function renderStoredCodeExecBlock(div, data) {
+function renderStoredCodeExecBlock(div, data, durationMs) {
   if (!div || !data || !(data.code || data.output)) return null;
+  const dur = Number(durationMs != null ? durationMs : data.durationMs) || 0;
   const tmp = document.createElement("div");
-  tmp.innerHTML = codeExecBlockHTML(true);
+  tmp.innerHTML = codeExecBlockHTML(true, dur);
   const block = tmp.firstElementChild;
+  if (dur > 0) block.dataset.durationMs = String(dur);
   const codeEl = block.querySelector(".codeexec-code code");
   if (codeEl && data.code) {
     codeEl.classList.add("hljs", "language-python");
@@ -4471,22 +4524,28 @@ async function handleSend(opts) {
   let _thinkingText = "";
   let _thinkingBlock = null;
   let _thinkingDone = false;
+  let _thinkingStartedAt = 0;
+  let _thinkingMs = 0;
   let _searchingBlock = null;
   let _searchingDone = false;
   let _codeExecBlock = null;
   let _codeExecDone = false;
   let _codeExecData = null;
+  let _codeExecStartedAt = 0;
+  let _codeExecMs = 0;
   let _coworkAct = _coworkNewActivityState();
   let _coworkActivityStartedAt = 0;
   const _markCodeExecDoneOnce = () => {
     if (_codeExecDone) return;
     _codeExecDone = true;
     if (_codeExecBlock) markCodeExecDone(_codeExecBlock);
+    if (_codeExecStartedAt && !_codeExecMs) _codeExecMs = Math.max(1, Date.now() - _codeExecStartedAt);
   };
   const _markThinkingDoneOnce = () => {
     if (_thinkingDone) return;
     _thinkingDone = true;
     if (_thinkingBlock) markThinkingDone(_thinkingBlock);
+    if (_thinkingStartedAt && !_thinkingMs) _thinkingMs = Math.max(1, Date.now() - _thinkingStartedAt);
   };
   const _markSearchingDoneOnce = () => {
     if (_searchingDone) return;
@@ -4512,6 +4571,7 @@ async function handleSend(opts) {
     scrollToBottom();
   };
   _streamOpts.onCodeExecChunk = (payload) => {
+    if (!_codeExecStartedAt) _codeExecStartedAt = Date.now();
     _markSearchingDoneOnce();
     _markThinkingDoneOnce();
     if (!_ensureStreamDom()) return;
@@ -4529,6 +4589,7 @@ async function handleSend(opts) {
   };
   _streamOpts.onThinkingChunk = (chunk) => {
     _markSearchingDoneOnce();
+    if (!_thinkingStartedAt) _thinkingStartedAt = Date.now();
 
     _thinkingText += chunk;
     if (_isCoworkSend) {
@@ -4613,6 +4674,7 @@ async function handleSend(opts) {
             const _actSnap = _coworkActivitySnapshot(_coworkAct, _coworkActivityStartedAt, true);
             if (_actSnap) partial.coworkActivity = _actSnap;
             if (_thinkingText) partial.thinking = _thinkingText;
+            if (_thinkingMs) partial.thinkingMs = _thinkingMs;
             if (lastUserMsg && lastUserMsg.role === "user") conv.messages.push(partial);
             else if (conv.messages.length === 0) conv.messages.push(partial);
             else {
@@ -4621,6 +4683,7 @@ async function handleSend(opts) {
                 existingPartial.text = fullText;
                 if (partial.coworkActivity) existingPartial.coworkActivity = partial.coworkActivity;
                 if (partial.thinking) existingPartial.thinking = partial.thinking;
+                if (partial.thinkingMs) existingPartial.thinkingMs = partial.thinkingMs;
               } else conv.messages.push(partial);
             }
             conv.updatedAt = Date.now();
@@ -4878,7 +4941,9 @@ async function handleSend(opts) {
         imageMode: _imgEditPrompt ? "edit" : (_imgPrompt ? "generate" : void 0),
 
         thinking: _thinkingText || void 0,
+        thinkingMs: _thinkingMs || void 0,
         codeExec: _isCoworkSend ? void 0 : ((_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0),
+        codeExecMs: _isCoworkSend ? void 0 : (_codeExecMs || void 0),
         coworkActivity: _isCoworkSend ? _coworkActivitySnapshot(_coworkAct, _coworkActivityStartedAt, false) : void 0,
         sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0,
         coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
@@ -5250,15 +5315,20 @@ async function regenerateMessage(msgEl) {
   let _thinkingText = "";
   let _thinkingBlock = null;
   let _thinkingDone = false;
+  let _thinkingStartedAt = 0;
+  let _thinkingMs = 0;
   let _searchingBlock = null;
   let _searchingDone = false;
   let _codeExecBlock = null;
   let _codeExecDone = false;
   let _codeExecData = null;
+  let _codeExecStartedAt = 0;
+  let _codeExecMs = 0;
   const _markCodeExecDoneOnce = () => {
     if (_codeExecDone) return;
     _codeExecDone = true;
     if (_codeExecBlock) markCodeExecDone(_codeExecBlock);
+    if (_codeExecStartedAt && !_codeExecMs) _codeExecMs = Math.max(1, Date.now() - _codeExecStartedAt);
   };
   const _streamViewing = () => _activeStreamTargetsView(state.streamConvId);
   const _ensureStreamDom = () => {
@@ -5275,6 +5345,7 @@ async function regenerateMessage(msgEl) {
     if (_thinkingDone) return;
     _thinkingDone = true;
     if (_thinkingBlock) markThinkingDone(_thinkingBlock);
+    if (_thinkingStartedAt && !_thinkingMs) _thinkingMs = Math.max(1, Date.now() - _thinkingStartedAt);
   };
   const _markSearchingDoneOnce = () => {
     if (_searchingDone) return;
@@ -5304,6 +5375,7 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
       },
       onThinkingChunk: (chunk) => {
         _markSearchingDoneOnce();
+        if (!_thinkingStartedAt) _thinkingStartedAt = Date.now();
         _thinkingText += chunk;
         if (!_ensureStreamDom()) return;
         if (!_thinkingBlock) _thinkingBlock = createThinkingBlock(aiDiv);
@@ -5311,6 +5383,7 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
         scrollToBottom();
       },
       onCodeExecChunk: (payload) => {
+        if (!_codeExecStartedAt) _codeExecStartedAt = Date.now();
         _markSearchingDoneOnce();
         _markThinkingDoneOnce();
         if (!_ensureStreamDom()) return;
@@ -5487,7 +5560,9 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
       imagePrompt: imgPromptFinal || void 0,
       imageMode: imgEditPrompt ? "edit" : (imgPrompt ? "generate" : void 0),
       thinking: _thinkingText || void 0,
+      thinkingMs: _thinkingMs || void 0,
       codeExec: (_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0,
+      codeExecMs: _codeExecMs || void 0,
       sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0
     };
     aiDiv.dataset.regenBranchRef = regenBranchId;
@@ -7557,8 +7632,12 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     if (detail || title) _recBuilt.push({ kind: kind, title: title, detail: detail, output: "" });
   }
   const _recEntries = _recBuilt.filter((e) => e.detail || e.output || e.title).slice(-40);
-  const _recActivity = _recEntries.length ? { durationMs: conv.cowork && conv.cowork.runningStartedAt ? (Date.now() - conv.cowork.runningStartedAt) : 0, entries: _recEntries } : undefined;
-  let msg = (conv.messages || []).find((m) => m.id === msgId);
+  const _recExisting = (conv.messages || []).find((m) => m.id === msgId);
+  const _recElapsed = conv.cowork && conv.cowork.runningStartedAt
+    ? (Date.now() - conv.cowork.runningStartedAt)
+    : (_recExisting && _recExisting.coworkActivity && Number(_recExisting.coworkActivity.durationMs) || 0);
+  const _recActivity = _recEntries.length ? { durationMs: _recElapsed, entries: _recEntries } : undefined;
+  let msg = _recExisting;
   if (msg) {
     if (textOut) msg.text = textOut;
     if (summary.modelGroup) msg.modelId = summary.modelGroup;
@@ -7809,35 +7888,51 @@ async function _coworkInlineFileClick(ev, convId, rawPath) {
   if (ev) { ev.preventDefault(); ev.stopPropagation(); }
   const conv = convId ? getConv(convId) : null;
   if (!conv) return;
-  let p = _coworkNormalizeSandboxPath(rawPath, convId);
+  const rawStr = String(rawPath || "").trim();
+  let p = _coworkNormalizeSandboxPath(rawStr, convId);
+  let isDir = /\/$/.test(rawStr);
   const envId = conv.cowork && conv.cowork.environmentId;
   if (envId) {
     try {
       const list = await _coworkListFiles(envId, "workspace", true);
-      if (!list.some((f) => f.path === p)) {
-        const base = p.split("/").pop();
+      let match = list.find((f) => f.path === p || f.path === p.replace(/\/+$/, ""));
+      if (!match) {
+        const base = p.replace(/\/+$/, "").split("/").pop();
         const byName = list.filter((f) => (f.name || String(f.path || "").split("/").pop()) === base);
-        if (byName.length) p = byName[0].path;
+        if (byName.length) {
+          match = byName[0];
+          p = match.path;
+        }
       }
+      if (match && match.type === "DIRECTORY") isDir = true;
     } catch (_) {}
   }
-  _coworkDownloadPath(convId, p, false);
+  _coworkDownloadPath(convId, p, isDir);
 }
 function _coworkLinkifyWorkspaceFiles(container, convId) {
   if (!container || !convId) return;
   container.querySelectorAll("a").forEach((a) => {
+    if (a.dataset.coworkFileLinked === "1") return;
     const href = a.getAttribute("href") || "";
     if (/^(https?:|mailto:|tel:)/i.test(href)) return;
     let raw = href;
     if (!raw || raw === "#") {
-      const t = (a.textContent || "").trim();
-      if (t && /\.[a-z0-9]{1,10}$/i.test(t) && !/^https?:\/\//i.test(t)) raw = t;
-      else return;
+      const dataPath = a.getAttribute("data-cowork-path") || "";
+      if (dataPath) raw = dataPath;
+      else {
+        const t = (a.textContent || "").trim();
+        if (t && /\.[a-z0-9]{1,10}$/i.test(t) && !/^https?:\/\//i.test(t)) raw = t;
+        else return;
+      }
     }
+    const explicitWorkspace = /^(?:file:|sandbox:)/i.test(raw) || /(?:^|\/)workspace\//i.test(raw) || !!a.getAttribute("data-cowork-path");
     const p = _coworkNormalizeSandboxPath(raw, convId);
-    if (!p || !/\.[a-z0-9]{1,10}$/i.test(p)) return;
+    if (!p || p === "workspace/" || p === "workspace") return;
+    if (!explicitWorkspace && !/\.[a-z0-9]{1,10}$/i.test(p)) return;
     a.setAttribute("href", "#");
+    a.setAttribute("data-cowork-path", p);
     a.classList.add("cowork-inline-file");
+    a.dataset.coworkFileLinked = "1";
     a.title = "Download " + p;
     a.addEventListener("click", (ev) => _coworkInlineFileClick(ev, convId, p));
   });
@@ -7882,11 +7977,11 @@ function _coworkLinkifyWorkspaceFiles(container, convId) {
   }
 }
 function _coworkActivityDurationLabel(ms, done) {
-  const s = Math.max(1, Math.round((Number(ms) || 0) / 1000));
+  const raw = Math.max(0, Number(ms) || 0);
+  if (done && raw <= 0) return "Worked for a moment";
+  const s = Math.max(1, Math.round(raw / 1000));
   const elapsed = s < 60 ? s + "s" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
-  if (!done) return "Working for " + elapsed;
-  if (s < 45) return "Worked for a moment";
-  return "Worked for " + elapsed;
+  return (done ? "Worked for " : "Working for ") + elapsed;
 }
 function _coworkActivityMakeEl(block, entry) {
   const body = block ? block.querySelector(".cowork-activity-body") : null;
@@ -8045,7 +8140,12 @@ function _coworkRecordSearch(st, host, chunk) {
 function _coworkActivitySnapshot(st, startedAt, live) {
   const entries = ((st && st.entries) || []).map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).filter((e) => e.detail || e.output || e.title).slice(0, 40);
   if (!entries.length) return undefined;
-  const snap = { durationMs: startedAt ? Math.max(0, Date.now() - startedAt) : 0, entries: entries };
+  const ds = st && st.block && st.block.dataset ? st.block.dataset : null;
+  const fixedMs = ds && ds.state === "done" ? Number(ds.durationMs || 0) : 0;
+  const blockStart = ds && Number(ds.startedAt || 0);
+  const base = blockStart || startedAt;
+  const durationMs = fixedMs || (base ? Math.max(0, Date.now() - base) : 0);
+  const snap = { durationMs, entries: entries };
   if (live) snap.live = true;
   return snap;
 }
@@ -8092,17 +8192,21 @@ function createCoworkActivityBlock(aiDiv) {
   return block;
 }
 function _coworkActivityFinish(block) {
-  if (!block) return;
+  if (!block) return 0;
+  if (block.dataset.state === "done" && block.dataset.durationMs) return Number(block.dataset.durationMs) || 0;
   block.dataset.state = "done";
   block.classList.add("is-done");
   if (block._coworkTimer) { clearInterval(block._coworkTimer); block._coworkTimer = null; }
+  const dur = block.dataset.startedAt ? Math.max(0, Date.now() - Number(block.dataset.startedAt)) : 0;
+  block.dataset.durationMs = String(dur);
   const label = block.querySelector(".cowork-activity-label");
-  if (label) label.textContent = _coworkActivityDurationLabel(Date.now() - Number(block.dataset.startedAt || Date.now()), true);
+  if (label) label.textContent = _coworkActivityDurationLabel(dur, true);
   const head = block.querySelector(".cowork-activity-head");
   if (!block.dataset.userToggled) {
     block.classList.remove("is-expanded");
     if (head) head.setAttribute("aria-expanded", "false");
   }
+  return dur;
 }
 function _coworkHumanizeActivityDetail(text) {
   const raw = String(text || "").trim();
@@ -8295,13 +8399,18 @@ function _appendCoworkFilesToBubble(bubbleEl, convId, files) {
   if (existingActions) existingActions.before(wrap);
   else body.appendChild(wrap);
 }
+function _coworkDownloadFileName(path, isDir) {
+  const base = String(path || "workspace").replace(/\/+$/, "").split("/").pop() || "workspace";
+  if (isDir && !/\.zip$/i.test(base)) return base + ".zip";
+  return base;
+}
 function _coworkDownloadPath(convId, path, isDir) {
   const conv = getConv(convId);
   const envId = conv && conv.cowork && conv.cowork.environmentId;
   if (!envId) { showToast(_aiSvgWarn + " No Cowork workspace for this chat yet.", "error"); return; }
   const a = document.createElement("a");
   a.href = _coworkDownloadUrl(envId, path, !!isDir);
-  a.download = String(path || "workspace").split("/").pop() || "workspace";
+  a.download = _coworkDownloadFileName(path, !!isDir);
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -8316,7 +8425,7 @@ async function _coworkPreviewPath(convId, path, name, mimeType) {
   const title = $("fpPanelTitle");
   if (!panel || !body) return;
   if (title) title.textContent = name || String(path || "").split("/").pop();
-  body.innerHTML = '<div class="cowork-panel-empty">Loading preview…</div>';
+  body.innerHTML = '<div class="fp-loading"><svg class="fp-spin" viewBox="0 0 50 50" width="36" height="36"><circle cx="25" cy="25" r="20" fill="none" stroke="#4caf7d" stroke-width="4" stroke-dasharray="80 20"/></svg><p>Loading preview\u2026</p></div>';
   panel.classList.add("open");
   panel.classList.remove("closing");
   try {
@@ -8360,7 +8469,7 @@ async function _coworkPreviewPath(convId, path, name, mimeType) {
       body.appendChild(a);
     }
   } catch (e) {
-    body.innerHTML = '<div class="cowork-panel-empty">Could not load preview.</div>';
+    body.innerHTML = '<div class="fp-nopreview"><p>Could not load preview</p></div>';
   }
 }
 function toggleCoworkWorkspace() {
@@ -8370,15 +8479,6 @@ function toggleCoworkWorkspace() {
   else { p.classList.add("open"); refreshCoworkWorkspace(true); }
 }
 function closeCoworkWorkspace() { const p = $("coworkPanel"); if (p) p.classList.remove("open"); }
-function _coworkAskAboutPath(text) {
-  const ta = $("chatInput");
-  if (!ta) return;
-  const val = String(text || "");
-  const insert = val.startsWith("workspace/") && val.length < 300 ? "@" + val + " " : val + "\n";
-  ta.value = insert + ta.value;
-  ta.focus();
-  try { ta.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
-}
 let _coworkWsCache = { envId: null, files: null };
 let _coworkWsPending = null;
 let _coworkWsReqId = 0;
@@ -8474,12 +8574,10 @@ function _coworkRenderWorkspaceFiles(convId, files) {
     acts.className = "cowork-ws-actions";
     const svgEye = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
     const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-    const svgAsk = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
-    const svgTrash = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
-    const mkIcon = (svg, title, danger, fn) => {
+    const mkIcon = (svg, title, fn) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "cowork-ws-act" + (danger ? " is-danger" : "");
+      b.className = "cowork-ws-act";
       b.innerHTML = svg;
       b.title = title;
       b.setAttribute("aria-label", title);
@@ -8487,13 +8585,11 @@ function _coworkRenderWorkspaceFiles(convId, files) {
       acts.appendChild(b);
     };
     if (isDir) {
-      mkIcon(svgDl, "Download folder (.tar)", false, () => _coworkDownloadPath(convId, f.path, true));
+      mkIcon(svgDl, "Download folder (.zip)", () => _coworkDownloadPath(convId, f.path, true));
       row.addEventListener("click", () => _coworkDownloadPath(convId, f.path, true));
     } else {
-      mkIcon(svgEye, "Preview", false, () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
-      mkIcon(svgDl, "Download", false, () => _coworkDownloadPath(convId, f.path, false));
-      mkIcon(svgAsk, "Ask Cowork about this file", false, () => _coworkAskAboutPath(f.path));
-      mkIcon(svgTrash, "Delete file (asks Cowork)", true, () => _coworkAskAboutPath("Delete the file " + f.path + " from the workspace and confirm when done."));
+      mkIcon(svgEye, "Preview", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+      mkIcon(svgDl, "Download", () => _coworkDownloadPath(convId, f.path, false));
       row.addEventListener("click", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
     }
     row.appendChild(icon);
@@ -10413,14 +10509,15 @@ function appendStoredAIMessage(m) {
   const _storedThinking = m.thinking || m.reasoning;
   if (!_hasCoworkActivity && _storedThinking && typeof _storedThinking === "string" && _storedThinking.trim()) {
     const _rb = document.createElement("div");
-    _rb.innerHTML = thinkingBlockHTML(true);
+    _rb.innerHTML = thinkingBlockHTML(true, m.thinkingMs);
     const block = _rb.firstElementChild;
+    if (Number(m.thinkingMs) > 0) block.dataset.durationMs = String(m.thinkingMs);
     block.querySelector(".thinking-text").innerHTML = renderMarkdown(_storedThinking);
     block.dataset.thinkingRaw = _storedThinking;
     div.querySelector(".message-text").insertAdjacentElement("beforebegin", block);
   }
   if (!_hasCoworkActivity && m.codeExec && typeof m.codeExec === "object") {
-    renderStoredCodeExecBlock(div, m.codeExec);
+    renderStoredCodeExecBlock(div, m.codeExec, m.codeExecMs);
   }
   if (hasMemory) {
     const badge = document.createElement("div");
@@ -14062,15 +14159,20 @@ async function submitUserMsgEdit(msgId) {
   let _thinkingText = "";
   let _thinkingBlock = null;
   let _thinkingDone = false;
+  let _thinkingStartedAt = 0;
+  let _thinkingMs = 0;
   let _searchingBlock = null;
   let _searchingDone = false;
   let _codeExecBlock = null;
   let _codeExecDone = false;
   let _codeExecData = null;
+  let _codeExecStartedAt = 0;
+  let _codeExecMs = 0;
   const _markCodeExecDoneOnce = () => {
     if (_codeExecDone) return;
     _codeExecDone = true;
     if (_codeExecBlock) markCodeExecDone(_codeExecBlock);
+    if (_codeExecStartedAt && !_codeExecMs) _codeExecMs = Math.max(1, Date.now() - _codeExecStartedAt);
   };
   const _streamViewing = () => _activeStreamTargetsView(state.streamConvId);
   const _ensureStreamDom = () => {
@@ -14087,6 +14189,7 @@ async function submitUserMsgEdit(msgId) {
     if (_thinkingDone) return;
     _thinkingDone = true;
     if (_thinkingBlock) markThinkingDone(_thinkingBlock);
+    if (_thinkingStartedAt && !_thinkingMs) _thinkingMs = Math.max(1, Date.now() - _thinkingStartedAt);
   };
   const _markSearchingDoneOnce = () => {
     if (_searchingDone) return;
@@ -14116,6 +14219,7 @@ async function submitUserMsgEdit(msgId) {
       },
       onThinkingChunk: (chunk) => {
         _markSearchingDoneOnce();
+        if (!_thinkingStartedAt) _thinkingStartedAt = Date.now();
         _thinkingText += chunk;
         if (!_ensureStreamDom()) return;
         if (!_thinkingBlock) _thinkingBlock = createThinkingBlock(aiDiv);
@@ -14123,6 +14227,7 @@ async function submitUserMsgEdit(msgId) {
         scrollToBottom();
       },
       onCodeExecChunk: (payload) => {
+        if (!_codeExecStartedAt) _codeExecStartedAt = Date.now();
         _markSearchingDoneOnce();
         _markThinkingDoneOnce();
         if (!_ensureStreamDom()) return;
@@ -14317,7 +14422,9 @@ async function submitUserMsgEdit(msgId) {
         imagePrompt: imgPromptFinal || void 0,
         imageMode: imgEditPrompt ? "edit" : (imgPrompt ? "generate" : void 0),
         thinking: _thinkingText || void 0,
+        thinkingMs: _thinkingMs || void 0,
         codeExec: (_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0,
+        codeExecMs: _codeExecMs || void 0,
         sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0
       });
       conv.updatedAt = Date.now();
