@@ -1654,6 +1654,7 @@ const _TAGS = [
   { name: "es-app", open: "<es-app" },
   { name: "es-edit", open: "<es-edit" },
   { name: "suggestions", open: "<suggestions" },
+  { name: "ask", open: "<ask" },
 ];
 
 function _tagBlockRe(tag, global) {
@@ -1663,7 +1664,7 @@ function _tagBlockRe(tag, global) {
 function _tagOpenRe(tag) {
   return new RegExp(`${tag.open}(?:\\s[^>]*)?>`, "i");
 }
-const _TAG_QUIZ = _TAGS[0], _TAG_APP = _TAGS[1], _TAG_EDIT = _TAGS[2], _TAG_SUGGEST = _TAGS[3];
+const _TAG_QUIZ = _TAGS[0], _TAG_APP = _TAGS[1], _TAG_EDIT = _TAGS[2], _TAG_SUGGEST = _TAGS[3], _TAG_ASK = _TAGS[4];
 
 const _mdTint = (window._mdTint = window._mdTint || {});
 const _mdFence = (window._mdFence = window._mdFence || {});
@@ -1835,6 +1836,7 @@ function renderMarkdown(raw) {
   text = text.replace(_tagBlockRe(_TAG_APP, true), "");
   text = text.replace(_tagBlockRe(_TAG_EDIT, true), "");
   text = text.replace(_tagBlockRe(_TAG_SUGGEST, true), "");
+  text = text.replace(_tagBlockRe(_TAG_ASK, true), "");
 
   text = _mdLiftTints(text);
 
@@ -2073,7 +2075,7 @@ function _streamDisplayText(raw) {
   else if (t.indexOf("<es-edit") >= 0 || t.indexOf("<es-app") >= 0) { _esStreamApp = null; }
   const editIdx = t.search(/<es-edit(?:\s[^>]*)?>/i);
   if (editIdx >= 0) {
-    return { text: t.slice(0, editIdx), quizStarted: false, appStarted: false, editStarted: true };
+    return { text: t.slice(0, editIdx), quizStarted: false, appStarted: false, editStarted: true, askStarted: false };
   }
   const _trimPartial = (tag) => {
     const low = t.toLowerCase();
@@ -2085,21 +2087,33 @@ function _streamDisplayText(raw) {
   t = _trimPartial("<es-edit");
   const appIdx = t.search(/<es-app(?:\s[^>]*)?>/i);
   if (appIdx >= 0) {
-    return { text: t.slice(0, appIdx), quizStarted: false, appStarted: true, editStarted: false };
+    return { text: t.slice(0, appIdx), quizStarted: false, appStarted: true, editStarted: false, askStarted: false };
   }
   t = _trimPartial("<es-app");
+  const askIdx = t.search(/<ask(?:\s[^>]*)?>/i);
+  if (askIdx >= 0) {
+    return { text: t.slice(0, askIdx), quizStarted: false, appStarted: false, editStarted: false, askStarted: true };
+  }
+  t = _trimPartial("<ask");
   const quizIdx = t.search(/<quiz(?:\s[^>]*)?>/i);
   if (quizIdx >= 0) {
-    return { text: t.slice(0, quizIdx), quizStarted: true, appStarted: false, editStarted: false };
+    return { text: t.slice(0, quizIdx), quizStarted: true, appStarted: false, editStarted: false, askStarted: false };
   }
   t = _trimPartial("<quiz");
 
   t = _trimPartial("<suggestions");
   const suggIdx = t.search(/<suggestions(?:\s[^>]*)?>/i);
   if (suggIdx >= 0) {
-    return { text: t.slice(0, suggIdx), quizStarted: false, appStarted: false, editStarted: false };
+    return { text: t.slice(0, suggIdx), quizStarted: false, appStarted: false, editStarted: false, askStarted: false };
   }
-  return { text: t, quizStarted: false, appStarted: false, editStarted: false };
+  return { text: t, quizStarted: false, appStarted: false, editStarted: false, askStarted: false };
+}
+function _streamPreviewHTML(sd) {
+  if (sd.editStarted) return esEditLoadingCardHTML();
+  if (sd.quizStarted) return quizLoadingCardHTML();
+  if (sd.appStarted) return esAppLoadingCardHTML();
+  if (sd.askStarted) return askLoadingCardHTML();
+  return '<span class="stream-cursor" aria-hidden="true"></span>';
 }
 
 const _STREAM_WORD_SKIP = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT']);
@@ -4637,7 +4651,7 @@ async function handleSend(opts) {
     }, 2000);
     if (!_ensureStreamDom()) return;
     const _sd = _streamDisplayText(fullText);
-    textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted ? esEditLoadingCardHTML() : _sd.quizStarted ? quizLoadingCardHTML() : _sd.appStarted ? esAppLoadingCardHTML() : '<span class="stream-cursor" aria-hidden="true"></span>');
+    textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + _streamPreviewHTML(_sd);
     _wrapStreamWords(textEl);
     scrollToBottom();
   }, o || _streamOpts);
@@ -4664,6 +4678,7 @@ async function handleSend(opts) {
     try {
     _res = await _coworkRunTurn({
       conv: conv,
+      msgId: msgId,
       text: text,
       files: files,
       group: _group,
@@ -4698,7 +4713,7 @@ async function handleSend(opts) {
           }, 2000);
           if (!_ensureStreamDom()) return;
           const _sd = _streamDisplayText(fullText);
-          textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted ? esEditLoadingCardHTML() : _sd.quizStarted ? quizLoadingCardHTML() : _sd.appStarted ? esAppLoadingCardHTML() : '<span class="stream-cursor" aria-hidden="true"></span>');
+          textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + _streamPreviewHTML(_sd);
           _wrapStreamWords(textEl);
           scrollToBottom();
         },
@@ -4846,14 +4861,20 @@ async function handleSend(opts) {
     const afterQuizText = _quizResult.after;
     const _quizParseFailed = _quizResult.parseFailed;
     displayText = _quizResult.before;
-    const _appRaw = (quizData || _quizParseFailed) ? { appData: null, parseFailed: false, before: displayText, after: "" } : _extractEmeraldApp(displayText);
+    const _askResult = _extractAsk(displayText);
+    const askData = _askResult.askData;
+    const beforeAskText = _askResult.before;
+    const afterAskText = _askResult.after;
+    const _askParseFailed = _askResult.parseFailed;
+    displayText = _askResult.before;
+    const _appRaw = (quizData || _quizParseFailed || askData || _askParseFailed) ? { appData: null, parseFailed: false, before: displayText, after: "" } : _extractEmeraldApp(displayText);
     const appData = _appRaw.appData;
     const beforeAppText = _appRaw.before;
     const afterAppText = _appRaw.after;
     const _appParseFailed = _appRaw.parseFailed;
     displayText = beforeAppText;
     let _fEditRes = null;
-    if (!(quizData || _quizParseFailed || appData || _appParseFailed)) {
+    if (!(quizData || _quizParseFailed || askData || _askParseFailed || appData || _appParseFailed)) {
       const _fe = _extractFileEdit(fullText);
       if (_fe.edit || _fe.parseFailed) {
         displayText = _fe.before;
@@ -4863,7 +4884,7 @@ async function handleSend(opts) {
     let _fileEditOutcome = null;
     textEl.classList.remove("stream-reveal");
     const _textToShow = (quizData || _quizParseFailed) ? beforeQuizText : displayText;
-    const _hasOtherContent = !!(quizData || _quizParseFailed || appData || _appParseFailed || _fEditRes || _imgPromptFinal || memoryAdded);
+    const _hasOtherContent = !!(quizData || _quizParseFailed || askData || _askParseFailed || appData || _appParseFailed || _fEditRes || _imgPromptFinal || memoryAdded);
     if (_textToShow) {
       textEl.innerHTML = renderMarkdown(_textToShow);
     } else if (_hasOtherContent) {
@@ -4898,6 +4919,25 @@ async function handleSend(opts) {
     } else if (_quizParseFailed) {
       const errCard = document.createElement("div");
       errCard.innerHTML = quizErrorCardHTML();
+      textEl.insertAdjacentElement("afterend", errCard.firstElementChild);
+    }
+    let _askCard = null;
+    if (askData) {
+      _askCard = { id: _nextAskUid(), kind: "chat", data: askData, answers: {}, submitted: false, msgId: msgId, convId: conv ? conv.id : null };
+      const cardEl = renderAskCardElement(_askCard, { msgId: msgId, kind: "chat" });
+      if (cardEl) {
+        textEl.insertAdjacentElement("afterend", cardEl);
+        if (afterAskText) {
+          const afterEl = document.createElement("div");
+          afterEl.className = "message-text md-content";
+          afterEl.style.marginTop = "8px";
+          afterEl.innerHTML = renderMarkdown(afterAskText);
+          cardEl.insertAdjacentElement("afterend", afterEl);
+        }
+      }
+    } else if (_askParseFailed) {
+      const errCard = document.createElement("div");
+      errCard.innerHTML = askErrorCardHTML();
       textEl.insertAdjacentElement("afterend", errCard.firstElementChild);
     }
     if (appData) {
@@ -4948,6 +4988,8 @@ async function handleSend(opts) {
         quizData: quizData || void 0,
         quizTextBefore: (quizData || _quizParseFailed) ? beforeQuizText : void 0,
         quizTextAfter: (quizData || _quizParseFailed) ? afterQuizText : void 0,
+        askCards: _askCard ? [_askCard] : void 0,
+        askTextAfter: (_askCard && afterAskText) ? afterAskText : void 0,
         hasEsApp: !!(appData || _appParseFailed),
         esAppData: appData || void 0,
         esAppTextBefore: (appData || _appParseFailed) ? beforeAppText : void 0,
@@ -4965,6 +5007,10 @@ async function handleSend(opts) {
         coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
         coworkIncomplete: (_isCoworkSend && _coworkStatus === "incomplete") ? true : void 0
       });
+      if (_isCoworkSend) {
+        const _cwAskCards = _askCoworkTakeCards(conv, msgId);
+        if (_cwAskCards && _cwAskCards.length) conv.messages[conv.messages.length - 1].askCards = _cwAskCards;
+      }
       conv.updatedAt = Date.now();
       upsertConv(conv);
     } else {
@@ -4989,8 +5035,9 @@ async function handleSend(opts) {
     const _codeExec = (!_isCoworkSend && _codeExecData && (_codeExecData.code || _codeExecData.output))
       ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output }
       : void 0;
+    const _steerAskCards = _isCoworkSend ? _askCoworkTakeCards(conv, msgId) : void 0;
     const _hasRetained = !!(_actSnap || _thinkingText || _thinkingBlock || _codeExec || _searchingBlock);
-    if (_hasRetained) {
+    if (_hasRetained || (_steerAskCards && _steerAskCards.length)) {
       const retainedMsg = {
         role: "assistant",
         text: "",
@@ -5002,6 +5049,7 @@ async function handleSend(opts) {
         codeExec: _codeExec,
         codeExecMs: _codeExecMs || void 0,
         coworkActivity: _actSnap || void 0,
+        askCards: (_steerAskCards && _steerAskCards.length) ? _steerAskCards : void 0,
         _activityOnly: true
       };
       if (conv) {
@@ -5028,6 +5076,8 @@ async function handleSend(opts) {
         if (_aSnap) _errMsg.coworkActivity = _aSnap;
         if (_thinkingText) _errMsg.thinking = _thinkingText;
         if (_thinkingMs) _errMsg.thinkingMs = _thinkingMs;
+        const _retAsk = _askCoworkTakeCards(conv, msgId);
+        if (_retAsk && _retAsk.length) _errMsg.askCards = _retAsk;
       }
       conv.messages.push(_errMsg);
       conv.updatedAt = Date.now();
@@ -5073,6 +5123,10 @@ function buildHistory(conv) {
       text = text.replace(/<quiz(?:\s[^>]*)?>[\s\S]*?<\/quiz\s*>/gi, "[A quiz was provided here]");
       text = text.replace(/<es-app(?:\s[^>]*)?>[\s\S]*?<\/es-app\s*>/gi, "[Content was offered for import to EmeraldSuite]");
       text = text.replace(/<es-edit(?:\s[^>]*)?>[\s\S]*?<\/es-edit\s*>/gi, "[Update was applied to your file in EmeraldSuite]");
+      if (Array.isArray(m.askCards) && m.askCards.length) {
+        const _askHist = m.askCards.map((c) => _askHistoryText(c)).filter(Boolean).join("\n");
+        if (_askHist) text = (text ? text + "\n\n" : "") + _askHist;
+      }
 
       text = _stripSuggestionsTag(text);
       text = _stripMemoryTags(text).replace(/\[GENERATE_IMAGE:\s*[^\]]+\]/g, "").replace(/\[EDIT_IMAGE:\s*[^\]]+\]/g, "").replace(/\[IMAGE:\s*[^\]]+\]/g, "").replace(/\[IMAGE_SEARCH:\s*[^\]]+\]/g, "").trim();
@@ -5196,6 +5250,10 @@ function _contextArchiveText(m) {
   text = text.replace(/<quiz(?:\s[^>]*)?>[\s\S]*?<\/quiz\s*>/gi, "[A quiz was provided here]");
   text = text.replace(/<es-app(?:\s[^>]*)?>[\s\S]*?<\/es-app\s*>/gi, "[Content was offered for import to EmeraldSuite]");
   text = text.replace(/<es-edit(?:\s[^>]*)?>[\s\S]*?<\/es-edit\s*>/gi, "[Update was applied to your file in EmeraldSuite]");
+  if (Array.isArray(m.askCards) && m.askCards.length) {
+    const _askHist = m.askCards.map((c) => _askHistoryText(c)).filter(Boolean).join("\n");
+    if (_askHist) text = (text ? text + "\n\n" : "") + _askHist;
+  }
   text = _stripSuggestionsTag(text);
   text = _stripMemoryTags(text).replace(/\[GENERATE_IMAGE:\s*[^\]]+\]/g, "").replace(/\[EDIT_IMAGE:\s*[^\]]+\]/g, "").replace(/\[IMAGE:\s*[^\]]+\]/g, "").replace(/\[IMAGE_SEARCH:\s*[^\]]+\]/g, "").trim();
   if (m.imagePrompt) {
@@ -5419,7 +5477,7 @@ async function regenerateMessage(msgEl) {
       fullText += chunk;
       if (!_ensureStreamDom()) return;
       const _sd = _streamDisplayText(fullText);
-textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted ? esEditLoadingCardHTML() : _sd.quizStarted ? quizLoadingCardHTML() : _sd.appStarted ? esAppLoadingCardHTML() : '<span class="stream-cursor" aria-hidden="true"></span>');
+textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + _streamPreviewHTML(_sd);
       _wrapStreamWords(textEl);
       scrollToBottom();
     }, {
@@ -5524,14 +5582,20 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
     const afterQuizText = _quizResult.after;
     const _quizParseFailed = _quizResult.parseFailed;
     displayText = _quizResult.before;
-    const _appRaw = (quizData || _quizParseFailed) ? { appData: null, parseFailed: false, before: displayText, after: "" } : _extractEmeraldApp(displayText);
+    const _askResult = _extractAsk(displayText);
+    const askData = _askResult.askData;
+    const beforeAskText = _askResult.before;
+    const afterAskText = _askResult.after;
+    const _askParseFailed = _askResult.parseFailed;
+    displayText = _askResult.before;
+    const _appRaw = (quizData || _quizParseFailed || askData || _askParseFailed) ? { appData: null, parseFailed: false, before: displayText, after: "" } : _extractEmeraldApp(displayText);
     const appData = _appRaw.appData;
     const beforeAppText = _appRaw.before;
     const afterAppText = _appRaw.after;
     const _appParseFailed = _appRaw.parseFailed;
     displayText = beforeAppText;
     let _fEditRes = null;
-    if (!(quizData || _quizParseFailed || appData || _appParseFailed)) {
+    if (!(quizData || _quizParseFailed || askData || _askParseFailed || appData || _appParseFailed)) {
       const _fe = _extractFileEdit(fullText);
       if (_fe.edit || _fe.parseFailed) {
         displayText = _fe.before;
@@ -5541,7 +5605,7 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
     let _fileEditOutcome = null;
     textEl.classList.remove("stream-reveal");
     const _regenTextToShow = (quizData || _quizParseFailed) ? beforeQuizText : displayText;
-    const _hasOtherContent = !!(quizData || _quizParseFailed || appData || _appParseFailed || _fEditRes || imgPromptFinal || memoryAdded);
+    const _hasOtherContent = !!(quizData || _quizParseFailed || askData || _askParseFailed || appData || _appParseFailed || _fEditRes || imgPromptFinal || memoryAdded);
     if (_regenTextToShow) {
       textEl.innerHTML = renderMarkdown(_regenTextToShow);
     } else if (_hasOtherContent) {
@@ -5578,6 +5642,25 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
       errCard.innerHTML = quizErrorCardHTML();
       textEl.insertAdjacentElement("afterend", errCard.firstElementChild);
     }
+    let _askCard = null;
+    if (askData) {
+      _askCard = { id: _nextAskUid(), kind: "chat", data: askData, answers: {}, submitted: false, msgId: newId, convId: conv ? conv.id : null };
+      const cardEl = renderAskCardElement(_askCard, { msgId: newId, kind: "chat" });
+      if (cardEl) {
+        textEl.insertAdjacentElement("afterend", cardEl);
+        if (afterAskText) {
+          const afterEl = document.createElement("div");
+          afterEl.className = "message-text md-content";
+          afterEl.style.marginTop = "8px";
+          afterEl.innerHTML = renderMarkdown(afterAskText);
+          cardEl.insertAdjacentElement("afterend", afterEl);
+        }
+      }
+    } else if (_askParseFailed) {
+      const errCard = document.createElement("div");
+      errCard.innerHTML = askErrorCardHTML();
+      textEl.insertAdjacentElement("afterend", errCard.firstElementChild);
+    }
     if (appData) {
       renderEsAppCard(textEl, appData, afterAppText, newId);
     } else if (_appParseFailed) {
@@ -5611,6 +5694,8 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted
       quizData: quizData || void 0,
       quizTextBefore: (quizData || _quizParseFailed) ? beforeQuizText : void 0,
       quizTextAfter: (quizData || _quizParseFailed) ? afterQuizText : void 0,
+      askCards: _askCard ? [_askCard] : void 0,
+      askTextAfter: (_askCard && afterAskText) ? afterAskText : void 0,
       hasEsApp: !!(appData || _appParseFailed),
       esAppData: appData || void 0,
       esAppTextBefore: (appData || _appParseFailed) ? beforeAppText : void 0,
@@ -7507,11 +7592,19 @@ async function _coworkRunTurn(opts) {
   else if (inlineAttachments.length) promptText += "\n\n[Attached files are included with this message.]";
   const images = attachments.filter((f) => f && f.type && f.type.startsWith("image/") && f.data).slice(0, 8).map((f) => ({ data: f.data, mimeType: f.type }));
   const extraFiles = [];
+  const _runAskMsgId = opts.msgId || (conv.cowork && conv.cowork.runningMsgId) || null;
   const toolCtx = {
     conv: conv,
     driveCtx: driveCtx,
     chatFolderId: chatId,
     extraFiles: extraFiles,
+    msgId: _runAskMsgId,
+    isStale: () => {
+      if (state._coworkStopRequestedFor === conv.id) return true;
+      if (!getConv(conv.id)) return true;
+      if (_runAskMsgId && conv.cowork && conv.cowork.runningMsgId && conv.cowork.runningMsgId !== _runAskMsgId) return true;
+      return false;
+    },
     get envId() { return known.environmentId; },
     setEnvId: (v) => { known.environmentId = v; onState({ environmentId: v }); },
   };
@@ -7670,13 +7763,21 @@ async function _coworkRunTurn(opts) {
     if (done && done._abortedBackground) break;
     if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length && leg < MAX_LEGS) {
       const results = [];
+      let _stoppedByAsk = false;
       for (const call of done.pendingCalls) {
         try { callbacks.onActivity && callbacks.onActivity({ phase: "start", tool: "function", name: call.name, callId: call.id, args: call.arguments }); } catch (_) {}
         let result;
-        try { result = await _executeCoworkTool(call.name, call.arguments || {}, toolCtx); }
-        catch (e) { result = { error: String((e && e.message) || e) }; }
+        try { result = await _executeCoworkTool(call.name, call.arguments || {}, toolCtx, call.id); }
+        catch (e) {
+          if (e && e._coworkStopped) { _stoppedByAsk = true; break; }
+          result = { error: String((e && e.message) || e) };
+        }
         try { callbacks.onActivity && callbacks.onActivity({ phase: "result", tool: "function", name: call.name, callId: call.id, output: (typeof result === "string" ? result : JSON.stringify(result)).slice(0, 2000) }); } catch (_) {}
         results.push({ name: call.name, callId: call.id, result: { content: [{ type: "text", text: JSON.stringify(result) }] } });
+      }
+      if (_stoppedByAsk) {
+        done = Object.assign({}, done, { _abortedBackground: true, status: "in_progress", pendingCalls: [] });
+        break;
       }
       if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
       input = { mode: "function_results", functionResults: results };
@@ -7762,7 +7863,7 @@ function _coworkParseSheetContent(content) {
   });
   return { rows: rows };
 }
-async function _executeCoworkTool(name, args, ctx) {
+async function _executeCoworkTool(name, args, ctx, callId) {
   args = args || {};
   const conv = ctx.conv;
   const ensureDrive = async () => {
@@ -7934,6 +8035,22 @@ async function _executeCoworkTool(name, args, ctx) {
       ctx.extraFiles.push({ path: rel, name: fileName, sizeBytes: blob.size, mimeType: blob.type || "image/png" });
       return { path: rel, drivePath: drivePath, mimeType: blob.type || "image/png", sizeBytes: blob.size };
     }
+    if (name === "emerald_ask_user") {
+      const data = _askNormalizeData(args);
+      if (!data) return { error: "emerald_ask_user requires at least one question with label and at least two options (questions:[{label, options:[...]}])." };
+      const card = _askCoworkGetOrCreateCard(conv, ctx.msgId, callId, data);
+      if (card.submitted && card.answers && Object.keys(card.answers).length) return _askCoworkToolResult(data, card.answers);
+      if (card.cancelled) return { cancelled: true, note: "The previous question card was cancelled by the user. Ask again only if the answer is still needed." };
+      _askCoworkRenderInto(conv, card);
+      const answers = await _askCoworkWaitForAnswer(conv, card, ctx);
+      if (!answers) {
+        _askCoworkCancelCard(conv, card);
+        const err = new Error("User stopped before answering.");
+        err._coworkStopped = true;
+        throw err;
+      }
+      return _askCoworkToolResult(data, answers);
+    }
     if (name === "emerald_memory_list") return { memories: loadMemories() };
     if (name === "emerald_memory_save") {
       const text = String(args.text || "").trim();
@@ -7943,6 +8060,7 @@ async function _executeCoworkTool(name, args, ctx) {
     }
     return { error: "Unknown tool: " + name };
   } catch (e) {
+    if (e && e._coworkStopped) throw e;
     return { error: String((e && e.message) || e) };
   }
 }
@@ -8038,6 +8156,8 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
     msg = { role: "assistant", text: textOut, id: msgId, modelId: summary.modelGroup || _coworkModelOf(conv) || "auto", coworkFiles: files.length ? files : undefined, codeExec: codeExec, coworkActivity: _recActivity, coworkUsage: summary.usage || undefined, isError: isFailed || undefined };
     conv.messages.push(msg);
   }
+  const _recoveredAskCards = _askCoworkTakeCards(conv, msgId);
+  if (_recoveredAskCards && _recoveredAskCards.length) msg.askCards = _recoveredAskCards;
   const _prevCompletedId = (conv.cowork && conv.cowork.completedInteractionId) || null;
   const _completedNow = !isFailed && (_sumStatus === "completed" || _sumStatus === "incomplete") && !!summary.id;
   const _finalPatch = {
@@ -8075,6 +8195,7 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
 async function _coworkResumeWithTools(conv, summary) {
   const resumeId0 = _coworkRunningId(conv);
   const resumeMsgId0 = conv && conv.cowork && conv.cowork.runningMsgId;
+  const resumeMsgId = resumeMsgId0 || genId();
   const isStillCurrent = () => {
     if (resumeId0 && _coworkRunningId(conv) !== resumeId0) return false;
     if (resumeMsgId0 && conv && conv.cowork && conv.cowork.runningMsgId !== resumeMsgId0) return false;
@@ -8087,12 +8208,17 @@ async function _coworkResumeWithTools(conv, summary) {
   if (driveCtx && chatId) { try { const c = await _driveSyncConfig(driveCtx, chatId); configTexts = { agentsMd: c.agentsMd, soulMd: c.soulMd, userMd: c.userMd }; } catch (_) {} }
   const envRef = { v: summary.environmentId || (conv.cowork && conv.cowork.environmentId) || null };
   const extraFiles = [];
-  const toolCtx = { conv: conv, driveCtx: driveCtx, chatFolderId: chatId, extraFiles: extraFiles, get envId() { return envRef.v; }, setEnvId: (v) => { envRef.v = v; } };
+  const toolCtx = { conv: conv, driveCtx: driveCtx, chatFolderId: chatId, extraFiles: extraFiles, msgId: resumeMsgId, isStale: () => !isStillCurrent() || !!(state._coworkStopRequestedFor === conv.id) || !getConv(conv.id), get envId() { return envRef.v; }, setEnvId: (v) => { envRef.v = v; } };
+  let _resumeAskStopped = false;
   const runCalls = async (calls) => {
     const results = [];
     for (const call of calls) {
       let r;
-      try { r = await _executeCoworkTool(call.name, call.arguments || {}, toolCtx); } catch (e) { r = { error: String((e && e.message) || e) }; }
+      try { r = await _executeCoworkTool(call.name, call.arguments || {}, toolCtx, call.id); }
+      catch (e) {
+        if (e && e._coworkStopped) { _resumeAskStopped = true; return null; }
+        r = { error: String((e && e.message) || e) };
+      }
       results.push({ name: call.name, callId: call.id, result: { content: [{ type: "text", text: JSON.stringify(r) }] } });
     }
     if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
@@ -8104,7 +8230,12 @@ async function _coworkResumeWithTools(conv, summary) {
     if (bubble) return bubble;
     if (state.convId !== conv.id) return null;
     try {
-      bubble = appendAIMessageDOM("", (conv.cowork && conv.cowork.runningMsgId) || genId(), true);
+      let el = null;
+      try {
+        const esc = (window.CSS && typeof CSS.escape === "function") ? CSS.escape(resumeMsgId) : String(resumeMsgId).replace(/["\\]/g, "\\$&");
+        el = document.querySelector('.message[data-msg-id="' + esc + '"]');
+      } catch (_) {}
+      bubble = el || appendAIMessageDOM("", resumeMsgId, true);
       textEl = bubble.querySelector(".message-text");
       const w = document.querySelector(".cowork-still-working");
       if (w) w.remove();
@@ -8112,7 +8243,18 @@ async function _coworkResumeWithTools(conv, summary) {
     return bubble;
   };
   if (state.convId === conv.id) {
-    if (ensureResumeBubble() && textEl) textEl.innerHTML = '<span class="stream-cursor" aria-hidden="true"></span>';
+    if (ensureResumeBubble() && textEl && !textEl.innerHTML.trim()) textEl.innerHTML = '<span class="stream-cursor" aria-hidden="true"></span>';
+    const _resumeConvEl = bubble;
+    if (_resumeConvEl) {
+      try {
+        for (const card of _askCoworkCardsOf(conv)) {
+          if (!card || (card.msgId && card.msgId !== resumeMsgId)) continue;
+          if (!card.msgId) card.msgId = resumeMsgId;
+          if (_askFindCardEl(_resumeConvEl.querySelector(".message-body") || _resumeConvEl, card.id)) continue;
+          _askCoworkRenderInto(conv, card);
+        }
+      } catch (_) {}
+    }
   }
   const act = _coworkNewActivityState(conv.cowork && conv.cowork.runningStartedAt ? Math.max(0, Date.now() - conv.cowork.runningStartedAt) : 0);
   const recordResumeActivity = (fn) => {
@@ -8136,7 +8278,9 @@ async function _coworkResumeWithTools(conv, summary) {
     onSearchStatus: (chunk) => recordResumeActivity((s, host) => _coworkRecordSearch(s, host, chunk)),
     onState: (p) => { if (!isStillCurrent()) return; try { _coworkPatchConv(conv, p); } catch (_) {} },
   };
-  let input = { mode: "function_results", functionResults: await runCalls(summary.pendingCalls || []) };
+  const firstResults = await runCalls(summary.pendingCalls || []);
+  if (_resumeAskStopped || !firstResults) return;
+  let input = { mode: "function_results", functionResults: firstResults };
   let prev = summary.id;
   let done = null;
   for (let leg = 0; leg < 8; leg++) {
@@ -8145,7 +8289,9 @@ async function _coworkResumeWithTools(conv, summary) {
     if (!isStillCurrent()) return;
     if (done && done.environmentId) envRef.v = done.environmentId;
     if (done && done.status === "requires_action" && Array.isArray(done.pendingCalls) && done.pendingCalls.length) {
-      input = { mode: "function_results", functionResults: await runCalls(done.pendingCalls) };
+      const nextResults = await runCalls(done.pendingCalls);
+      if (_resumeAskStopped || !nextResults) return;
+      input = { mode: "function_results", functionResults: nextResults };
       prev = done.interactionId;
       continue;
     }
@@ -8564,6 +8710,7 @@ function _coworkRecordActivity(st, host, payload) {
   else if (/write|create/.test(name)) { kind = "file"; title = "Wrote a file"; }
   else if (/edit/.test(name)) { kind = "file"; title = "Edited a file"; }
   else if (/read|list|get/.test(name)) { kind = "file"; title = "Read files"; }
+  else if (/ask_user/.test(name)) { kind = "task"; title = payload.phase === "result" ? "Got your answers" : "Asking for preferences"; }
   else if (payload.tool === "function") { title = name ? ("Ran " + name.replace(/^emerald_/, "").replace(/_/g, " ")) : "Ran a tool"; }
   else if (payload.stepType) { title = String(payload.stepType).replace(/_/g, " "); }
   title = title.charAt(0).toUpperCase() + title.slice(1);
@@ -8585,13 +8732,17 @@ function _coworkRecordActivity(st, host, payload) {
   let summary = "";
   const argsObj = payload.args && typeof payload.args === "object" ? payload.args : null;
   if (argsObj) {
-    const pth = argsObj.path || argsObj.DirectoryPath || argsObj.directoryPath || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
-    const cmd = argsObj.command || argsObj.code || argsObj.script || "";
-    if (pth) summary += String(pth);
-    if (cmd) summary += (summary ? "\n" : "") + String(cmd).split("\n")[0].slice(0, 160);
-    if (!summary) {
-      const _pairs = Object.entries(argsObj).filter(([, v]) => v != null && v !== "").slice(0, 3).map(([k, v]) => k + ": " + String(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 120));
-      summary = _pairs.join("\n").slice(0, 300);
+    if (/ask_user/.test(name)) {
+      summary = String(argsObj.title || (Array.isArray(argsObj.questions) ? argsObj.questions.map((q) => q && q.label).filter(Boolean).join(", ") : "")).slice(0, 300);
+    } else {
+      const pth = argsObj.path || argsObj.DirectoryPath || argsObj.directoryPath || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
+      const cmd = argsObj.command || argsObj.code || argsObj.script || "";
+      if (pth) summary += String(pth);
+      if (cmd) summary += (summary ? "\n" : "") + String(cmd).split("\n")[0].slice(0, 160);
+      if (!summary) {
+        const _pairs = Object.entries(argsObj).filter(([, v]) => v != null && v !== "").slice(0, 3).map(([k, v]) => k + ": " + String(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 120));
+        summary = _pairs.join("\n").slice(0, 300);
+      }
     }
   } else if (payload.code) {
     summary = String(payload.code).split("\n")[0].slice(0, 200);
@@ -8601,6 +8752,12 @@ function _coworkRecordActivity(st, host, payload) {
       entry.title = "Ran code";
       const tEl = entry.el && entry.el.querySelector(".cowork-activity-entry-title");
       if (tEl) tEl.textContent = "Ran code";
+    } else if (/ask_user/.test(name)) {
+      entry.title = "Got your answers";
+      const tEl = entry.el && entry.el.querySelector(".cowork-activity-entry-title");
+      if (tEl) tEl.textContent = entry.title;
+      const out = payload.output != null ? String(payload.output) : "";
+      if (out) _coworkActivitySetDetail(entry, "output", out.slice(0, 600));
     }
     if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
     if (payload.code != null && payload.code !== "") _coworkActivitySetDetail(entry, "detail", String(payload.code).slice(0, 4000));
@@ -11001,7 +11158,37 @@ function appendStoredAIMessage(m) {
       displayText = _ar.before;
     }
   }
-  const _initText = (quizData || quizParseFailed) ? beforeQuiz : ((esAppData || appParseFailed) ? beforeApp : displayText);
+  let askData = null;
+  let beforeAsk = "";
+  let afterAsk = typeof m.askTextAfter === "string" ? m.askTextAfter : "";
+  let askParseFailed = false;
+  let askCards = Array.isArray(m.askCards) ? m.askCards.filter((c) => c && c.data) : [];
+  try {
+    const _liveConv = state.convId ? getConv(state.convId) : null;
+    if (_liveConv && _liveConv.cowork && Array.isArray(_liveConv.cowork.askCards) && m.id && m.id === _liveConv.cowork.runningMsgId) {
+      for (const c of _liveConv.cowork.askCards) {
+        if (!c || !c.data) continue;
+        if (!c.msgId) c.msgId = m.id;
+        if (c.msgId === m.id && !askCards.some((x) => x && x.id === c.id)) askCards.push(c);
+      }
+    }
+  } catch (_) {}
+  if (!quizData && !quizParseFailed && !esAppData && !appParseFailed) {
+    const _arAsk = _extractAsk(displayText);
+    if (_arAsk.askData || _arAsk.parseFailed) {
+      askData = _arAsk.askData;
+      beforeAsk = _arAsk.before;
+      if (_arAsk.after) afterAsk = _arAsk.after;
+      askParseFailed = _arAsk.parseFailed;
+      displayText = _arAsk.before;
+      if (askData && !askCards.length) {
+        const card = { id: _nextAskUid(), kind: "chat", data: askData, answers: {}, submitted: false, msgId: m.id || null, convId: state.convId || null };
+        askCards = [card];
+        try { m.askCards = [card]; } catch (_) {}
+      }
+    }
+  }
+  const _initText = (quizData || quizParseFailed) ? beforeQuiz : ((esAppData || appParseFailed) ? beforeApp : ((askData || askParseFailed) ? beforeAsk : displayText));
   const _initHTML = m.isError ? `<span class="md-error">${escapeHtml(_initText)}</span>` : _initText ? renderMarkdown(_initText) : "";
   const div = document.createElement("div");
   div.className = "message";
@@ -11079,6 +11266,31 @@ function appendStoredAIMessage(m) {
   } else if (appParseFailed) {
     renderEsAppErrorCard(div.querySelector(".message-text"));
   }
+  if (askCards.length) {
+    const _askTextEl = div.querySelector(".message-text");
+    let _askAnchor = _askTextEl;
+    for (const card of askCards) {
+      if (!card.id) card.id = _nextAskUid();
+      const _kind = card.kind === "cowork" ? "cowork" : "chat";
+      if (!card.kind) card.kind = _kind;
+      if (!card.convId) card.convId = state.convId || null;
+      const el = renderAskCardElement(card, { msgId: m.id || div.dataset.msgId, kind: _kind });
+      if (!el) continue;
+      _askAnchor.insertAdjacentElement("afterend", el);
+      _askAnchor = el;
+    }
+    if (afterAsk) {
+      const afterEl = document.createElement("div");
+      afterEl.className = "message-text md-content";
+      afterEl.style.marginTop = "8px";
+      afterEl.innerHTML = renderMarkdown(afterAsk);
+      _askAnchor.insertAdjacentElement("afterend", afterEl);
+    }
+  } else if (askParseFailed) {
+    const errCard = document.createElement("div");
+    errCard.innerHTML = askErrorCardHTML();
+    div.querySelector(".message-text").insertAdjacentElement("afterend", errCard.firstElementChild);
+  }
   if (m.fileEdit && m.fileEdit.ok) renderFileEditBadge(div, m.fileEdit);
   div.querySelector(".message-body").appendChild(buildMessageActionsEl(m.id || genId()));
   const _artifactFiles = _coworkArtifactFilesForMsg(m, state.convId || "");
@@ -11118,6 +11330,452 @@ function appendStoredAIMessage(m) {
     _stripSourcesFromHTML(div.querySelector(".message-text"));
   }
   return div;
+}
+const _ASK_DEFAULT_TITLE = "Confirm Preferences";
+const _ASK_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>';
+let _askUidSeq = 0;
+function _nextAskUid() {
+  _askUidSeq++;
+  return "ask_" + Date.now().toString(36) + "_" + _askUidSeq.toString(36) + "_" + genId();
+}
+function _askNormId(raw, idx, used) {
+  let id = String(raw == null ? "" : raw).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+  if (!id) id = "q" + (idx + 1);
+  if (id.length > 48) id = id.slice(0, 48);
+  let base = id, n = 2;
+  while (used.has(id)) { id = base + "_" + n; n++; }
+  used.add(id);
+  return id;
+}
+function _askNormalizeData(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rawQs = Array.isArray(raw.questions) ? raw.questions : (Array.isArray(raw.items) ? raw.items : (Array.isArray(raw) ? raw : []));
+  const used = new Set();
+  const questions = [];
+  for (let i = 0; i < rawQs.length && questions.length < 8; i++) {
+    const q = rawQs[i];
+    if (!q || typeof q !== "object") continue;
+    const labelRaw = String(q.label || q.title || q.name || q.q || q.question || "").trim().slice(0, 80);
+    let question = String(q.question || q.prompt || q.help || q.description || "").trim().slice(0, 300);
+    if (question === labelRaw) question = "";
+    let options = Array.isArray(q.options) ? q.options : (Array.isArray(q.choices) ? q.choices : []);
+    options = options.map((o) => (o && typeof o === "object" ? (o.label || o.text || o.value || "") : o))
+      .map((s) => String(s == null ? "" : s).trim().slice(0, 120))
+      .filter(Boolean);
+    const seenOpts = new Set();
+    options = options.filter((o) => { const k = o.toLowerCase(); if (seenOpts.has(k)) return false; seenOpts.add(k); return true; }).slice(0, 12);
+    if (!options.length) continue;
+    if (!labelRaw && !question) continue;
+    const typeRaw = String(q.type || "").toLowerCase();
+    const multi = !!(q.multi || q.multiple || q.multiSelect || q.type === "multi" || typeRaw === "multiple" || typeRaw === "multi-select" || typeRaw === "checkbox");
+    const allowOther = !multi && !!(q.allowOther || q.allow_other || q.allowText || q.allowCustom || q.custom || q.other);
+    questions.push({
+      id: _askNormId(q.id || q.key || labelRaw, i, used),
+      label: (labelRaw || ("Question " + (questions.length + 1))).slice(0, 80),
+      question: question,
+      options: options,
+      multi: multi,
+      allowOther: allowOther,
+    });
+  }
+  if (!questions.length) return null;
+  return {
+    title: String(raw.title || raw.heading || _ASK_DEFAULT_TITLE).trim().slice(0, 100) || _ASK_DEFAULT_TITLE,
+    description: String(raw.description || raw.subtitle || "").trim().slice(0, 300),
+    questions: questions,
+  };
+}
+function _askParseJson(raw) {
+  let s = String(raw || "").trim();
+  s = s.replace(/^```(?:json|JSON)?\s*/, "").replace(/\s*```$/, "");
+  const first = s.indexOf("{");
+  const last = s.lastIndexOf("}");
+  if (first >= 0 && last > first) s = s.slice(first, last + 1);
+  try { return JSON.parse(s); } catch (_) {}
+  try {
+    const fixed = s.replace(/,\s*([}\]])/g, "$1").replace(/'/g, '"').replace(/(?<=[{,])\s*(\w+)\s*:/g, '"$1":').replace(/:\s*undefined/g, ":null").replace(/:\s*NaN/g, ":0");
+    return JSON.parse(fixed);
+  } catch (_) {}
+  try { return _aggressiveJSONExtract(s); } catch (_) {}
+  return null;
+}
+function _extractAsk(text) {
+  const src = String(text || "");
+  const m = src.match(/<ask(?:\s[^>]*)?>([\s\S]+?)<\/ask\s*>/) || src.match(/<ask(?:\s[^>]*)?>([\s\S]+)$/);
+  if (!m) return { before: src, after: "", askData: null, parseFailed: false };
+  const start = src.search(/<ask(?:\s[^>]*)?>/i);
+  const before = src.slice(0, start).trim();
+  const after = src.slice(start + m[0].length).trim();
+  const parsed = _askParseJson(m[1]);
+  const askData = _askNormalizeData(parsed);
+  if (!askData) return { before: before, after: after, askData: null, parseFailed: true };
+  return { before: before, after: after, askData: askData, parseFailed: false };
+}
+function askLoadingCardHTML() {
+  return `<div class="ask-card ask-card--loading"><div class="ask-card-head"><span class="ask-card-icon">${_ASK_ICON_SVG}</span><span class="ask-card-title">Preparing questions…</span></div></div>`;
+}
+function askErrorCardHTML() {
+  return `<div class="ask-card ask-card--error"><div class="ask-card-head"><span class="ask-card-icon">${_ASK_ICON_SVG}</span><span class="ask-card-title">Couldn't display questions</span></div></div>`;
+}
+function askCardHTML(card) {
+  const data = (card && card.data) || {};
+  const answers = (card && card.answers) || {};
+  const submitted = !!(card && card.submitted);
+  const cancelled = !!(card && card.cancelled) && !submitted;
+  const locked = submitted || cancelled;
+  const qs = Array.isArray(data.questions) ? data.questions : [];
+  const items = qs.map((q, qi) => {
+    const rawAns = answers[q.id];
+    const picked = q.multi ? (Array.isArray(rawAns) ? rawAns : []) : (typeof rawAns === "string" ? [rawAns] : []);
+    const customVal = (!q.multi && typeof rawAns === "string" && !q.options.includes(rawAns)) ? rawAns : "";
+    const opts = q.options.map((o, oi) => {
+      const sel = picked.includes(o);
+      return `<button type="button" class="ask-opt${sel ? " selected" : ""}" data-qi="${qi}" data-oi="${oi}" aria-pressed="${sel ? "true" : "false"}"${locked ? " disabled" : ""}>${escapeHtml(o)}</button>`;
+    }).join("");
+    return `<div class="ask-item" data-ask-qi="${qi}">
+      <div class="ask-item-head"><span class="ask-item-label">${escapeHtml(q.label)}</span><span class="ask-item-badge">${q.multi ? "Multiple" : "Single"}</span></div>
+      ${q.question ? `<div class="ask-item-question">${escapeHtml(q.question)}</div>` : ""}
+      <div class="ask-options">${opts}</div>
+      ${q.allowOther ? `<input type="text" class="ask-other" data-qi="${qi}" placeholder="Or type your own answer…" value="${escapeHtmlAttr(customVal)}" autocomplete="off"${locked ? " disabled" : ""}>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="ask-card${submitted ? " ask-card--submitted" : cancelled ? " ask-card--cancelled" : ""}" data-ask-card="${escapeHtmlAttr(String(card && card.id || ""))}">
+    <div class="ask-card-head"><span class="ask-card-icon">${_ASK_ICON_SVG}</span><span class="ask-card-title">${escapeHtml(data.title || _ASK_DEFAULT_TITLE)}</span></div>
+    ${data.description ? `<div class="ask-card-desc">${escapeHtml(data.description)}</div>` : ""}
+    <div class="ask-card-items">${items}</div>
+    <div class="ask-card-foot">${submitted ? '<span class="ask-sent">Answers sent</span>' : cancelled ? '<span class="ask-sent">Not answered</span>' : '<button type="button" class="ask-submit" disabled>Continue</button>'}</div>
+  </div>`;
+}
+function _askCollectAnswers(cardEl, data) {
+  const answers = {};
+  const qs = (data && Array.isArray(data.questions)) ? data.questions : [];
+  qs.forEach((q, qi) => {
+    const item = cardEl.querySelector('.ask-item[data-ask-qi="' + qi + '"]');
+    if (!item) return;
+    if (q.multi) {
+      const picked = [...item.querySelectorAll(".ask-opt.selected")].map((b) => b.textContent.trim()).filter(Boolean);
+      if (picked.length) answers[q.id] = picked;
+    } else {
+      let val = "";
+      if (q.allowOther) {
+        const inp = item.querySelector(".ask-other");
+        if (inp && inp.value.trim()) val = inp.value.trim().slice(0, 200);
+      }
+      if (!val) {
+        const sel = item.querySelector(".ask-opt.selected");
+        if (sel) val = sel.textContent.trim();
+      }
+      if (val) answers[q.id] = val;
+    }
+  });
+  return answers;
+}
+function _askIsComplete(data, answers) {
+  const qs = (data && Array.isArray(data.questions)) ? data.questions : [];
+  if (!qs.length) return false;
+  return qs.every((q) => {
+    const a = answers ? answers[q.id] : null;
+    if (Array.isArray(a)) return a.length > 0;
+    return typeof a === "string" && a.trim().length > 0;
+  });
+}
+function _askRefreshSubmit(cardEl, data) {
+  if (!cardEl || cardEl.dataset.askSubmitted === "1") return;
+  const btn = cardEl.querySelector(".ask-submit");
+  if (!btn) return;
+  btn.disabled = !_askIsComplete(data, _askCollectAnswers(cardEl, data));
+}
+function _askMarkSubmitted(cardEl, card) {
+  if (!cardEl) return;
+  cardEl.dataset.askSubmitted = "1";
+  cardEl.classList.add("ask-card--submitted");
+  cardEl.querySelectorAll(".ask-opt, .ask-other, .ask-submit").forEach((el) => { el.disabled = true; });
+  const foot = cardEl.querySelector(".ask-card-foot");
+  if (foot) foot.innerHTML = '<span class="ask-sent">Answers sent</span>';
+}
+function _askAnswersText(data, answers) {
+  const qs = (data && Array.isArray(data.questions)) ? data.questions : [];
+  return qs.map((q) => {
+    const a = answers ? answers[q.id] : null;
+    const val = Array.isArray(a) ? a.join(", ") : String(a == null ? "" : a);
+    return q.label + ": " + (val || "(skipped)");
+  }).join("\n");
+}
+function _askAnswersPrompt(data, answers) {
+  return "Here are my answers to your questions:\n" + _askAnswersText(data, answers);
+}
+function _askHistoryText(card) {
+  if (!card || !card.data) return "";
+  const data = card.data;
+  const qs = Array.isArray(data.questions) ? data.questions : [];
+  const qText = qs.map((q) => `- ${q.label}${q.question ? " (" + q.question + ")" : ""}: ${q.options.join(" | ")}`).join("\n");
+  let out = `[Clarifying questions: ${data.title || _ASK_DEFAULT_TITLE}]\n${qText}`;
+  if (card.submitted && card.answers && Object.keys(card.answers).length) out += `\n[User answers]\n${_askAnswersText(data, card.answers)}`;
+  return out;
+}
+async function _askDefaultChatSubmit(answers, card, opts, cardEl) {
+  if (state.isStreaming) {
+    try { showToast(_aiSvgWarn + " Please wait — the AI is still responding."); } catch (_) {}
+    return false;
+  }
+  const convId = (card && card.convId) || state.convId;
+  if (card && card.convId && state.convId && card.convId !== state.convId) {
+    try { showToast(_aiSvgWarn + " Go back to that chat to continue."); } catch (_) {}
+    return false;
+  }
+  card.answers = answers;
+  card.submitted = true;
+  const conv = (!state.isTemp && convId) ? getConv(convId) : null;
+  const msgId = (opts && opts.msgId) || card.msgId || null;
+  if (conv && msgId) {
+    const msg = (conv.messages || []).find((m) => m.id === msgId);
+    if (msg) {
+      if (!Array.isArray(msg.askCards)) msg.askCards = [];
+      const idx = msg.askCards.findIndex((c) => c && c.id === card.id);
+      if (idx >= 0) msg.askCards[idx] = Object.assign({}, msg.askCards[idx], { answers: answers, submitted: true });
+      else msg.askCards.push(card);
+      conv.updatedAt = Date.now();
+      upsertConv(conv);
+      try { renderSidebar(); } catch (_) {}
+    }
+  }
+  const prompt = _askAnswersPrompt(card.data, answers);
+  setTimeout(() => { try { handleSend({ silent: true, silentText: prompt }); } catch (e) { console.warn("ask submit failed", e); } }, 0);
+  return true;
+}
+function _askBindCard(cardEl, card, opts) {
+  if (!cardEl || cardEl.dataset.askBound === "1") return;
+  cardEl.dataset.askBound = "1";
+  opts = opts || {};
+  const data = card.data || {};
+  if (card.submitted) { _askMarkSubmitted(cardEl, card); return; }
+  if (card.cancelled) { cardEl.classList.add("ask-card--cancelled"); return; }
+  cardEl.addEventListener("click", async (ev) => {
+    if (card.cancelled) return;
+    const opt = ev.target && ev.target.closest ? ev.target.closest(".ask-opt") : null;
+    if (opt && cardEl.contains(opt) && !card.submitted) {
+      const item = opt.closest(".ask-item");
+      const qi = parseInt(opt.dataset.qi, 10);
+      const q = data.questions && data.questions[qi];
+      if (!item || !q) return;
+      if (q.multi) {
+        const on = !opt.classList.contains("selected");
+        opt.classList.toggle("selected", on);
+        opt.setAttribute("aria-pressed", on ? "true" : "false");
+      } else {
+        item.querySelectorAll(".ask-opt").forEach((b) => { b.classList.remove("selected"); b.setAttribute("aria-pressed", "false"); });
+        opt.classList.add("selected");
+        opt.setAttribute("aria-pressed", "true");
+        const inp = item.querySelector(".ask-other");
+        if (inp) inp.value = "";
+      }
+      _askRefreshSubmit(cardEl, data);
+      return;
+    }
+    const submitBtn = ev.target && ev.target.closest ? ev.target.closest(".ask-submit") : null;
+    if (!submitBtn || submitBtn.disabled || card.submitted || card.cancelled) return;
+    const answers = _askCollectAnswers(cardEl, data);
+    if (!_askIsComplete(data, answers)) { _askRefreshSubmit(cardEl, data); return; }
+    submitBtn.disabled = true;
+    let result = false;
+    try {
+      if (typeof opts.onSubmit === "function") result = await opts.onSubmit(answers, cardEl);
+      else {
+        const resolver = window._askResolvers && typeof window._askResolvers.get === "function" ? window._askResolvers.get(card.id) : null;
+        if (typeof resolver === "function") result = await resolver(answers, cardEl);
+        else if (card.kind === "chat" || opts.kind === "chat") result = await _askDefaultChatSubmit(answers, card, opts, cardEl);
+        else {
+          try { showToast(_aiSvgInfo + " This question is still reconnecting — try again in a moment."); } catch (_) {}
+          result = false;
+        }
+      }
+    } catch (e) { console.warn("ask card submit failed:", e); result = false; }
+    if (result === false) {
+      if (!card.submitted) submitBtn.disabled = false;
+      _askRefreshSubmit(cardEl, data);
+      return;
+    }
+    _askMarkSubmitted(cardEl, card);
+  });
+  cardEl.addEventListener("input", (ev) => {
+    const inp = ev.target && ev.target.classList && ev.target.classList.contains("ask-other") ? ev.target : null;
+    if (!inp || card.submitted) return;
+    const item = inp.closest(".ask-item");
+    if (inp.value.trim()) {
+      item.querySelectorAll(".ask-opt").forEach((b) => { b.classList.remove("selected"); b.setAttribute("aria-pressed", "false"); });
+    }
+    _askRefreshSubmit(cardEl, data);
+  });
+  _askRefreshSubmit(cardEl, data);
+}
+function renderAskCardElement(card, opts) {
+  const wrap = document.createElement("div");
+  wrap.innerHTML = askCardHTML(card);
+  const el = wrap.firstElementChild;
+  if (!el) return null;
+  _askBindCard(el, card, opts);
+  return el;
+}
+function _askFindCardEl(root, id) {
+  if (!root) return null;
+  const list = root.querySelectorAll ? root.querySelectorAll(".ask-card") : [];
+  for (const el of list) if (el.dataset && el.dataset.askCard === id) return el;
+  return null;
+}
+/*
+ * Cowork interactive clarifying card helpers.
+ * Cards live in conv.cowork.askCards while the turn is running and are moved onto
+ * the final assistant message when it finishes, so reloads can restore them.
+ */
+function _askCoworkCardsOf(conv) {
+  return (conv && conv.cowork && Array.isArray(conv.cowork.askCards)) ? conv.cowork.askCards : [];
+}
+function _askCoworkCardsMut(conv) {
+  if (!conv) return [];
+  if (!conv.cowork) conv.cowork = {};
+  if (!Array.isArray(conv.cowork.askCards)) conv.cowork.askCards = [];
+  return conv.cowork.askCards;
+}
+function _askCoworkFindMsgEl(msgId) {
+  if (!msgId) return null;
+  try {
+    const esc = (window.CSS && typeof CSS.escape === "function") ? CSS.escape(String(msgId)) : String(msgId).replace(/["\\]/g, "\\$&");
+    return document.querySelector('.message[data-msg-id="' + esc + '"]');
+  } catch (_) { return null; }
+}
+function _askCoworkPersist(conv) {
+  if (!conv) return;
+  try { upsertConv(conv); } catch (_) {}
+}
+function _askCoworkRenderInto(conv, card, opts) {
+  if (!conv || !card) return null;
+  if (state.convId !== conv.id) return null;
+  const root = _askCoworkFindMsgEl(card.msgId);
+  if (!root) return null;
+  const body = root.querySelector(".message-body") || root;
+  const existing = _askFindCardEl(body, card.id);
+  const kind = card.kind === "cowork" ? "cowork" : "chat";
+  if (!card.kind) card.kind = kind;
+  const el = renderAskCardElement(card, Object.assign({ kind: kind, msgId: card.msgId }, opts || {}));
+  if (!el) return null;
+  if (existing) { existing.replaceWith(el); return el; }
+  const cards = body.querySelectorAll(".ask-card");
+  const lastCard = cards.length ? cards[cards.length - 1] : null;
+  const actions = body.querySelector(".message-actions");
+  const textEl = body.querySelector(".message-text");
+  if (lastCard) lastCard.insertAdjacentElement("afterend", el);
+  else if (textEl && textEl.parentNode === body) textEl.insertAdjacentElement("afterend", el);
+  else if (actions) body.insertBefore(el, actions);
+  else body.appendChild(el);
+  return el;
+}
+function _askCoworkGetOrCreateCard(conv, msgId, callId, data) {
+  const cards = _askCoworkCardsMut(conv);
+  const safeCall = String(callId || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
+  const id = safeCall ? ("ask_" + safeCall) : _nextAskUid();
+  let card = cards.find((c) => c && c.id === id);
+  if (!card) {
+    card = { id: id, callId: callId || null, kind: "cowork", data: data, answers: {}, submitted: false, cancelled: false, msgId: msgId || null };
+    cards.push(card);
+    _coworkPatchConv(conv, { askCards: cards });
+  } else {
+    if (!card.data) card.data = data;
+    if (!card.kind) card.kind = "cowork";
+    if (msgId && card.msgId !== msgId) { card.msgId = msgId; _coworkPatchConv(conv, { askCards: cards }); }
+  }
+  return card;
+}
+function _askCoworkTakeCards(conv, msgId) {
+  if (!conv || !conv.cowork || !Array.isArray(conv.cowork.askCards) || !conv.cowork.askCards.length) return undefined;
+  const all = conv.cowork.askCards;
+  const matches = (c) => !msgId || !c || !c.msgId || c.msgId === msgId;
+  const taken = all.filter(matches);
+  const rest = all.filter((c) => !matches(c));
+  try {
+    if (rest.length) conv.cowork.askCards = rest;
+    else delete conv.cowork.askCards;
+  } catch (_) {}
+  return taken.length ? taken : undefined;
+}
+function _askCoworkCancelCard(conv, card) {
+  if (!card) return;
+  card.cancelled = true;
+  card.submitted = false;
+  try {
+    if (!conv || !getConv(conv.id)) return;
+    _askCoworkPersist(conv);
+    _askCoworkRenderInto(conv, card);
+  } catch (_) {}
+}
+function _askCoworkWaitForAnswer(conv, card, ctx) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let poll = null;
+    let sig = null;
+    let onAbort = null;
+    const cleanup = () => {
+      if (poll) { clearInterval(poll); poll = null; }
+      try { if (sig && onAbort) sig.removeEventListener("abort", onAbort); } catch (_) {}
+      try { if (window._askResolvers && typeof window._askResolvers.delete === "function") window._askResolvers.delete(card.id); } catch (_) {}
+    };
+    const finish = (answers) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(answers);
+    };
+    try {
+      if (!(window._askResolvers instanceof Map)) window._askResolvers = new Map();
+    } catch (_) {}
+    try {
+      window._askResolvers.set(card.id, async (answers) => {
+        if (settled) return false;
+        card.answers = answers || {};
+        card.submitted = true;
+        card.cancelled = false;
+        try {
+          if (conv && getConv(conv.id)) _askCoworkPersist(conv);
+        } catch (_) {}
+        finish(card.answers);
+        return true;
+      });
+    } catch (_) {}
+    const check = () => {
+      if (settled) return;
+      try {
+        if (!conv || !getConv(conv.id)) { finish(null); return; }
+        if (state._coworkStopRequestedFor === conv.id) { finish(null); return; }
+        if (state.isStreaming && state.streamConvId === conv.id && state.abortCtrl && state.abortCtrl.signal && state.abortCtrl.signal.aborted) {
+          state._coworkStopRequestedFor = conv.id;
+          finish(null);
+          return;
+        }
+        if (ctx && typeof ctx.isStale === "function" && ctx.isStale()) { finish(null); return; }
+      } catch (_) { finish(null); }
+    };
+    try {
+      sig = state.abortCtrl && state.abortCtrl.signal ? state.abortCtrl.signal : null;
+      if (sig) {
+        onAbort = () => check();
+        sig.addEventListener("abort", onAbort, { once: true });
+      }
+    } catch (_) {}
+    poll = setInterval(check, 350);
+    check();
+  });
+}
+function _askCoworkToolResult(data, answers) {
+  const qs = (data && Array.isArray(data.questions)) ? data.questions : [];
+  const byLabel = {};
+  const byId = {};
+  for (const q of qs) {
+    const a = answers ? answers[q.id] : null;
+    if (a == null || (Array.isArray(a) && !a.length) || (typeof a === "string" && !a.trim())) continue;
+    const val = Array.isArray(a) ? a.join(", ") : String(a);
+    byLabel[q.label] = val;
+    byId[q.id] = a;
+  }
+  return { answers: byLabel, answersById: byId, summary: _askAnswersText(data, answers) };
 }
 function _extractQuiz(text) {
   const quizMatch = text.match(/<quiz(?:\s[^>]*)?>([\s\S]+?)<\/quiz\s*>/) || text.match(/<quiz(?:\s[^>]*)?>([\s\S]+)$/);
@@ -14720,7 +15378,7 @@ async function submitUserMsgEdit(msgId) {
       aiFullText += chunk;
       if (!_ensureStreamDom()) return;
       const _sd = _streamDisplayText(aiFullText);
-      aiTextEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + (_sd.editStarted ? esEditLoadingCardHTML() : _sd.quizStarted ? quizLoadingCardHTML() : _sd.appStarted ? esAppLoadingCardHTML() : '<span class="stream-cursor" aria-hidden="true"></span>');
+      aiTextEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + _streamPreviewHTML(_sd);
       _wrapStreamWords(aiTextEl);
       scrollToBottom();
     }, {
