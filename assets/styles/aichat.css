@@ -10909,7 +10909,7 @@ body.light-mode .live-ctl-start:hover {
     color: rgb(255, 255, 255);
     font-family: "DM Sans", sans-serif;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 400;
     cursor: pointer;
     transition: opacity 0.15s, background 0.15s;
 }
