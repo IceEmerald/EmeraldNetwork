@@ -12,7 +12,7 @@
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
-    <link rel="stylesheet" href="/assets/styles/aichat.css?v=60">
+    <link rel="stylesheet" href="/assets/styles/aichat.css?v=62">
     <link rel="stylesheet" href="/assets/styles/app-skeleton.css">
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.3/dist/purify.min.js" integrity="sha384-osZDKVu4ipZP703HmPOhWdyBajcFyjX2Psjk//TG1Rc0AdwEtuToaylrmcK3LdAl" crossorigin="anonymous"></script>
 </head>
@@ -514,20 +514,37 @@
     <script src="/assets/scripts/auth-client.js?v=30"></script>
     <script src="/assets/scripts/auth-guard.js"></script>
     <script src="/assets/scripts/zipreader.js"></script>
-    <script src="/assets/scripts/aichat.js?v=60"></script>
+    <script src="/assets/scripts/aichat.js?v=62"></script>
     <script src="/assets/scripts/aichat-livevoice.js?v=4"></script>
 
     <div class="file-preview-panel cowork-panel" id="coworkPanel">
         <div class="cowork-panel-resize" id="coworkResizeHandle" title="Drag to resize"></div>
-        <div class="fp-panel-header">
-            <span id="coworkPanelTitle" class="fp-panel-title">Cowork Workspace</span>
+        <div class="fp-panel-header cowork-panel-header">
+            <div class="cowork-panel-heading">
+                <span class="cowork-panel-heading-text">
+                    <span id="coworkPanelTitle" class="fp-panel-title">Cowork Workspace</span>
+                    <span id="coworkPanelSubtitle" class="cowork-panel-subtitle" hidden></span>
+                </span>
+            </div>
             <div class="cowork-panel-actions">
-                <button class="fp-panel-close" onclick="refreshCoworkWorkspace(true)" title="Refresh"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg></button>
-                <button class="fp-panel-close" onclick="closeCoworkWorkspace()" title="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                <button class="fp-panel-close" id="coworkPanelRefresh" onclick="refreshCoworkWorkspace(true)" title="Refresh" aria-label="Refresh workspace"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg></button>
+                <button class="fp-panel-close" onclick="closeCoworkWorkspace()" title="Close" aria-label="Close workspace"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
             </div>
         </div>
-        <input class="cowork-panel-search" id="coworkPanelSearch" type="text" placeholder="Filter workspace files…" oninput="refreshCoworkWorkspace(false)">
-        <div id="coworkPanelBody" class="cowork-panel-body"><div class="cowork-panel-empty">Open a Cowork chat to see its workspace.</div></div>
+        <div class="cowork-panel-searchbar">
+            <div class="cowork-search">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+                <input class="cowork-panel-search" id="coworkPanelSearch" type="search" placeholder="Filter workspace files…" autocomplete="off" spellcheck="false" aria-label="Filter workspace files" oninput="refreshCoworkWorkspace(false)">
+                <button class="cowork-search-clear" id="coworkSearchClear" type="button" aria-label="Clear search" onclick="clearCoworkWorkspaceSearch()">&times;</button>
+            </div>
+        </div>
+        <div id="coworkPanelBody" class="cowork-panel-body">
+            <div class="cowork-ws-empty">
+                <span class="cowork-ws-empty-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
+                <span class="cowork-ws-empty-title">Open a Cowork chat</span>
+                <span class="cowork-ws-empty-text">Select or start a Cowork chat to see its workspace files.</span>
+            </div>
+        </div>
     </div>
 
     <div class="file-preview-panel" id="filePreviewPanel">

@@ -8367,7 +8367,7 @@ function toggleCoworkWorkspace() {
   const p = $("coworkPanel");
   if (!p) return;
   if (p.classList.contains("open")) closeCoworkWorkspace();
-  else { p.classList.add("open"); refreshCoworkWorkspace(false); }
+  else { p.classList.add("open"); refreshCoworkWorkspace(true); }
 }
 function closeCoworkWorkspace() { const p = $("coworkPanel"); if (p) p.classList.remove("open"); }
 function _coworkAskAboutPath(text) {
@@ -8379,73 +8379,191 @@ function _coworkAskAboutPath(text) {
   ta.focus();
   try { ta.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
 }
+let _coworkWsCache = { envId: null, files: null };
+let _coworkWsPending = null;
+let _coworkWsReqId = 0;
+const _COWORK_WS_ICONS = {
+  folder: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+  search: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>',
+  warning: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
+};
+function _coworkSetWorkspaceSubtitle(text) {
+  const el = $("coworkPanelSubtitle");
+  if (!el) return;
+  el.textContent = text || "";
+  if (text) el.removeAttribute("hidden"); else el.setAttribute("hidden", "");
+}
+function _coworkRenderWorkspaceEmpty(body, iconKind, title, text) {
+  if (!body) return;
+  body.textContent = "";
+  const wrap = document.createElement("div");
+  wrap.className = "cowork-ws-empty";
+  const ic = document.createElement("span");
+  ic.className = "cowork-ws-empty-icon";
+  ic.setAttribute("aria-hidden", "true");
+  ic.innerHTML = _COWORK_WS_ICONS[iconKind] || _COWORK_WS_ICONS.folder;
+  const h = document.createElement("span");
+  h.className = "cowork-ws-empty-title";
+  h.textContent = title;
+  const p = document.createElement("span");
+  p.className = "cowork-ws-empty-text";
+  p.textContent = text;
+  wrap.appendChild(ic);
+  wrap.appendChild(h);
+  wrap.appendChild(p);
+  body.appendChild(wrap);
+}
+function _coworkRenderWorkspaceLoading(body) {
+  if (!body) return;
+  body.textContent = "";
+  const list = document.createElement("div");
+  list.className = "cowork-ws-list cowork-ws-list--loading";
+  list.setAttribute("aria-busy", "true");
+  for (let i = 0; i < 4; i++) {
+    const row = document.createElement("div");
+    row.className = "cowork-ws-skel-row";
+    row.innerHTML = '<span class="cowork-ws-skel cowork-ws-skel-icon"></span><span class="cowork-ws-skel-main"><span class="cowork-ws-skel cowork-ws-skel-name"></span><span class="cowork-ws-skel cowork-ws-skel-meta"></span></span>';
+    list.appendChild(row);
+  }
+  body.appendChild(list);
+}
+function _coworkRenderWorkspaceFiles(convId, files) {
+  const body = $("coworkPanelBody");
+  if (!body) return;
+  const all = Array.isArray(files) ? files : [];
+  const q = String(($("coworkPanelSearch") && $("coworkPanelSearch").value) || "").trim().toLowerCase();
+  const rows = all.filter((f) => !q || String(f.path || "").toLowerCase().includes(q)).sort((a, b) => a.path.localeCompare(b.path));
+  _coworkSetWorkspaceSubtitle(rows.length !== all.length ? rows.length + " of " + all.length + " items" : all.length + (all.length === 1 ? " item" : " items"));
+  if (!rows.length) {
+    if (q) _coworkRenderWorkspaceEmpty(body, "search", "No results", "No files match your filter. Try a different name or clear the search.");
+    else _coworkRenderWorkspaceEmpty(body, "folder", "Workspace is empty", "Files Cowork creates will show up here.");
+    return;
+  }
+  body.textContent = "";
+  const list = document.createElement("div");
+  list.className = "cowork-ws-list";
+  for (const f of rows) {
+    const isDir = f.type === "DIRECTORY";
+    const kindInfo = isDir ? { kind: "folder", label: "Folder" } : _coworkFileKind(f);
+    const depth = Math.max(0, String(f.path || "").split("/").length - 2);
+    const row = document.createElement("div");
+    row.className = "cowork-ws-row cowork-ws-depth-" + Math.min(4, depth);
+    row.title = f.path;
+    const icon = document.createElement("span");
+    icon.className = "cowork-ws-icon is-" + kindInfo.kind;
+    if (isDir) icon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+    else { try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "\u2022"; } }
+    const main = document.createElement("span");
+    main.className = "cowork-ws-main";
+    const nm = document.createElement("span");
+    nm.className = "cowork-ws-name";
+    nm.textContent = String(f.path || "").replace(/^workspace\//, "");
+    const meta = document.createElement("span");
+    meta.className = "cowork-ws-meta";
+    const metaParts = [];
+    if (isDir) metaParts.push("Folder");
+    else {
+      metaParts.push(_coworkFormatSize(f.sizeBytes));
+      if (kindInfo.label && kindInfo.label !== "File") metaParts.push(kindInfo.label);
+    }
+    if (f.modified) metaParts.push(String(f.modified).slice(0, 10));
+    meta.textContent = metaParts.join(" \u2022 ");
+    main.appendChild(nm);
+    main.appendChild(meta);
+    const acts = document.createElement("span");
+    acts.className = "cowork-ws-actions";
+    const svgEye = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+    const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+    const svgAsk = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
+    const svgTrash = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+    const mkIcon = (svg, title, danger, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cowork-ws-act" + (danger ? " is-danger" : "");
+      b.innerHTML = svg;
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      acts.appendChild(b);
+    };
+    if (isDir) {
+      mkIcon(svgDl, "Download folder (.tar)", false, () => _coworkDownloadPath(convId, f.path, true));
+      row.addEventListener("click", () => _coworkDownloadPath(convId, f.path, true));
+    } else {
+      mkIcon(svgEye, "Preview", false, () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+      mkIcon(svgDl, "Download", false, () => _coworkDownloadPath(convId, f.path, false));
+      mkIcon(svgAsk, "Ask Cowork about this file", false, () => _coworkAskAboutPath(f.path));
+      mkIcon(svgTrash, "Delete file (asks Cowork)", true, () => _coworkAskAboutPath("Delete the file " + f.path + " from the workspace and confirm when done."));
+      row.addEventListener("click", () => _coworkPreviewPath(convId, f.path, f.name, f.mimeType));
+    }
+    row.appendChild(icon);
+    row.appendChild(main);
+    row.appendChild(acts);
+    list.appendChild(row);
+  }
+  body.appendChild(list);
+}
+function clearCoworkWorkspaceSearch() {
+  const inp = $("coworkPanelSearch");
+  if (inp) { inp.value = ""; inp.focus(); }
+  refreshCoworkWorkspace(false);
+}
 async function refreshCoworkWorkspace(manual) {
   const body = $("coworkPanelBody");
   if (!body) return;
   const conv = state.convId ? getConv(state.convId) : null;
-  if (!conv || !_isCoworkConv(conv)) { body.innerHTML = '<div class="cowork-panel-empty">Open a Cowork chat to see its workspace.</div>'; return; }
+  if (!conv || !_isCoworkConv(conv)) {
+    _coworkWsCache = { envId: null, files: null };
+    _coworkWsPending = null;
+    _coworkSetWorkspaceSubtitle("");
+    _coworkRenderWorkspaceEmpty(body, "folder", "Open a Cowork chat", "Select or start a Cowork chat to see its workspace files.");
+    return;
+  }
   const envId = conv.cowork && conv.cowork.environmentId;
-  if (!envId) { body.innerHTML = '<div class="cowork-panel-empty">This Cowork workspace will be created when you send your first message.</div>'; return; }
-  body.innerHTML = '<div class="cowork-panel-empty">Loading workspace…</div>';
+  if (!envId) {
+    _coworkWsCache = { envId: null, files: null };
+    _coworkWsPending = null;
+    _coworkSetWorkspaceSubtitle("");
+    _coworkRenderWorkspaceEmpty(body, "folder", "Workspace not created yet", "This Cowork workspace will be created when you send your first message.");
+    return;
+  }
+  const cached = _coworkWsCache.envId === envId && Array.isArray(_coworkWsCache.files) ? _coworkWsCache.files : null;
+  if (!manual && cached) {
+    _coworkRenderWorkspaceFiles(conv.id, cached);
+    return;
+  }
+  if (_coworkWsPending && _coworkWsPending.envId === envId) return;
+  if (cached) {
+    _coworkRenderWorkspaceFiles(conv.id, cached);
+  } else {
+    _coworkSetWorkspaceSubtitle("Loading\u2026");
+    _coworkRenderWorkspaceLoading(body);
+  }
+  const refreshBtn = $("coworkPanelRefresh");
+  if (manual && refreshBtn) refreshBtn.classList.add("is-spinning");
+  const reqId = ++_coworkWsReqId;
+  _coworkWsPending = { envId, id: reqId };
   try {
     const files = await _coworkListFiles(envId, "workspace", true);
-    const q = String(($("coworkPanelSearch") && $("coworkPanelSearch").value) || "").trim().toLowerCase();
-    const rows = files.filter((f) => !q || f.path.toLowerCase().includes(q)).sort((a, b) => a.path.localeCompare(b.path));
-    body.innerHTML = "";
-    if (!rows.length) { body.innerHTML = '<div class="cowork-panel-empty">No files match.</div>'; return; }
-    for (const f of rows) {
-      const isDir = f.type === "DIRECTORY";
-      const depth = Math.max(0, f.path.split("/").length - 2);
-      const row = document.createElement("div");
-      row.className = "cowork-ws-row cowork-ws-depth-" + Math.min(4, depth);
-      row.title = f.path;
-      const icon = document.createElement("span");
-      icon.className = "cowork-ws-icon" + (isDir ? " is-folder" : "");
-      if (isDir) icon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
-      else { try { icon.innerHTML = fileIcon(f.mimeType || ""); } catch (_) { icon.textContent = "•"; } }
-      const main = document.createElement("span");
-      main.className = "cowork-ws-main";
-      const nm = document.createElement("span");
-      nm.className = "cowork-ws-name";
-      nm.textContent = f.path.replace(/^workspace\//, "");
-      const meta = document.createElement("span");
-      meta.className = "cowork-ws-meta";
-      meta.textContent = isDir ? "Folder" : _coworkFormatSize(f.sizeBytes) + (f.modified ? " \u2022 " + String(f.modified).slice(0, 10) : "");
-      main.appendChild(nm);
-      main.appendChild(meta);
-      const acts = document.createElement("span");
-      acts.className = "cowork-ws-actions";
-      const svgEye = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
-      const svgDl = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-      const svgAsk = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
-      const svgTrash = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
-      const mkIcon = (svg, title, danger, fn) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "cowork-ws-act" + (danger ? " is-danger" : "");
-        b.innerHTML = svg;
-        b.title = title;
-        b.setAttribute("aria-label", title);
-        b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
-        acts.appendChild(b);
-      };
-      if (isDir) {
-        mkIcon(svgDl, "Download folder (.tar)", false, () => _coworkDownloadPath(conv.id, f.path, true));
-        row.addEventListener("click", () => _coworkDownloadPath(conv.id, f.path, true));
-      } else {
-        mkIcon(svgEye, "Preview", false, () => _coworkPreviewPath(conv.id, f.path, f.name, f.mimeType));
-        mkIcon(svgDl, "Download", false, () => _coworkDownloadPath(conv.id, f.path, false));
-        mkIcon(svgAsk, "Ask Cowork about this file", false, () => _coworkAskAboutPath(f.path));
-        mkIcon(svgTrash, "Delete file (asks Cowork)", true, () => _coworkAskAboutPath("Delete the file " + f.path + " from the workspace and confirm when done."));
-        row.addEventListener("click", () => _coworkPreviewPath(conv.id, f.path, f.name, f.mimeType));
-      }
-      row.appendChild(icon);
-      row.appendChild(main);
-      row.appendChild(acts);
-      body.appendChild(row);
-    }
+    if (!_coworkWsPending || _coworkWsPending.id !== reqId) return;
+    _coworkWsPending = null;
+    const curr = state.convId ? getConv(state.convId) : null;
+    const currEnv = curr && curr.cowork && curr.cowork.environmentId;
+    if (!curr || currEnv !== envId) return;
+    _coworkWsCache = { envId, files: Array.isArray(files) ? files : [] };
+    _coworkRenderWorkspaceFiles(curr.id, _coworkWsCache.files);
   } catch (e) {
-    body.innerHTML = '<div class="cowork-panel-empty">' + escapeHtml((e && e._serverMessage) || (e && e.message) || "Could not load workspace.") + "</div>";
+    if (!_coworkWsPending || _coworkWsPending.id !== reqId) return;
+    _coworkWsPending = null;
+    const msg = (e && e._serverMessage) || (e && e.message) || "Could not load workspace.";
+    if (!cached) {
+      _coworkSetWorkspaceSubtitle("");
+      _coworkRenderWorkspaceEmpty(body, "warning", "Could not load workspace", msg);
+    } else if (typeof showToast === "function") {
+      showToast(_aiSvgWarn + " " + msg, "error");
+    }
+  } finally {
+    if (refreshBtn && reqId === _coworkWsReqId) refreshBtn.classList.remove("is-spinning");
   }
 }
 /* ---- Resizable sidebar / workspace panel + feature flag ---- */
@@ -8548,6 +8666,16 @@ function _initCoworkUi() {
   _initRightPanelResize($("filePreviewPanel"), $("filePreviewResizeHandle"), "--file-preview-w", "filePreviewWidth", 320, 1100, 600);
   _initRightPanelResize($("codePreviewPanel"), $("codePreviewResizeHandle"), "--code-preview-w", "codePreviewWidth", 320, 1100, 600);
   _initRightPanelResize($("quizPanel"), $("quizResizeHandle"), "--quiz-panel-w", "quizPanelWidth", 300, 1000, 704);
+  const wsSearch = $("coworkPanelSearch");
+  if (wsSearch && wsSearch.dataset && !wsSearch.dataset.init) {
+    wsSearch.dataset.init = "1";
+    wsSearch.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && wsSearch.value) {
+        e.preventDefault();
+        clearCoworkWorkspaceSearch();
+      }
+    });
+  }
   _coworkFetchFeatureFlag();
 }
 
@@ -15548,6 +15676,7 @@ try {
   if (typeof toggleCoworkWorkspace !== "undefined" && typeof window.toggleCoworkWorkspace === "undefined") window.toggleCoworkWorkspace = toggleCoworkWorkspace;
   if (typeof closeCoworkWorkspace !== "undefined" && typeof window.closeCoworkWorkspace === "undefined") window.closeCoworkWorkspace = closeCoworkWorkspace;
   if (typeof refreshCoworkWorkspace !== "undefined" && typeof window.refreshCoworkWorkspace === "undefined") window.refreshCoworkWorkspace = refreshCoworkWorkspace;
+  if (typeof clearCoworkWorkspaceSearch !== "undefined" && typeof window.clearCoworkWorkspaceSearch === "undefined") window.clearCoworkWorkspaceSearch = clearCoworkWorkspaceSearch;
   if (typeof _coworkContinueFromMsg !== "undefined" && typeof window._coworkContinueFromMsg === "undefined") window._coworkContinueFromMsg = _coworkContinueFromMsg;
   if (typeof typingIndicatorHTML !== "undefined" && typeof window.typingIndicatorHTML === "undefined") window.typingIndicatorHTML = typingIndicatorHTML;
   if (typeof updateBranchNavDOM !== "undefined" && typeof window.updateBranchNavDOM === "undefined") window.updateBranchNavDOM = updateBranchNavDOM;
