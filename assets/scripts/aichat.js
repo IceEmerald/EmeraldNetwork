@@ -4476,9 +4476,7 @@ async function handleSend(opts) {
   let _codeExecBlock = null;
   let _codeExecDone = false;
   let _codeExecData = null;
-  let _coworkActivityBlock = null;
-  let _coworkActivityEntries = [];
-  let _coworkActivityByKey = new Map();
+  let _coworkAct = _coworkNewActivityState();
   let _coworkActivityStartedAt = 0;
   const _markCodeExecDoneOnce = () => {
     if (_codeExecDone) return;
@@ -4497,63 +4495,15 @@ async function handleSend(opts) {
   };
   _streamOpts.onCoworkActivity = (payload) => {
     if (!payload) return;
-    const ensure = (key, kind, title) => {
-      if (!_coworkActivityBlock && _ensureStreamDom()) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
-      return _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, key, kind, title);
-    };
-    if (payload.tool === "google_search" || /search/i.test(payload.stepType || "")) {
-      const e = ensure("search", "search", "Searching the web");
-      const _q = payload.query || payload.output || "";
-      if (_q) _coworkActivitySetDetail(e, "detail", String(_q).slice(0, 2000));
-      return;
-    }
-    const key = payload.callId || ((payload.stepType || payload.tool || "task") + "-" + _coworkActivityEntries.length);
-    const name = String(payload.name || payload.tool || "");
-    let kind = "task";
-    let title = "Working";
-    if (payload.tool === "code_execution") { kind = "code"; title = payload.phase === "result" ? "Ran code" : "Running code"; }
-    else if (/suite_create/.test(name)) { kind = "file"; title = "Created a Suite file"; }
-    else if (/suite_edit/.test(name)) { kind = "file"; title = "Edited a Suite file"; }
-    else if (/drive_write/.test(name)) { kind = "file"; title = "Wrote to Drive"; }
-    else if (/image_generate/.test(name)) { kind = "file"; title = "Generated an image"; }
-    else if (/write|create/.test(name)) { kind = "file"; title = "Wrote a file"; }
-    else if (/edit/.test(name)) { kind = "file"; title = "Edited a file"; }
-    else if (/read|list|get/.test(name)) { kind = "file"; title = "Read files"; }
-    else if (payload.tool === "function") { title = name ? ("Ran " + name.replace(/^emerald_/, "").replace(/_/g, " ")) : "Ran a tool"; }
-    else if (payload.stepType) { title = String(payload.stepType).replace(/_/g, " "); }
-    title = title.charAt(0).toUpperCase() + title.slice(1);
-    const entry = ensure(key, kind, title);
-    let summary = "";
-    const argsObj = payload.args && typeof payload.args === "object" ? payload.args : null;
-    if (argsObj) {
-      const pth = argsObj.path || argsObj.DirectoryPath || argsObj.directoryPath || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
-      const cmd = argsObj.command || argsObj.code || argsObj.script || "";
-      if (pth) summary += String(pth);
-      if (cmd) summary += (summary ? "\n" : "") + String(cmd).split("\n")[0].slice(0, 160);
-      if (!summary) {
-        const _pairs = Object.entries(argsObj).filter(([, v]) => v != null && v !== "").slice(0, 3).map(([k, v]) => k + ": " + String(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 120));
-        summary = _pairs.join("\n").slice(0, 300);
-      }
-    } else if (payload.code) {
-      summary = String(payload.code).split("\n")[0].slice(0, 200);
-    }
-    if (payload.phase === "result") {
-      if (payload.tool === "code_execution") { entry.title = "Ran code"; const tEl = entry.el && entry.el.querySelector(".cowork-activity-entry-title"); if (tEl) tEl.textContent = "Ran code"; }
-      if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
-      if (summary && !entry.detail) _coworkActivitySetDetail(entry, "detail", summary);
-    } else {
-      if (payload.code) _coworkActivitySetDetail(entry, "detail", String(payload.code).slice(0, 4000));
-      else if (summary && summary !== "{}") _coworkActivitySetDetail(entry, "detail", summary);
-      if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
-    }
+    if (!_coworkAct.block && _ensureStreamDom()) _coworkAct.block = createCoworkActivityBlock(aiDiv);
+    _coworkRecordActivity(_coworkAct, aiDiv, payload);
     scrollToBottom();
   };
-    _streamOpts.onSearchStatusChunk = (chunk) => {
+  _streamOpts.onSearchStatusChunk = (chunk) => {
     if (_isCoworkSend) {
-      if (!_coworkActivityBlock && _ensureStreamDom()) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
-      const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "search", "search", "Searching the web");
-      _coworkActivitySetDetail(e, "detail", String(chunk));
-      if (_coworkActivityBlock) scrollToBottom();
+      if (!_coworkAct.block && _ensureStreamDom()) _coworkAct.block = createCoworkActivityBlock(aiDiv);
+      _coworkRecordSearch(_coworkAct, aiDiv, chunk);
+      if (_coworkAct.block) scrollToBottom();
       return;
     }
     if (!_ensureStreamDom()) return;
@@ -4582,10 +4532,9 @@ async function handleSend(opts) {
 
     _thinkingText += chunk;
     if (_isCoworkSend) {
-      if (!_coworkActivityBlock && _ensureStreamDom()) _coworkActivityBlock = createCoworkActivityBlock(aiDiv);
-      const e = _coworkActivityEntry(_coworkActivityBlock, _coworkActivityEntries, _coworkActivityByKey, "thought", "thought", "Thought process");
-      _coworkActivitySetDetail(e, "detail", String(e.detail || "") + chunk);
-      if (_coworkActivityBlock) scrollToBottom();
+      if (!_coworkAct.block && _ensureStreamDom()) _coworkAct.block = createCoworkActivityBlock(aiDiv);
+      _coworkRecordThinking(_coworkAct, aiDiv, chunk);
+      if (_coworkAct.block) scrollToBottom();
       return;
     }
     if (!_ensureStreamDom()) return;
@@ -4661,7 +4610,8 @@ async function handleSend(opts) {
             if (!conv) return;
             const lastUserMsg = conv.messages[conv.messages.length - 1];
             const partial = { role: "assistant", text: fullText, id: state.streamMsgId || genId(), _partialStream: true };
-            if (_coworkActivityEntries.length) partial.coworkActivity = { durationMs: _coworkActivityStartedAt ? Date.now() - _coworkActivityStartedAt : 0, live: true, entries: _coworkActivityEntries.map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).slice(0, 40) };
+            const _actSnap = _coworkActivitySnapshot(_coworkAct, _coworkActivityStartedAt, true);
+            if (_actSnap) partial.coworkActivity = _actSnap;
             if (_thinkingText) partial.thinking = _thinkingText;
             if (lastUserMsg && lastUserMsg.role === "user") conv.messages.push(partial);
             else if (conv.messages.length === 0) conv.messages.push(partial);
@@ -4888,7 +4838,7 @@ async function handleSend(opts) {
     if (_isCoworkSend && conv) {
       if (_coworkFiles && _coworkFiles.length) _appendCoworkFilesToBubble(aiDiv, conv.id, _coworkFiles);
       _coworkLinkifyWorkspaceFiles(aiDiv, conv.id);
-      _coworkActivityFinish(_coworkActivityBlock);
+      _coworkActivityFinish(_coworkAct.block);
       if (_coworkStatus === "incomplete") {
         const _cb = document.createElement("button");
         _cb.className = "cowork-continue-btn";
@@ -4929,7 +4879,7 @@ async function handleSend(opts) {
 
         thinking: _thinkingText || void 0,
         codeExec: _isCoworkSend ? void 0 : ((_codeExecData && (_codeExecData.code || _codeExecData.output)) ? { language: _codeExecData.language, code: _codeExecData.code, outcome: _codeExecData.outcome, output: _codeExecData.output } : void 0),
-        coworkActivity: _isCoworkSend ? { durationMs: _coworkActivityStartedAt ? (Date.now() - _coworkActivityStartedAt) : 0, entries: _coworkActivityEntries.map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).filter((e) => e.detail || e.output || e.title).slice(0, 40) } : void 0,
+        coworkActivity: _isCoworkSend ? _coworkActivitySnapshot(_coworkAct, _coworkActivityStartedAt, false) : void 0,
         sources: _allSources.length ? _allSources.map(s => ({ title: s.title || '', uri: s.uri })) : void 0,
         coworkFiles: (_isCoworkSend && _coworkFiles && _coworkFiles.length) ? _coworkFiles : void 0,
         coworkIncomplete: (_isCoworkSend && _coworkStatus === "incomplete") ? true : void 0
@@ -7551,11 +7501,62 @@ async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   const textOut = isFailed ? ("Cowork hit an error." + (summary.outputText ? "\n\n" + summary.outputText : "")) : (summary.outputText || "");
   const actSteps = (summary.steps || []).filter((s) => s.text || s.name).slice(-20);
   const codeExec = actSteps.length ? { language: "Cowork activity", code: actSteps.map((s) => (s.type || "") + (s.name ? ":" + s.name : "") + " " + (s.text || "")).join("\n").slice(0, 8000), outcome: "", output: "" } : undefined;
-  const _recEntries = (summary.steps || []).slice(-40).map((s) => {
-    const _kind = /search/i.test(s.type || "") ? "search" : /code/i.test(s.type || "") ? "code" : /function|write|edit|read/i.test((s.type || "") + " " + (s.name || "")) ? "file" : "task";
-    const _title = s.name ? s.name.replace(/^emerald_/, "").replace(/_/g, " ") : (_kind === "code" ? "Ran code" : _kind === "search" ? "Searching the web" : "Task");
-    return { kind: _kind, title: _title, detail: String(s.text || "").slice(0, 4000), output: "" };
-  }).filter((e) => e.detail || e.title);
+  const _recBuilt = [];
+  const _recOpen = new Map();
+  let _recLastCode = null;
+  for (const s of (summary.steps || []).slice(-120)) {
+    const type = String(s.type || "");
+    const name = String(s.name || "");
+    const callId = String(s.callId || s.call_id || s.id || "");
+    const isThought = /thought/i.test(type);
+    const isCodeCall = /code_execution/.test(type) && /call/.test(type);
+    const isCodeResult = /code_execution/.test(type) && /result/.test(type);
+    const isFnCall = /function_call/.test(type);
+    const isFnResult = /function_result/.test(type);
+    if (isCodeCall) {
+      const entry = { kind: "code", title: "Running code", detail: String(s.code || s.text || "").slice(0, 4000), output: String(s.output || "").slice(0, 4000) };
+      _recBuilt.push(entry);
+      if (callId) _recOpen.set(callId, entry);
+      _recLastCode = entry;
+      continue;
+    }
+    if (isCodeResult) {
+      let entry = (callId && _recOpen.get(callId)) || _recLastCode;
+      if (entry) {
+        entry.title = "Ran code";
+        const out = String(s.output || s.text || "").slice(0, 4000);
+        if (out) entry.output = out;
+      } else {
+        entry = { kind: "code", title: "Ran code", detail: String(s.code || "").slice(0, 4000), output: String(s.output || s.text || "").slice(0, 4000) };
+        _recBuilt.push(entry);
+      }
+      continue;
+    }
+    if (isThought) {
+      const detail = String(s.text || s.output || "").slice(0, 4000);
+      if (detail) _recBuilt.push({ kind: "thought", title: "Thought process", detail: detail, output: "" });
+      continue;
+    }
+    if (isFnCall) {
+      const title = name ? name.replace(/^emerald_/, "").replace(/_/g, " ") : "Ran a tool";
+      const entry = { kind: /write|edit|create|read|list|get|drive|suite|image/i.test(name) ? "file" : "task", title: title.charAt(0).toUpperCase() + title.slice(1), detail: String(s.text || s.code || "").slice(0, 4000), output: "" };
+      _recBuilt.push(entry);
+      if (callId) _recOpen.set(callId, entry);
+      continue;
+    }
+    if (isFnResult) {
+      const entry = callId ? _recOpen.get(callId) : null;
+      const out = String(s.output || s.text || "").slice(0, 4000);
+      if (entry) { if (out) entry.output = out; }
+      else if (out) _recBuilt.push({ kind: "file", title: "Tool result", detail: "", output: out });
+      continue;
+    }
+    const kind = /search/i.test(type) ? "search" : /code/i.test(type) ? "code" : /function|write|edit|read/i.test(type + " " + name) ? "file" : "task";
+    const title = name ? name.replace(/^emerald_/, "").replace(/_/g, " ") : (kind === "code" ? "Ran code" : kind === "search" ? "Searching the web" : "Task");
+    const detail = String(s.text || s.code || s.output || "").slice(0, 4000);
+    if (detail || title) _recBuilt.push({ kind: kind, title: title, detail: detail, output: "" });
+  }
+  const _recEntries = _recBuilt.filter((e) => e.detail || e.output || e.title).slice(-40);
   const _recActivity = _recEntries.length ? { durationMs: conv.cowork && conv.cowork.runningStartedAt ? (Date.now() - conv.cowork.runningStartedAt) : 0, entries: _recEntries } : undefined;
   let msg = (conv.messages || []).find((m) => m.id === msgId);
   if (msg) {
@@ -7618,26 +7619,39 @@ async function _coworkResumeWithTools(conv, summary) {
   };
   let bubble = null;
   let textEl = null;
-  if (state.convId === conv.id) {
+  const ensureResumeBubble = () => {
+    if (bubble) return bubble;
+    if (state.convId !== conv.id) return null;
     try {
       bubble = appendAIMessageDOM("", (conv.cowork && conv.cowork.runningMsgId) || genId(), true);
       textEl = bubble.querySelector(".message-text");
-      if (textEl) textEl.innerHTML = '<span class="stream-cursor" aria-hidden="true"></span>';
-    } catch (_) {}
+      const w = document.querySelector(".cowork-still-working");
+      if (w) w.remove();
+    } catch (_) { return null; }
+    return bubble;
+  };
+  if (state.convId === conv.id) {
+    if (ensureResumeBubble() && textEl) textEl.innerHTML = '<span class="stream-cursor" aria-hidden="true"></span>';
   }
+  const act = _coworkNewActivityState(conv.cowork && conv.cowork.runningStartedAt ? Math.max(0, Date.now() - conv.cowork.runningStartedAt) : 0);
+  const recordResumeActivity = (fn) => {
+    if (state.convId !== conv.id) return;
+    const host = ensureResumeBubble();
+    if (!host) return;
+    fn(act, host);
+    scrollToBottom();
+  };
   let fullText = "";
   const callbacks = {
     onText: (chunk) => {
       fullText += chunk;
       if (state.convId !== conv.id) return;
-      if (!bubble) {
-        bubble = appendAIMessageDOM("", (conv.cowork && conv.cowork.runningMsgId) || genId(), true);
-        textEl = bubble.querySelector(".message-text");
-        const w = document.querySelector(".cowork-still-working");
-        if (w) w.remove();
-      }
+      if (!ensureResumeBubble()) return;
       if (textEl) textEl.innerHTML = renderMarkdown(fullText) + '<span class="stream-cursor" aria-hidden="true"></span>';
     },
+    onActivity: (payload) => recordResumeActivity((s, host) => _coworkRecordActivity(s, host, payload)),
+    onThinking: (chunk) => recordResumeActivity((s, host) => _coworkRecordThinking(s, host, chunk)),
+    onSearchStatus: (chunk) => recordResumeActivity((s, host) => _coworkRecordSearch(s, host, chunk)),
     onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
   };
   let input = { mode: "function_results", functionResults: await runCalls(summary.pendingCalls || []) };
@@ -7689,6 +7703,32 @@ function _coworkTryResumeStream(conv) {
         return bubble;
       };
       if (state.convId === conv.id) ensureBubble();
+      const existingAct = existing && existing.coworkActivity && Array.isArray(existing.coworkActivity.entries) ? existing.coworkActivity.entries : [];
+      const elapsedBase = existing && existing.coworkActivity && typeof existing.coworkActivity.durationMs === "number"
+        ? existing.coworkActivity.durationMs
+        : (conv.cowork && conv.cowork.runningStartedAt ? Math.max(0, Date.now() - conv.cowork.runningStartedAt) : 0);
+      let act = _coworkNewActivityState(elapsedBase);
+      let activityReset = !existingAct.length;
+      const resetResumeActivity = (host) => {
+        if (activityReset) return;
+        activityReset = true;
+        const old = host && host.querySelector ? host.querySelector(".cowork-activity") : null;
+        if (old) {
+          try {
+            if (old._coworkTimer) clearInterval(old._coworkTimer);
+            old.remove();
+          } catch (_) {}
+        }
+        act = _coworkNewActivityState(elapsedBase);
+      };
+      const recordResumeActivity = (fn) => {
+        if (state.convId !== conv.id) return;
+        const host = ensureBubble();
+        if (!host) return;
+        resetResumeActivity(host);
+        fn(act, host);
+        scrollToBottom();
+      };
       const done = await _coworkConsumeSse(res, {
         onText: (chunk) => {
           resumed += chunk;
@@ -7703,6 +7743,9 @@ function _coworkTryResumeStream(conv) {
           if (textEl) textEl.innerHTML = renderMarkdown(fullText) + '<span class="stream-cursor" aria-hidden="true"></span>';
           scrollToBottom();
         },
+        onActivity: (payload) => recordResumeActivity((s, host) => _coworkRecordActivity(s, host, payload)),
+        onThinking: (chunk) => recordResumeActivity((s, host) => _coworkRecordThinking(s, host, chunk)),
+        onSearchStatus: (chunk) => recordResumeActivity((s, host) => _coworkRecordSearch(s, host, chunk)),
         onState: (p) => { try { _coworkPatchConv(conv, p); } catch (_) {} },
       });
       if (done && done.status === "completed") {
@@ -7840,12 +7883,10 @@ function _coworkLinkifyWorkspaceFiles(container, convId) {
 }
 function _coworkActivityDurationLabel(ms, done) {
   const s = Math.max(1, Math.round((Number(ms) || 0) / 1000));
-  if (!done) return "Working for " + s + "s";
+  const elapsed = s < 60 ? s + "s" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
+  if (!done) return "Working for " + elapsed;
   if (s < 45) return "Worked for a moment";
-  if (s < 60) return "Worked for " + s + "s";
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return "Worked for " + m + "m" + (r ? " " + r + "s" : "");
+  return "Worked for " + elapsed;
 }
 function _coworkActivityMakeEl(block, entry) {
   const body = block ? block.querySelector(".cowork-activity-body") : null;
@@ -7895,6 +7936,118 @@ function _coworkActivitySetDetail(entry, which, text) {
     } catch (_) {}
   }
   pre.textContent = entry[which];
+}
+function _coworkNewActivityState(elapsedBase) {
+  return { block: null, entries: [], byKey: new Map(), thoughtEntry: null, thoughtSeq: 0, searchEntry: null, elapsedBase: Math.max(0, Number(elapsedBase) || 0) };
+}
+function _coworkEnsureActivityBlock(st, host) {
+  if (!st) return null;
+  if (st.block && st.block.isConnected !== false) return st.block;
+  if (!host) return st.block;
+  const block = createCoworkActivityBlock(host);
+  if (block) {
+    st.block = block;
+    if (st.elapsedBase) _coworkActivityStartLiveTimer(block, st.elapsedBase);
+  }
+  return st.block;
+}
+function _coworkRecordActivity(st, host, payload) {
+  if (!st || !payload) return null;
+  st.thoughtEntry = null;
+  const block = _coworkEnsureActivityBlock(st, host);
+  if (payload.tool === "google_search" || /search/i.test(payload.stepType || "")) {
+    const e = _coworkActivityEntry(block, st.entries, st.byKey, "search-" + st.entries.length, "search", "Searching the web");
+    st.searchEntry = e;
+    const _q = payload.query || payload.output || "";
+    if (_q) _coworkActivitySetDetail(e, "detail", String(_q).slice(0, 2000));
+    return e;
+  }
+  const name = String(payload.name || payload.tool || "");
+  let kind = "task";
+  let title = "Working";
+  if (payload.tool === "code_execution") { kind = "code"; title = payload.phase === "result" ? "Ran code" : "Running code"; }
+  else if (/suite_create/.test(name)) { kind = "file"; title = "Created a Suite file"; }
+  else if (/suite_edit/.test(name)) { kind = "file"; title = "Edited a Suite file"; }
+  else if (/drive_write/.test(name)) { kind = "file"; title = "Wrote to Drive"; }
+  else if (/image_generate/.test(name)) { kind = "file"; title = "Generated an image"; }
+  else if (/write|create/.test(name)) { kind = "file"; title = "Wrote a file"; }
+  else if (/edit/.test(name)) { kind = "file"; title = "Edited a file"; }
+  else if (/read|list|get/.test(name)) { kind = "file"; title = "Read files"; }
+  else if (payload.tool === "function") { title = name ? ("Ran " + name.replace(/^emerald_/, "").replace(/_/g, " ")) : "Ran a tool"; }
+  else if (payload.stepType) { title = String(payload.stepType).replace(/_/g, " "); }
+  title = title.charAt(0).toUpperCase() + title.slice(1);
+  const isResult = payload.phase === "result";
+  let key = payload.callId ? String(payload.callId) : "";
+  if (!key && isResult) {
+    for (let i = st.entries.length - 1; i >= 0; i--) {
+      const c = st.entries[i];
+      if (!c || c._closed) continue;
+      if (payload.tool === "code_execution" && c.kind === "code" && (c._tool || "code_execution") === "code_execution") { key = c.key; break; }
+      if (payload.tool === "function" && c._tool === "function" && (!payload.name || c._name === String(payload.name))) { key = c.key; break; }
+    }
+  }
+  if (!key) key = (payload.stepType || payload.tool || "task") + "-" + st.entries.length;
+  const entry = _coworkActivityEntry(block, st.entries, st.byKey, key, kind, title);
+  entry._tool = payload.tool || entry._tool || "";
+  entry._name = payload.name || entry._name || "";
+  if (isResult) entry._closed = true;
+  let summary = "";
+  const argsObj = payload.args && typeof payload.args === "object" ? payload.args : null;
+  if (argsObj) {
+    const pth = argsObj.path || argsObj.DirectoryPath || argsObj.directoryPath || argsObj.TargetFile || argsObj.file || argsObj.filePath || argsObj.target || "";
+    const cmd = argsObj.command || argsObj.code || argsObj.script || "";
+    if (pth) summary += String(pth);
+    if (cmd) summary += (summary ? "\n" : "") + String(cmd).split("\n")[0].slice(0, 160);
+    if (!summary) {
+      const _pairs = Object.entries(argsObj).filter(([, v]) => v != null && v !== "").slice(0, 3).map(([k, v]) => k + ": " + String(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 120));
+      summary = _pairs.join("\n").slice(0, 300);
+    }
+  } else if (payload.code) {
+    summary = String(payload.code).split("\n")[0].slice(0, 200);
+  }
+  if (isResult) {
+    if (payload.tool === "code_execution") {
+      entry.title = "Ran code";
+      const tEl = entry.el && entry.el.querySelector(".cowork-activity-entry-title");
+      if (tEl) tEl.textContent = "Ran code";
+    }
+    if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
+    if (payload.code != null && payload.code !== "") _coworkActivitySetDetail(entry, "detail", String(payload.code).slice(0, 4000));
+    else if (summary && !entry.detail) _coworkActivitySetDetail(entry, "detail", summary);
+  } else {
+    if (payload.code != null && payload.code !== "") _coworkActivitySetDetail(entry, "detail", String(payload.code).slice(0, 4000));
+    else if (summary && summary !== "{}" && !entry.detail) _coworkActivitySetDetail(entry, "detail", summary);
+    if (payload.output) _coworkActivitySetDetail(entry, "output", String(payload.output).slice(0, 4000));
+  }
+  return entry;
+}
+function _coworkRecordThinking(st, host, chunk) {
+  if (!st || !chunk) return null;
+  const block = _coworkEnsureActivityBlock(st, host);
+  if (!st.thoughtEntry) {
+    st.thoughtSeq = (Number(st.thoughtSeq) || 0) + 1;
+    st.thoughtEntry = _coworkActivityEntry(block, st.entries, st.byKey, "thought-" + st.thoughtSeq, "thought", "Thought process");
+  }
+  _coworkActivitySetDetail(st.thoughtEntry, "detail", String(st.thoughtEntry.detail || "") + chunk);
+  return st.thoughtEntry;
+}
+function _coworkRecordSearch(st, host, chunk) {
+  if (!st) return null;
+  st.thoughtEntry = null;
+  const block = _coworkEnsureActivityBlock(st, host);
+  const last = st.entries[st.entries.length - 1];
+  if (!st.searchEntry || st.searchEntry !== last) {
+    st.searchEntry = _coworkActivityEntry(block, st.entries, st.byKey, "search-" + st.entries.length, "search", "Searching the web");
+  }
+  _coworkActivitySetDetail(st.searchEntry, "detail", String(chunk || ""));
+  return st.searchEntry;
+}
+function _coworkActivitySnapshot(st, startedAt, live) {
+  const entries = ((st && st.entries) || []).map((e) => ({ kind: e.kind, title: e.title, detail: String(e.detail || "").slice(0, 4000), output: String(e.output || "").slice(0, 4000) })).filter((e) => e.detail || e.output || e.title).slice(0, 40);
+  if (!entries.length) return undefined;
+  const snap = { durationMs: startedAt ? Math.max(0, Date.now() - startedAt) : 0, entries: entries };
+  if (live) snap.live = true;
+  return snap;
 }
 function _coworkActivityHeadHTML(labelText) {
   return '<div class="cowork-activity-head" role="button" tabindex="0" aria-expanded="true"><span class="cowork-activity-label">' + labelText + '</span><svg class="cowork-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></div>';
