@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/styles/style.css">
     <link rel="stylesheet" href="/assets/styles/wiki.css?v=5">
-    <link rel="stylesheet" href="/assets/styles/drive.css?v=11">
+    <link rel="stylesheet" href="/assets/styles/drive.css?v=12">
     <link rel="stylesheet" href="/assets/styles/drive-sky.css">
     <link rel="stylesheet" href="/assets/styles/app-skeleton.css">
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
@@ -161,6 +161,34 @@
     </section>
 </div>
 
+<div class="drive-modal-overlay" id="driveShareModal" hidden>
+    <section class="drive-modal drive-modal--centered" role="dialog" aria-modal="true" aria-labelledby="driveShareTitle">
+        <div class="drive-modal-header">
+            <div class="drive-modal-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></div>
+            <h2 id="driveShareTitle">Share</h2>
+            <button type="button" id="driveShareX" aria-label="Close dialog">&times;</button>
+        </div>
+        <div class="drive-modal-body">
+            <p class="drive-share-sub" id="driveShareSub"></p>
+            <div id="driveShareStart"><p>Anyone signed in with the link can open this item. You can stop sharing at any time.</p></div>
+            <div id="driveShareActive" hidden>
+                <label class="drive-modal-label drive-share-label" for="driveShareLink">Sharing link</label>
+                <input type="text" id="driveShareLink" readonly aria-label="Sharing link">
+                <p id="driveShareHint" style="display:none;font-size:13px;margin:8px 0 0;"></p>
+                <div id="driveSharePermBlock">
+                    <div class="drive-modal-label drive-share-label">Permissions</div>
+                    <div class="drive-share-seg" id="driveShareSeg" role="group" aria-label="Link access"><button type="button" data-perm="edit">Can edit</button><button type="button" data-perm="view">Can view</button></div>
+                </div>
+                <div class="drive-modal-label drive-share-label">People with access</div>
+                <div class="drive-share-people" id="driveSharePeople"></div>
+                <p class="drive-share-note" id="driveShareNote"></p>
+            </div>
+            <div id="driveShareEnded" hidden><div class="drive-share-ended-icon">!</div><h4 id="driveShareEndedTitle">Sharing ended</h4><p id="driveShareEndedText"></p><p style="text-align:center;margin:0;"><button type="button" class="primary" id="driveShareEndedOk" style="padding:10px 24px;min-width:100px;border:1px solid rgba(24,131,70,.3);border-radius:8px;background:#188346;color:#fff;font:500 14px 'DM Sans',sans-serif;cursor:pointer;">Close</button></p></div>
+        </div>
+        <div class="drive-modal-actions drive-share-actions"><span class="drive-share-status" id="driveShareStatus"></span><button type="button" id="driveShareDone">Close</button><button type="button" class="danger" id="driveShareLeave" hidden>Leave</button><button type="button" class="danger" id="driveShareStop" hidden>Close Session</button><button type="button" id="driveShareReset" hidden>Reset link</button><button type="button" class="primary" id="driveShareStartBtn" hidden>Start sharing</button><button type="button" class="primary" id="driveShareCopy" hidden>Copy Link</button></div>
+    </section>
+</div>
+
 <div class="account-pop" id="accountPop" hidden role="dialog" aria-label="Your account">
     <div class="account-pop-top"><div class="account-brand" id="accountProvider"></div><button id="accountSignOut" type="button">Sign out</button></div>
     <div class="account-pop-user">
@@ -177,6 +205,6 @@
 <script src="/assets/scripts/docxexport.js"></script>
 <script src="/assets/scripts/footer-year.js"></script>
     <script src="/assets/scripts/activity-history.js?v=6"></script>
-<script src="/assets/scripts/drive.js?v=24"></script>
+<script src="/assets/scripts/drive.js?v=25"></script>
 </body>
 </html>

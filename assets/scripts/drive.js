@@ -616,7 +616,7 @@
             var appRecords = Array.isArray(records) ? records : [];
             for (var recordIndex = 0; recordIndex < appRecords.length; recordIndex++) {
                 var record = appRecords[recordIndex];
-                if (!record || !record.id) continue;
+                if (!record || !record.id || record._driveSharedSeed) continue;
                 var key = mapping[2] + ':' + record.id;
                 var deleted = !!trashMap[key];
                 var modifiedAt = record.updatedAt || record.modifiedAt || record.createdAt || Date.now();
@@ -641,7 +641,7 @@
                         var sharedId = sharedIds[sheetIndex];
                         var sharedDoc = null;
                         try { sharedDoc = await s.getJSON('emerald.sheets.workbook.' + sharedId, undefined, { noFetch: true }); } catch (_) {}
-                        if (!sharedDoc) continue;
+                        if (!sharedDoc || sharedDoc._driveSharedSeed) continue;
                         var previousSheet = sheetEntries.get(sharedId);
                         if (!previousSheet || Number(sharedDoc.savedAt || 0) >= Number(previousSheet.savedAt || 0)) sheetEntries.set(sharedId, sharedDoc);
                     }
@@ -649,7 +649,7 @@
                         var sheetIndexRecords = await s.getJSON('emerald.sheets.index', undefined, { noFetch: true });
                         if (Array.isArray(sheetIndexRecords)) {
                             sheetIndexRecords.forEach(function (rec) {
-                                if (!rec || !rec.id || sheetEntries.has(String(rec.id))) return;
+                                if (!rec || !rec.id || rec._driveSharedSeed || sheetEntries.has(String(rec.id))) return;
                                 if (sharedSheetMeta && sharedSheetMeta.deleted && Number(sharedSheetMeta.deleted['emerald.sheets.workbook.' + rec.id]) > 0) return;
                                 sheetEntries.set(String(rec.id), { savedAt: Number(rec.updatedAt) || 0, data: { title: rec.title || '' } });
                             });
@@ -709,6 +709,7 @@
         lastDriveSignature = sig;
         await loadDriveData();
         await purgeExpiredTrash();
+        await loadOwnedShares().catch(function () { return []; });
         render();
         updateDriveStorage();
     }
@@ -759,6 +760,7 @@
         var handledFlagKeys = Object.create(null);
         var flagTasks = files.map(function (file) {
             return (async function () {
+                if (file._doNotPersist) return;
                 var key = file.driveKey || file.id;
                 if (!key) return;
                 handledFlagKeys[key] = true;
@@ -1354,6 +1356,24 @@
         var el = $('driveCrumbs');
         if (!el) return;
         var html = '';
+        if (state.shareCtx) {
+            var shareCrumbs = [{ index: -1, name: 'Shared with me' }, { index: 0, name: state.shareCtx.title || 'Shared folder' }];
+            (state.shareCtx.pathNames || []).forEach(function (name, idx) { shareCrumbs.push({ index: idx + 1, name: name }); });
+            shareCrumbs.forEach(function (crumb, index) {
+                if (index) html += '<span class="dcrumb-sep" aria-hidden="true">›</span>';
+                var isCurrent = index === shareCrumbs.length - 1;
+                html += '<button class="dcrumb' + (isCurrent ? ' current' : '') + '" data-share-crumb="' + crumb.index + '" title="' + esc(crumb.name) + '">' + esc(crumb.name) + '</button>';
+            });
+            el.innerHTML = DOMPurify.sanitize(html, { ALLOW_DATA_ATTR: true });
+            el.querySelectorAll('[data-share-crumb]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var idx = Number(b.getAttribute('data-share-crumb'));
+                    if (idx < 0) { exitShareCtx(); state.view = 'shared'; setActiveNav('shared'); updateDriveUrl(true); switchPage(render); return; }
+                    setSharePath(idx);
+                });
+            });
+            return;
+        }
         if (state.view === 'zip') {
             html += '<button class="dcrumb" data-crumb="root" title="My Drive">My Drive</button><span class="dcrumb-sep" aria-hidden="true">›</span>';
             var zipCrumbs = [{ id: '', name: zipBrowser.fileName || 'Archive' }];
@@ -1401,6 +1421,7 @@
                 state.view = 'mydrive';
                 state.folderId = b.getAttribute('data-crumb') === 'root' ? null : b.getAttribute('data-crumb');
                 setActiveNav('mydrive');
+                updateDriveUrl(true);
                 switchPage(render);
             });
         });
@@ -1442,17 +1463,21 @@
         return svg;
     }
 
+    function shareDotHTML(item) {
+        return item && item._shareActive ? '<span class="drive-share-dot" title="Sharing is active" aria-label="Sharing is active"></span>' : '';
+    }
+
     function cardHTML(item, isFolder) {
         if (isFolder) {
-            return '<button class="dfolder-card" data-folder="' + item.id + '"' + (isSuiteFolder(item) ? '' : ' draggable="true"') + '>' +
-                '<span class="dfolder-icon">' + folderIconHtml(item) + '</span>' +
+            return '<button class="dfolder-card" data-folder="' + item.id + '"' + ((isSuiteFolder(item) || item._sharedCtx) ? '' : ' draggable="true"') + '>' +
+                '<span class="dfolder-icon">' + folderIconHtml(item) + shareDotHTML(item) + '</span>' +
                 '<span class="dfolder-name">' + esc(item.name) + '</span>' +
                 '</button>';
         }
         var m = TYPE_META[item.type] || TYPE_META.other;
-        return '<div class="dfile-card" data-file="' + item.id + '" draggable="true" role="button" tabindex="0" aria-label="Open ' + esc(item.name) + '">' +
+        return '<div class="dfile-card" data-file="' + item.id + '"' + (item._sharedCtx ? '' : ' draggable="true"') + ' role="button" tabindex="0" aria-label="Open ' + esc(item.name) + '">' +
             '<div class="dfile-thumb dfile-thumb--' + esc(item.type || 'other') + '">' + filePreview(item) + typeBadge(item.type, item.name) +
-                (item.starred ? starBadgeHTML() : '') +
+                (item.starred ? starBadgeHTML() : '') + shareDotHTML(item) +
             '</div>' +
             '<div class="dfile-body"><div class="dfile-name">' + esc(item.name) + '</div>' +
             '<div class="dfile-meta">' + esc(m.label) + ' · ' + esc(item.size) + ' · ' + esc(item.modified) + '</div></div></div>';
@@ -1467,12 +1492,12 @@
                 ? '<img class="drow-app-icon" src="' + folderIconSrc + '" alt="" aria-hidden="true">'
                 : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
             var iconStyle = folderIconSrc ? '' : ' style="color:' + esc(item.color || '#8a8886') + '"';
-            return '<div class="drow" data-folder="' + item.id + '"' + (isSuiteFolder(item) ? '' : ' draggable="true"') + ' role="button" tabindex="0">' +
-                '<span class="drow-name"><span class="drow-icon"' + iconStyle + '>' + iconHtml + '</span><span class="drow-label">' + esc(item.name) + '</span></span>' +
+            return '<div class="drow" data-folder="' + item.id + '"' + ((isSuiteFolder(item) || item._sharedCtx) ? '' : ' draggable="true"') + ' role="button" tabindex="0">' +
+                '<span class="drow-name"><span class="drow-icon"' + iconStyle + '>' + iconHtml + '</span><span class="drow-label">' + esc(item.name) + shareDotHTML(item) + '</span></span>' +
                 '<span class="drow-meta">' + esc(stats.size) + '</span><span class="drow-meta">' + esc(stats.modified) + '</span></div>';
         }
-        return '<div class="drow" data-file="' + item.id + '" draggable="true" role="button" tabindex="0">' +
-            '<span class="drow-name"><span class="drow-icon" style="color:' + m.color + '">' + typeBadge(item.type, item.name) + '</span><span class="drow-label">' + esc(item.name) + '</span></span>' +
+        return '<div class="drow" data-file="' + item.id + '"' + (item._sharedCtx ? '' : ' draggable="true"') + ' role="button" tabindex="0">' +
+            '<span class="drow-name"><span class="drow-icon" style="color:' + m.color + '">' + typeBadge(item.type, item.name) + '</span><span class="drow-label">' + esc(item.name) + shareDotHTML(item) + '</span></span>' +
             '<span class="drow-meta">' + esc(m.label) + '</span>' +
             '<span class="drow-meta">' + esc(item.size) + '</span>' +
             '<span class="drow-meta">' + esc(fileCreated(item)) + '</span>' +
@@ -1654,7 +1679,9 @@
         var html = '';
         var q = state.search;
 
-        if (state.view === 'home') {
+        if (state.shareCtx) {
+            html += sharedBrowserHTML();
+        } else if (state.view === 'home') {
             var recent = sortList(filterSearch(files.filter(function (f) { return !f.trashed; }))).slice(0, 4);
             if (q) {
                 var all = filterSearch(files.filter(function (f) { return !f.trashed; }));
@@ -1695,8 +1722,7 @@
                 if (filesHere.length) html += section('Files', layoutHTML(filesHere));
             }
         } else if (state.view === 'shared') {
-            var shared = sortList(filterSearch(files.filter(function (f) { return f.shared && !f.trashed; })));
-            html += shared.length ? layoutHTML(shared) : emptyHTML(q ? 'No results' : 'Nothing shared yet', q ? 'Nothing matches your search.' : 'Files shared with you will show up here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+            html += sharedWithMeHTML();
         } else if (state.view === 'recent') {
             var rec = sortList(filterSearch(files.filter(function (f) { return !f.trashed; })));
             html += rec.length ? layoutHTML(rec) : emptyHTML(q ? 'No results' : 'No recent files', q ? 'Nothing matches your search.' : 'Open a file and it will show up here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
@@ -1729,6 +1755,7 @@
         box.querySelectorAll('[data-folder]').forEach(function (n) {
             n.addEventListener('click', function (event) {
                 var folderId = n.getAttribute('data-folder');
+                if (state.shareCtx) { sharedFolderClicked(folderId); return; }
                 if (handleSelectionModifier(event, 'folder', folderId)) return;
                 clearDriveSelection();
                 if (state.view === 'zip' && String(folderId).indexOf(ZIP_DIR_PREFIX) === 0) {
@@ -1740,12 +1767,14 @@
                 state.view = 'mydrive';
                 state.folderId = folderId;
                 setActiveNav('mydrive');
+                updateDriveUrl(true);
                 switchPage(render);
             });
         });
         box.querySelectorAll('[data-file]').forEach(function (n) {
             n.addEventListener('click', function (event) {
                 var fileId = n.getAttribute('data-file');
+                if (state.shareCtx) { sharedFileClicked(fileId); return; }
                 if (handleSelectionModifier(event, 'file', fileId)) return;
                 clearDriveSelection();
                 if (state.view === 'zip' && String(fileId).indexOf(ZIP_FILE_PREFIX) === 0) { openZipEntry(fileId); return; }
@@ -1756,10 +1785,41 @@
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     var fileId = n.getAttribute('data-file');
+                    if (state.shareCtx) { sharedFileClicked(fileId); return; }
                     if (state.view === 'zip' && String(fileId).indexOf(ZIP_FILE_PREFIX) === 0) { openZipEntry(fileId); return; }
                     var file = files.find(function (f) { return String(f.id) === fileId; });
                     if (file) openDriveFile(file);
                 }
+            });
+        });
+        box.querySelectorAll('[data-share-member]').forEach(function (n) {
+            n.addEventListener('click', function (event) {
+                if (event.target.closest('[data-share-remove]')) return;
+                var memberId = n.getAttribute('data-share-member');
+                enterSharedFromMember(memberId);
+            });
+        });
+        box.querySelectorAll('[data-share-remove]').forEach(function (n) {
+            n.addEventListener('click', function (event) {
+                event.stopPropagation();
+                leaveSharedMember(n.getAttribute('data-share-remove'));
+            });
+        });
+        box.querySelectorAll('[data-share-copy-link]').forEach(function (n) {
+            n.addEventListener('click', async function () {
+                try { await navigator.clipboard.writeText(currentShareLink()); if (window.showToast) window.showToast('Link copied'); }
+                catch (_) { if (window.showToast) window.showToast('Could not copy the link.'); }
+            });
+        });
+        box.querySelectorAll('[data-share-leave]').forEach(function (n) {
+            n.addEventListener('click', function () {
+                if (!state.shareCtx) return;
+                var shareId = state.shareCtx.shareId;
+                exitShareCtx();
+                state.view = 'shared';
+                setActiveNav('shared');
+                updateDriveUrl(true);
+                leaveSharedMember(shareId);
             });
         });
     }
@@ -3346,6 +3406,7 @@
             positionContextMenu(menu, event.clientX, event.clientY);
             return;
         }
+        if (state.shareCtx) { openSharedItemContextMenu(event, target); return; }
         if (!item) return;
 
         event.preventDefault();
@@ -3359,16 +3420,17 @@
             : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
         var itemKind = isFolder ? 'Folder' : esc((TYPE_META[item.type] || TYPE_META.other).label);
         var html = '<div class="context-title">' + itemIcon + '<span>' + esc(item.name) + '</span></div>' +
-            '<div class="context-text">' + itemKind + (item.shared ? ' · Shared' : '') + '</div>' +
+            '<div class="context-text">' + itemKind + (item._shareActive ? ' · Shared' : '') + '</div>' +
             '<div class="context-section">' +
             contextRow(primaryLabel, 'open');
         if (item.trashed) {
             html += contextRow('Restore', 'restore') + contextRow('Delete forever', 'purge', true) + '</div>';
         } else {
         html += contextRow('Download', 'download') + contextRow('Copy link', 'copy-link');
+        if (!isInsideOwnedShare(item, isFolder)) html += contextRow('Share…', 'share');
         if (!isSuiteFolderItem) {
             html += contextRow('Rename', 'rename') +
-                (isSuiteFolderItem ? '' : contextRow('Manage access', 'manage-access')) + contextRow('Duplicate', 'duplicate') +
+                contextRow('Duplicate', 'duplicate') +
                 contextRow('Copy', 'copy') + (isSuiteFolderItem ? '' : contextRow('Move', 'move'));
         }
         if (isFolder && driveClipboard && !isSuiteFolderItem) html += contextRow('Paste', 'paste');
@@ -3494,6 +3556,16 @@
 
     async function runContextAction(action, color) {
         var menu = $('custom-context-menu');
+        if (state.shareCtx && menu.dataset.contextSelection) {
+            menu.style.display = 'none';
+            if (action === 'selection-download') return downloadSharedSelection();
+            if (action === 'selection-trash') {
+                if (!canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot change files here.'); return; }
+                return trashSharedSelection();
+            }
+            if (action === 'selection-clear') return clearDriveSelection();
+            return;
+        }
         if (action === 'selection-download') { menu.style.display = 'none'; return downloadDriveSelection(); }
         if (action === 'selection-trash') { menu.style.display = 'none'; return trashDriveSelection(); }
         if (action === 'selection-clear') { menu.style.display = 'none'; return clearDriveSelection(); }
@@ -3520,6 +3592,7 @@
             menu.style.display = 'none';
             return;
         }
+        if (state.shareCtx) { menu.style.display = 'none'; return runSharedContextAction(action, color, isFolder, id); }
         var item = isFolder ? folders.find(function (f) { return String(f.id) === String(id); }) : files.find(function (f) { return String(f.id) === String(id); });
         if (!item) return;
         menu.style.display = 'none';
@@ -3536,6 +3609,12 @@
         }
         if (action === 'download') return isFolder ? downloadFolder(item) : downloadFile(item);
         if (action === 'copy-link') {
+            var ownedLink = ownedShareLinkFor(item, isFolder);
+            if (ownedLink) {
+                try { await navigator.clipboard.writeText(ownedLink); if (window.showToast) window.showToast('Sharing link copied'); }
+                catch (_) { await showDriveModal({ title: 'Copy link', icon: 'link', message: 'Copy this sharing link.', input: { value: ownedLink, label: 'Sharing link' }, primaryLabel: 'Done' }); }
+                return;
+            }
             var link = item.externalApp
                 ? new URL(({doc:'/docs',note:'/notes',slide:'/slides',sheet:'/sheets'})[item.type] + '?owned=' + encodeURIComponent(item.id), location.origin).href
                 : (isFolder
@@ -3562,17 +3641,7 @@
             if (window.showToast) window.showToast('Renamed to “' + esc(value) + '”.');
             return;
         }
-        if (action === 'manage-access') {
-            var current = (item.sharedWith || []).join(', ');
-            var result = await showDriveModal({ title: 'Manage access', icon: 'share', message: 'Enter email addresses separated by commas.', input: { value: current, placeholder: 'name@example.com', label: 'People with access' }, primaryLabel: 'Save', cancelLabel: 'Cancel' });
-            if (!result.confirmed) return;
-            var value = result.value || '';
-            item.sharedWith = value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
-            item.shared = item.sharedWith.length > 0;
-            touchFileMeta(item);
-            markDriveFlag(item, 'sharedWith');
-            await saveDriveData(); render(); if (window.showToast) window.showToast(item.shared ? 'Access list updated' : 'Sharing turned off'); return;
-        }
+        if (action === 'share') { openDriveShareModal(item, isFolder); return; }
         if (action === 'copy' || action === 'move') {
             if (action === 'move' && isFolder && isSuiteFolder(item)) {
                 if (window.showToast) window.showToast('Folders inside EmeraldSuite cannot be moved.');
@@ -3646,6 +3715,8 @@
 
     async function pasteDriveClipboard(parentId) {
         if (!driveClipboard) return;
+        if (state.shareCtx) return pasteIntoShared(parentId);
+        if (driveClipboard.fromShare) return pasteFromSharedIntoOwn(parentId);
         var source = driveClipboard.isFolder
             ? folders.find(function (folder) { return String(folder.id) === driveClipboard.itemId; })
             : files.find(function (file) { return String(file.id) === driveClipboard.itemId || (driveClipboard.driveKey && file.driveKey === driveClipboard.driveKey); });
@@ -3698,7 +3769,15 @@
             if (!shortcut || editable) return;
             if (key === 'v' && driveClipboard) {
                 event.preventDefault();
+                if (state.shareCtx && !canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot paste here.'); return; }
                 pasteDriveClipboard(state.folderId);
+                return;
+            }
+            if (state.shareCtx && (key === 'c' || key === 'x') && selectedDriveItem && selectedDriveItem._sharedCtx && !(window.getSelection && window.getSelection().toString())) {
+                if (key === 'x' && !canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot move files here.'); return; }
+                event.preventDefault();
+                driveClipboard = { fromShare: { shareId: state.shareCtx.shareId, token: state.shareCtx.token, driveKey: selectedDriveItem.driveKey || null, id: String(selectedDriveItem.id), isFolder: !!selectedDriveItem._isFolder, name: selectedDriveItem.name || '', type: selectedDriveItem.type || 'other', mimeType: selectedDriveItem.mimeType || '' }, itemId: String(selectedDriveItem.id), driveKey: selectedDriveItem.driveKey || null, isFolder: !!selectedDriveItem._isFolder, mode: key === 'x' ? 'move' : 'copy' };
+                if (window.showToast) window.showToast(key === 'x' ? 'Ready to move. Choose a folder here and press Ctrl+V.' : 'Copied. Choose a folder and press Ctrl+V.');
                 return;
             }
             if ((key === 'c' || key === 'x') && selectedDriveItem && !(window.getSelection && window.getSelection().toString())) {
@@ -4121,6 +4200,8 @@
         button.addEventListener('click', function (event) {
             event.stopPropagation();
             var opening = !wrap.classList.contains('open');
+            if (opening && state.shareCtx && !canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot add files here.'); return; }
+            if (opening && state.shareCtx) { setOpen(opening); return; }
             if (opening && state.view !== 'mydrive') {
                 state.view = 'mydrive';
                 state.folderId = null;
@@ -4197,6 +4278,7 @@
 
     async function importFiles(selected, targetFolderId) {
         if (!selected.length) return;
+        if (state.shareCtx) return uploadSharedFiles(selected, targetFolderId);
         var entries = selected.map(function (entry) {
             return entry && entry.file ? entry : { file: entry, relativePath: entry && entry.webkitRelativePath || '' };
         }).filter(function (entry) { return entry.file; });
@@ -4473,9 +4555,13 @@
     function bindSidebarNav() {
         document.querySelectorAll('[data-drive-nav]').forEach(function (b) {
             b.addEventListener('click', function () {
-                state.view = b.getAttribute('data-drive-nav');
+                var nav = b.getAttribute('data-drive-nav');
+                if (state.shareCtx) exitShareCtx();
+                state.view = nav;
                 state.folderId = null;
                 setActiveNav(state.view);
+                updateDriveUrl(true);
+                if (nav === 'shared') { loadShareMembers().then(function () { switchPage(render); }); return; }
                 switchPage(render);
             });
         });
@@ -4646,6 +4732,18 @@
         if (bd) bd.classList.remove('visible');
     }
     async function newFolder() {
+        if (state.shareCtx) {
+            if (!canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot create folders here.'); return; }
+            var sharedResult = await showDriveModal({ title: 'Create a folder', icon: 'folder', message: 'Choose a name for your new folder.', input: { value: 'New folder', label: 'Folder name' }, primaryLabel: 'Create folder' });
+            if (!sharedResult.confirmed) return;
+            var sharedName = String(sharedResult.value || '').trim();
+            if (!sharedName) { if (window.showToast) window.showToast('Folder name cannot be empty'); return; }
+            try {
+                await shareOp({ action: 'create-folder', parentPath: state.shareCtx.pathNames.slice(), name: sharedName, clientId: 'folder_' + randomToken(9) });
+                await loadShareTree(); render();
+            } catch (error) { if (window.showToast) window.showToast(error.message || 'Could not create the folder.'); }
+            return;
+        }
         var result = await showDriveModal({ title: 'Create a folder', icon: 'folder', message: 'Choose a name for your new folder.', input: { value: 'New folder', label: 'Folder name' }, primaryLabel: 'Create folder' });
         if (!result.confirmed) return;
         var name = String(result.value || '').trim();
@@ -4664,6 +4762,1206 @@
     window.openMobileSidebar = openMobileSidebar;
     window.closeMobileSidebar = closeMobileSidebar;
     window.newFolder = newFolder;
+
+    /* ---------------- link sharing (Drive) ----------------
+       Anyone signed in with the link can open the shared file/folder in the
+       share's role (view/edit) until the owner closes the session. Content
+       lives in the owner's sync keys; the auth worker authorizes every
+       request. Mirrors the EmeraldSuite collab share modal. */
+
+    var SHARE_MEMBER_PREFIX = 'emerald.drive.sharemember.';
+    var SHARE_STARS_KEY = 'emerald.drive.sharedStars';
+    var SHARE_TOKENS_KEY = 'emerald.drive.shareTokens';
+    var ownedSharesByRootKey = Object.create(null);
+    var ownedSharesList = [];
+    var shareMembers = [];
+    var collabMemberships = [];
+    var sharedStars = Object.create(null);
+    var shareTreeEntries = [];
+    var driveShareModalCtx = null;
+    state.shareCtx = null;
+
+    function shareApiBase() {
+        try { if (window.EmeraldAuth && window.EmeraldAuth.getApiBase) return window.EmeraldAuth.getApiBase().replace(/\/+$/, ''); } catch (_) {}
+        return '';
+    }
+
+    async function shareAuthToken() {
+        try {
+            if (window.EmeraldAuth && window.EmeraldAuth.getSession) {
+                var session = await window.EmeraldAuth.getSession();
+                return session && session.token ? session.token : '';
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    async function shareFetch(path, opts) {
+        opts = opts || {};
+        var token = await shareAuthToken();
+        var headers = { 'Content-Type': 'application/json' };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        if (opts.shareToken) headers['X-Drive-Share-Token'] = opts.shareToken;
+        var res = await fetch(shareApiBase() + path, {
+            method: opts.method || 'GET', headers: headers,
+            body: opts.body ? JSON.stringify(opts.body) : undefined
+        });
+        var json = {};
+        try { json = await res.json(); } catch (_) {}
+        if (!res.ok) {
+            var err = new Error(json.error || ('Sharing request failed (' + res.status + ')'));
+            err.status = res.status; err.code = json.code || '';
+            throw err;
+        }
+        return json;
+    }
+
+    function shareOp(body) {
+        return shareFetch('/api/auth/drive-shares/' + encodeURIComponent(state.shareCtx.shareId) + '/ops', {
+            method: 'POST', shareToken: state.shareCtx.token, body: body
+        });
+    }
+
+    function canEditShared() {
+        return !!state.shareCtx && (state.shareCtx.role === 'edit' || state.shareCtx.isOwner);
+    }
+
+    function shareRootKeyFor(item, isFolder) {
+        if (isFolder) return 'folder:' + item.id;
+        if (item.driveKey) return item.driveKey;
+        if (item.externalApp && item.appType) return item.appType + ':' + item.id;
+        return 'drive:' + item.id;
+    }
+
+    function ownedShareFor(item, isFolder) {
+        return ownedSharesByRootKey[shareRootKeyFor(item, isFolder)] || null;
+    }
+
+    function isInsideOwnedShare(item, isFolder) {
+        var roots = Object.create(null);
+        ownedSharesList.forEach(function (share) {
+            if (share.kind === 'folder') roots[String(share.rootId)] = true;
+        });
+        if (!Object.keys(roots).length) return false;
+        var current = isFolder ? item.parent : item.folder;
+        var guard = new Set();
+        while (current && !guard.has(String(current))) {
+            if (roots[String(current)]) return true;
+            guard.add(String(current));
+            var folder = folders.find(function (f) { return String(f.id) === String(current); });
+            current = folder ? folder.parent : null;
+        }
+        return false;
+    }
+
+    function buildShareLink(shareId, token, ownerName) {
+        return location.origin + '/drive?shared=' + encodeURIComponent(shareId + '.' + token) + '&path=' + encodeURIComponent(ownerName || 'shared');
+    }
+
+    function shareTokenStore() {
+        try {
+            var parsed = JSON.parse(localStorage.getItem(SHARE_TOKENS_KEY) || '{}');
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (_) { return {}; }
+    }
+
+    function shareTokenFor(rootKey) {
+        return shareTokenStore()[rootKey] || null;
+    }
+
+    function rememberShareToken(rootKey, id, token) {
+        var store = shareTokenStore();
+        store[rootKey] = { id: id, token: token };
+        try { localStorage.setItem(SHARE_TOKENS_KEY, JSON.stringify(store)); } catch (_) {}
+    }
+
+    function forgetShareToken(rootKey) {
+        var store = shareTokenStore();
+        delete store[rootKey];
+        try { localStorage.setItem(SHARE_TOKENS_KEY, JSON.stringify(store)); } catch (_) {}
+    }
+
+    function ownedShareLinkFor(item, isFolder) {
+        var share = ownedShareFor(item, isFolder);
+        if (!share) return null;
+        var rec = shareTokenFor(share.rootKey);
+        if (!rec || rec.id !== share.id || !rec.token) return null;
+        return buildShareLink(share.id, rec.token, share.ownerName);
+    }
+
+    function applyShareDots() {
+        files.forEach(function (file) { file._shareActive = !!ownedShareFor(file, false); });
+        folders.forEach(function (folder) { folder._shareActive = !!ownedSharesByRootKey['folder:' + folder.id]; });
+    }
+
+    async function loadOwnedShares() {
+        var res = await shareFetch('/api/auth/drive-shares/owned');
+        ownedSharesList = Array.isArray(res.shares) ? res.shares : [];
+        ownedSharesByRootKey = Object.create(null);
+        ownedSharesList.forEach(function (share) { ownedSharesByRootKey[share.rootKey] = share; });
+        applyShareDots();
+        return ownedSharesList;
+    }
+
+    async function loadSharedStars() {
+        var s = storage();
+        try {
+            var parsed = s && s.getJSON ? await s.getJSON(SHARE_STARS_KEY) : null;
+            sharedStars = parsed && typeof parsed === 'object' ? parsed : Object.create(null);
+        } catch (_) { sharedStars = Object.create(null); }
+    }
+
+    function saveSharedStars() {
+        var s = storage();
+        if (s && s.setJSON) s.setJSON(SHARE_STARS_KEY, sharedStars).catch(function () {});
+    }
+
+    function sharedStarKey(entry) {
+        return state.shareCtx.shareId + ':' + (entry.driveKey || ('folder:' + entry.id));
+    }
+
+    async function saveShareMember(rec) {
+        var s = storage();
+        if (s && s.setJSON) { try { await s.setJSON(SHARE_MEMBER_PREFIX + rec.shareId, rec); } catch (_) {} }
+    }
+
+    async function loadShareMembers() {
+        var s = storage();
+        shareMembers = [];
+        if (s && s.listKeys && s.getJSON) {
+            try {
+                var keys = await s.listKeys();
+                for (var i = 0; i < keys.length; i++) {
+                    if (typeof keys[i] !== 'string' || keys[i].indexOf(SHARE_MEMBER_PREFIX) !== 0) continue;
+                    try {
+                        var rec = await s.getJSON(keys[i]);
+                        if (rec && rec.shareId && rec.token) shareMembers.push(rec);
+                    } catch (_) {}
+                }
+            } catch (_) {}
+        }
+        shareMembers.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+        await loadCollabMemberships();
+        for (var j = 0; j < shareMembers.length; j++) {
+            var member = shareMembers[j];
+            try {
+                var meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(member.shareId), { shareToken: member.token });
+                member.role = meta.role || member.role;
+                member.title = (meta.share && meta.share.title) || member.title;
+                member.ownerName = meta.ownerName || member.ownerName;
+                member.kind = (meta.share && meta.share.kind) || member.kind;
+                member.ended = false;
+            } catch (error) {
+                if (error && error.status === 410) member.ended = true;
+            }
+        }
+        return shareMembers;
+    }
+
+    function collabAuthHash(token) {
+        var h = 2166136261 >>> 0;
+        for (var i = 0; i < token.length; i++) {
+            h ^= token.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(36);
+    }
+
+    async function loadCollabMemberships() {
+        collabMemberships = [];
+        var auth = '';
+        try {
+            var session = window.EmeraldAuth && window.EmeraldAuth.getSession ? await window.EmeraldAuth.getSession() : null;
+            if (session && session.token) auth = collabAuthHash(session.token);
+        } catch (_) {}
+        if (!auth) return collabMemberships;
+        try {
+            for (var i = 0; i < localStorage.length; i++) {
+                var key = localStorage.key(i);
+                if (!key || key.indexOf('emerald.collab.member.') !== 0) continue;
+                var rec = null;
+                try { rec = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
+                if (!rec || rec.auth !== auth || !rec.roomId || !rec.token) continue;
+                rec._key = key;
+                collabMemberships.push(rec);
+            }
+        } catch (_) {}
+        collabMemberships.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+        return collabMemberships;
+    }
+
+    function shareMemberAppLabel(member) {
+        return { docs: 'Docs', notes: 'Notes', slides: 'Slides', sheets: 'Sheets' }[member.app] || 'Shared file';
+    }
+
+    function sharedWithMeHTML() {
+        var q = state.search;
+        var matches = function (text) { return !q || String(text || '').toLowerCase().indexOf(q) !== -1; };
+        var rows = '';
+        shareMembers.forEach(function (member) {
+            if (!matches(member.title)) return;
+            var icon = member.kind === 'folder'
+                ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
+                : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
+            rows += '<div class="drow drive-share-member-row' + (member.ended ? ' is-ended' : '') + '" data-share-member="' + esc(member.shareId) + '" role="button" tabindex="0">' +
+                '<span class="drow-name"><span class="drow-icon">' + icon + '</span><span class="drow-label">' + esc(member.title || 'Shared item') +
+                    (member.ended ? ' · Sharing ended' : shareDotHTML({ _shareActive: true })) + '</span></span>' +
+                '<span class="drow-meta">' + esc(member.ownerName || '') + '</span>' +
+                '<span class="drow-meta">' + (member.ended ? 'Ended' : (member.role === 'edit' ? 'Can edit' : 'Can view')) + '</span>' +
+                '<span class="drow-meta">' + esc(relativeOrOriginalDate(member.at)) + '</span>' +
+                '<button type="button" class="drive-share-member-remove" data-share-remove="' + esc(member.shareId) + '">Leave</button></div>';
+        });
+        collabMemberships.forEach(function (member) {
+            if (!matches(member.title)) return;
+            var appType = member.app || '';
+            var iconSrc = TYPE_ICONS[{ docs: 'doc', notes: 'note', slides: 'slide', sheets: 'sheet' }[appType] || ''];
+            var icon = iconSrc
+                ? '<img class="drow-app-icon" src="' + iconSrc + '" alt="" aria-hidden="true">'
+                : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>';
+            rows += '<div class="drow drive-share-member-row" data-share-member="collab:' + esc(member._key) + '" role="button" tabindex="0">' +
+                '<span class="drow-name"><span class="drow-icon">' + icon + '</span><span class="drow-label">' + esc(member.title || 'Shared file') + shareDotHTML({ _shareActive: true }) + '</span></span>' +
+                '<span class="drow-meta">' + esc(shareMemberAppLabel(member)) + ' · Live</span>' +
+                '<span class="drow-meta">Shared with you</span>' +
+                '<span class="drow-meta">' + esc(relativeOrOriginalDate(member.at)) + '</span>' +
+                '<button type="button" class="drive-share-member-remove" data-share-remove="collab:' + esc(member._key) + '">Leave</button></div>';
+        });
+        if (!rows) {
+            return emptyHTML(q ? 'No results' : 'Nothing shared yet', q ? 'Nothing matches your search.' : 'Files people share with you will show up here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+        }
+        return section('Shared with me', '<div class="dlist dlist-files">' + rows + '</div>');
+    }
+
+    function leaveSharedMember(memberKey) {
+        if (String(memberKey).indexOf('collab:') === 0) {
+            try { localStorage.removeItem(String(memberKey).slice('collab:'.length)); } catch (_) {}
+            loadCollabMemberships().then(function () { render(); });
+            if (window.showToast) window.showToast('Left sharing');
+            return;
+        }
+        var s = storage();
+        var done = function () {
+            shareMembers = shareMembers.filter(function (m) { return m.shareId !== memberKey; });
+            render();
+            if (window.showToast) window.showToast('Left sharing');
+        };
+        if (s && s.delete) s.delete(SHARE_MEMBER_PREFIX + memberKey).then(done).catch(done);
+        else done();
+    }
+
+    function enterSharedFromMember(memberKey) {
+        if (String(memberKey).indexOf('collab:') === 0) {
+            var key = String(memberKey).slice('collab:'.length);
+            var rec = null;
+            try { rec = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
+            if (!rec || !rec.roomId) return;
+            var prefixes = { notes: 'note', docs: 'docs', sheets: 'sheets', slides: 'slides' };
+            var paths = { notes: '/notes', docs: '/docs', sheets: '/sheets', slides: '/slides' };
+            var raw = String(rec.roomId) + ':' + String(rec.token);
+            var encoded = (prefixes[rec.app] || 'shared') + '_' + btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            location.href = (paths[rec.app] || '/') + '?shared=' + encodeURIComponent(encoded);
+            return;
+        }
+        var member = shareMembers.find(function (m) { return m.shareId === memberKey; });
+        if (!member) return;
+        if (member.ended) { if (window.showToast) window.showToast('Sharing has ended for this item.'); return; }
+        enterShareCtx(member, [], true);
+    }
+
+    function normalizeShareEntry(entry) {
+        var ctx = state.shareCtx;
+        if (entry.kind === 'folder') {
+            return {
+                id: entry.id, name: entry.name, _isFolder: true, _sharedCtx: true, _shareActive: true,
+                color: entry.color || '', modifiedAt: entry.modifiedAt || 0,
+                modified: relativeOrOriginalDate(entry.modifiedAt), size: '—', path: entry.path || null, _raw: entry
+            };
+        }
+        var starKey = (ctx ? ctx.shareId : '') + ':' + entry.driveKey;
+        return {
+            id: entry.id, driveKey: entry.driveKey, name: entry.name, type: entry.type || 'other',
+            appType: entry.appType || '', externalApp: !!entry.appType, mimeType: entry.mimeType || '',
+            sizeBytes: entry.sizeBytes || 0, size: formatBytes(entry.sizeBytes || 0),
+            modifiedAt: entry.modifiedAt || 0, modified: relativeOrOriginalDate(entry.modifiedAt),
+            starred: !!sharedStars[starKey], room: entry.room || null, path: entry.path || null,
+            _sharedCtx: true, _shareActive: true, _raw: entry
+        };
+    }
+
+    async function loadShareTree() {
+        if (!state.shareCtx) return;
+        var ctx = state.shareCtx;
+        try {
+            var path = (ctx.pathNames || []).join('/');
+            var res = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(ctx.shareId) + '/tree?path=' + encodeURIComponent(path), { shareToken: ctx.token });
+            ctx.role = res.role || ctx.role;
+            ctx.title = res.title || ctx.title;
+            ctx.ownerName = res.ownerName || ctx.ownerName;
+            ctx.isOwner = !!res.isOwner;
+            shareTreeEntries = (res.entries || []).map(normalizeShareEntry);
+        } catch (error) {
+            if (error && error.status === 410) {
+                if (window.showToast) window.showToast('Sharing has ended for this item.');
+                exitShareCtx();
+                state.view = 'shared';
+                await loadShareMembers();
+                return;
+            }
+            shareTreeEntries = [];
+            if (window.showToast) window.showToast((error && error.message) || 'Could not load the shared folder.');
+        }
+    }
+
+    async function enterShareCtx(member, pathNames, pushUrl) {
+        var meta = null;
+        try {
+            meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(member.shareId), { shareToken: member.token });
+        } catch (error) {
+            if (window.showToast) window.showToast(error && error.status === 410 ? 'Sharing has ended for this item.' : ((error && error.message) || 'Could not open this share.'));
+            state.view = 'shared';
+            await loadShareMembers();
+            switchPage(render);
+            return;
+        }
+        var existing = shareMembers.find(function (m) { return m.shareId === member.shareId; });
+        state.shareCtx = {
+            shareId: member.shareId, token: member.token,
+            title: (meta.share && meta.share.title) || member.title || 'Shared item',
+            ownerName: meta.ownerName || member.ownerName || 'shared',
+            role: meta.role || member.role || 'view', kind: (meta.share && meta.share.kind) || member.kind || 'folder',
+            isOwner: !!meta.isOwner, pathNames: (pathNames || []).slice()
+        };
+        state.view = 'shared';
+        await saveShareMember({
+            shareId: member.shareId, token: member.token, title: state.shareCtx.title,
+            ownerName: state.shareCtx.ownerName, role: state.shareCtx.role, kind: state.shareCtx.kind,
+            at: existing ? (Number(existing.at) || Date.now()) : Date.now()
+        });
+        await loadShareTree();
+        setActiveNav('shared');
+        updateDriveUrl(pushUrl !== false);
+        switchPage(render);
+    }
+
+    async function enterSharedFromLink(link) {
+        await enterShareCtx({ shareId: link.shareId, token: link.token }, link.segments || [], false);
+    }
+
+    function exitShareCtx() {
+        state.shareCtx = null;
+        shareTreeEntries = [];
+        state.search = '';
+        var searchInput = document.querySelector('.drive-search-input, #driveSearch');
+        if (searchInput) searchInput.value = '';
+    }
+
+    async function setSharePath(index) {
+        if (!state.shareCtx) return;
+        state.shareCtx.pathNames = state.shareCtx.pathNames.slice(0, Math.max(0, index));
+        await loadShareTree();
+        updateDriveUrl(true);
+        switchPage(render);
+    }
+
+    function sharedBrowserHTML() {
+        var ctx = state.shareCtx;
+        var banner = '<div class="drive-share-banner">' + shareDotHTML({ _shareActive: true }) +
+            '<span>Shared by <b>' + esc(ctx.ownerName || 'someone') + '</b></span>' +
+            '<span class="drive-share-role">' + (ctx.role === 'edit' || ctx.isOwner ? 'Can edit' : 'Can view') + '</span>' +
+            '<button type="button" data-share-copy-link>Copy link</button>' +
+            '<button type="button" data-share-leave>Leave</button></div>';
+        var foldersHere = (shareTreeEntries || []).filter(function (e) { return e._isFolder; });
+        var filesHere = sortList(filterSearch((shareTreeEntries || []).filter(function (e) { return !e._isFolder; })));
+        var foldersFiltered = filterSearch(foldersHere);
+        var html = banner;
+        if (state.search) {
+            if (foldersFiltered.length) html += section('Folders', folderLayoutHTML(foldersFiltered));
+            if (filesHere.length) html += section('Files', layoutHTML(filesHere));
+            if (!foldersFiltered.length && !filesHere.length) html += emptyHTML('No results', 'Nothing matches your search.', '/assets/images/nofilefound.webp');
+            return html;
+        }
+        if (!foldersHere.length && !filesHere.length) {
+            html += emptyHTML('This folder is empty', 'Nothing has been shared here yet.', '/assets/images/nofileyet.webp');
+        } else {
+            if (foldersHere.length) html += section('Folders', folderLayoutHTML(foldersHere));
+            if (filesHere.length) html += section('Files', layoutHTML(filesHere));
+        }
+        return html;
+    }
+
+    function sharedFolderClicked(folderId) {
+        var entry = (shareTreeEntries || []).find(function (e) { return e._isFolder && String(e.id) === String(folderId); });
+        if (!entry) return;
+        selectedDriveItem = entry;
+        state.shareCtx.pathNames.push(entry.name);
+        loadShareTree().then(function () { updateDriveUrl(true); switchPage(render); });
+    }
+
+    function sharedFileClicked(fileId) {
+        var entry = (shareTreeEntries || []).find(function (e) { return !e._isFolder && String(e.id) === String(fileId); });
+        if (entry) openSharedFile(entry);
+    }
+
+    async function fetchShareContentRaw(shareId, token, driveKey) {
+        var out = '';
+        var offset = 0;
+        for (var guard = 0; guard < 1024; guard++) {
+            var res = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(shareId) + '/content?key=' + encodeURIComponent(driveKey) + '&offset=' + offset + '&limit=262144', { shareToken: token });
+            if (res.assembled) return res.data;
+            out += res.data || '';
+            if (res.done) break;
+            offset = res.nextOffset;
+        }
+        return out;
+    }
+
+    function parseShareRaw(raw) {
+        try { return JSON.parse(raw); } catch (_) { return raw; }
+    }
+
+    function driveShareContentKeyFor(entry) {
+        if (entry.appType === 'sheets') return 'emerald.sheets.workbook.' + entry.id;
+        return 'emeraldcore.storage.suite.' + entry.appType + '.' + entry.id;
+    }
+
+    async function seedSuiteSnapshot(entry) {
+        var s = storage();
+        if (!s || !entry || !entry.appType || !state.shareCtx) return null;
+        if (files.some(function (f) { return String(f.id) === String(entry.id); })) {
+            if (window.showToast) window.showToast('You already have a file with this id in your Drive.');
+            return null;
+        }
+        var raw = await fetchShareContentRaw(state.shareCtx.shareId, state.shareCtx.token, entry.driveKey);
+        var parsed = null;
+        try { parsed = JSON.parse(raw); } catch (_) {}
+        var markedRaw = raw;
+        if (parsed && typeof parsed === 'object') {
+            parsed._driveSharedSeed = state.shareCtx.shareId;
+            markedRaw = JSON.stringify(parsed);
+        }
+        var contentKey = driveShareContentKeyFor(entry);
+        try {
+            if (s.setRaw) await s.setRaw(contentKey, markedRaw);
+            else if (s.setJSON && parsed) await s.setJSON(contentKey, parsed);
+            else return null;
+        } catch (_) { return null; }
+        try {
+            if (entry.appType === 'sheets') {
+                var sheetIndex = (await s.getJSON('emerald.sheets.index')) || [];
+                if (!Array.isArray(sheetIndex)) sheetIndex = [];
+                if (!sheetIndex.some(function (r) { return r && String(r.id) === String(entry.id); })) {
+                    sheetIndex.push({ id: entry.id, title: entry.name, updatedAt: entry.modifiedAt || Date.now(), _driveSharedSeed: state.shareCtx.shareId });
+                    await s.setJSON('emerald.sheets.index', sheetIndex);
+                }
+            } else {
+                var indexKey = 'emeraldcore.storage.suite.' + entry.appType;
+                var records = (await s.getJSON(indexKey)) || [];
+                if (!Array.isArray(records)) records = [];
+                if (!records.some(function (r) { return r && String(r.id) === String(entry.id); })) {
+                    var stamp = entry.modifiedAt || Date.now();
+                    var rec = { id: entry.id, title: entry.name, updatedAt: stamp, createdAt: new Date(stamp).toISOString(), _driveSharedSeed: state.shareCtx.shareId };
+                    if (entry.appType === 'notes') rec.modifiedAt = new Date(stamp).toISOString();
+                    records.push(rec);
+                    await s.setJSON(indexKey, records);
+                }
+            }
+        } catch (_) {}
+        return {
+            id: entry.id, driveKey: entry.driveKey, name: entry.name, type: entry.type, appType: entry.appType,
+            externalApp: true, sizeBytes: entry.sizeBytes || 0, modifiedAt: entry.modifiedAt || 0,
+            _doNotPersist: true, _sharedCtx: true
+        };
+    }
+
+    function openInNewTab(url) {
+        var anchor = document.createElement('a');
+        anchor.href = url; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    }
+
+    async function openSharedFile(entry) {
+        if (!entry) return;
+        selectedDriveItem = entry;
+        if (entry.appType) { await openSharedSuiteFile(entry); return; }
+        if (/\.zip$/i.test(entry.name || '')) { await downloadSharedFile(entry); return; }
+        try {
+            var raw = await fetchShareContentRaw(state.shareCtx.shareId, state.shareCtx.token, entry.driveKey);
+            var dataUrl = parseShareRaw(raw);
+            if (typeof dataUrl !== 'string') { if (window.showToast) window.showToast('Could not open this file.'); return; }
+            previewDriveFile({
+                id: entry.id, driveKey: entry.driveKey, name: entry.name, type: entry.type, mimeType: entry.mimeType,
+                dataUrl: dataUrl, sizeBytes: entry.sizeBytes, _sharedCtx: true
+            });
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not open this file.');
+        }
+    }
+
+    async function openSharedSuiteFile(entry) {
+        var seeded = null;
+        try { seeded = await seedSuiteSnapshot(entry); } catch (_) {}
+        if (!seeded) { await downloadSharedFile(entry); return; }
+        var urls = { doc: '/docs', note: '/notes', slide: '/slides', sheet: '/sheets' };
+        openInNewTab((urls[entry.type] || '/') + '?owned=' + encodeURIComponent(entry.id) + '&driveShare=' + encodeURIComponent(state.shareCtx.shareId + '.' + state.shareCtx.token));
+    }
+
+    async function downloadSharedFile(entry) {
+        if (!entry) return;
+        try {
+            if (entry.appType) {
+                var seeded = await seedSuiteSnapshot(entry);
+                if (seeded) return downloadFile(seeded);
+            }
+            var raw = await fetchShareContentRaw(state.shareCtx.shareId, state.shareCtx.token, entry.driveKey);
+            var dataUrl = parseShareRaw(raw);
+            if (typeof dataUrl !== 'string') throw new Error('This file cannot be downloaded.');
+            return downloadFile({ id: entry.id, name: entry.name, type: entry.type, mimeType: entry.mimeType, dataUrl: dataUrl, _sharedCtx: true });
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not download this file.');
+        }
+    }
+
+    async function downloadSharedFolder(entry) {
+        if (!entry) return;
+        try {
+            if (window.showToast) window.showToast('Preparing zip…');
+            var res = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(state.shareCtx.shareId) + '/tree?recursive=1', { shareToken: state.shareCtx.token });
+            var prefix = (state.shareCtx.pathNames || []).concat([entry.name]);
+            var inSubtree = function (e) {
+                var trail = e.path || [];
+                if (trail.length < prefix.length) return false;
+                return prefix.every(function (part, index) { return trail[index] === part; });
+            };
+            var all = (res.entries || []).filter(inSubtree).map(normalizeShareEntry);
+            var zipEntries = [{ type: 'dir', path: sanitizeZipPathPart(entry.name) + '/' }];
+            var seenDirs = Object.create(null);
+            for (var i = 0; i < all.length; i++) {
+                var item = all[i];
+                var rel = (item.path || []).slice(prefix.length).map(sanitizeZipPathPart);
+                if (item._isFolder) {
+                    if (!item._isFolder) continue;
+                    var dirPath = [sanitizeZipPathPart(entry.name)].concat(rel).join('/') + '/';
+                    if (!seenDirs[dirPath]) { seenDirs[dirPath] = true; zipEntries.push({ type: 'dir', path: dirPath }); }
+                    continue;
+                }
+                var local = item;
+                if (item.appType) {
+                    local = await seedSuiteSnapshot(item);
+                    if (!local) continue;
+                } else {
+                    var raw = await fetchShareContentRaw(state.shareCtx.shareId, state.shareCtx.token, item.driveKey);
+                    var dataUrl = parseShareRaw(raw);
+                    if (typeof dataUrl !== 'string') continue;
+                    local = Object.assign({}, item, { dataUrl: dataUrl });
+                }
+                zipEntries.push({
+                    type: 'file',
+                    path: [sanitizeZipPathPart(entry.name)].concat(rel.slice(0, -1), [sanitizeZipPathPart(suiteDownloadName(local))]).join('/'),
+                    file: local
+                });
+            }
+            var blob = await createZip(zipEntries);
+            saveDownload(blob, entry.name, '.zip');
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not download this folder.');
+        }
+    }
+
+    function currentShareLink() {
+        if (!state.shareCtx) return '';
+        var segments = [state.shareCtx.ownerName || 'shared'].concat(state.shareCtx.pathNames || []);
+        return location.origin + '/drive?shared=' + encodeURIComponent(state.shareCtx.shareId + '.' + state.shareCtx.token) + '&path=' + encodeURIComponent(segments.join('/'));
+    }
+
+    function toggleSharedStar(entry) {
+        var key = sharedStarKey(entry);
+        sharedStars[key] = !sharedStars[key];
+        entry.starred = !!sharedStars[key];
+        saveSharedStars();
+    }
+
+    async function chooseShareFolderPath() {
+        var res = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(state.shareCtx.shareId) + '/tree?recursive=1', { shareToken: state.shareCtx.token });
+        var options = [{ value: '[]', label: (state.shareCtx.title || 'Shared folder') + ' (top level)' }];
+        (res.entries || []).forEach(function (entry) {
+            if (entry.kind !== 'folder') return;
+            options.push({ value: JSON.stringify(entry.path || []), label: (entry.path || []).join(' / ') });
+        });
+        var result = await showDriveModal({ title: 'Move to folder', icon: 'folder', message: 'Choose the destination inside the shared folder.', select: { label: 'Folder', options: options }, primaryLabel: 'Move' });
+        if (!result.confirmed) return null;
+        try { return JSON.parse(result.value || '[]'); } catch (_) { return []; }
+    }
+
+    function openSharedItemContextMenu(event, target) {
+        var menu = $('custom-context-menu');
+        if (!menu) return;
+        var folderId = target.getAttribute('data-folder');
+        var fileId = target.getAttribute('data-file');
+        var isFolder = folderId !== null;
+        var entry = (shareTreeEntries || []).find(function (e) {
+            return isFolder ? (e._isFolder && String(e.id) === String(folderId)) : (!e._isFolder && String(e.id) === String(fileId));
+        });
+        if (!entry) return;
+        event.preventDefault();
+        selectedDriveItem = entry;
+        var edit = canEditShared();
+        var kind = entry._isFolder ? 'Folder' : ((TYPE_META[entry.type] || TYPE_META.other).label);
+        var html = '<div class="context-title"><span>' + esc(entry.name) + '</span></div>' +
+            '<div class="context-text">' + kind + ' · Shared</div>' +
+            '<div class="context-section">' +
+            contextRow(entry._isFolder ? 'Open folder' : 'Open', 'open') +
+            contextRow('Download', 'download') +
+            contextRow('Copy link', 'copy-link') +
+            contextRow(entry.starred ? 'Unstar' : 'Star', 'star') +
+            contextRow('Copy', 'copy');
+        if (edit) {
+            html += contextRow('Rename', 'rename') + contextRow('Duplicate', 'duplicate') + contextRow('Move', 'move');
+            if (entry._isFolder && driveClipboard) html += contextRow('Paste', 'paste');
+        }
+        html += '</div>';
+        if (edit) html += '<div class="context-section">' + contextRow('Move to trash', 'delete', true) + '</div>';
+        menu.innerHTML = html;
+        menu.dataset.contextItemId = isFolder ? String(entry.id) : String(entry.driveKey);
+        menu.dataset.contextIsFolder = isFolder ? '1' : '0';
+        delete menu.dataset.contextSelection;
+        delete menu.dataset.zipItemId;
+        positionContextMenu(menu, event.clientX, event.clientY);
+    }
+
+    async function runSharedContextAction(action, color, isFolder, id) {
+        var entry = isFolder
+            ? (shareTreeEntries || []).find(function (e) { return e._isFolder && String(e.id) === String(id); })
+            : (shareTreeEntries || []).find(function (e) { return !e._isFolder && String(e.driveKey) === String(id); });
+        try {
+            if (action === 'open') {
+                if (isFolder) sharedFolderClicked(entry.id);
+                else await openSharedFile(entry);
+                return;
+            }
+            if (action === 'download') {
+                if (isFolder) await downloadSharedFolder(entry);
+                else await downloadSharedFile(entry);
+                return;
+            }
+            if (action === 'copy-link') {
+                var segments = [state.shareCtx.ownerName || 'shared'].concat(entry._isFolder ? (state.shareCtx.pathNames || []).concat([entry.name]) : (state.shareCtx.pathNames || []));
+                var link = location.origin + '/drive?shared=' + encodeURIComponent(state.shareCtx.shareId + '.' + state.shareCtx.token) + '&path=' + encodeURIComponent(segments.join('/'));
+                try { await navigator.clipboard.writeText(link); if (window.showToast) window.showToast('Link copied'); }
+                catch (_) { await showDriveModal({ title: 'Copy link', icon: 'link', message: 'Copy this sharing link.', input: { value: link, label: 'Sharing link' }, primaryLabel: 'Done' }); }
+                return;
+            }
+            if (action === 'star') { toggleSharedStar(entry); render(); return; }
+            if (action === 'copy') {
+                driveClipboard = { fromShare: { shareId: state.shareCtx.shareId, token: state.shareCtx.token, driveKey: entry.driveKey || null, id: String(entry.id), isFolder: !!entry._isFolder, name: entry.name || '', type: entry.type || 'other', mimeType: entry.mimeType || '' }, itemId: String(entry.id), driveKey: entry.driveKey || null, isFolder: !!entry._isFolder, mode: 'copy' };
+                if (window.showToast) window.showToast('Copied. Choose a folder and press Ctrl+V.');
+                return;
+            }
+            if (!canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot change files here.'); return; }
+            if (action === 'rename') {
+                var renameResult = await showDriveModal({ title: 'Rename', icon: 'edit', message: 'Enter a new name.', input: { value: entry.name, label: 'Name' }, primaryLabel: 'Rename', cancelLabel: 'Cancel' });
+                if (!renameResult.confirmed) return;
+                var newName = String(renameResult.value || '').trim();
+                if (!newName) { if (window.showToast) window.showToast('Name cannot be empty'); return; }
+                await shareOp(entry._isFolder ? { action: 'rename', folderId: entry.id, name: newName } : { action: 'rename', driveKey: entry.driveKey, name: newName });
+                await loadShareTree(); render();
+                return;
+            }
+            if (action === 'duplicate') {
+                var dupBody = entry._isFolder
+                    ? { action: 'duplicate', folderId: entry.id, parentPath: state.shareCtx.pathNames.slice() }
+                    : { action: 'duplicate', driveKey: entry.driveKey, parentPath: state.shareCtx.pathNames.slice(), newId: 'copy_' + randomToken(9) };
+                await shareOp(dupBody);
+                await loadShareTree(); render();
+                if (window.showToast) window.showToast('Duplicated');
+                return;
+            }
+            if (action === 'move') {
+                var destPath = await chooseShareFolderPath();
+                if (!destPath) return;
+                await shareOp(entry._isFolder ? { action: 'move', folderId: entry.id, toPath: destPath } : { action: 'move', driveKey: entry.driveKey, toPath: destPath });
+                await loadShareTree(); render();
+                return;
+            }
+            if (action === 'paste') {
+                await pasteIntoShared(entry && entry._isFolder ? entry.id : null);
+                return;
+            }
+            if (action === 'delete') {
+                var confirm = await showDriveModal({ title: 'Move to trash?', icon: 'trash', message: 'This moves the item to the owner\u2019s Drive trash.', primaryLabel: 'Move to trash', danger: true });
+                if (!confirm.confirmed) return;
+                await shareOp(entry._isFolder ? { action: 'trash', folderId: entry.id } : { action: 'trash', driveKey: entry.driveKey });
+                await loadShareTree(); render();
+                return;
+            }
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not complete this action.');
+        }
+    }
+
+    async function pasteIntoShared(parentId) {
+        if (!canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot paste here.'); return; }
+        if (!driveClipboard) return;
+        var ctx = state.shareCtx;
+        var targetPath = ctx.pathNames.slice();
+        if (parentId) {
+            var folderEntry = (shareTreeEntries || []).find(function (e) { return e._isFolder && String(e.id) === String(parentId); });
+            if (folderEntry) targetPath = (ctx.pathNames || []).concat([folderEntry.name]);
+        }
+        try {
+            if (driveClipboard.fromShare) {
+                var from = driveClipboard.fromShare;
+                if (driveClipboard.mode === 'move') {
+                    await shareOp(from.isFolder ? { action: 'move', folderId: from.id, toPath: targetPath } : { action: 'move', driveKey: from.driveKey, toPath: targetPath });
+                    driveClipboard = null;
+                } else {
+                    await shareOp(from.isFolder
+                        ? { action: 'duplicate', folderId: from.id, parentPath: targetPath }
+                        : { action: 'duplicate', driveKey: from.driveKey, parentPath: targetPath, newId: 'copy_' + randomToken(9) });
+                }
+                await loadShareTree(); render();
+                if (window.showToast) window.showToast(driveClipboard === null ? 'Moved into folder' : 'Pasted into folder');
+                return;
+            }
+            var source = driveClipboard.isFolder
+                ? folders.find(function (f) { return String(f.id) === String(driveClipboard.itemId); })
+                : files.find(function (f) { return String(f.id) === String(driveClipboard.itemId) || (driveClipboard.driveKey && f.driveKey === driveClipboard.driveKey); });
+            if (!source || source.trashed) { driveClipboard = null; if (window.showToast) window.showToast('That item is no longer available.'); return; }
+            if (driveClipboard.isFolder) {
+                if (window.showToast) window.showToast('Copy the files inside this folder individually into the shared folder.');
+                return;
+            }
+            var s = storage();
+            if (source.externalApp) {
+                var contentKey = source.appType === 'sheets' ? 'emerald.sheets.workbook.' + source.id : 'emeraldcore.storage.suite.' + source.appType + '.' + source.id;
+                var raw = s && s.getRaw ? await s.getRaw(contentKey) : null;
+                if (raw == null && s && s.getJSON) { var parsedOwn = await s.getJSON(contentKey); raw = parsedOwn ? JSON.stringify(parsedOwn) : null; }
+                if (raw == null) throw new Error('This file\u2019s content is not available on this device yet.');
+                var indexKey = source.appType === 'sheets' ? 'emerald.sheets.index' : 'emeraldcore.storage.suite.' + source.appType;
+                var ownRecords = (s && s.getJSON ? await s.getJSON(indexKey) : []) || [];
+                var ownRecord = (Array.isArray(ownRecords) ? ownRecords : []).find(function (r) { return r && String(r.id) === String(source.id); }) || { id: source.id, title: source.name };
+                var newSuiteId = 'copy_' + randomToken(9);
+                var titleBase = String(ownRecord.title || source.name || 'Untitled').replace(/\.[^.]+$/, '');
+                await shareOp({ action: 'create-file', appType: source.appType, newId: newSuiteId, indexRecord: Object.assign({}, ownRecord, { id: newSuiteId, title: titleBase }), contentRaw: raw, parentPath: targetPath });
+            } else {
+                await ensureDriveFileContent(source);
+                if (!source.dataUrl) throw new Error('This file\u2019s content is not available on this device yet.');
+                await shareOp({ action: 'create-file', parentPath: targetPath, name: source.name, type: source.type, mimeType: source.mimeType, sizeBytes: source.sizeBytes, clientId: 'file_' + randomToken(12), contentValue: source.dataUrl });
+            }
+            if (driveClipboard.mode === 'move') {
+                source.trashed = true; source.trashedAt = Date.now();
+                trashMap[source.driveKey || source.id] = source.trashedAt;
+                dirtyTrashKeys[source.driveKey || source.id] = true;
+                touchFileMeta(source);
+                markDriveFlags(source, ['trashed', 'trashedAt']);
+                await saveDriveData();
+                driveClipboard = null;
+            }
+            await loadShareTree(); render();
+            if (window.showToast) window.showToast('Pasted into folder');
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not paste here.');
+        }
+    }
+
+    async function pasteFromSharedIntoOwn(parentId) {
+        var from = driveClipboard.fromShare;
+        if (!from) return;
+        try {
+            if (from.isFolder) {
+                if (window.showToast) window.showToast('Copy files individually from the shared folder.');
+                return;
+            }
+            var raw = await fetchShareContentRaw(from.shareId, from.token, from.driveKey);
+            var parsed = parseShareRaw(raw);
+            var app = String(from.driveKey || '').split(':')[0];
+            if (app && app !== 'drive') {
+                var s = storage();
+                if (!s) throw new Error('Storage is unavailable.');
+                var newId = 'copy_' + randomToken(9);
+                var contentObj = parsed && typeof parsed === 'object' ? parsed : null;
+                if (contentObj) { delete contentObj._driveSharedSeed; contentObj.id = newId; }
+                var contentKey = app === 'sheets' ? 'emerald.sheets.workbook.' + newId : 'emeraldcore.storage.suite.' + app + '.' + newId;
+                if (s.setJSON) await s.setJSON(contentKey, contentObj);
+                if (app === 'sheets') {
+                    if (contentObj && contentObj.data) contentObj.data.title = uniqueName(String(contentObj.data.title || 'Spreadsheet'), parentId);
+                    await updateSheetIndex(s, newId, contentObj || {});
+                } else {
+                    var listKey = 'emeraldcore.storage.suite.' + app;
+                    var list = (await s.getJSON(listKey)) || [];
+                    if (!Array.isArray(list)) list = [];
+                    var title = uniqueName(String((contentObj && contentObj.title) || 'Untitled'), parentId).replace(/\.[^.]+$/, '');
+                    if (contentObj) contentObj.title = title;
+                    if (s.setJSON) await s.setJSON(contentKey, contentObj);
+                    list.push({ id: newId, title: title, updatedAt: Date.now(), createdAt: new Date().toISOString() });
+                    await s.setJSON(listKey, list);
+                }
+                if (driveClipboard.mode === 'move') {
+                    try {
+                        await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(from.shareId) + '/ops', { method: 'POST', shareToken: from.token, body: { action: 'trash', driveKey: from.driveKey } });
+                    } catch (_) {}
+                    driveClipboard = null;
+                }
+                await loadDriveData();
+                render();
+                if (window.showToast) window.showToast('Pasted into folder');
+                return;
+            }
+            if (typeof parsed !== 'string') throw new Error('This file cannot be copied here.');
+            var entryName = from.name || 'Shared file';
+            var newFile = {
+                id: 'file_' + randomToken(9), name: uniqueName(entryName, parentId || null), type: from.type || 'other', mimeType: from.mimeType || '',
+                folder: parentId || null, dataUrl: parsed, modifiedAt: Date.now(), metaUpdatedAt: Date.now(),
+                modified: 'Just now', created: new Date().toISOString(), trashed: false, starred: false, lastOpenedAt: 0,
+                sizeBytes: Math.max(0, Math.round(parsed.length * 0.75))
+            };
+            files.push(newFile);
+            markNewDriveFile(newFile);
+            if (driveClipboard.mode === 'move') {
+                try {
+                    await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(from.shareId) + '/ops', { method: 'POST', shareToken: from.token, body: { action: 'trash', driveKey: from.driveKey } });
+                } catch (_) {}
+                driveClipboard = null;
+            }
+            await saveDriveData();
+            await loadDriveData();
+            render();
+            if (window.showToast) window.showToast('Pasted into folder');
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not paste here.');
+        }
+    }
+
+    async function uploadSharedFiles(selected, targetFolderId) {
+        if (!canEditShared()) { if (window.showToast) window.showToast('View-only share: you cannot add files here.'); return; }
+        var entries = selected.map(function (entry) {
+            return entry && entry.file ? entry : { file: entry, relativePath: entry && entry.webkitRelativePath || '' };
+        }).filter(function (entry) { return entry.file; });
+        if (!entries.length) return;
+        var basePath = state.shareCtx.pathNames.slice();
+        if (targetFolderId) {
+            var folderEntry = (shareTreeEntries || []).find(function (e) { return e._isFolder && String(e.id) === String(targetFolderId); });
+            if (folderEntry) basePath = (folderEntry.path || []).slice();
+        }
+        try {
+            for (var i = 0; i < entries.length; i++) {
+                var file = entries[i].file;
+                var curPath = basePath.slice();
+                var parts = String(entries[i].relativePath || file.webkitRelativePath || '').split('/').filter(Boolean);
+                parts.pop();
+                for (var p = 0; p < parts.length; p++) {
+                    var candidate = curPath.concat([parts[p]]);
+                    var exists = false;
+                    try {
+                        var check = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(state.shareCtx.shareId) + '/tree?path=' + encodeURIComponent(candidate.join('/')), { shareToken: state.shareCtx.token });
+                        exists = !!check.ok;
+                    } catch (_) {}
+                    if (!exists) {
+                        await shareOp({ action: 'create-folder', parentPath: curPath, name: parts[p], clientId: 'folder_' + randomToken(10) });
+                    }
+                    curPath = candidate;
+                }
+                var dataUrl = await readFileAsDataUrl(file);
+                if (dataUrl.length > 14 * 1024 * 1024) { if (window.showToast) window.showToast('“' + file.name + '” is too large to upload through sharing.'); continue; }
+                var ext = String(file.name || '').split('.').pop().toLowerCase();
+                var type = /^(png|jpe?g|gif|webp|avif|bmp|svg|heic|tiff?)$/.test(ext) ? 'image' : (ext === 'pdf' ? 'pdf' : (ext === 'zip' ? 'archive' : 'other'));
+                await shareOp({
+                    action: 'create-file', parentPath: curPath, name: file.name, type: type,
+                    mimeType: file.type || 'application/octet-stream', sizeBytes: file.size,
+                    clientId: 'file_' + randomToken(12), contentValue: dataUrl
+                });
+            }
+            await loadShareTree(); render();
+            if (window.showToast) window.showToast('Uploaded to shared folder');
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not upload these files.');
+            await loadShareTree(); render();
+        }
+    }
+
+    async function downloadSharedSelection() {
+        var items = (selectionState.items || []).map(function (entry) {
+            return (shareTreeEntries || []).find(function (e) {
+                return entry.kind === 'folder' ? (e._isFolder && String(e.id) === String(entry.id)) : (!e._isFolder && String(e.id) === String(entry.id));
+            });
+        }).filter(Boolean);
+        for (var i = 0; i < items.length; i++) {
+            if (items[i]._isFolder) await downloadSharedFolder(items[i]);
+            else await downloadSharedFile(items[i]);
+        }
+        clearDriveSelection();
+    }
+
+    async function trashSharedSelection() {
+        var items = (selectionState.items || []).map(function (entry) {
+            return (shareTreeEntries || []).find(function (e) {
+                return entry.kind === 'folder' ? (e._isFolder && String(e.id) === String(entry.id)) : (!e._isFolder && String(e.id) === String(entry.id));
+            });
+        }).filter(Boolean);
+        var confirm = await showDriveModal({ title: 'Move to trash?', icon: 'trash', message: 'These items will move to the owner\u2019s Drive trash.', primaryLabel: 'Move to trash', danger: true });
+        if (!confirm.confirmed) return;
+        try {
+            for (var i = 0; i < items.length; i++) {
+                await shareOp(items[i]._isFolder ? { action: 'trash', folderId: items[i].id } : { action: 'trash', driveKey: items[i].driveKey });
+            }
+            clearDriveSelection();
+            await loadShareTree(); render();
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not move these items to trash.');
+        }
+    }
+
+    /* ---------- URL routing ---------- */
+
+    function updateDriveUrl(push) {
+        try {
+            var q = new URLSearchParams();
+            if (state.shareCtx) {
+                q.set('shared', state.shareCtx.shareId + '.' + state.shareCtx.token);
+                q.set('path', [state.shareCtx.ownerName || 'shared'].concat(state.shareCtx.pathNames || []).join('/'));
+            } else if (state.view === 'mydrive') {
+                var segs = folderPath(state.folderId).map(function (f) { return f.name; });
+                q.set('path', ['My Drive'].concat(segs).join('/'));
+            } else {
+                q.set('view', state.view || 'home');
+            }
+            var url = location.pathname + '?' + q.toString();
+            if (url !== location.pathname + location.search) {
+                if (push) history.pushState(null, '', url);
+                else history.replaceState(null, '', url);
+            }
+        } catch (_) {}
+    }
+
+    function parseDriveUrl() {
+        var params = new URLSearchParams(location.search);
+        var shared = params.get('shared');
+        if (shared) {
+            var dot = shared.indexOf('.');
+            if (dot > 0) {
+                var segments = String(params.get('path') || '').split('/').filter(Boolean);
+                return { shared: { shareId: shared.slice(0, dot), token: shared.slice(dot + 1), segments: segments.slice(1) } };
+            }
+        }
+        var path = params.get('path');
+        if (path) return { pathSegs: String(path).split('/').filter(Boolean) };
+        var view = params.get('view');
+        if (view) return { view: view };
+        return {};
+    }
+
+    function resolveOwnPathSegs(segments) {
+        var names = (segments || []).slice();
+        if (names[0] === 'My Drive') names.shift();
+        var current = null;
+        for (var i = 0; i < names.length; i++) {
+            var next = childrenOf(current).find(function (f) { return f.name === names[i]; });
+            if (!next) return null;
+            current = next.id;
+        }
+        return current;
+    }
+
+    async function onDrivePopState() {
+        var parsed = parseDriveUrl();
+        if (parsed.shared) { await enterSharedFromLink(parsed.shared); return; }
+        if (state.shareCtx) exitShareCtx();
+        if (parsed.pathSegs) {
+            state.view = 'mydrive';
+            state.folderId = resolveOwnPathSegs(parsed.pathSegs);
+            setActiveNav('mydrive');
+        } else if (parsed.view) {
+            state.view = parsed.view;
+            state.folderId = null;
+            setActiveNav(state.view);
+            if (state.view === 'shared') await loadShareMembers();
+        }
+        switchPage(render);
+    }
+
+    /* ---------- Share modal (owner) ---------- */
+
+    function driveShareModalEl(id) { return document.getElementById(id); }
+
+    function bindDriveShareModal() {
+        var modal = driveShareModalEl('driveShareModal');
+        if (!modal || modal.dataset.bound) return;
+        modal.dataset.bound = '1';
+        var close = function () { modal.hidden = true; };
+        driveShareModalEl('driveShareDone').addEventListener('click', close);
+        driveShareModalEl('driveShareEndedOk').addEventListener('click', close);
+        var xBtn = driveShareModalEl('driveShareX');
+        if (xBtn) xBtn.addEventListener('click', close);
+        modal.addEventListener('mousedown', function (event) { if (event.target === modal) close(); });
+        document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && !modal.hidden) close(); });
+        driveShareModalEl('driveShareStartBtn').addEventListener('click', function () { startDriveShare(); });
+        driveShareModalEl('driveShareCopy').addEventListener('click', function () { copyDriveShareLink(); });
+        driveShareModalEl('driveShareStop').addEventListener('click', function () { closeDriveShareSession(); });
+        driveShareModalEl('driveShareReset').addEventListener('click', function () { resetDriveShareLink(); });
+        driveShareModalEl('driveShareSeg').addEventListener('click', function (event) {
+            var btn = event.target.closest('[data-perm]');
+            if (btn && !btn.disabled) setDriveShareRole(btn.getAttribute('data-perm'));
+        });
+    }
+
+    async function openDriveShareModal(item, isFolder) {
+        bindDriveShareModal();
+        var rootKey = shareRootKeyFor(item, isFolder);
+        try { await loadOwnedShares(); } catch (_) {}
+        var share = ownedSharesByRootKey[rootKey] || null;
+        var tokenRec = share ? shareTokenFor(rootKey) : null;
+        if (share && (!tokenRec || tokenRec.id !== share.id)) tokenRec = null;
+        driveShareModalCtx = {
+            item: item, isFolder: !!isFolder, rootKey: rootKey, share: share,
+            token: tokenRec ? tokenRec.token : null, confirmStop: false
+        };
+        renderDriveShareModal();
+        var modal = driveShareModalEl('driveShareModal');
+        modal.hidden = false;
+        var linkInput = driveShareModalEl('driveShareLink');
+        if (linkInput && driveShareModalCtx.token) setTimeout(function () { linkInput.select(); }, 30);
+    }
+
+    function renderDriveShareModal() {
+        var ctx = driveShareModalCtx;
+        var modal = driveShareModalEl('driveShareModal');
+        if (!modal || !ctx) return;
+        driveShareModalEl('driveShareTitle').textContent = 'Share';
+        driveShareModalEl('driveShareSub').textContent = ctx.item.name || '';
+        var isActive = !!ctx.share;
+        driveShareModalEl('driveShareStart').hidden = isActive;
+        driveShareModalEl('driveShareActive').hidden = !isActive;
+        driveShareModalEl('driveShareEnded').hidden = true;
+        driveShareModalEl('driveShareStartBtn').hidden = isActive;
+        driveShareModalEl('driveShareStop').hidden = !isActive;
+        driveShareModalEl('driveShareCopy').hidden = !isActive || !ctx.token;
+        driveShareModalEl('driveShareReset').hidden = !isActive || !!ctx.token;
+        driveShareModalEl('driveShareLeave').hidden = true;
+        var stopBtn = driveShareModalEl('driveShareStop');
+        stopBtn.textContent = ctx.confirmStop ? 'Confirm close?' : 'Close Session';
+        if (!isActive) return;
+        var link = ctx.token ? buildShareLink(ctx.share.id, ctx.token, ctx.share.ownerName) : '';
+        driveShareModalEl('driveShareLink').value = link;
+        var hint = driveShareModalEl('driveShareHint');
+        hint.style.display = ctx.token ? 'none' : 'block';
+        hint.textContent = ctx.token ? '' : 'This link was created on another browser. Reset it to copy a new link here (old links stop working).';
+        Array.prototype.forEach.call(driveShareModalEl('driveShareSeg').querySelectorAll('[data-perm]'), function (btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-perm') === ctx.share.role);
+        });
+        var people = driveShareModalEl('driveSharePeople');
+        var ownerLabel = String(currentUserName || '').trim() && currentUserName !== 'Emerald user' ? currentUserName : 'You';
+        people.innerHTML =
+            '<div class="drive-share-person"><span class="drive-share-avatar" style="background:#188346;">' + esc((ownerLabel || 'Y').charAt(0).toUpperCase()) + '</span>' +
+                '<span><span style="display:block;font-weight:600;">' + esc(ownerLabel) + ' (owner)</span><span style="display:block;font-size:12px;opacity:.65;">Owner</span></span></div>' +
+            '<div class="drive-share-person"><span class="drive-share-avatar" style="background:#6c757d;">' +
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></span>' +
+                '<span><span style="display:block;font-weight:600;">Anyone with the link</span><span style="display:block;font-size:12px;opacity:.65;">' + (ctx.share.role === 'edit' ? 'Can edit' : 'Can view') + '</span></span></div>';
+        driveShareModalEl('driveShareNote').textContent = ctx.share.role === 'edit'
+            ? 'Anyone signed in with the link can edit this item.'
+            : 'Anyone signed in with the link can only view this item.';
+    }
+
+    async function startDriveShare() {
+        var ctx = driveShareModalCtx;
+        if (!ctx || ctx.share) return;
+        var btn = driveShareModalEl('driveShareStartBtn');
+        btn.disabled = true; btn.textContent = 'Starting…';
+        try {
+            var body = ctx.isFolder
+                ? { kind: 'folder', folderId: ctx.item.id, role: 'edit' }
+                : { kind: 'file', driveKey: shareRootKeyFor(ctx.item, false), role: 'edit' };
+            var res = await shareFetch('/api/auth/drive-shares', { method: 'POST', body: body });
+            ctx.share = { id: res.shareId, rootKey: ctx.rootKey, role: res.role || 'edit', ownerName: res.ownerName, title: ctx.item.name, kind: ctx.isFolder ? 'folder' : 'file' };
+            ctx.token = res.token;
+            rememberShareToken(ctx.rootKey, res.shareId, res.token);
+            ownedSharesByRootKey[ctx.rootKey] = ctx.share;
+            ownedSharesList.push(ctx.share);
+            ctx.item._shareActive = true;
+            renderDriveShareModal();
+            render();
+            if (window.showToast) window.showToast('Sharing started');
+        } catch (error) {
+            if (error && error.code === 'share-exists') {
+                await loadOwnedShares().catch(function () {});
+                ctx.share = ownedSharesByRootKey[ctx.rootKey] || null;
+                var rec = ctx.share ? shareTokenFor(ctx.rootKey) : null;
+                ctx.token = rec && ctx.share && rec.id === ctx.share.id ? rec.token : null;
+                renderDriveShareModal();
+            } else if (window.showToast) {
+                window.showToast((error && error.message) || 'Could not start sharing.');
+            }
+        } finally {
+            btn.disabled = false; btn.textContent = 'Start sharing';
+        }
+    }
+
+    async function setDriveShareRole(role) {
+        var ctx = driveShareModalCtx;
+        if (!ctx || !ctx.share || ctx.share.role === role) return;
+        try {
+            await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(ctx.share.id) + '/role', { method: 'POST', body: { role: role } });
+            ctx.share.role = role;
+            renderDriveShareModal();
+            if (window.showToast) window.showToast(role === 'edit' ? 'People with the link can now edit' : 'People with the link can now view only', 'success');
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not change permissions.');
+        }
+    }
+
+    async function copyDriveShareLink() {
+        var ctx = driveShareModalCtx;
+        if (!ctx || !ctx.token) return;
+        var link = buildShareLink(ctx.share.id, ctx.token, ctx.share.ownerName);
+        try {
+            await navigator.clipboard.writeText(link);
+            if (window.showToast) window.showToast('Link copied', 'success');
+        } catch (_) {
+            var input = driveShareModalEl('driveShareLink');
+            if (input) { input.value = link; input.select(); }
+        }
+    }
+
+    async function resetDriveShareLink() {
+        var ctx = driveShareModalCtx;
+        if (!ctx || !ctx.share) return;
+        try {
+            var res = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(ctx.share.id) + '/rotate', { method: 'POST', body: {} });
+            ctx.token = res.token;
+            rememberShareToken(ctx.rootKey, ctx.share.id, res.token);
+            renderDriveShareModal();
+            if (window.showToast) window.showToast('New link created — old links no longer work.', 'success');
+        } catch (error) {
+            if (window.showToast) window.showToast((error && error.message) || 'Could not reset the link.');
+        }
+    }
+
+    async function closeDriveShareSession() {
+        var ctx = driveShareModalCtx;
+        if (!ctx || !ctx.share) return;
+        if (!ctx.confirmStop) {
+            ctx.confirmStop = true;
+            renderDriveShareModal();
+            driveShareModalEl('driveShareStatus').textContent = 'Closing the session stops everyone\u2019s access.';
+            return;
+        }
+        try {
+            await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(ctx.share.id) + '/close', { method: 'POST', body: {} });
+        } catch (_) {}
+        forgetShareToken(ctx.rootKey);
+        delete ownedSharesByRootKey[ctx.rootKey];
+        ownedSharesList = ownedSharesList.filter(function (s) { return s.id !== ctx.share.id; });
+        ctx.item._shareActive = false;
+        ctx.share = null; ctx.token = null; ctx.confirmStop = false;
+        driveShareModalEl('driveShareStart').hidden = true;
+        driveShareModalEl('driveShareActive').hidden = true;
+        driveShareModalEl('driveShareEnded').hidden = false;
+        driveShareModalEl('driveShareEndedText').textContent = 'Sharing has ended. Anyone who had the link can no longer open this item.';
+        driveShareModalEl('driveShareStartBtn').hidden = true;
+        driveShareModalEl('driveShareStop').hidden = true;
+        driveShareModalEl('driveShareCopy').hidden = true;
+        driveShareModalEl('driveShareReset').hidden = true;
+        driveShareModalEl('driveShareStatus').textContent = '';
+        applyShareDots();
+        render();
+    }
 
     /* ---------------- init ---------------- */
 
@@ -4686,22 +5984,47 @@
         try { await purgeExpiredTrash(); } catch (_) {}
         var skeletonRemaining = 520 - (Date.now() - skeletonStartedAt);
         if (skeletonRemaining > 0) await new Promise(function (resolve) { setTimeout(resolve, skeletonRemaining); });
-        render();
-        var sharedFileId = new URLSearchParams(location.search).get('file');
-        if (sharedFileId) {
-            var sharedFile = files.find(function (file) { return String(file.id) === sharedFileId && !file.trashed; });
-            if (sharedFile) openDriveFile(sharedFile);
-        }
-        var sharedFolderId = new URLSearchParams(location.search).get('folder');
-        if (sharedFolderId) {
-            var sharedFolder = folders.find(function (folder) { return String(folder.id) === sharedFolderId && !folder.trashed; });
-            if (sharedFolder) {
-                state.view = 'mydrive';
-                state.folderId = sharedFolder.id;
-                setActiveNav('mydrive');
-                render();
+        await loadSharedStars();
+        await loadOwnedShares().catch(function () { return []; });
+        bindDriveShareModal();
+        var urlState = parseDriveUrl();
+        if (urlState.shared) {
+            await enterSharedFromLink(urlState.shared);
+        } else if (urlState.pathSegs) {
+            state.view = 'mydrive';
+            state.folderId = resolveOwnPathSegs(urlState.pathSegs);
+            setActiveNav('mydrive');
+            render();
+            updateDriveUrl(false);
+        } else if (urlState.view === 'shared') {
+            state.view = 'shared';
+            await loadShareMembers();
+            render();
+        } else if (urlState.view && urlState.view !== 'home') {
+            state.view = urlState.view;
+            state.folderId = null;
+            setActiveNav(state.view);
+            render();
+        } else {
+            render();
+            var sharedFileId = new URLSearchParams(location.search).get('file');
+            if (sharedFileId) {
+                var sharedFile = files.find(function (file) { return String(file.id) === sharedFileId && !file.trashed; });
+                if (sharedFile) openDriveFile(sharedFile);
+            }
+            var sharedFolderId = new URLSearchParams(location.search).get('folder');
+            if (sharedFolderId) {
+                var sharedFolder = folders.find(function (folder) { return String(folder.id) === sharedFolderId && !folder.trashed; });
+                if (sharedFolder) {
+                    state.view = 'mydrive';
+                    state.folderId = sharedFolder.id;
+                    setActiveNav('mydrive');
+                    render();
+                    updateDriveUrl(false);
+                }
             }
         }
+        window.addEventListener('popstate', function () { onDrivePopState().catch(function () {}); });
         updateDriveStorage();
         if (window.EmeraldAuth && window.EmeraldAuth.requestSync) window.EmeraldAuth.requestSync();
         window.addEventListener('emerald-sync-state', function (event) {

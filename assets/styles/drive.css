@@ -959,3 +959,60 @@ html[data-wiki-theme="dark"] .dfile-card.is-selected,
 html[data-wiki-theme="dark"] .dfolder-card.is-selected { background: rgba(34, 197, 94, .14); }
 html[data-wiki-theme="dark"] .drow.is-selected { background: rgba(34, 197, 94, .16); }
 
+/* ---- Drive link sharing ---- */
+.drive-share-dot {
+    display: inline-block; width: 9px; height: 9px; flex: none; border-radius: 50%;
+    background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .22); vertical-align: middle;
+}
+.dfile-thumb .drive-share-dot, .dfolder-icon .drive-share-dot { position: absolute; right: 6px; bottom: 6px; }
+.dfile-thumb, .dfolder-icon { position: relative; }
+.drow-label .drive-share-dot { margin-left: 7px; }
+.drive-share-banner {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 0 14px; padding: 10px 14px; border-radius: 10px;
+    background: rgba(35, 154, 77, .1); border: 1px solid rgba(35, 154, 77, .25);
+    font: 500 14px 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9);
+}
+.drive-share-banner .drive-share-role {
+    padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(35, 154, 77, .16); color: #157347;
+}
+.drive-share-banner button {
+    border: 1px solid rgba(35, 154, 77, .4); background: transparent; color: #157347;
+    border-radius: 8px; padding: 6px 12px; font: 500 13px 'DM Sans', sans-serif; cursor: pointer;
+}
+.drive-share-banner button:hover { background: rgba(35, 154, 77, .14); }
+.drive-share-member-row { cursor: pointer; }
+.drive-share-member-row.is-ended { opacity: .55; }
+.drive-share-member-remove {
+    border: 1px solid rgba(238, 90, 82, .45); background: transparent; color: #c93a33;
+    border-radius: 8px; padding: 5px 10px; font: 500 12px 'DM Sans', sans-serif; cursor: pointer; flex: none;
+}
+.drive-share-member-remove:hover { background: rgba(238, 90, 82, .12); }
+.drive-modal-body .drive-share-label { margin-top: 16px; }
+.drive-modal-body .drive-share-active > .drive-share-label:first-child { margin-top: 0; }
+.drive-share-sub { text-align: center; margin: 0 0 14px; }
+.drive-share-sub:empty { display: none; }
+.drive-share-seg { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgba(108, 117, 125, .1); }
+.drive-share-seg button {
+    flex: 1; height: 36px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+    font: 500 14px/1.4 'DM Sans', sans-serif; color: rgba(108, 117, 125, .85); cursor: pointer; transition: all .2s ease;
+}
+.drive-share-seg button:hover { color: rgba(44, 62, 80, .95); }
+.drive-share-seg button.active { background: #188346; color: #fff; font-weight: 600; cursor: default; border-color: rgba(24, 131, 70, .3); }
+.drive-share-seg button:disabled { cursor: default; }
+.drive-share-people { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow: auto; }
+.drive-share-person { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; }
+.drive-share-person:hover { background: rgba(108, 117, 125, .08); }
+.drive-share-avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; overflow: hidden; }
+.drive-share-note { margin: 8px 0 0; font: 400 14px/1.5 'DM Sans', sans-serif; }
+.drive-share-note:empty { display: none; }
+.drive-share-ended-icon { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ee5a52; color: #fff; font-size: 24px; font-weight: 600; flex-shrink: 0; }
+.drive-share-actions { flex-wrap: wrap; }
+.drive-share-status { display: none; flex-basis: 100%; text-align: center; font-size: 13px; }
+.drive-share-status:not(:empty) { display: block; }
+html[data-wiki-theme="dark"] .drive-share-seg { background: rgba(255, 255, 255, .08); }
+html[data-wiki-theme="dark"] .drive-share-seg button { color: rgba(233, 238, 233, .75); }
+html[data-wiki-theme="dark"] .drive-share-seg button:hover { color: #e9eee9; }
+html[data-wiki-theme="dark"] .drive-share-person:hover { background: rgba(255, 255, 255, .07); }
+

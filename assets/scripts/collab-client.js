@@ -1571,7 +1571,111 @@
     C.getSuspendedInfo = function () { return suspendedInfo(); };
     function speedPresence() { if (C.presenceFastTimer) return; C.presenceFastTimer = setTimeout(function () { C.presenceFastTimer = null; sendPresence(false); }, 45); }
 
+    // Drive-share snapshot mode: this file was seeded from a Drive link
+    // share (?owned=<id>&driveShare=<shareId>.<token>). Editors save back
+    // through the share API; a newer owner copy reloads the tab when clean.
+    function initDriveShareSync() {
+      var params = null;
+      try { params = new URLSearchParams(location.search); } catch (_) { return; }
+      var ds = params.get('driveShare') || '';
+      var docId = params.get('owned') || '';
+      var dot = ds.indexOf('.');
+      if (dot < 1 || !docId) return;
+      var shareId = ds.slice(0, dot), shareToken = ds.slice(dot + 1);
+      var storage = window.EmeraldIDBStorage;
+      if (!storage || typeof storage.getRaw !== 'function') return;
+      var contentKey = app === 'sheets' ? 'emerald.sheets.workbook.' + docId : 'emeraldcore.storage.suite.' + app + '.' + docId;
+      var driveKey = app + ':' + docId;
+      var lastRaw = null, lastUpdated = 0, role = 'view', busy = false, seeded = false;
+      async function apiFetch(path, opts) {
+        opts = opts || {};
+        var tok = await getAuthToken();
+        var base = (window.EmeraldAuth && window.EmeraldAuth.getApiBase) ? window.EmeraldAuth.getApiBase() : '';
+        var headers = { 'Content-Type': 'application/json', 'X-Drive-Share-Token': shareToken };
+        if (tok) headers.Authorization = 'Bearer ' + tok;
+        var res = await fetch(base + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+        var json = {};
+        try { json = await res.json(); } catch (_) {}
+        if (!res.ok) { var e = new Error(json.error || 'Drive share request failed'); e.status = res.status; throw e; }
+        return json;
+      }
+      function contentPath(offset, limit) {
+        return '/api/auth/drive-shares/' + encodeURIComponent(shareId) + '/content?key=' + encodeURIComponent(driveKey) + '&offset=' + offset + '&limit=' + limit;
+      }
+      async function pullAll() {
+        var out = '', off = 0;
+        for (var guard = 0; guard < 1024; guard++) {
+          var part = await apiFetch(contentPath(off, 262144));
+          if (part.assembled) return part.data;
+          out += part.data || '';
+          if (part.done) break;
+          off = part.nextOffset;
+        }
+        return out;
+      }
+      async function tick() {
+        if (busy || document.hidden || !seeded) return;
+        busy = true;
+        try {
+          var meta = await apiFetch('/api/auth/drive-shares/' + encodeURIComponent(shareId));
+          role = meta.role || role;
+          var head = await apiFetch(contentPath(0, 1));
+          var remoteUpdated = Number(head.updated) || 0;
+          var localRaw = await storage.getRaw(contentKey);
+          if (role !== 'view' && localRaw != null && localRaw !== lastRaw) {
+            var sendRaw = localRaw;
+            if (app === 'slides') {
+              try {
+                var shellParsed = JSON.parse(sendRaw);
+                if (shellParsed && Array.isArray(shellParsed.slideIds) && !Array.isArray(shellParsed.slides)) {
+                  var assembledSlides = [];
+                  for (var si = 0; si < shellParsed.slideIds.length; si++) {
+                    var slideRaw = await storage.getRaw('emeraldcore.storage.suite.slides.' + docId + '.slide.' + shellParsed.slideIds[si]);
+                    if (slideRaw == null) { assembledSlides = null; break; }
+                    try { assembledSlides.push(JSON.parse(slideRaw)); } catch (_) { assembledSlides.push(slideRaw); }
+                  }
+                  if (assembledSlides) { shellParsed.slides = assembledSlides; sendRaw = JSON.stringify(shellParsed); }
+                }
+              } catch (_) {}
+            }
+            try {
+              var parsed = JSON.parse(sendRaw);
+              if (parsed && parsed._driveSharedSeed) { delete parsed._driveSharedSeed; sendRaw = JSON.stringify(parsed); }
+            } catch (_) {}
+            await apiFetch('/api/auth/drive-shares/' + encodeURIComponent(shareId) + '/content?key=' + encodeURIComponent(driveKey), { method: 'POST', body: { driveKey: driveKey, value: sendRaw } });
+            lastRaw = localRaw;
+            lastUpdated = remoteUpdated;
+            return;
+          }
+          if (remoteUpdated > lastUpdated && (role === 'view' || localRaw === lastRaw)) {
+            var full = await pullAll();
+            if (full !== localRaw) {
+              await storage.setRaw(contentKey, full);
+              lastRaw = full;
+              lastUpdated = remoteUpdated;
+              location.reload();
+              return;
+            }
+            lastUpdated = remoteUpdated;
+          }
+        } catch (_) {} finally { busy = false; }
+      }
+      (async function () {
+        try {
+          var meta = await apiFetch('/api/auth/drive-shares/' + encodeURIComponent(shareId));
+          role = meta.role || role;
+          var head = await apiFetch(contentPath(0, 1));
+          lastUpdated = Number(head.updated) || 0;
+          lastRaw = await storage.getRaw(contentKey);
+          seeded = true;
+        } catch (_) {}
+      })();
+      setInterval(tick, 4000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+    }
+
     function boot() {
+      initDriveShareSync();
       injectUI();
       var fromHash = parseLink();
       if (fromHash && fromHash.roomId && fromHash.token) {
@@ -1657,6 +1761,7 @@
         if (q) { var d = decodeShareId(q); if (d && (!expected || d.prefix === expected)) return true; }
       } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
+      try { if (new URLSearchParams(location.search).get('driveShare')) return true; } catch (_) {}
       // A remembered session or another tab's live room is NOT intent to open
       // the shared file. Without ?shared= (or a legacy share hash) the app
       // keeps its normal welcome or ?owned= startup; opening the file later
