@@ -949,6 +949,17 @@ function updateLiveActions(running) {
     paintTimer(LV.elapsedMs);
   }
 
+  function resetCoworkForLive() {
+    // Live chats are never Cowork chats: drop any Cowork draft toggle,
+    // close the workspace panel, and repaint the topbar chrome.
+    try {
+      if (typeof state !== "undefined") state.isCowork = false;
+      if (typeof _coworkDraftEnvId !== "undefined") _coworkDraftEnvId = null;
+    } catch (e) {}
+    try { if (typeof closeCoworkWorkspace === "function") closeCoworkWorkspace(); } catch (e) {}
+    try { if (typeof _refreshCoworkChrome === "function") _refreshCoworkChrome(); } catch (e) {}
+  }
+
   function enterLiveView() {
     const view = el("liveView");
     const main = el("chatMain");
@@ -1021,6 +1032,7 @@ function updateLiveActions(running) {
       if (nameEl && LV.prevModelName) nameEl.textContent = LV.prevModelName;
     }
     LV.prevModelName = "";
+    resetCoworkForLive();
     const chip = el("modelSelectorBtn");
     if (chip && LV._chipBound) {
       chip.removeEventListener("click", LV._chipGuard, true);
@@ -1137,6 +1149,7 @@ function applyLiveConversation(conv) {
         state.convId = conv.id;
         state.isTemp = false;
       }
+      resetCoworkForLive();
       if (typeof updateOwnedUrl === "function") updateOwnedUrl();
       if (typeof renderSidebar === "function") renderSidebar();
       if (typeof updateTopbarTitle === "function") updateTopbarTitle(conv.title);
@@ -1518,6 +1531,7 @@ function applyLiveConversation(conv) {
   function clearConversationSelection() {
     try {
       if (typeof state !== "undefined") state.convId = null;
+      resetCoworkForLive();
       if (typeof updateOwnedUrl === "function") updateOwnedUrl();
       if (typeof updateTopbarTitle === "function") updateTopbarTitle("");
       if (typeof renderSidebar === "function") renderSidebar();

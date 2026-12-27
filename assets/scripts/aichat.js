@@ -387,6 +387,7 @@ function setupChatStorageSync() {
       } else if (activeId && !activeConv) {
         state.convId = null;
         updateOwnedUrl();
+        _coworkResetDraftState();
         showWelcome();
         renderSidebar();
       }
@@ -983,14 +984,12 @@ function deleteConvConfirm(id) {
         const badge = $("tempBadge");
         if (badge) badge.style.display = "none";
       }
-      if (conv && _isCoworkConv(conv)) {
-        state.isCowork = false;
-        _coworkDraftEnvId = null;
-        $("coworkBtn")?.classList.remove("active");
-        $("coworkBtn")?.setAttribute("aria-pressed", "false");
-        closeCoworkWorkspace();
-      }
+      _coworkResetDraftState();
       showWelcome();
+    } else if (!state.convId && conv && _isCoworkConv(conv) && state.isCowork) {
+      // Deleted a Cowork chat while on the welcome screen with the Cowork
+      // draft toggle on: don't leave the toggle armed for the next chat.
+      _coworkResetDraftState();
     }
     renderSidebar();
     closeModal("deleteModal");
@@ -3003,7 +3002,7 @@ function _forgetPanelState(cid) {
   if (id) delete _convPanelState[id];
 }
 function _hardClosePanels() {
-  ["filePreviewPanel", "quizPanel", "codePreviewPanel"].forEach((id) => {
+  ["filePreviewPanel", "quizPanel", "codePreviewPanel", "coworkPanel"].forEach((id) => {
     const p = $(id);
     if (p) p.classList.remove("open", "closing");
   });
@@ -4882,6 +4881,7 @@ async function handleSend(opts) {
       }
       state.convId = null;
       updateOwnedUrl();
+      _coworkResetDraftState();
       state.tempHistory = [];
       state.isStreaming = false;
       state.abortCtrl = null;
@@ -6808,6 +6808,16 @@ function _coworkPatchConv(conv, patch) {
   conv.updatedAt = Date.now();
   upsertConv(conv);
 }
+function _coworkResetDraftState() {
+  // Single funnel for leaving Cowork draft mode (welcome screen / live):
+  // clears the toggle state, the draft env, the workspace panel, and repaints.
+  state.isCowork = false;
+  _coworkDraftEnvId = null;
+  const b = $("coworkBtn");
+  if (b) { b.classList.remove("active"); b.setAttribute("aria-pressed", "false"); }
+  closeCoworkWorkspace();
+  _refreshCoworkChrome();
+}
 function _refreshCoworkChrome() {
   const sel = $("modelSelector");
   const think = $("thinkingToggleBtn");
@@ -6821,7 +6831,12 @@ function _refreshCoworkChrome() {
   if (think) think.style.display = viewingCowork ? "none" : "";
   if (ws) ws.style.display = (state.convId && viewingCowork) ? "" : "none";
   const badge = $("coworkBadge");
-  if (badge && state.convId) badge.style.display = viewingCowork ? "inline-flex" : "none";
+  if (badge) badge.style.display = (state.convId && viewingCowork) ? "inline-flex" : "none";
+  const btn = $("coworkBtn");
+  if (btn) {
+    btn.classList.toggle("active", !!viewingCowork);
+    btn.setAttribute("aria-pressed", viewingCowork ? "true" : "false");
+  }
 }
 function _refreshCoworkWelcomeCards(on) {
   const cards = document.querySelectorAll(".quick-card");
@@ -7279,6 +7294,16 @@ function _coworkSleep(ms, signal) {
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
   });
 }
+function _coworkIsTransientLimitError(err) {
+  if (!err) return false;
+  // Pre-stream HTTP rejections from the worker (429 quota burst, 408/425,
+  // 5xx, or its classified "capacity") never created an interaction, so
+  // resending the same leg input is safe.
+  if (err._httpStatus && (err._code === "capacity" || err._httpStatus === 408 || err._httpStatus === 425 || err._httpStatus === 429 || err._httpStatus >= 500)) return true;
+  // Mid-stream interaction failures surface the upstream quota text/code.
+  const t = String((err.message || "") + " " + (err._code || "")).toLowerCase();
+  return /resource_exhausted|quota|rate.?limit|too many requests/.test(t);
+}
 async function _coworkAwaitInteraction(id, opts) {
   opts = opts || {};
   const signal = opts.signal;
@@ -7714,6 +7739,7 @@ async function _coworkRunTurn(opts) {
   let done = null;
   let expiredRetried = false;
   let sessionRetried = false;
+  let capacityRetries = 0;
   let streamedText = "";
   let streamedEvents = 0;
   const turnCallbacks = Object.assign({}, callbacks, {
@@ -7735,6 +7761,23 @@ async function _coworkRunTurn(opts) {
         callbacks: turnCallbacks,
       });
     } catch (err) {
+      if (_coworkIsTransientLimitError(err) && capacityRetries < 3) {
+        // A quota/429 blip between legs used to abort a task that was still
+        // working. Wait and resend the same leg input (the worker retries
+        // too; this covers its exhausted-retry and mid-stream failures).
+        capacityRetries++;
+        const _delayMs = [10000, 30000, 60000][capacityRetries - 1];
+        console.warn("[cowork] transient limit on leg, retrying", capacityRetries, err && (err._code || err._httpStatus || err.message));
+        try { callbacks.onNotice && callbacks.onNotice("Cowork hit a transient limit \u2014 retrying in " + Math.round(_delayMs / 1000) + "s\u2026"); } catch (_) {}
+        try {
+          await _coworkSleep(_delayMs, state.abortCtrl?.signal);
+        } catch (se) {
+          await _clearTurnFailure();
+          throw se;
+        }
+        leg--; // a retry does not consume the leg budget
+        continue;
+      }
       if (err && err._code === "cowork_session_reset" && !sessionRetried) {
         sessionRetried = true;
         prevId = null;
@@ -7779,6 +7822,7 @@ async function _coworkRunTurn(opts) {
       await _clearTurnFailure();
       throw err;
     }
+    capacityRetries = 0;
     const _doneStatus = done && done.status ? String(done.status) : "";
     const _terminal = _doneStatus === "completed" || _doneStatus === "incomplete" || _doneStatus === "failed" || _doneStatus === "error" || _doneStatus === "cancelled" || _doneStatus === "requires_action";
     const _interrupted = !!(done && !done._abortedBackground && done.interactionId && !_terminal && (done.finishReason === "STREAM_INTERRUPTED" || !done.finishReason));
@@ -9423,7 +9467,19 @@ async function refreshCoworkWorkspace(manual) {
     if (!_coworkWsPending || _coworkWsPending.id !== reqId) return;
     _coworkWsPending = null;
     const msg = (e && e._serverMessage) || (e && e.message) || "Could not load workspace.";
-    if (!cached) {
+    if (e && e._code === "cowork_env_expired" && (!cached || !cached.length)) {
+      // No files to restore: listing a still-empty workspace 404s upstream
+      // and is mapped to cowork_env_expired, even after recovery creates a
+      // fresh environment. Show the first-time empty state instead of an
+      // expired-workspace error, and drop the stale env id so the next
+      // message creates a fresh workspace (and reopening short-circuits
+      // to this same state without another recovery round-trip).
+      _coworkWsCache = { envId: null, files: null };
+      try { _coworkPatchConv(conv, { environmentId: null }); } catch (_) {}
+      if (_coworkDraftEnvId === envId) _coworkDraftEnvId = null;
+      _coworkSetWorkspaceSubtitle("");
+      _coworkRenderWorkspaceEmpty(body, "folder", "Workspace not created yet", "This Cowork workspace will be created when you send your first message.");
+    } else if (!cached) {
       _coworkSetWorkspaceSubtitle("");
       _coworkRenderWorkspaceEmpty(body, "warning", "Could not load workspace", msg);
     } else if (typeof showToast === "function") {
@@ -10769,6 +10825,8 @@ function clearAllChats() {
   state.isTemp = false;
   state.tempHistory = [];
   state.attachments = [];
+  _coworkResetDraftState();
+  closeCoworkWorkspace();
   const btn = $("tempChatBtn");
   if (btn) btn.classList.remove("active");
   const badge = $("tempBadge");
@@ -15544,6 +15602,7 @@ async function submitUserMsgEdit(msgId) {
       }
       state.convId = null;
       updateOwnedUrl();
+      _coworkResetDraftState();
       state.tempHistory = [];
       state.isStreaming = false;
       state.abortCtrl = null;

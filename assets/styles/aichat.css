@@ -9992,7 +9992,9 @@ body.light-mode .live-view.is-switching {
 .chat-main.live-active .model-selector-chevron,
 .chat-main.live-active #tempChatBtn,
 .chat-main.live-active #coworkBtn,
-.chat-main.live-active .chat-main.live-active #workspaceBtn {
+.chat-main.live-active #workspaceBtn,
+.chat-main.live-active #tempBadge,
+.chat-main.live-active .cowork-badge {
     display: none;
 }
 
