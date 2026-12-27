@@ -4809,8 +4809,11 @@
         var json = {};
         try { json = await res.json(); } catch (_) {}
         if (!res.ok) {
-            var err = new Error(json.error || ('Sharing request failed (' + res.status + ')'));
+            var message = json.error || ('Sharing request failed (' + res.status + ')');
+            if (json.detail) message += ' — ' + json.detail;
+            var err = new Error(message);
             err.status = res.status; err.code = json.code || '';
+            console.warn('[drive-share] request failed', path, res.status, json);
             throw err;
         }
         return json;
