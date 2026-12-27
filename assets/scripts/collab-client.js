@@ -1617,9 +1617,8 @@
         if (busy || document.hidden || !seeded) return;
         busy = true;
         try {
-          var meta = await apiFetch('/api/auth/drive-shares/' + encodeURIComponent(shareId));
-          role = meta.role || role;
           var head = await apiFetch(contentPath(0, 1));
+          role = head.role || role;
           var remoteUpdated = Number(head.updated) || 0;
           var localRaw = await storage.getRaw(contentKey);
           if (role !== 'view' && localRaw != null && localRaw !== lastRaw) {
@@ -1662,9 +1661,8 @@
       }
       (async function () {
         try {
-          var meta = await apiFetch('/api/auth/drive-shares/' + encodeURIComponent(shareId));
-          role = meta.role || role;
           var head = await apiFetch(contentPath(0, 1));
+          role = head.role || role;
           lastUpdated = Number(head.updated) || 0;
           lastRaw = await storage.getRaw(contentKey);
           seeded = true;
