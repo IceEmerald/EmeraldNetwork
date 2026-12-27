@@ -3427,7 +3427,7 @@
             html += contextRow('Restore', 'restore') + contextRow('Delete forever', 'purge', true) + '</div>';
         } else {
         html += contextRow('Download', 'download') + contextRow('Copy link', 'copy-link');
-        if (!isInsideOwnedShare(item, isFolder)) html += contextRow('Share…', 'share');
+        if (!isInsideOwnedShare(item, isFolder) && !isEmeraldSuiteItem(item, isFolder)) html += contextRow('Share…', 'share');
         if (!isSuiteFolderItem) {
             html += contextRow('Rename', 'rename') +
                 contextRow('Duplicate', 'duplicate') +
@@ -4840,6 +4840,32 @@
         return ownedSharesByRootKey[shareRootKeyFor(item, isFolder)] || null;
     }
 
+    function isEmeraldSuiteItem(item, isFolder) {
+        if (!item) return false;
+        if (isFolder) {
+            if (isSuiteFolder(item)) return true;
+            var folderGuard = new Set();
+            var currentFolder = item.parent;
+            while (currentFolder && !folderGuard.has(String(currentFolder))) {
+                if (String(currentFolder) === 'emerald-suite-root-folder') return true;
+                folderGuard.add(String(currentFolder));
+                var parent = folders.find(function (f) { return String(f.id) === String(currentFolder); });
+                currentFolder = parent ? parent.parent : null;
+            }
+            return false;
+        }
+        if (item.appType && ['docs', 'notes', 'slides', 'sheets'].indexOf(item.appType) !== -1) return true;
+        var fileGuard = new Set();
+        var current = item.folder;
+        while (current && !fileGuard.has(String(current))) {
+            if (String(current) === 'emerald-suite-root-folder' || isSuiteFolder({ id: current })) return true;
+            fileGuard.add(String(current));
+            var folder = folders.find(function (f) { return String(f.id) === String(current); });
+            current = folder ? folder.parent : null;
+        }
+        return false;
+    }
+
     function isInsideOwnedShare(item, isFolder) {
         var roots = Object.create(null);
         ownedSharesList.forEach(function (share) {
@@ -5806,6 +5832,10 @@
     }
 
     async function openDriveShareModal(item, isFolder) {
+        if (isEmeraldSuiteItem(item, isFolder)) {
+            if (window.showToast) window.showToast('EmeraldSuite folders and files cannot be shared from Drive. Use Share inside the app instead.');
+            return;
+        }
         bindDriveShareModal();
         var rootKey = shareRootKeyFor(item, isFolder);
         try { await loadOwnedShares(); } catch (_) {}
