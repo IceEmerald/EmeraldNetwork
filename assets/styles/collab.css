@@ -125,6 +125,7 @@ body.notes-zen .editor-actions .ec-share-btn { display: none !important; }
   transition: all .2s ease;
 }
 .ec-btn:disabled { opacity: .55; cursor: default; }
+.ec-btn-lime:disabled { opacity: 1; background: #c3dc38; color: #2c3e50; cursor: default; }
 .ec-btn-close {
   background: rgba(108, 117, 125, .1); color: rgba(108, 117, 125, .8);
   border: 1px solid rgba(108, 117, 125, .2);

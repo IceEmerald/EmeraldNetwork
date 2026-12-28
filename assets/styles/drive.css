@@ -968,27 +968,22 @@ html[data-wiki-theme="dark"] .drow.is-selected { background: rgba(34, 197, 94, .
 .dfile-thumb, .dfolder-icon { position: relative; }
 .drow-label .drive-share-dot { margin-left: 7px; }
 .drive-share-banner {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin: 0 0 14px; padding: 10px 14px; border-radius: 10px;
-    background: rgba(35, 154, 77, .1); border: 1px solid rgba(35, 154, 77, .25);
-    font: 500 14px 'DM Sans', sans-serif; color: rgba(44, 62, 80, .9);
+    display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(110deg, #f2fbf5, #e9f7ee); border: 1px solid rgba(35, 154, 77, .25); color: rgba(44, 62, 80, .9);
+    border-radius: 12px; padding: 12px 16px; margin-bottom: 18px;
+    font: 500 13px/1.45 'DM Sans', sans-serif;
+    box-shadow: 0 3px 12px rgba(35, 154, 77, .06);
+}
+.drive-share-banner-icon {
+    display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px;
+    border-radius: 10px; background: rgba(35, 154, 77, .14); color: #188346;
 }
 .drive-share-banner .drive-share-role {
+    margin-left: auto; flex: none;
     padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
     background: rgba(35, 154, 77, .16); color: #157347;
 }
-.drive-share-banner button {
-    border: 1px solid rgba(35, 154, 77, .4); background: transparent; color: #157347;
-    border-radius: 8px; padding: 6px 12px; font: 500 13px 'DM Sans', sans-serif; cursor: pointer;
-}
-.drive-share-banner button:hover { background: rgba(35, 154, 77, .14); }
 .drive-share-member-row { cursor: pointer; }
-.drive-share-member-row.is-ended { opacity: .55; }
-.drive-share-member-remove {
-    border: 1px solid rgba(238, 90, 82, .45); background: transparent; color: #c93a33;
-    border-radius: 8px; padding: 5px 10px; font: 500 12px 'DM Sans', sans-serif; cursor: pointer; flex: none;
-}
-.drive-share-member-remove:hover { background: rgba(238, 90, 82, .12); }
 .drive-modal-body .drive-share-label { margin-top: 16px; }
 .drive-modal-body .drive-share-active > .drive-share-label:first-child { margin-top: 0; }
 .drive-share-sub { text-align: center; margin: 0 0 14px; }
@@ -996,10 +991,14 @@ html[data-wiki-theme="dark"] .drow.is-selected { background: rgba(34, 197, 94, .
 .drive-share-seg { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgba(108, 117, 125, .1); }
 .drive-share-seg button {
     flex: 1; height: 36px; border: 1px solid transparent; border-radius: 6px; background: transparent;
-    font: 500 14px/1.4 'DM Sans', sans-serif; color: rgba(108, 117, 125, .85); cursor: pointer; transition: all .2s ease;
+    font: 500 14px/1.4 'DM Sans', sans-serif; color: rgba(108, 117, 125, .8); cursor: pointer; transition: all .2s ease;
 }
-.drive-share-seg button:hover { color: rgba(44, 62, 80, .95); }
-.drive-share-seg button.active { background: #188346; color: #fff; font-weight: 600; cursor: default; border-color: rgba(24, 131, 70, .3); }
+.drive-share-seg button:hover { color: rgba(44, 62, 80, .9); }
+.drive-share-seg button.active {
+    background: rgba(255, 255, 255, .98); color: #188346;
+    border-color: rgba(24, 131, 70, .35); box-shadow: 0 1px 4px rgba(0, 0, 0, .09);
+    font-weight: 600; cursor: default;
+}
 .drive-share-seg button:disabled { cursor: default; }
 .drive-share-people { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow: auto; }
 .drive-share-person { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; }
@@ -1007,11 +1006,32 @@ html[data-wiki-theme="dark"] .drow.is-selected { background: rgba(34, 197, 94, .
 .drive-share-avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; overflow: hidden; }
 .drive-share-note { margin: 8px 0 0; font: 400 14px/1.5 'DM Sans', sans-serif; }
 .drive-share-note:empty { display: none; }
-.drive-share-ended-icon { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ee5a52; color: #fff; font-size: 24px; font-weight: 600; flex-shrink: 0; }
+.drive-share-pill {
+    margin-left: auto; flex: none;
+    padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(35, 154, 77, .12); color: #157347;
+}
+.drive-share-pill.is-edit { background: rgba(35, 154, 77, .16); }
+.drive-share-stopconfirm { text-align: center; }
+.drive-share-stopconfirm h4 { margin: 0 0 8px; font: 600 16px/1.35 'DM Sans', sans-serif; color: rgba(44, 62, 80, .95); }
+.drive-share-stopconfirm p { margin: 0 0 18px; font: 400 14px/1.5 'DM Sans', sans-serif; color: rgba(44, 62, 80, .75); }
+.drive-share-stopconfirm-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.drive-share-stopconfirm-actions button {
+    padding: 10px 24px; min-width: 100px; border-radius: 8px; cursor: pointer;
+    border: 1px solid rgba(108, 117, 125, .2); background: rgba(108, 117, 125, .1); color: rgba(108, 117, 125, .8);
+    font: 500 14px 'DM Sans', sans-serif; transition: all .2s ease;
+}
+.drive-share-stopconfirm-actions button:hover { background: rgba(108, 117, 125, .2); color: rgb(108, 117, 125); }
+.drive-share-stopconfirm-actions button.danger { border-color: rgba(238, 90, 82, .3); background: #ee5a52; color: #fff; }
+.drive-share-stopconfirm-actions button.danger:hover { background: #e53935; color: #fff; }
+.drive-share-stopconfirm-actions button:disabled { opacity: 1; cursor: default; }
 .drive-share-actions { flex-wrap: wrap; }
-.drive-share-status { display: none; flex-basis: 100%; text-align: center; font-size: 13px; }
-.drive-share-status:not(:empty) { display: block; }
+.drive-modal-actions button.primary:disabled { opacity: 1; background: #188346; color: #fff; cursor: default; }
+.drive-modal-actions button:disabled { cursor: default; }
+html[data-wiki-theme="dark"] .drive-share-banner { background: linear-gradient(110deg, #12261a, #0f2016); border-color: rgba(35, 154, 77, .35); color: #cfe8d8; }
+html[data-wiki-theme="dark"] .drive-share-banner-icon { background: rgba(35, 154, 77, .2); color: #5fd598; }
 html[data-wiki-theme="dark"] .drive-share-seg { background: rgba(255, 255, 255, .08); }
+html[data-wiki-theme="dark"] .drive-share-seg button.active { background: rgba(255, 255, 255, .94); color: #126d39; }
 html[data-wiki-theme="dark"] .drive-share-seg button { color: rgba(233, 238, 233, .75); }
 html[data-wiki-theme="dark"] .drive-share-seg button:hover { color: #e9eee9; }
 html[data-wiki-theme="dark"] .drive-share-person:hover { background: rgba(255, 255, 255, .07); }
