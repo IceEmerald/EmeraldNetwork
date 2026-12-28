@@ -1618,7 +1618,13 @@
         busy = true;
         try {
           var head = await apiFetch(contentPath(0, 1));
+          var prevRole = role;
           role = head.role || role;
+          if (role !== prevRole) {
+            C.role = role;
+            if (typeof adapter.setRole === 'function') { try { adapter.setRole(role, { isOwner: false, permission: role, reason: role === 'view' ? 'view' : '' }); } catch (_) {} }
+            toast(role === 'edit' ? 'You can now edit this file' : 'You now have view-only access', role === 'edit' ? 'success' : 'info');
+          }
           var remoteUpdated = Number(head.updated) || 0;
           var localRaw = await storage.getRaw(contentKey);
           if (role !== 'view' && localRaw != null && localRaw !== lastRaw) {
@@ -1657,18 +1663,26 @@
             }
             lastUpdated = remoteUpdated;
           }
-        } catch (_) {} finally { busy = false; }
+        } catch (error) {
+          if (error && error.status === 410 && seeded) {
+            seeded = false;
+            if (typeof tickTimer !== 'undefined' && tickTimer) clearInterval(tickTimer);
+            showEndedNotice('Sharing ended', 'Sharing has ended for this file. The link is no longer active.');
+          }
+        } finally { busy = false; }
       }
       (async function () {
         try {
           var head = await apiFetch(contentPath(0, 1));
           role = head.role || role;
+          C.role = role;
+          if (typeof adapter.setRole === 'function') { try { adapter.setRole(role, { isOwner: false, permission: role, reason: role === 'view' ? 'view' : '' }); } catch (_) {} }
           lastUpdated = Number(head.updated) || 0;
           lastRaw = await storage.getRaw(contentKey);
           seeded = true;
         } catch (_) {}
       })();
-      setInterval(tick, 4000);
+      var tickTimer = setInterval(tick, 4000);
       document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
     }
 

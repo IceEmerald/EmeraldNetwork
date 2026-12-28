@@ -714,6 +714,8 @@
         await loadDriveData();
         await purgeExpiredTrash();
         await loadOwnedShares().catch(function () { return []; });
+        if (state.shareCtx) await pollShareCtxMeta().catch(function () {});
+        else if (state.view === 'shared') await loadShareMembers().catch(function () {});
         render();
         updateDriveStorage();
     }
@@ -1497,11 +1499,11 @@
                 : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
             var iconStyle = folderIconSrc ? '' : ' style="color:' + esc(item.color || '#8a8886') + '"';
             return '<div class="drow" data-folder="' + item.id + '"' + ((isSuiteFolder(item) || item._sharedCtx) ? '' : ' draggable="true"') + ' role="button" tabindex="0">' +
-                '<span class="drow-name"><span class="drow-icon"' + iconStyle + '>' + iconHtml + '</span><span class="drow-label">' + esc(item.name) + shareDotHTML(item) + '</span></span>' +
+                '<span class="drow-name"><span class="drow-icon"' + iconStyle + '>' + iconHtml + '</span><span class="drow-label"><span class="drow-label-text">' + esc(item.name) + '</span>' + shareDotHTML(item) + '</span></span>' +
                 '<span class="drow-meta">' + esc(stats.size) + '</span><span class="drow-meta">' + esc(stats.modified) + '</span></div>';
         }
         return '<div class="drow" data-file="' + item.id + '"' + (item._sharedCtx ? '' : ' draggable="true"') + ' role="button" tabindex="0">' +
-            '<span class="drow-name"><span class="drow-icon" style="color:' + m.color + '">' + typeBadge(item.type, item.name) + '</span><span class="drow-label">' + esc(item.name) + shareDotHTML(item) + '</span></span>' +
+            '<span class="drow-name"><span class="drow-icon" style="color:' + m.color + '">' + typeBadge(item.type, item.name) + '</span><span class="drow-label"><span class="drow-label-text">' + esc(item.name) + '</span>' + shareDotHTML(item) + '</span></span>' +
             '<span class="drow-meta">' + esc(m.label) + '</span>' +
             '<span class="drow-meta">' + esc(item.size) + '</span>' +
             '<span class="drow-meta">' + esc(fileCreated(item)) + '</span>' +
@@ -4958,42 +4960,51 @@
         if (s && s.setJSON) { try { await s.setJSON(SHARE_MEMBER_PREFIX + rec.shareId, rec); } catch (_) {} }
     }
 
-    async function loadShareMembers() {
-        var s = storage();
-        shareMembers = [];
-        if (s && s.listKeys && s.getJSON) {
-            try {
-                var keys = await s.listKeys();
-                for (var i = 0; i < keys.length; i++) {
-                    if (typeof keys[i] !== 'string' || keys[i].indexOf(SHARE_MEMBER_PREFIX) !== 0) continue;
-                    try {
-                        var rec = await s.getJSON(keys[i]);
-                        if (rec && rec.shareId && rec.token) shareMembers.push(rec);
-                    } catch (_) {}
-                }
-            } catch (_) {}
-        }
-        shareMembers.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
-        await loadCollabMemberships();
-        var endedShareIds = [];
-        for (var j = 0; j < shareMembers.length; j++) {
-            var member = shareMembers[j];
-            try {
-                var meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(member.shareId), { shareToken: member.token });
-                member.role = meta.role || member.role;
-                member.title = (meta.share && meta.share.title) || member.title;
-                member.ownerName = meta.ownerName || member.ownerName;
-                member.kind = (meta.share && meta.share.kind) || member.kind;
-                member.ended = false;
-            } catch (error) {
-                if (error && error.status === 410) endedShareIds.push(member.shareId);
+    var shareMembersLoaded = false;
+    var shareMembersLoadPromise = null;
+
+    function loadShareMembers() {
+        if (shareMembersLoadPromise) return shareMembersLoadPromise;
+        shareMembersLoadPromise = (async function () {
+            var s = storage();
+            var local = [];
+            if (s && s.listKeys && s.getJSON) {
+                try {
+                    var keys = await s.listKeys();
+                    for (var i = 0; i < keys.length; i++) {
+                        if (typeof keys[i] !== 'string' || keys[i].indexOf(SHARE_MEMBER_PREFIX) !== 0) continue;
+                        try {
+                            var rec = await s.getJSON(keys[i]);
+                            if (rec && rec.shareId && rec.token) local.push(rec);
+                        } catch (_) {}
+                    }
+                } catch (_) {}
             }
-        }
-        if (endedShareIds.length) {
-            shareMembers = shareMembers.filter(function (m) { return endedShareIds.indexOf(m.shareId) === -1; });
-            await Promise.all(endedShareIds.map(function (id) { return forgetShareMember(id); }));
-        }
-        return shareMembers;
+            local.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+            await loadCollabMemberships();
+            var endedShareIds = [];
+            for (var j = 0; j < local.length; j++) {
+                var member = local[j];
+                try {
+                    var meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(member.shareId), { shareToken: member.token });
+                    member.role = meta.role || member.role;
+                    member.title = (meta.share && meta.share.title) || member.title;
+                    member.ownerName = meta.ownerName || member.ownerName;
+                    member.kind = (meta.share && meta.share.kind) || member.kind;
+                    member.ended = false;
+                } catch (error) {
+                    if (error && error.status === 410) endedShareIds.push(member.shareId);
+                }
+            }
+            shareMembers = local.filter(function (m) { return endedShareIds.indexOf(m.shareId) === -1; });
+            shareMembersLoaded = true;
+            if (endedShareIds.length) {
+                await Promise.all(endedShareIds.map(function (id) { return forgetShareMember(id); }));
+            }
+            return shareMembers;
+        })();
+        shareMembersLoadPromise.then(function () { shareMembersLoadPromise = null; }, function () { shareMembersLoadPromise = null; });
+        return shareMembersLoadPromise;
     }
 
     function collabAuthHash(token) {
@@ -5009,6 +5020,107 @@
         var s = storage();
         try { if (s && s.delete) await s.delete(SHARE_MEMBER_PREFIX + shareId); } catch (_) {}
         shareMembers = shareMembers.filter(function (m) { return m.shareId !== shareId; });
+    }
+
+    var shareLiveTimer = null;
+    var shareCtxPollInFlight = false;
+
+    async function pollShareCtxMeta() {
+        if (!state.shareCtx || shareCtxPollInFlight || document.hidden) return;
+        var ctx = state.shareCtx;
+        shareCtxPollInFlight = true;
+        try {
+            var meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(ctx.shareId), { shareToken: ctx.token });
+            if (state.shareCtx !== ctx) return;
+            var newRole = meta.role || ctx.role;
+            if (newRole !== ctx.role) {
+                ctx.role = newRole;
+                render();
+                if (window.showToast) window.showToast(newRole === 'edit' ? 'Your access changed to Can edit' : 'Your access changed to Can view');
+            }
+        } catch (error) {
+            if (error && error.status === 410 && state.shareCtx === ctx) {
+                var endedId = ctx.shareId;
+                exitShareCtx();
+                state.view = 'shared';
+                setActiveNav('shared');
+                updateDriveUrl(true);
+                await forgetShareMember(endedId);
+                await loadShareMembers();
+                if (window.showToast) window.showToast('Sharing has ended for this item.');
+                render();
+            }
+        } finally { shareCtxPollInFlight = false; }
+    }
+
+    async function refreshShareMembersMeta() {
+        if (document.hidden || state.shareCtx || state.view !== 'shared' || !shareMembers.length) return;
+        var changed = false;
+        var endedShareIds = [];
+        var snapshot = shareMembers.slice();
+        for (var j = 0; j < snapshot.length; j++) {
+            var member = snapshot[j];
+            try {
+                var meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(member.shareId), { shareToken: member.token });
+                var newRole = meta.role || member.role;
+                var newTitle = (meta.share && meta.share.title) || member.title;
+                if (newRole !== member.role || newTitle !== member.title) { member.role = newRole; member.title = newTitle; changed = true; }
+            } catch (error) {
+                if (error && error.status === 410) endedShareIds.push(member.shareId);
+            }
+        }
+        if (endedShareIds.length) {
+            shareMembers = shareMembers.filter(function (m) { return endedShareIds.indexOf(m.shareId) === -1; });
+            changed = true;
+            await Promise.all(endedShareIds.map(function (id) { return forgetShareMember(id); }));
+        }
+        if (changed && state.view === 'shared' && !state.shareCtx) render();
+    }
+
+    async function pollOwnerShareModalLive() {
+        var modal = driveShareModalEl('driveShareModal');
+        var ctx = driveShareModalCtx;
+        if (!modal || modal.hidden || !ctx || !ctx.share || ctx.rolePending || document.hidden) return;
+        try {
+            var meta = await shareFetch('/api/auth/drive-shares/' + encodeURIComponent(ctx.share.id));
+            if (meta.role && meta.role !== ctx.share.role) {
+                ctx.share.role = meta.role;
+                renderDriveShareModal();
+            }
+        } catch (error) {
+            if (error && error.status === 410 && driveShareModalCtx === ctx && ctx.share) {
+                var closed = ctx.share;
+                forgetShareToken(ctx.rootKey);
+                delete ownedSharesByRootKey[ctx.rootKey];
+                ownedSharesList = ownedSharesList.filter(function (s) { return s.id !== closed.id; });
+                ctx.item._shareActive = false;
+                ctx.share = null; ctx.token = null; ctx.confirmStop = false;
+                renderDriveShareModal();
+                applyShareDots();
+                render();
+            }
+        }
+    }
+
+    function startShareLivePoll() {
+        if (shareLiveTimer) return;
+        shareLiveTimer = setInterval(function () {
+            pollShareCtxMeta().catch(function () {});
+            refreshShareMembersMeta().catch(function () {});
+            pollOwnerShareModalLive().catch(function () {});
+        }, 15000);
+        window.addEventListener('focus', function () {
+            pollShareCtxMeta().catch(function () {});
+            refreshShareMembersMeta().catch(function () {});
+            pollOwnerShareModalLive().catch(function () {});
+        });
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) {
+                pollShareCtxMeta().catch(function () {});
+                refreshShareMembersMeta().catch(function () {});
+                pollOwnerShareModalLive().catch(function () {});
+            }
+        });
     }
 
     async function loadCollabMemberships() {
@@ -5052,7 +5164,7 @@
             hasAny = true;
             var roleLabel = member.role === 'edit' ? 'Can edit' : 'Can view';
             listRows += '<div class="drow drive-share-member-row" data-share-member="' + esc(member.shareId) + '" role="button" tabindex="0">' +
-                '<span class="drow-name"><span class="drow-icon">' + (member.kind === 'folder' ? folderRowIcon : fileRowIcon) + '</span><span class="drow-label">' + esc(member.title || 'Shared item') + shareDotHTML({ _shareActive: true }) + '</span></span>' +
+                '<span class="drow-name"><span class="drow-icon">' + (member.kind === 'folder' ? folderRowIcon : fileRowIcon) + '</span><span class="drow-label"><span class="drow-label-text">' + esc(member.title || 'Shared item') + '</span>' + shareDotHTML({ _shareActive: true }) + '</span></span>' +
                 '<span class="drow-meta">' + esc(member.ownerName || '') + '</span>' +
                 '<span class="drow-meta">' + roleLabel + '</span>' +
                 '<span class="drow-meta">' + esc(relativeOrOriginalDate(member.at)) + '</span></div>';
@@ -5077,7 +5189,7 @@
                 ? '<img class="drow-app-icon" src="' + iconSrc + '" alt="" aria-hidden="true">'
                 : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>';
             listRows += '<div class="drow drive-share-member-row" data-share-member="collab:' + esc(member._key) + '" role="button" tabindex="0">' +
-                '<span class="drow-name"><span class="drow-icon">' + icon + '</span><span class="drow-label">' + esc(member.title || 'Shared file') + shareDotHTML({ _shareActive: true }) + '</span></span>' +
+                '<span class="drow-name"><span class="drow-icon">' + icon + '</span><span class="drow-label"><span class="drow-label-text">' + esc(member.title || 'Shared file') + '</span>' + shareDotHTML({ _shareActive: true }) + '</span></span>' +
                 '<span class="drow-meta">' + esc(shareMemberAppLabel(member)) + ' · Live</span>' +
                 '<span class="drow-meta">Shared with you</span>' +
                 '<span class="drow-meta">' + esc(relativeOrOriginalDate(member.at)) + '</span></div>';
@@ -5087,6 +5199,7 @@
                 '<div class="dfile-meta">' + esc(shareMemberAppLabel(member)) + ' · Live · ' + esc(relativeOrOriginalDate(member.at)) + '</div></div></div>';
         });
         if (!hasAny) {
+            if (!q && !shareMembersLoaded) return emptyHTML('Loading shares', 'One moment…', '');
             return emptyHTML(q ? 'No results' : 'Nothing shared yet', q ? 'Nothing matches your search.' : 'Files people share with you will show up here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
         }
         if (state.layout === 'grid') {
@@ -5541,7 +5654,10 @@
         selectedDriveItem = entry;
         var edit = canEditShared();
         var kind = entry._isFolder ? 'Folder' : ((TYPE_META[entry.type] || TYPE_META.other).label);
-        var html = '<div class="context-title"><span>' + esc(entry.name) + '</span></div>' +
+        var itemIcon = entry._isFolder
+            ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
+            : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
+        var html = '<div class="context-title">' + itemIcon + '<span>' + esc(entry.name) + '</span></div>' +
             '<div class="context-text">' + kind + ' · Shared</div>' +
             '<div class="context-section">' +
             contextRow(entry._isFolder ? 'Open folder' : 'Open', 'open') +
@@ -5984,6 +6100,7 @@
         driveShareModalEl('driveShareSub').textContent = ctx.item.name || '';
         var isActive = !!ctx.share;
         var confirming = isActive && !!ctx.confirmStop;
+        driveShareModalEl('driveShareSub').hidden = confirming;
         driveShareModalEl('driveShareStart').hidden = isActive;
         driveShareModalEl('driveShareActive').hidden = !isActive || confirming;
         driveShareModalEl('driveShareStopConfirm').hidden = !confirming;
@@ -6012,9 +6129,6 @@
                 '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></span>' +
                 '<span style="font-weight:600;">Anyone with the link</span>' +
                 '<span class="drive-share-pill' + (ctx.share.role === 'edit' ? ' is-edit' : '') + '">' + (ctx.share.role === 'edit' ? 'Can edit' : 'Can view') + '</span></div>';
-        driveShareModalEl('driveShareNote').textContent = ctx.share.role === 'edit'
-            ? 'People with the link can edit this item.'
-            : 'People with the link can only view this item.';
     }
 
     async function startDriveShare() {
@@ -6145,6 +6259,7 @@
         await loadSharedStars();
         await loadOwnedShares().catch(function () { return []; });
         bindDriveShareModal();
+        startShareLivePoll();
         var urlState = parseDriveUrl();
         if (urlState.shared) {
             await enterSharedFromLink(urlState.shared);
