@@ -21,16 +21,16 @@ Built and maintained by [IceEmerald](https://github.com/IceEmerald).
 
 ## Project overview
 
-EmeraldNetwork is a static, multi-page website that also hosts a set of browser-based productivity apps. Every public page is a plain HTML file, and the apps are driven by vanilla JavaScript with no framework, bundler, or build step — the repository is served exactly as it is.
+EmeraldNetwork is a static, multi-page website that also hosts a set of browser-based productivity apps. Pages are plain HTML, and the apps are written in vanilla JavaScript with no framework, bundler, or build step, so the repository is served exactly as it is.
 
-The site is organised in four layers:
+What you will find here:
 
-- **Public pages**: home, about, products, wiki, status, legal pages, and the 404/offline fallbacks.
+- **Public pages**: home, about, products, wiki, status, and legal pages, along with the 404 and offline fallbacks.
 - **Browser apps**: EmeraldSuite (Notes, Docs, Slides, Sheets), Flowchart, Decide, Drive, and AI Chat with live voice.
-- **Account layer**: sign-in, session handling, device list, activity history, and background sync for supported app data.
-- **Offline shell**: a service worker that keeps a small set of shared assets cached and shows an offline page when navigation fails.
+- **Account**: sign-in, device management, activity history, and background sync.
+- **Offline support**: a service worker that caches shared assets and serves an offline page when navigation fails.
 
-Most work is saved locally first. When you are signed in and online, supported data is synced to your account so it can follow you to another device.
+Your work is saved locally first. When you are signed in and online, supported data syncs to your account so you can continue on another device.
 
 ---
 
@@ -38,21 +38,21 @@ Most work is saved locally first. When you are signed in and online, supported d
 
 | File | Purpose |
 |------|---------|
-| [`index.html`](index.html) | Home (hero, news carousel, products and about sections) |
-| [`about.html`](about.html) | About EmeraldNetwork |
+| [`index.html`](index.html) | Home (hero, news carousel, featured products, and about sections) |
+| [`about.html`](about.html) | About EmeraldNetwork (story, mission, and values) |
 | [`products.html`](products.html) | Product catalog |
-| [`wiki.html`](wiki.html) | Searchable help wiki for the site, apps and account |
-| [`account.html`](account.html) | Sign in / register and the account dashboard |
-| [`drive.html`](drive.html) | Drive (files, folders, starred, shared and trash views) |
-| [`emeraldsuite.html`](emeraldsuite.html) | EmeraldSuite hub (one library across Notes, Docs, Slides and Sheets) |
-| [`notes.html`](notes.html) | EmeraldNotes (rich text, to-dos, tables, drawing and live sharing) |
-| [`docs.html`](docs.html) | EmeraldDocs (paginated word processor with PDF/HTML/TXT export) |
-| [`slides.html`](slides.html) | EmeraldSlides (decks, themes, presenter notes and PPTX export) |
-| [`sheets.html`](sheets.html) | EmeraldSheets (formulas, charts and XLSX/CSV import/export) |
-| [`flowchart.html`](flowchart.html) | EmeraldStudio Flowchart (visual programs with run, step and debug) |
-| [`decide.html`](decide.html) | EmeraldStudio Decide (yes/no, choice and rubric-score decisions over shared text and media) |
-| [`aichat.html`](aichat.html) | EmeraldBot AI Chat (text chat, attachments, search, images and live voice) |
-| [`status.html`](status.html) | System status (uptime, incidents and maintenance) |
+| [`wiki.html`](wiki.html) | Searchable help wiki for the site, apps, and account |
+| [`account.html`](account.html) | Sign in / register and the account dashboard (profile, devices, security, data, and storage) |
+| [`drive.html`](drive.html) | Drive (files, folders, starred, shared, and trash views) |
+| [`emeraldsuite.html`](emeraldsuite.html) | EmeraldSuite hub (one library across Notes, Docs, Slides, and Sheets) |
+| [`notes.html`](notes.html) | EmeraldNotes (rich text, to-dos, tables, drawing, and live sharing) |
+| [`docs.html`](docs.html) | EmeraldDocs (paginated word processor with PDF, DOCX, ODT, HTML, and TXT export) |
+| [`slides.html`](slides.html) | EmeraldSlides (decks, themes, templates, presenter notes, and PPTX/PDF export) |
+| [`sheets.html`](sheets.html) | EmeraldSheets (formulas, charts, and XLSX/CSV import/export) |
+| [`flowchart.html`](flowchart.html) | EmeraldStudio Flowchart (visual programs with run, step, and debug) |
+| [`decide.html`](decide.html) | EmeraldStudio Decide (yes/no, choice, and rubric-score decisions over shared text and media) |
+| [`aichat.html`](aichat.html) | EmeraldBot AI Chat (text chat, attachments, search, images, and live voice) |
+| [`status.html`](status.html) | System status (uptime, incidents, and maintenance) |
 | [`discordemeraldbot.html`](discordemeraldbot.html) | Discord bot overview |
 | [`discordemeraldbotcmds.html`](discordemeraldbotcmds.html) | Discord bot command reference |
 | [`emeraldessentialsplugin.html`](emeraldessentialsplugin.html) | EmeraldEssentials Minecraft plugin page |
@@ -60,37 +60,6 @@ Most work is saved locally first. When you are signed in and online, supported d
 | [`terms.html`](terms.html) | Terms of Use |
 | [`404.html`](404.html) | Not-found fallback |
 | [`offline.html`](offline.html) | Offline response used by the service worker |
-
----
-
-## How it works
-
-### Static-first pages
-
-Each route is a standalone HTML document that pulls in shared styles and scripts from `assets/`. Navigation is plain links, and most pages add the same small helpers: scroll animations, the right-click menu, the dropdown, the footer year, activity history, and service-worker registration.
-
-Script and stylesheet URLs often carry a version query (for example `notes.js?v=1` or `account.css?v=73`) so updated files bypass stale browser caches. There is no asset pipeline that rewrites these references.
-
-### Browser apps and storage
-
-The apps keep their data in the browser through [`assets/scripts/idb-storage.js`](assets/scripts/idb-storage.js):
-
-| Storage | Used by |
-|---------|---------|
-| IndexedDB `emeraldcore.storage.suite` | Notes, Docs, Slides, Sheets, Flowchart, Decide, AI Chat, Drive metadata |
-| IndexedDB `emeraldcore.storage.suite.sheets` | Sheets workbooks |
-| `localStorage` | Small UI preferences, themes, collapsed sidebars, auth session and return URLs |
-| `BroadcastChannel` (`emeraldcore.storage.suite`) | Cross-tab updates |
-
-Storage keys are account-scoped (`acct:<account>:<key>`), with a `guest` scope when nobody is signed in. The shared database is what lets the Suite hub and Drive list files produced by the individual apps.
-
-### Account and sync
-
-[`assets/scripts/auth-client.js`](assets/scripts/auth-client.js) owns the session and the sync loop. It saves changes locally first, then syncs supported data while signed in and online. Sync is debounced, backs off after failures, polls periodically, and retries when connectivity returns. A sync snapshot includes supported Notes, Docs, Slides, Sheets, Flowchart, Drive, Decide and AI Chat data plus profile data.
-
-[`assets/scripts/auth-guard.js`](assets/scripts/auth-guard.js) protects the app routes (`/notes`, `/docs`, `/slides`, `/sheets`, `/flowchart`, `/decide`, `/drive`, `/aichat`, `/emeraldsuite`, `/search`, `/services`). A signed-out visitor is redirected to `/account.html?redirect=…` and returned to the requested page after signing in. The guard also includes a mobile-device exception for Flowchart on small screens.
-
-The account page also handles Google sign-in, profile details, the signed-in device list, activity history, storage estimates, and exporting or resetting account data.
 
 ---
 

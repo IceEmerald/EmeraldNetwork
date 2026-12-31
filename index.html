@@ -10,6 +10,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/assets/styles/style.css" />
+    <link rel="stylesheet" href="/assets/styles/why-cards.css" />
+    <link rel="stylesheet" href="/assets/styles/products-cards.css" />
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
     <link rel="icon" type="image/webp" href="/assets/images/favicon.webp">
     <link rel="apple-touch-icon" href="/assets/images/favicon.webp">
@@ -87,7 +89,7 @@
                 </div>
                 <div class="animate-on-scroll container hero-container"
                      style="display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-height: 40vh; text-align: left; padding-left: 1rem;">
-                  <div class="hero-content" style="max-width: none; margin-left: 0; padding-left: 0;">
+                  <div class="hero-content" style="max-width: none; margin-left: -1.5rem; padding-left: 0;">
                     <h1 class="animate-on-scroll" style="font-size: 3.5rem; background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-left: 0;">
                       EmeraldNetwork
                     </h1>
@@ -105,31 +107,107 @@
                     <div class="section-header" style="margin-top: 3rem;">
                         <h2 class="animate-on-scroll" style="background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Why EmeraldNetwork?</h2>
                     </div>
-                    <div style=" display: flex; justify-content: center; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                        <div class="animate-on-scroll hover-zoom" style="max-width: 21rem; overflow: hidden; display: inline-block;">
-                          <img
-                            src="/assets/images/why/why1.webp"
-                            class="hover-zoom hover-img"
-                            style="width: 100%;"
-                            alt="">
-                        </div>
-                        <div class="animate-on-scroll hover-zoom" style="max-width: 21rem; overflow: hidden; display: inline-block;">
-                          <img
-                            src="/assets/images/why/why2.webp"
-                            class="hover-zoom hover-img"
-                            style="width: 100%;"
-                            alt="">
-                        </div>
-                        <div class="animate-on-scroll hover-zoom" style="max-width: 21rem; overflow: hidden; display: inline-block;">
-                          <img
-                            src="/assets/images/why/why3.webp"
-                            class="hover-zoom hover-img"
-                            style="width: 100%;"
-                            alt="">
-                        </div>
+                    <div class="why-grid">
+                      <div class="why-slot animate-on-scroll">
+                        <article class="why-card why-card--uptime no-animation hover-zoom">
+                          <div class="why-visual" aria-hidden="true">
+                            <div class="why-tabs">
+                              <span class="why-tab">Home</span>
+                              <span class="why-tab is-active">Uptime</span>
+                              <span class="why-tab">Editor</span>
+                              <span class="why-tab why-tab--fade">Propertie</span>
+                            </div>
+                            <div class="w1-panel">
+                              <p class="w1-status">All Systems <span class="is-green">Oprational</span></p>
+                              <div class="w1-bars">
+                                <span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span><span class="w1-bar"></span>
+                              </div>
+                              <div class="w1-axis-row">
+                                <div class="w1-axis"></div>
+                                <p class="w1-uptime-label">Uptime: 99.9%</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="why-body">
+                            <h3 class="why-title">Rarely down</h3>
+                            <p class="why-desc"><span>EmeraldNetwork rarely</span><span>experiences downtime</span></p>
+                          </div>
+                        </article>
+                      </div>
+                      <div class="why-slot animate-on-scroll">
+                        <article class="why-card why-card--speed no-animation hover-zoom">
+                          <div class="why-visual" aria-hidden="true">
+                            <div class="w2-grid">
+                              <i class="w2-grid-v1"></i><i class="w2-grid-v2"></i><i class="w2-grid-v3"></i><i class="w2-grid-h1"></i><i class="w2-grid-h2"></i>
+                            </div>
+                            <div class="w2-rows">
+                              <div class="w2-row">
+                                <p class="w2-row-label">Microsoft Azure · 6.3s</p>
+                                <div class="w2-bar" style="--w:59.15cqw"></div>
+                              </div>
+                              <div class="w2-row">
+                                <p class="w2-row-label">Google Cloud · 806ms</p>
+                                <div class="w2-bar" style="--w:7.5cqw"></div>
+                              </div>
+                              <div class="w2-row">
+                                <p class="w2-row-label">Amazon Web Services · 678ms</p>
+                                <div class="w2-bar" style="--w:6.3cqw"></div>
+                              </div>
+                            </div>
+                            <div class="w2-core">
+                              <p class="w2-core-name">EmeraldCore · 263ms</p>
+                              <div class="w2-core-bar"></div>
+                            </div>
+                          </div>
+                          <div class="why-body">
+                            <h3 class="why-title">Faster than others</h3>
+                            <p class="why-desc"><span>EmeraldNetwork has faster speed</span><span>than other backends*</span></p>
+                          </div>
+                        </article>
+                      </div>
+                      <div class="why-slot animate-on-scroll">
+                        <article class="why-card why-card--simple no-animation hover-zoom">
+                          <div class="why-visual" aria-hidden="true">
+                            <p class="w3-binary"><span>01000111101000100101010100101010101010101010</span><span>10010010101010000110101001010101010101010101010100101</span><span>101001010101010101001010000001110010100101001</span><span>100010101010101010010101010011001111010101010</span><span>101001010101000100100101001001010100100101</span><span>101001010001010101001010101010010101001100101010100</span><span>10010101001100101010100101010001010101100101101001011</span><span>010101010101001110100001101001010101010101010101010</span><span>0100101010101010011100</span></p>
+                            <div class="why-tabs">
+                              <span class="why-tab why-tab--home">Home</span>
+                              <span class="why-tab">Uptime</span>
+                              <span class="why-tab is-active">Editor</span>
+                              <span class="why-tab">Properties</span>
+                            </div>
+                            <div class="w3-flow">
+                              <svg class="w3-flow-lines" viewBox="0 0 1146 348" preserveAspectRatio="none" fill="none">
+                                <path class="w3-flow-line" pathLength="100" d="M429 57 H717" stroke="#a3a3a3" stroke-width="17"/>
+                                <path class="w3-flow-line" pathLength="100" d="M429 57 C 530 57 535 285 696 285" stroke="#a3a3a3" stroke-width="17"/>
+                                <circle cx="429" cy="57" r="25" fill="#a8a8a8"/>
+                                <circle cx="717" cy="57" r="25" fill="#a8a8a8"/>
+                                <circle cx="717" cy="285" r="25" fill="#a8a8a8"/>
+                              </svg>
+                              <div class="w3-node w3-node--open">open</div>
+                              <div class="w3-node w3-node--status">status</div>
+                              <div class="w3-node w3-node--integrate">integrate</div>
+                            </div>
+                            <div class="w3-loading-block">
+                              <div class="w3-start-tab">START</div>
+                              <div class="w3-loading-pill">
+                                <p class="w3-loading-text">Loading</p>
+                                <svg class="w3-arrow" viewBox="0 0 150 48" fill="none">
+                                  <path d="M6 24 H136" stroke="#8a8a8a" stroke-width="13" stroke-linecap="round"/>
+                                  <path d="M118 8 L140 24 L118 40" stroke="#8a8a8a" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                <p class="w3-success-text">Success</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="why-body">
+                            <h3 class="why-title">Simple and friendly</h3>
+                            <p class="why-desc"><span>EmeraldNetwork has a simple</span><span>and easy to use app</span></p>
+                          </div>
+                        </article>
+                      </div>
                     </div>
-                    <div style="margin-bottom: 2rem;"></div>
-                    <h4 class="animate-on-scroll" style="text-align: center;">*Based on performance tests comparing EmeraldCore with other common backend infrastructures.</h4>
+                    <div style="margin-bottom: 4rem;"></div>
+                    <h4 class="animate-on-scroll" style="text-align: center;">*Internal EmeraldNetwork test checking connection, stability, speed, DNS, TLS handshake and server response, median of 7 runs per provider.</h4>
                 </div>
                 <div style="margin-bottom: 4rem;"></div>
             </section>
@@ -168,7 +246,7 @@
                 <div style="margin-bottom: 3rem;"></div>
             </section>
             <div id="white-cover"></div>
-            <section style="background-image: url('/assets/images/trustbackground.webp');" id="apps" class="section">
+            <section style="background-image: url('/assets/images/trustbackground.webp');" id="apps" class="section products-section">
                 <div class="container">
                     <div class="animate-on-scroll section-header" style="margin-top: 3rem;">
                             <h2 style="
@@ -181,43 +259,99 @@
                         <p>EmeraldNetwork aims to create intuitive, comfortable, and accessible experiences that feel effortless for everyone to use.</p>
                         <div style="margin-bottom: 5rem;"></div>
                     </div>
-                    <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
-                            <div class="animate-on-scroll" style="max-width: 350px; overflow: hidden;">
-                              <a href="emeraldessentialsplugin">
-                                  <img
-                                    src="/assets/images/products/mceessentials.webp"
-                                    class="hover-zoom"
-                                    style="width: 100%;"
-                                    alt="">
-                                </a>
-                                </div>
-                                <div class="animate-on-scroll" style="max-width: 350px; overflow: hidden;">
-                                  <a href="discordemeraldbot">
-                                    <img
-                                      src="/assets/images/products/dcemeraldbot.webp"
-                                      class="hover-zoom"
-                                      style="width: 100%;"
-                                      alt="">
-                                  </a>
-                                </div>
-                                <div class="animate-on-scroll" style="max-width: 350px; overflow: hidden;">
-                                  <a href="aichat">
-                                    <img
-                                      src="/assets/images/products/emeraldbotaichat.webp"
-                                      class="hover-zoom"
-                                      style="width: 100%;"
-                                      alt="">
-                                  </a>
-                                </div>
-                                <div class="animate-on-scroll" style="max-width: 350px; overflow: hidden;">
-                                  <a href="emeraldsuite">
-                                 <img
-                                    src="/assets/images/products/emeraldsuite.webp"
-                                    class="hover-zoom"
-                                    style="width: 100%;"
-                                    alt="">
-                                  </a>
-                                </div>
+                    <div class="products-grid">
+                      <div class="product-slot animate-on-scroll hover-zoom">
+                        <a class="product-card product-card--essentials" href="emeraldessentialsplugin" aria-label="EmeraldEssentials — Minecraft Plugin">
+                          <div class="pc-scene" aria-hidden="true">
+                            <div class="pc-topband"></div>
+                            <div class="pc-vline pc-vline--a" style="left:20.833cqw;height:46.944cqw"></div>
+                            <div class="pc-vline pc-vline--b" style="left:32.778cqw;height:38.889cqw"></div>
+                            <div class="pc-vline pc-vline--c" style="left:9.722cqw;height:42.5cqw"></div>
+                            <div class="pc-hline--l" style="left:0;top:20.833cqw;width:57.778cqw;height:0.278cqw"></div>
+                            <div class="pc-hline--l" style="left:0;top:10.601cqw;width:67.5cqw;height:0.354cqw"></div>
+                            <svg style="left:81.944cqw;top:9.444cqw;width:8.102cqw;height:8.102cqw" viewBox="0 0 175 175"><rect width="175" height="175" rx="18" fill="#a8a8a8"/><g fill="#f0f0f0"><rect x="34" y="34" width="33" height="33"/><rect x="108" y="34" width="33" height="33"/><rect x="71" y="67" width="33" height="24"/><rect x="56" y="91" width="70" height="35"/><rect x="56" y="126" width="21" height="14"/><rect x="105" y="126" width="21" height="14"/></g></svg>
+                            <p class="pc-ess-chat" style="left:8.889cqw;top:27.963cqw;transform:translateY(-50%)"><span class="b9" style="color:#17c700">EMERALD</span><span class="b9" style="color:#c7a900">ESSENTIALS</span><span class="b9" style="color:#00b7d8"> /</span> Your gamemode has been<br>updated to Creative mode.</p>
+                            <div class="pc-ess-cmd" style="left:36.111cqw;top:39.167cqw;width:51.111cqw;height:6.111cqw"></div>
+                            <div class="pc-ess-cmdtext" style="left:60.463cqw;top:41.898cqw;color:#11cbff"><span style="color:#ffeb11">&lt;commands&gt;</span> <span>&lt;gamemode&gt;</span></div>
+                            <div class="pc-ess-inputbox" style="left:8.889cqw;top:47.222cqw;width:82.222cqw;height:9.722cqw"></div>
+                            <p class="pc-center pc-ess-inputtext" style="left:45.162cqw;top:49.722cqw">/emeraldessentials:gamemode creative</p>
+                            <div class="pc-ess-hearts" style="left:23.333cqw;top:60cqw"><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg><svg class="pc-heart" viewBox="0 0 48 42"><path fill="#db0000" d="M24 40S6 28.5 2.5 18C0 10.5 4.5 3 12 3c4.5 0 8.5 2.5 12 6.5C27.5 5.5 31.5 3 36 3c7.5 0 12 7.5 9.5 15C42 28.5 24 40 24 40z"/></svg></div>
+                            <span class="pc-ess-level" style="left:48.333cqw;top:59.167cqw">23</span>
+                            <div class="pc-ess-drums" style="left:54.722cqw;top:60cqw"><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg><svg class="pc-drum" viewBox="0 0 42 46"><g fill="#a47e00"><ellipse cx="17" cy="29" rx="14" ry="17" transform="rotate(38 17 29)"/><rect x="23" y="10" width="9" height="20" rx="4.5" transform="rotate(38 27 20)"/><circle cx="35" cy="7" r="6"/><circle cx="26" cy="3.5" r="5.5"/></g></svg></div>
+                            <div class="pc-ess-xpbar" style="left:23.333cqw;top:63.056cqw;width:53.611cqw;height:0.556cqw"></div>
+                            <div class="pc-ess-hotbar" style="left:23.333cqw;top:64.722cqw"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                          </div>
+                          <h3 class="pc-title">EmeraldEssentials</h3>
+                          <p class="pc-subtitle">Minecraft Plugin</p>
+                        </a>
+                      </div>
+                      <div class="product-slot animate-on-scroll hover-zoom">
+                        <a class="product-card product-card--discordbot" href="discordemeraldbot" aria-label="EmeraldBot — Discord Application">
+                          <div class="pc-scene" aria-hidden="true">
+                            <div class="pc-topband"></div>
+                            <div class="pc-vline pc-vline--a" style="left:82.5cqw;height:46.944cqw"></div>
+                            <div class="pc-vline pc-vline--b" style="left:72.5cqw;height:38.889cqw"></div>
+                            <div class="pc-vline pc-vline--c" style="left:91.667cqw;height:42.5cqw"></div>
+                            <div class="pc-hline--r" style="left:52.222cqw;top:20.833cqw;width:47.778cqw;height:0.278cqw"></div>
+                            <div class="pc-hline--r" style="left:43.889cqw;top:10.61cqw;width:56.111cqw;height:0.354cqw"></div>
+                            <img class="pc-avatar" style="left:12.778cqw;top:11.389cqw;width:6.944cqw;height:6.944cqw" src="/assets/images/avatar.webp" alt="">
+                            <p class="pc-bot-username" style="left:24.167cqw;top:12.5cqw">IceEmerald</p>
+                            <div class="pc-bot-mentionbg" style="left:35cqw;top:18.889cqw;width:25cqw;height:5.556cqw"></div>
+                            <p class="pc-center pc-bot-mention" style="left:41.065cqw;top:19.444cqw">Woah,   <span style="color:#4678c4">@EmeraldBot</span></p>
+                            <svg style="left:81.481cqw;top:10.463cqw;width:8.565cqw;height:6.528cqw" viewBox="0 0 127 93" preserveAspectRatio="none"><path fill="#9a9a9a" d="M107.7 8.1C99.7 5 91.2 3.9 82.9 3.6c-.4 0-.8.2-1 .6-1.2 2.1-2.5 4.8-3.4 6.9-10.1-1.5-20-1.5-29.9 0C47.7 9 46.3 6.3 45.2 5.2c-.3-.4-.7-.6-1.1-.6-8.2.3-16.7 1.4-24.8 4.5-.2.1-.4.2-.5.4C2.5 32.3.8 53.2 3.6 73.9c0 .2.1.4.3.5 11 8.1 22.3 12.2 33 12.2.4 0 .8-.2 1-.5 1.1-1.5 2.1-3.1 3-4.7.2-.4 0-.8-.4-1-3.2-1.2-6.2-2.7-9.1-4.4-.3-.2-.4-.7-.2-1.1.1-.1.1-.3.2-.4.1-.2.4-.3.6-.2 19.1 8.7 39.7 8.7 58.4 0 .3-.1.6 0 .7.2.1.1.2.3.2.4 0 .4-.1.8-.4 1-2.9 1.7-6 3.2-9.1 4.4-.4.2-.5.7-.4 1 .9 1.6 1.9 3.2 3 4.7.2.3.6.5 1 .5 10.8 0 22-4.1 33-12.2.2-.1.3-.3.3-.5 3.3-24.3-.9-45.1-15.4-65.8-.1-.2-.3-.3-.5-.4zM42.7 67.3c-6.1 0-11.1-5.6-11.1-12.4s5-12.4 11.1-12.4c6.2 0 11.2 5.6 11.1 12.4 0 6.8-5 12.4-11.1 12.4zm41.6 0c-6.1 0-11.1-5.6-11.1-12.4s5-12.4 11.1-12.4c6.2 0 11.2 5.6 11.1 12.4 0 6.8-5 12.4-11.1 12.4z"/></svg>
+                            <div class="pc-bot-panelhead" style="left:11.111cqw;top:37.778cqw;width:77.778cqw;height:5.833cqw">COMMAND MATCHING</div>
+                            <div class="pc-bot-panelbody" style="left:11.111cqw;top:43.611cqw;width:77.778cqw;height:14.722cqw"></div>
+                            <img class="pc-rise" style="left:15cqw;top:47.222cqw;width:6.944cqw;height:6.944cqw" src="/assets/images/favicon.webp" alt="">
+                            <p class="pc-bot-panelname" style="left:25.556cqw;top:46.389cqw">EmeraldBot</p>
+                            <p class="pc-bot-paneldesc" style="left:25.556cqw;top:51.389cqw">See EmeraldBot help menu.</p>
+                            <div class="pc-bot-inputbox" style="left:8.889cqw;top:59.167cqw;width:82.222cqw;height:9.722cqw"></div>
+                            <svg style="left:12.5cqw;top:61.667cqw;width:5cqw;height:5cqw" viewBox="0 0 108 108"><circle cx="54" cy="54" r="54" fill="#c4c4c4"/><path d="M54 34v40M34 54h40" stroke="#ededed" stroke-width="10" stroke-linecap="round"/></svg>
+                            <p class="pc-center pc-bot-help" style="left:26.204cqw;top:61.667cqw">/help</p>
+                          </div>
+                          <h3 class="pc-title">EmeraldBot</h3>
+                          <p class="pc-subtitle">Discord Application</p>
+                        </a>
+                      </div>
+                      <div class="product-slot animate-on-scroll hover-zoom">
+                        <a class="product-card product-card--aichat" href="aichat" aria-label="EmeraldBot — AI Chat Application">
+                          <div class="pc-scene" aria-hidden="true">
+                            <p class="pc-chat-name" style="left:60.509cqw;top:15.509cqw">IceEmerald</p>
+                            <img class="pc-avatar" style="left:81.157cqw;top:15.648cqw;width:8.148cqw;height:8.148cqw" src="/assets/images/avatar.webp" alt="">
+                            <div class="pc-chat-bubblebox" style="left:52.13cqw;top:20.972cqw;width:27.222cqw;height:9.352cqw"></div>
+                            <p class="pc-chat-bubbletext" style="left:58.611cqw;top:23.519cqw">Hewwo :3</p>
+                            <img class="pc-chat-botgroup" style="left:10.694cqw;top:37.454cqw;width:6.111cqw;height:6.111cqw" src="/assets/images/favicon.webp" alt="">
+                            <p class="pc-chat-name" style="left:18.611cqw;top:36.296cqw">EmeraldBot</p>
+                            <p class="pc-chat-bottext" style="left:18.611cqw;top:41.528cqw;width:65.185cqw">Hewwo, IceEmerald! It's great to see you today. I'm here if you need help with anything!</p>
+                            <div class="pc-chat-inputbox" style="left:15.833cqw;top:63.194cqw;width:68.38cqw;height:7.176cqw"></div>
+                            <p class="pc-chat-plus" style="left:18.611cqw;top:64.583cqw">+</p>
+                            <p class="pc-chat-placeholder" style="left:24.028cqw;top:65.278cqw">Ask anything...</p>
+                            <div class="pc-chat-send" style="left:77.778cqw;top:64.213cqw;width:5.185cqw;height:5.185cqw"><svg viewBox="0 0 24 24" fill="none"><path d="M12 20V6M6 12l6-6 6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+                          </div>
+                          <h3 class="pc-title">EmeraldBot</h3>
+                          <p class="pc-subtitle">AI Chat Application</p>
+                        </a>
+                      </div>
+                      <div class="product-slot animate-on-scroll hover-zoom">
+                        <a class="product-card product-card--suite" href="emeraldsuite" aria-label="EmeraldSuite — Essentials Application">
+                          <div class="pc-scene" aria-hidden="true">
+                            <div class="pc-winbox pc-winbox--ghost" style="left:-9cqw;top:-7cqw;width:64cqw;height:46cqw"></div>
+                            <div class="pc-winbox pc-winbox--ghost" style="left:-6cqw;top:44cqw;width:44cqw;height:30cqw"></div>
+                            <div class="pc-winbox" style="left:34cqw;top:16cqw;width:72cqw;height:52cqw"></div>
+                            <img style="left:15.88cqw;top:13.565cqw;width:6.111cqw;height:6.111cqw" src="/assets/images/favicon.webp" alt="">
+                            <svg style="left:26.898cqw;top:14.815cqw;width:9.778cqw;height:3.519cqw" viewBox="0 0 211 76" fill="none"><path d="M77 38H4M4 38l32-32M4 38l32 32" stroke="#6b6b6b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M134 38h73M207 38l-32-32M207 38l-32 32" stroke="#b4b4b4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            <div class="pc-suite-burger" style="left:61.065cqw;top:14.861cqw"><i></i><i></i><i></i></div>
+                            <div class="pc-dot" style="left:68.626cqw;top:14.514cqw;width:3.667cqw;height:3.667cqw;background:#d5d5d5"></div>
+                            <div class="pc-dot" style="left:74.431cqw;top:14.514cqw;width:3.667cqw;height:3.667cqw;background:#cecece"></div>
+                            <div class="pc-dot" style="left:80.236cqw;top:14.514cqw;width:3.667cqw;height:3.667cqw;background:#b4b4b4"></div>
+                            <div class="pc-tile" style="--tile-c:rgba(255,121,248,0.5);left:28.704cqw;top:24.722cqw;width:20.278cqw;height:20.278cqw"><img src="/assets/images/notesicon.webp" alt=""></div>
+                            <div class="pc-tile" style="--tile-c:rgba(0,238,217,0.5);left:50.926cqw;top:24.722cqw;width:20.278cqw;height:20.278cqw"><img src="/assets/images/docsicon.webp" alt=""></div>
+                            <div class="pc-tile" style="--tile-c:rgba(45,240,90,0.5);left:28.704cqw;top:47.454cqw;width:20.278cqw;height:20.278cqw"><img src="/assets/images/sheetsicon.webp" alt=""></div>
+                            <div class="pc-tile" style="--tile-c:rgba(241,108,46,0.5);left:50.787cqw;top:47.407cqw;width:20.278cqw;height:20.278cqw"><img src="/assets/images/slidesicon.webp" alt=""></div>
+                          </div>
+                          <h3 class="pc-title">EmeraldSuite</h3>
+                          <p class="pc-subtitle">Essentials Application</p>
+                        </a>
+                      </div>
                     </div>
                     <div class="animate-on-scroll">
                         <div style="margin-bottom: 0.5rem;"></div>
@@ -299,7 +433,7 @@
     <script src="/assets/scripts/rightclick.js"></script>
     <script src="/assets/scripts/sw-register.js"></script>
     <script src="/assets/scripts/carousel.js"></script>
-    <script src="/assets/scripts/footer-year.js"></script>
+            <script src="/assets/scripts/footer-year.js"></script>
     <script src="/assets/scripts/activity-history.js?v=6"></script>
 </body>
 </html>

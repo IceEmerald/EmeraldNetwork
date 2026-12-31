@@ -1,0 +1,366 @@
+/* Product cards — native HTML/CSS rebuild of the Figma PRODUCTS frames
+   (2160x2262 each). Every element is absolutely positioned in cqw
+   (1cqw = 2160px frame width / 100) taken directly from the Figma
+   node coordinates, so the remake scales 1:1 at any rendered size.
+   No-JS / reduced-motion default = final Figma state. */
+
+/* trustbackground.webp is one 1980x2160 canvas (squares bleeding off
+   both edges): cover it once, never tile it when the section outgrows
+   the image (browser zoom <100% / wider viewports). */
+.products-section {
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+}
+
+.products-grid {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+/* Slot is the query container: cqw on the card itself would resolve
+   against the viewport (an element cannot be its own container). */
+.product-slot {
+  container-type: inline-size;
+  flex: 0 1 350px;
+  width: 100%;
+  /* Original webp cards were 2380x2482 exports of the 2160x2262 frame
+     (110px padding each side for the shadow), so the visible card only
+     filled 2160/2380 = 90.76% of the 350px slot. Keep that inset so the
+     native cards match the original size and spacing exactly.
+     Fixed px, NOT cqw: cqw on the container itself would resolve
+     against the viewport (an element cannot query itself). */
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.product-card {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2160 / 2262;
+  overflow: hidden;
+  background: #fff;
+  border: 0.278cqw solid #e3e3e3;
+  border-radius: 4.722cqw;
+  box-shadow: 0 1.111cqw 4.63cqw -1.111cqw rgba(0, 0, 0, 0.25);
+  font-family: 'DM Sans', sans-serif;
+  text-decoration: none;
+  color: inherit;
+}
+
+/* suite / flowchart / decide / drive / aichat frame background */
+.product-card--suite,
+.product-card--flowchart,
+.product-card--decide,
+.product-card--drive,
+.product-card--aichat {
+  background: linear-gradient(to top, #fff 38.992%, #ececec);
+}
+
+.product-card:focus-visible {
+  outline: 0.278cqw solid #17c700;
+  outline-offset: 0.46cqw;
+}
+
+.pc-scene { position: absolute; inset: 0; }
+.pc-scene > * { position: absolute; }
+.pc-scene p, .pc-scene pre { margin: 0; }
+.pc-scene img { display: block; }
+
+/* ---------- shared: title / subtitle (all 7 frames identical) ---------- */
+.pc-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 77.222cqw;
+  margin: 0;
+  font-size: 6.943cqw;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  color: #000;
+  white-space: nowrap;
+}
+.pc-subtitle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 86.944cqw;
+  margin: 0;
+  font-size: 5cqw;
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: center;
+  color: #000;
+  white-space: nowrap;
+}
+
+/* ---------- shared pieces ---------- */
+.pc-topband {
+  left: 0; top: 0; width: 100%; height: 63.056cqw;
+  background: linear-gradient(180deg, rgba(217, 217, 217, 0.5), rgba(255, 255, 255, 0.5));
+  border-radius: 4.722cqw 4.722cqw 0 0;
+}
+.pc-vline { top: 0; width: 0.278cqw; }
+.pc-vline--a { background: linear-gradient(180deg, #888, #fff); }
+.pc-vline--b { background: linear-gradient(180deg, #9e9e9e, #fff); }
+.pc-vline--c { background: linear-gradient(180deg, #8d8d8d, #fff); }
+.pc-hline--l { background: linear-gradient(90deg, #a9a9a9, transparent); }
+.pc-hline--r { background: linear-gradient(90deg, transparent, #a9a9a9); }
+
+.pc-code {
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 600;
+  font-size: 3.333cqw;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: linear-gradient(158.056deg, rgba(0, 0, 0, 0.25) -20.191%, rgba(246, 246, 246, 0.25) 56.604%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* EmeraldSuite backdrop: editor windows behind the foreground elements
+   (title bar + faint code-line bars, no text, nothing enclosed) */
+.pc-winbox {
+  border: 0.278cqw solid rgba(0, 0, 0, 0.06);
+  border-radius: 2.444cqw;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.15));
+  box-shadow: 0 1.111cqw 3.056cqw rgba(0, 0, 0, 0.06);
+}
+.pc-winbox::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 9cqw;
+  border-bottom: 0.278cqw solid rgba(0, 0, 0, 0.05);
+  border-radius: 2.444cqw 2.444cqw 0 0;
+  background: rgba(0, 0, 0, 0.04);
+}
+.pc-winbox::after {
+  content: "";
+  position: absolute;
+  left: 4cqw; right: 10cqw; top: 12.5cqw; bottom: 4cqw;
+  border-radius: 1cqw;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.055) 0 1cqw, transparent 1cqw 4.6cqw);
+}
+.pc-winbox--ghost {
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.pc-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2.444cqw;
+  box-shadow: 0 1.222cqw 3.056cqw rgba(0, 0, 0, 0.102);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), var(--tile-c));
+  backdrop-filter: blur(0.611cqw);
+  -webkit-backdrop-filter: blur(0.611cqw);
+}
+.pc-tile img { width: 57.5%; height: 57.5%; object-fit: contain; }
+
+.pc-center {
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pc-avatar { border-radius: 50%; object-fit: cover; background: #e8e8e8; }
+
+/* ---------- EmeraldEssentials ---------- */
+.pc-ess-chat {
+  font-size: 3.333cqw;
+  font-weight: 400;
+  line-height: 1.3;
+  color: #636363;
+  white-space: nowrap;
+}
+.pc-ess-chat .b9 { font-weight: 900; }
+.pc-ess-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 1.389cqw;
+  box-shadow: 0 0.185cqw 0.185cqw rgba(0, 0, 0, 0.25);
+}
+.pc-ess-cmdtext {
+  font-size: 3.333cqw;
+  font-weight: 400;
+  line-height: 1.3;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  text-align: center;
+}
+.pc-ess-inputbox {
+  background: #dbdbdb;
+  border-radius: 2.222cqw;
+  box-shadow: 0 0.926cqw 1.667cqw rgba(0, 0, 0, 0.149);
+}
+.pc-ess-inputtext {
+  font-size: 3.611cqw;
+  font-weight: 400;
+  line-height: 1.3;
+  color: #666;
+}
+.pc-ess-hearts, .pc-ess-drums { display: flex; gap: 0.278cqw; }
+.pc-heart { width: 2.222cqw; height: 1.944cqw; flex: none; }
+.pc-drum { width: 1.944cqw; height: 2.139cqw; flex: none; }
+.pc-ess-level {
+  font-family: 'Inter', sans-serif;
+  font-size: 2.778cqw;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #17c408;
+  white-space: nowrap;
+}
+.pc-ess-xpbar {
+  background: #10c300;
+  border-radius: 1.389cqw;
+  transform-origin: left center;
+}
+.pc-ess-hotbar { display: flex; gap: 1.389cqw; }
+.pc-ess-hotbar i {
+  display: block;
+  width: 4.722cqw; height: 4.722cqw;
+  border-radius: 0.278cqw;
+  background: rgba(217, 217, 217, 0.75);
+}
+
+/* ---------- EmeraldBot (Discord) ---------- */
+.pc-bot-username {
+  font-size: 3.611cqw; font-weight: 600; line-height: 1.3; color: #4e4e4e; white-space: nowrap;
+}
+.pc-bot-mentionbg {
+  background: rgba(37, 103, 151, 0.25);
+  border-radius: 0.833cqw;
+}
+.pc-bot-mention {
+  font-size: 3.333cqw; font-weight: 500; line-height: 1.3; color: #353535; white-space: pre;
+}
+.pc-bot-panelhead {
+  display: flex; align-items: center; justify-content: center;
+  background: #e8e8e8;
+  border-radius: 2.222cqw 2.222cqw 0 0;
+  font-size: 2.778cqw; font-weight: 600; line-height: 1.3; color: #4b4b4b;
+  text-align: center; white-space: nowrap;
+}
+.pc-bot-panelbody {
+  background: #a2e5e5;
+  border-radius: 0 0 2.222cqw 2.222cqw;
+  box-shadow: 0 0.185cqw 0.185cqw rgba(0, 0, 0, 0.25), 0 1.111cqw 1.111cqw rgba(0, 0, 0, 0.05);
+}
+.pc-bot-panelname {
+  font-size: 3.333cqw; font-weight: 600; line-height: 1.3; color: #666; white-space: nowrap;
+}
+.pc-bot-paneldesc {
+  font-size: 3.333cqw; font-weight: 400; line-height: 1.3; color: #666; white-space: nowrap;
+}
+.pc-bot-inputbox {
+  background: #ededed;
+  border-radius: 2.222cqw;
+}
+.pc-bot-help {
+  font-size: 3.611cqw; font-weight: 400; line-height: 1.3; color: #666;
+}
+
+/* ---------- EmeraldBot (AI Chat) ---------- */
+.pc-chat-name {
+  font-size: 3.241cqw; font-weight: 600; line-height: 1.3; color: #545454; white-space: nowrap;
+}
+.pc-chat-bubblebox {
+  background: #fff;
+  border: 0.139cqw solid #bebebe;
+  border-radius: 1.852cqw;
+}
+.pc-chat-bubbletext {
+  font-size: 3.241cqw; font-weight: 400; line-height: 1.3; color: #000; white-space: nowrap;
+}
+.pc-chat-bottext {
+  font-size: 3.241cqw; font-weight: 400; line-height: 1.3; color: #000;
+}
+.pc-chat-inputbox {
+  background: #fff;
+  border: 0.139cqw solid #939393;
+  border-radius: 9.213cqw;
+}
+.pc-chat-plus {
+  font-size: 3.241cqw; font-weight: 400; line-height: 1.3; color: #666; white-space: nowrap;
+}
+.pc-chat-placeholder {
+  font-size: 2.315cqw; font-weight: 400; line-height: 1.3; color: #6a6a6a; white-space: nowrap;
+}
+.pc-chat-send {
+  display: flex; align-items: center; justify-content: center;
+  background: #00c703; border-radius: 50%;
+}
+.pc-chat-send svg { width: 1.62cqw; height: 1.62cqw; }
+
+/* ---------- EmeraldSuite ---------- */
+.pc-suite-burger { display: flex; flex-direction: column; gap: 0.978cqw; }
+.pc-suite-burger i {
+  display: block; width: 3.667cqw; height: 0.489cqw;
+  border-radius: 1.528cqw; background: #6b6b6b;
+}
+.pc-dot { border-radius: 50%; }
+
+/* ---------- Flowchart ---------- */
+.pc-flow-pill {
+  display: flex; align-items: center; justify-content: center;
+  background: #fff8db;
+  border: 0.2315cqw solid #d17c42;
+  border-radius: 7.245cqw;
+  font-size: 3.009cqw; font-weight: 600; line-height: 1.3;
+  letter-spacing: 0.15em; color: #000; text-align: center; white-space: nowrap;
+}
+.pc-flow-hello {
+  font-size: 3.009cqw; font-weight: 500; font-style: italic; line-height: 1.3;
+  letter-spacing: 0.07em; color: #000; text-align: center; white-space: nowrap;
+}
+.pc-arrow { transform: translateX(-50%); }
+
+/* ---------- Decide ---------- */
+.pc-dec-card {
+  background: #fff;
+  border-radius: 2.315cqw;
+  box-shadow: 0 0.185cqw 1.157cqw rgba(0, 0, 0, 0.25);
+}
+.pc-dec-card > * { position: absolute; }
+.pc-dec-label {
+  margin: 0;
+  font-size: 1.62cqw; font-weight: 600; line-height: 1.3;
+  letter-spacing: 0.1em; white-space: nowrap;
+}
+.pc-dec-text {
+  margin: 0;
+  font-size: 2.778cqw; font-weight: 500; line-height: 1.3;
+  color: #000;
+}
+
+/* ---------- Drive ---------- */
+.pc-drive-searchbox {
+  background: #fff;
+  border-radius: 0.694cqw;
+  box-shadow: 0 0.185cqw 0.694cqw rgba(0, 0, 0, 0.15);
+}
+.pc-drive-searchtext {
+  font-size: 2.315cqw; font-weight: 700; line-height: 1.3;
+  color: #000; text-align: center; white-space: nowrap;
+}
+.pc-drive-check {
+  display: flex; align-items: center; justify-content: center;
+  background: #1ec700; border-radius: 50%;
+}
+.pc-drive-check svg { width: 2.4cqw; height: 2.4cqw; }
+
+@media (max-width: 560px) {
+  .product-slot { flex-basis: 100%; max-width: 350px; }
+}

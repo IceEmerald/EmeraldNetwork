@@ -9,8 +9,6 @@ Disallow: /account.html
 Disallow: /assets/images/discordemeraldbot/
 Disallow: /assets/images/emeraldessentialsplugin/
 Disallow: /assets/images/news/
-Disallow: /assets/images/products/
-Disallow: /assets/images/why/
 Disallow: /assets/data/
 Disallow: /cloudflare/
 Disallow: /localcloudflareworker/
@@ -20,5 +18,6 @@ Disallow: /sw.js
 Disallow: /CNAME
 Disallow: /README.md
 Disallow: /SECURITY.md
+Disallow: /AGENT_REWORKER.emeraldcore
 
 Sitemap: https://emeraldnetwork.groups.id/sitemap.xml

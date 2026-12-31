@@ -173,6 +173,7 @@ img {
 
 .dc-brand {
     min-width: 0;
+    box-shadow: none;
 }
 
 .dc-brand-link {
@@ -181,12 +182,6 @@ img {
     flex: none;
     border-radius: 7px;
     overflow: hidden;
-    transition: transform 0.16s var(--dc-ease), box-shadow 0.16s var(--dc-ease);
-}
-
-.dc-brand-link:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
 }
 
 .dc-brand-icon {

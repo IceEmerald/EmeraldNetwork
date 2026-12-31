@@ -1,4 +1,8 @@
 
+// Set by the scroll handler below; consumed at the top of draw() so the
+// globe box is resized before the canvas is measured in the same frame.
+var globeBoxUpdate = null, globePendingUpdate = false;
+
 (function () {
     var canvas = document.getElementById('globe-canvas');
     if (!canvas) return;
@@ -30,8 +34,13 @@
     var RESUME_MS = 1000;
     var VEL_STOP = 0.003;
 
-    
-    var landCountries = null;   
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) autoRotate = false;
+    // Per-frame rotation trig, refreshed once per draw() (see projectXYZ).
+    var fCA = 1, fSA = 0, fCT = 1, fST = 0;
+    var dataVersion = 0; // bumped when real earth data arrives (idle-skip key)
+
+    var landCountries = null;
     var DATA_URLS = [
         'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json',
         'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json'
@@ -78,7 +87,69 @@
         return countries.length ? countries : null;
     }
 
+    // Unit-sphere XYZ for a lat/lon, computed once at load. Per frame the
+    // globe is a pure rotation of these points (projectXYZ): no per-point
+    // trig, algebraically identical to the old project().
+    function toXYZ(lat, lon) {
+        var latR = lat * Math.PI / 180, lonR = lon * Math.PI / 180;
+        var c = Math.cos(latR);
+        return [c * Math.sin(lonR), Math.sin(latR), c * Math.cos(lonR)];
+    }
+
+    // Convert [lat,lon] rings to Float32Array(stride 5: x,y,z,lat,lon) and
+    // precompute a conservative bounding-cap test per ring: if the cap
+    // centre is rotated far enough behind the globe (plus margin), every
+    // point is on the back side and the ring can be skipped entirely.
+    function convertCountries(countries) {
+        var out = [];
+        for (var c = 0; c < countries.length; c++) {
+            var ringsIn = countries[c].rings, ringsOut = [];
+            for (var ri = 0; ri < ringsIn.length; ri++) {
+                var pts = ringsIn[ri], n = pts.length;
+                var data = new Float32Array(n * 5);
+                var sx = 0, sy = 0, sz = 0, minDot = 1, minEdgeDot = 1, prev = null;
+                for (var i = 0; i < n; i++) {
+                    var p = toXYZ(pts[i][0], pts[i][1]), o = i * 5;
+                    data[o] = p[0]; data[o + 1] = p[1]; data[o + 2] = p[2];
+                    data[o + 3] = pts[i][0]; data[o + 4] = pts[i][1];
+                    sx += p[0]; sy += p[1]; sz += p[2];
+                    if (prev) {
+                        var dc = p[0] * prev[0] + p[1] * prev[1] + p[2] * prev[2];
+                        if (dc < minEdgeDot) minEdgeDot = dc;
+                    }
+                    prev = p;
+                }
+                if (n > 1) {
+                    var dw = data[0] * data[(n - 1) * 5] + data[1] * data[(n - 1) * 5 + 1] + data[2] * data[(n - 1) * 5 + 2];
+                    if (dw < minEdgeDot) minEdgeDot = dw;
+                }
+                var cl = Math.sqrt(sx * sx + sy * sy + sz * sz);
+                var ux = 0, uy = 0, uz = 1, cull = false, ns = 0;
+                if (cl > 1e-9 && n > 0) {
+                    ux = sx / cl; uy = sy / cl; uz = sz / cl;
+                    for (var j = 0; j < n; j++) {
+                        var o2 = j * 5;
+                        var d = data[o2] * ux + data[o2 + 1] * uy + data[o2 + 2] * uz;
+                        if (d < minDot) minDot = d;
+                    }
+                    var rho = Math.acos(Math.max(-1, Math.min(1, minDot)));
+                    var maxEdge = Math.acos(Math.max(-1, Math.min(1, minEdgeDot)));
+                    // Only cull compact rings with short edges; +3deg margin
+                    // covers limb edge-point interpolation.
+                    cull = rho < 1.31 && maxEdge < 0.44;
+                    ns = -Math.sin(rho + 0.052);
+                }
+                ringsOut.push({ p: data, u: [ux, uy, uz], ns: ns, cull: cull });
+            }
+            out.push({ rings: ringsOut });
+        }
+        return out;
+    }
+
+    var dataStarted = false;
     function loadEarthData() {
+        if (dataStarted) return;
+        dataStarted = true;
         var attempt = 0;
         function tryNext() {
             if (attempt >= DATA_URLS.length) return;
@@ -87,13 +158,23 @@
                 .then(function (res) { if (!res.ok) throw new Error('http'); return res.json(); })
                 .then(function (topo) {
                     var decoded = decodeTopology(topo);
-                    if (decoded) landCountries = decoded; else throw new Error('decode');
+                    if (decoded) { landCountries = convertCountries(decoded); dataVersion++; }
+                    else throw new Error('decode');
                 })
                 .catch(function () { tryNext(); });
         }
         tryNext();
     }
-    loadEarthData();
+    // Fetch the 756KB dataset only when the globe is (nearly) on screen;
+    // the built-in legacy continents render until it arrives, as before.
+    if ('IntersectionObserver' in window) {
+        var dataObs = new IntersectionObserver(function (entries) {
+            if (entries[0].isIntersecting) { dataObs.disconnect(); loadEarthData(); }
+        }, { rootMargin: '800px' });
+        dataObs.observe(canvas);
+    } else {
+        loadEarthData();
+    }
 
     
     var continents = [
@@ -144,24 +225,59 @@
         [18, 0], [19, 12]
     ];
 
-    
-    function project(lat, lon) {
-        var latR = lat * Math.PI / 180;
-        var lonR = (lon - angle) * Math.PI / 180;
-        var tiltR = tilt * Math.PI / 180;
-        var x3 = Math.cos(latR) * Math.sin(lonR);
-        var y3 = Math.sin(latR);
-        var z3 = Math.cos(latR) * Math.cos(lonR);
-        var yT = y3 * Math.cos(tiltR) - z3 * Math.sin(tiltR);
-        var zT = y3 * Math.sin(tiltR) + z3 * Math.cos(tiltR);
-        return { x: cx + r * x3, y: cy - r * yT, z: zT, lat: lat, lon: lon };
+    var citiesXYZ = cities.map(function (c) {
+        var p = toXYZ(c[0], c[1]);
+        return [c[0], c[1], p[0], p[1], p[2]];
+    });
+    var legacyCountries = convertCountries(continents.map(function (ring) { return { rings: [ring] }; }));
+
+    // Grid lines as precomputed XYZ (stride 3) instead of per-frame trig.
+    var gridLatLines = [], gridLonLines = [], equatorLine = [];
+    (function buildGridLines() {
+        function mkLine(pts) {
+            var a = new Float32Array(pts.length * 3);
+            for (var i = 0; i < pts.length; i++) {
+                var p = toXYZ(pts[i][0], pts[i][1]);
+                a[i * 3] = p[0]; a[i * 3 + 1] = p[1]; a[i * 3 + 2] = p[2];
+            }
+            return a;
+        }
+        var lat, lon, pts;
+        for (lat = -60; lat <= 60; lat += 30) {
+            pts = [];
+            for (lon = -180; lon <= 180; lon += 3) pts.push([lat, lon]);
+            gridLatLines.push(mkLine(pts));
+        }
+        for (lon = -180; lon < 180; lon += 30) {
+            pts = [];
+            for (lat = -90; lat <= 90; lat += 3) pts.push([lat, lon]);
+            gridLonLines.push(mkLine(pts));
+        }
+        pts = [];
+        for (lon = -180; lon <= 180; lon += 2) pts.push([0, lon]);
+        equatorLine = mkLine(pts);
+    })();
+
+    // Rotate a precomputed unit XYZ by (-angle about Y, then tilt about X).
+    // fCA/fSA/fCT/fST are set once per frame in draw().
+    function projectXYZ(x, y, z) {
+        var xr = x * fCA - z * fSA;
+        var zr = x * fSA + z * fCA;
+        var yT = y * fCT - zr * fST;
+        var zT = y * fST + zr * fCT;
+        return { x: cx + r * xr, y: cy - r * yT, z: zT };
     }
 
-    function edgePoint(p1, p2) {
+    function project(lat, lon) {
+        var p = toXYZ(lat, lon);
+        return projectXYZ(p[0], p[1], p[2]);
+    }
+
+    function edgePoint(p1, p2, lat1, lon1, lat2, lon2) {
         var dz = p1.z - p2.z;
         if (Math.abs(dz) < 1e-6) return null;
         var t = p1.z / dz;
-        return project(p1.lat + t * (p2.lat - p1.lat), p1.lon + t * (p2.lon - p1.lon));
+        return project(lat1 + t * (lat2 - lat1), lon1 + t * (lon2 - lon1));
     }
 
     
@@ -179,20 +295,31 @@
     
     function drawGrid() {
         ctx.strokeStyle = 'rgba(60,120,110,0.07)'; ctx.lineWidth = 0.5;
-        for (var lat = -60; lat <= 60; lat += 30) { ctx.beginPath(); var s = false; for (var lon = -180; lon <= 180; lon += 3) { var p = project(lat, lon); if (p.z > 0) { if (!s) { ctx.moveTo(p.x, p.y); s = true; } else ctx.lineTo(p.x, p.y); } else s = false; } ctx.stroke(); }
-        for (var lon2 = -180; lon2 < 180; lon2 += 30) { ctx.beginPath(); var s2 = false; for (var lat2 = -90; lat2 <= 90; lat2 += 3) { var p2 = project(lat2, lon2); if (p2.z > 0) { if (!s2) { ctx.moveTo(p2.x, p2.y); s2 = true; } else ctx.lineTo(p2.x, p2.y); } else s2 = false; } ctx.stroke(); }
+        var lines = gridLatLines.concat(gridLonLines);
+        for (var li = 0; li < lines.length; li++) {
+            var line = lines[li], s = false;
+            ctx.beginPath();
+            for (var i = 0; i < line.length; i += 3) {
+                var p = projectXYZ(line[i], line[i + 1], line[i + 2]);
+                if (p.z > 0) { if (!s) { ctx.moveTo(p.x, p.y); s = true; } else ctx.lineTo(p.x, p.y); } else s = false;
+            }
+            ctx.stroke();
+        }
     }
 
     function drawEquator() {
         ctx.beginPath(); var s = false;
-        for (var lon = -180; lon <= 180; lon += 2) { var p = project(0, lon); if (p.z > 0) { if (!s) { ctx.moveTo(p.x, p.y); s = true; } else ctx.lineTo(p.x, p.y); } else s = false; }
+        for (var i = 0; i < equatorLine.length; i += 3) {
+            var p = projectXYZ(equatorLine[i], equatorLine[i + 1], equatorLine[i + 2]);
+            if (p.z > 0) { if (!s) { ctx.moveTo(p.x, p.y); s = true; } else ctx.lineTo(p.x, p.y); } else s = false;
+        }
         ctx.strokeStyle = 'rgba(60,120,110,0.14)'; ctx.lineWidth = 0.7; ctx.stroke();
     }
 
     function drawArcs() {
         for (var ci = 0; ci < connections.length; ci++) {
-            var pair = connections[ci], c1 = cities[pair[0]], c2 = cities[pair[1]];
-            var p1 = project(c1[0], c1[1]), p2 = project(c2[0], c2[1]);
+            var pair = connections[ci], c1 = citiesXYZ[pair[0]], c2 = citiesXYZ[pair[1]];
+            var p1 = projectXYZ(c1[2], c1[3], c1[4]), p2 = projectXYZ(c2[2], c2[3], c2[4]);
             if (p1.z < 0.1 || p2.z < 0.1) continue;
             var dist = Math.sqrt(Math.pow(c1[0] - c2[0], 2) + Math.pow(c1[1] - c2[1], 2));
             var pM = project((c1[0] + c2[0]) / 2 + Math.min(dist * 0.35, 28), (c1[1] + c2[1]) / 2);
@@ -212,91 +339,72 @@
         return dx * dx + dy * dy > 0.36;
     }
 
-    function collectVisibleSegs(pts) {
-        var n = pts.length;
+    function collectVisibleSegs(ring) {
+        var data = ring.p, n = data.length / 5;
         if (n < 3) return [];
+        if (ring.cull) {
+            var u = ring.u;
+            var uz = u[1] * fST + (u[0] * fSA + u[2] * fCA) * fCT;
+            if (uz < ring.ns) return [];
+        }
         var proj = new Array(n);
-        for (var i = 0; i < n; i++) proj[i] = project(pts[i][0], pts[i][1]);
+        for (var i = 0; i < n; i++) {
+            var o = i * 5;
+            proj[i] = projectXYZ(data[o], data[o + 1], data[o + 2]);
+        }
         var segs = [], cur = [];
         for (var j = 0; j < n; j++) {
             var p = proj[j], pn = proj[(j + 1) % n];
+            var o1 = j * 5, o2 = ((j + 1) % n) * 5;
             if (p.z > 0 && keepPt(cur, p)) cur.push(p);
-            if (p.z > 0 && pn.z <= 0) { var ep = edgePoint(p, pn); if (ep) cur.push(ep); if (cur.length > 1) segs.push(cur); cur = []; }
-            else if (p.z <= 0 && pn.z > 0) { var ep2 = edgePoint(p, pn); cur = ep2 ? [ep2] : []; }
+            if (p.z > 0 && pn.z <= 0) { var ep = edgePoint(p, pn, data[o1 + 3], data[o1 + 4], data[o2 + 3], data[o2 + 4]); if (ep) cur.push(ep); if (cur.length > 1) segs.push(cur); cur = []; }
+            else if (p.z <= 0 && pn.z > 0) { var ep2 = edgePoint(p, pn, data[o1 + 3], data[o1 + 4], data[o2 + 3], data[o2 + 4]); cur = ep2 ? [ep2] : []; }
         }
         if (cur.length > 0 && segs.length > 0) segs[0] = cur.concat(segs[0]);
         else if (cur.length > 1) segs.push(cur);
         return segs;
     }
 
-    function traceRing(pts) {
-        var segs = collectVisibleSegs(pts);
-        for (var si = 0; si < segs.length; si++) {
-            var seg = segs[si];
-            ctx.beginPath();
-            ctx.moveTo(seg[0].x, seg[0].y);
-            for (var k = 1; k < seg.length; k++) ctx.lineTo(seg[k].x, seg[k].y);
-            ctx.stroke();
-        }
-    }
-
-    function fillCountry(polys, evenodd) {
-        
-        ctx.beginPath();
-        for (var pi = 0; pi < polys.length; pi++) {
-            var rings = polys[pi].rings;
+    // Project every ring once, build one Path2D for fill and one for
+    // stroke, then paint all fills and all strokes (same order/styles as
+    // the previous fill-then-stroke passes, half the projection work).
+    function drawCountries(list, fillStyle, strokeStyle, lineW) {
+        var fills = [], strokes = [];
+        for (var c = 0; c < list.length; c++) {
+            var rings = list[c].rings;
+            var fillPath = null, strokePath = null;
             for (var ri = 0; ri < rings.length; ri++) {
                 var segs = collectVisibleSegs(rings[ri]);
                 for (var si = 0; si < segs.length; si++) {
                     var seg = segs[si];
-                    ctx.moveTo(seg[0].x, seg[0].y);
-                    for (var k = 1; k < seg.length; k++) ctx.lineTo(seg[k].x, seg[k].y);
-                    ctx.closePath();
+                    if (!fillPath) { fillPath = new Path2D(); strokePath = new Path2D(); }
+                    fillPath.moveTo(seg[0].x, seg[0].y);
+                    strokePath.moveTo(seg[0].x, seg[0].y);
+                    for (var k = 1; k < seg.length; k++) {
+                        fillPath.lineTo(seg[k].x, seg[k].y);
+                        strokePath.lineTo(seg[k].x, seg[k].y);
+                    }
+                    fillPath.closePath();
                 }
             }
+            if (fillPath) { fills.push(fillPath); strokes.push(strokePath); }
         }
-        ctx.fill(evenodd ? 'evenodd' : 'nonzero');
-    }
-
-    function drawRealEarth() {
-        
-        ctx.fillStyle = 'rgba(46,160,92,0.32)';
-        for (var c = 0; c < landCountries.length; c++) fillCountry([landCountries[c]], false);
-        
-        ctx.strokeStyle = 'rgba(21,120,66,0.45)';
-        ctx.lineWidth = 0.8;
+        ctx.fillStyle = fillStyle;
+        for (var f = 0; f < fills.length; f++) ctx.fill(fills[f]);
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineW;
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (var d = 0; d < landCountries.length; d++) {
-            var polys = [landCountries[d]];
-            for (var pi = 0; pi < polys.length; pi++) {
-                for (var ri = 0; ri < polys[pi].rings.length; ri++) traceRing(polys[pi].rings[ri]);
-            }
-        }
-    }
-
-    function drawLegacyEarth() {
-        var legacy = [];
-        for (var ci = 0; ci < continents.length; ci++) {
-            var rings = continents[ci].map(function (pt) { return [pt[0], pt[1]]; });
-            legacy.push({ rings: [rings] });
-        }
-        ctx.fillStyle = 'rgba(46,160,92,0.28)';
-        for (var f = 0; f < legacy.length; f++) fillCountry([legacy[f]], false);
-        ctx.strokeStyle = 'rgba(21,120,66,0.42)';
-        ctx.lineWidth = 0.9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (var s = 0; s < legacy.length; s++) {
-            for (var ri = 0; ri < legacy[s].rings.length; ri++) traceRing(legacy[s].rings[ri]);
-        }
+        for (var s = 0; s < strokes.length; s++) ctx.stroke(strokes[s]);
     }
 
     function drawContinents() {
-        if (landCountries) drawRealEarth();
-        else drawLegacyEarth();
+        if (landCountries) drawCountries(landCountries, 'rgba(46,160,92,0.32)', 'rgba(21,120,66,0.45)', 0.8);
+        else drawCountries(legacyCountries, 'rgba(46,160,92,0.28)', 'rgba(21,120,66,0.42)', 0.9);
     }
 
     function drawCities() {
-        for (var i = 0; i < cities.length; i++) {
-            var p = project(cities[i][0], cities[i][1]); if (p.z < 0.12) continue;
+        for (var i = 0; i < citiesXYZ.length; i++) {
+            var p = projectXYZ(citiesXYZ[i][2], citiesXYZ[i][3], citiesXYZ[i][4]); if (p.z < 0.12) continue;
             var glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 6);
             glow.addColorStop(0, 'rgba(35,154,77,' + (0.18 * p.z).toFixed(3) + ')'); glow.addColorStop(1, 'rgba(35,154,77,0)');
             ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.fillStyle = glow; ctx.fill();
@@ -330,7 +438,7 @@
     function onPointerUp() {
         if (!isDragging) return; isDragging = false;
         canvas.style.cursor = 'grab';
-        resumeTimer = setTimeout(function () { autoRotate = true; }, RESUME_MS);
+        if (!reducedMotion) resumeTimer = setTimeout(function () { autoRotate = true; }, RESUME_MS);
     }
 
     function preventCtx(e) { e.preventDefault(); }
@@ -370,7 +478,7 @@
         if (isMobile) {
             canvas.style.touchAction = 'auto';
             canvas.style.cursor = 'default';
-            autoRotate = true;
+            if (!reducedMotion) autoRotate = true;
             detachTouch();
         } else {
             canvas.style.touchAction = 'none';
@@ -392,25 +500,69 @@
     var rafId = null;
     var onScreen = true;
 
+    // Parent size is measured in draw() (clean-layout reads are cheap);
+    // canvas style is only written when the size actually changes.
+    var lastPw = 0, lastPh = 0, lastSig = null;
+
+    // All gradients depend only on canvas size, never on angle: build once
+    // per size instead of ~9 createRadialGradient calls per frame.
+    var gradCache = null, gradKey = '';
+    function getGradients(w, h) {
+        var key = w + 'x' + h + '@' + dpr;
+        if (gradCache && gradKey === key) return gradCache;
+        var gcx = w / 2, gcy = h / 2, gr = Math.min(gcx, gcy) * 0.97;
+        var g = {};
+        g.shadow = ctx.createRadialGradient(gcx + 2, gcy + 4, gr * 0.7, gcx + 2, gcy + 4, gr * 1.25);
+        g.shadow.addColorStop(0, 'rgba(35,154,77,0.035)'); g.shadow.addColorStop(1, 'rgba(35,154,77,0)');
+        g.atmo = [];
+        for (var gi = 3; gi >= 1; gi--) {
+            var aG = ctx.createRadialGradient(gcx, gcy, gr - 2, gcx, gcy, gr + gi * 10);
+            aG.addColorStop(0, 'rgba(35,154,77,0)'); aG.addColorStop(0.4, 'rgba(35,154,77,' + (0.025 * gi).toFixed(3) + ')'); aG.addColorStop(1, 'rgba(35,154,77,0)');
+            g.atmo.push(aG);
+        }
+        g.ocean = ctx.createRadialGradient(gcx - gr * 0.35, gcy - gr * 0.35, gr * 0.05, gcx, gcy, gr);
+        g.ocean.addColorStop(0, '#eef7f3');
+        g.ocean.addColorStop(0.55, '#e2f1ec');
+        g.ocean.addColorStop(1, '#cfe6df');
+        g.limb = ctx.createRadialGradient(gcx, gcy, gr * 0.72, gcx, gcy, gr);
+        g.limb.addColorStop(0, 'rgba(120,170,155,0)');
+        g.limb.addColorStop(1, 'rgba(90,145,130,0.16)');
+        g.spec = ctx.createRadialGradient(gcx - gr * 0.42, gcy - gr * 0.45, 0, gcx - gr * 0.42, gcy - gr * 0.45, gr * 0.75);
+        g.spec.addColorStop(0, 'rgba(255,255,255,0.35)');
+        g.spec.addColorStop(0.25, 'rgba(255,255,255,0.12)');
+        g.spec.addColorStop(1, 'rgba(255,255,255,0)');
+        g.shade = ctx.createRadialGradient(gcx - gr * 0.35, gcy - gr * 0.35, gr * 0.05, gcx + gr * 0.1, gcy + gr * 0.1, gr * 1.1);
+        g.shade.addColorStop(0, 'rgba(255,255,255,0.06)');
+        g.shade.addColorStop(0.35, 'rgba(255,255,255,0.01)');
+        g.shade.addColorStop(0.7, 'rgba(30,60,50,0.03)');
+        g.shade.addColorStop(1, 'rgba(20,50,40,0.12)');
+        g.edge = ctx.createRadialGradient(gcx, gcy, gr * 0.55, gcx, gcy, gr);
+        g.edge.addColorStop(0, 'rgba(244,249,245,0)'); g.edge.addColorStop(1, 'rgba(244,249,245,0.4)');
+        gradCache = g; gradKey = key;
+        return g;
+    }
+
     function draw() {
         rafId = null;
-        
 
         if (!onScreen || document.hidden) return;
 
-        var w = canvas.offsetWidth, h = canvas.offsetHeight;
-
-        
-        if (canvas.parentElement) {
-            var pw = canvas.parentElement.clientWidth, ph = canvas.parentElement.clientHeight;
-            if (pw > 0 && ph > 0) {
-                canvas.style.width = pw + 'px';
-                canvas.style.height = ph + 'px';
-                w = pw; h = ph;
-            }
+        if (globePendingUpdate) {
+            globePendingUpdate = false;
+            if (globeBoxUpdate) globeBoxUpdate();
         }
+
+        var w, h;
+        if (canvas.parentElement) { w = canvas.parentElement.clientWidth; h = canvas.parentElement.clientHeight; }
+        if (!w || !h) { w = canvas.offsetWidth; h = canvas.offsetHeight; }
         if (w < 10) w = 300;
         if (h < 10) h = 300;
+
+        if (w !== lastPw || h !== lastPh) {
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            lastPw = w; lastPh = h;
+        }
 
         var needW = Math.round(w * dpr), needH = Math.round(h * dpr);
         if (canvas.width !== needW || canvas.height !== needH) { canvas.width = needW; canvas.height = needH; }
@@ -422,65 +574,45 @@
         }
         if (autoRotate) angle += AUTO_SPEED;
 
+        // Static globe (reduced motion / drag settled): nothing changed
+        // since the last painted frame, skip repainting it.
+        var sig = angle + '|' + tilt + '|' + w + '|' + h + '|' + dpr + '|' + dataVersion;
+        if (sig === lastSig) { rafId = requestAnimationFrame(draw); return; }
+        lastSig = sig;
+
+        var aR = angle * Math.PI / 180, tR = tilt * Math.PI / 180;
+        fCA = Math.cos(aR); fSA = Math.sin(aR); fCT = Math.cos(tR); fST = Math.sin(tR);
+
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         cx = w / 2; cy = h / 2; r = Math.min(cx, cy) * 0.97;
 
-        
-        var sGrd = ctx.createRadialGradient(cx + 2, cy + 4, r * 0.7, cx + 2, cy + 4, r * 1.25);
-        sGrd.addColorStop(0, 'rgba(35,154,77,0.035)'); sGrd.addColorStop(1, 'rgba(35,154,77,0)');
-        ctx.beginPath(); ctx.arc(cx + 2, cy + 4, r * 1.25, 0, Math.PI * 2); ctx.fillStyle = sGrd; ctx.fill();
+        var G = getGradients(w, h);
 
-        
-        for (var gi = 3; gi >= 1; gi--) {
-            var gR = r + gi * 10;
-            var aG = ctx.createRadialGradient(cx, cy, r - 2, cx, cy, gR);
-            aG.addColorStop(0, 'rgba(35,154,77,0)'); aG.addColorStop(0.4, 'rgba(35,154,77,' + (0.025 * gi).toFixed(3) + ')'); aG.addColorStop(1, 'rgba(35,154,77,0)');
-            ctx.beginPath(); ctx.arc(cx, cy, gR, 0, Math.PI * 2); ctx.fillStyle = aG; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 2, cy + 4, r * 1.25, 0, Math.PI * 2); ctx.fillStyle = G.shadow; ctx.fill();
+
+        for (var gi = 0; gi < 3; gi++) {
+            var gR = r + (3 - gi) * 10;
+            ctx.beginPath(); ctx.arc(cx, cy, gR, 0, Math.PI * 2); ctx.fillStyle = G.atmo[gi]; ctx.fill();
         }
 
-        
         ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
 
-        
-        var oG = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.05, cx, cy, r);
-        oG.addColorStop(0, '#eef7f3');
-        oG.addColorStop(0.55, '#e2f1ec');
-        oG.addColorStop(1, '#cfe6df');
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = oG; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = G.ocean; ctx.fill();
 
-        
-        var lG = ctx.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
-        lG.addColorStop(0, 'rgba(120,170,155,0)');
-        lG.addColorStop(1, 'rgba(90,145,130,0.16)');
-        ctx.fillStyle = lG; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = G.limb; ctx.fillRect(0, 0, w, h);
 
         drawGrid(); drawEquator(); drawArcs(); drawContinents(); drawCities();
         ctx.restore();
 
-        
-        var spG = ctx.createRadialGradient(cx - r * 0.42, cy - r * 0.45, 0, cx - r * 0.42, cy - r * 0.45, r * 0.75);
-        spG.addColorStop(0, 'rgba(255,255,255,0.35)');
-        spG.addColorStop(0.25, 'rgba(255,255,255,0.12)');
-        spG.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = spG; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = G.spec; ctx.fill();
 
-        
-        var shG = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.05, cx + r * 0.1, cy + r * 0.1, r * 1.1);
-        shG.addColorStop(0, 'rgba(255,255,255,0.06)');
-        shG.addColorStop(0.35, 'rgba(255,255,255,0.01)');
-        shG.addColorStop(0.7, 'rgba(30,60,50,0.03)');
-        shG.addColorStop(1, 'rgba(20,50,40,0.12)');
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = shG; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = G.shade; ctx.fill();
 
-        
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(35,154,77,0.2)'; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.beginPath(); ctx.arc(cx, cy, r - 0.8, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 0.5; ctx.stroke();
 
-        
-        var eG = ctx.createRadialGradient(cx, cy, r * 0.55, cx, cy, r);
-        eG.addColorStop(0, 'rgba(244,249,245,0)'); eG.addColorStop(1, 'rgba(244,249,245,0.4)');
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = eG; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = G.edge; ctx.fill();
 
         rafId = requestAnimationFrame(draw);
     }
@@ -561,8 +693,12 @@
         }
     }
 
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update, { passive: true });
+    // Scroll/resize only flag the update; draw() runs it before measuring
+    // the canvas (once per frame max, no layout thrash per scroll event).
+    globeBoxUpdate = update;
+    function onScroll() { globePendingUpdate = true; }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
     update();
 })();
 

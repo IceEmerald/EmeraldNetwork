@@ -1,4 +1,4 @@
-const CACHE_NAME = "emeraldnetwork.emeraldcore.serviceWorker.v4.26.19.11";
+const CACHE_NAME = "emeraldcore.emeraldnetwork.serviceWorker.v4.26.19.11";
 const OFFLINE_URL = "./offline.html";
 
 const ASSETS_TO_CACHE = [
