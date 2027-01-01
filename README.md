@@ -54,7 +54,6 @@ Your work is saved locally first. When you are signed in and online, supported d
 | [`aichat.html`](aichat.html) | EmeraldBot AI Chat (text chat, attachments, search, images, and live voice) |
 | [`status.html`](status.html) | System status (uptime, incidents, and maintenance) |
 | [`discordemeraldbot.html`](discordemeraldbot.html) | Discord bot overview |
-| [`discordemeraldbotcmds.html`](discordemeraldbotcmds.html) | Discord bot command reference |
 | [`emeraldessentialsplugin.html`](emeraldessentialsplugin.html) | EmeraldEssentials Minecraft plugin page |
 | [`privacy.html`](privacy.html) | Privacy Policy |
 | [`terms.html`](terms.html) | Terms of Use |

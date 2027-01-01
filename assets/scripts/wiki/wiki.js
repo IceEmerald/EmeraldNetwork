@@ -698,6 +698,23 @@
 
     var filterState = {};
 
+    var DISCORD_CATS = ['utility', 'info', 'moderation', 'fun', 'music'];
+    var pendingDiscordCategory = null;
+
+    function hashCategory() {
+        var h = window.location.hash.slice(1).toLowerCase();
+        return DISCORD_CATS.indexOf(h) !== -1 ? h : null;
+    }
+
+    function applyDiscordCategory(cat) {
+        if (!cat || !view || view.product !== 'discordemeraldbot') return;
+        filterState['discord-cmds'] = cat;
+        applyFilter('discord-cmds');
+        try {
+            history.replaceState({ wiki: true }, '', window.location.pathname + '?section=' + encodeURIComponent(currentAddress()) + '#' + cat);
+        } catch (e) {}
+    }
+
     function applyFilter(name) {
         var bar = root.querySelector('.wiki-filters[data-filter-for="' + name + '"]');
         if (!bar) return;
@@ -742,6 +759,12 @@
             if (!bar) return;
             filterState[bar.getAttribute('data-filter-for')] = btn.getAttribute('data-value');
             applyFilter(bar.getAttribute('data-filter-for'));
+            if (bar.getAttribute('data-filter-for') === 'discord-cmds') {
+                var v = btn.getAttribute('data-value');
+                try {
+                    history.replaceState({ wiki: true }, '', window.location.pathname + '?section=' + encodeURIComponent(currentAddress()) + (v && v !== 'all' ? '#' + v : ''));
+                } catch (e) {}
+            }
         });
     }
 
@@ -1217,7 +1240,13 @@
         var section = params.get('section');
 
         if (section != null) {
-            return { resolved: resolve(section), raw: section };
+            var resolvedSection = resolve(section);
+            return { resolved: resolvedSection, raw: section, category: resolvedSection && resolvedSection.product === 'discordemeraldbot' ? hashCategory() : null };
+        }
+
+        var hashCat = hashCategory();
+        if (hashCat) {
+            return { resolved: resolve('discordemeraldbot'), raw: 'discordemeraldbot', category: hashCat };
         }
 
         var hash = window.location.hash.slice(1);
@@ -1240,6 +1269,7 @@
 
         var fromLocation = routeFromLocation();
         var target = fromLocation.resolved;
+        if (fromLocation.category) pendingDiscordCategory = fromLocation.category;
 
         if (!target) {
             showNotFound(fromLocation.raw);
@@ -1269,6 +1299,8 @@
             }
             view = next.resolved;
             render();
+            var popCat = next.category || hashCategory();
+            if (popCat) applyDiscordCategory(popCat);
             var first = pagesFor(view)[0];
             if (first) window.scrollTo({ top: Math.max(0, first.getBoundingClientRect().top + window.pageYOffset - 74), behavior: 'smooth' });
         });
@@ -1309,6 +1341,15 @@
 
     initCopy();
     initFilters();
+    if (pendingDiscordCategory) applyDiscordCategory(pendingDiscordCategory);
+    window.addEventListener('hashchange', function () {
+        var cat = hashCategory();
+        if (!cat) return;
+        if (view && view.product === 'discordemeraldbot') { applyDiscordCategory(cat); return; }
+        pendingDiscordCategory = cat;
+        go({ product: 'discordemeraldbot', pageId: null }, { instant: true });
+        applyDiscordCategory(cat);
+    });
     initSearch();
     initHeadingSpy();
     initScrollSpy();

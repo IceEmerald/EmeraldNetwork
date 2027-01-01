@@ -1,140 +1,15 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
-    <meta name="referrer" content="origin-when-cross-origin">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EmeraldNetwork | Discord Bot Commands</title>
-    <meta name="description" content="EmeraldBot Commands. Explore the full list of commands to see how EmeraldBot can help you manage and engage your community effectively.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/styles/styles.css?v=2">
-<link rel="stylesheet" href="/assets/styles/discordemeraldbotcmds.css?v=2">
-    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
-    <link rel="icon" href="/assets/images/ui/favicon.ico" sizes="any">
-<link rel="canonical" href="https://emeraldnetwork.groups.id/discordemeraldbotcmds">
-    <meta property="og:type" content="website">
-    <meta property="og:title" content="EmeraldNetwork | Discord Bot Commands">
-    <meta property="og:description" content="EmeraldBot Commands. Explore the full list of commands to see how EmeraldBot can help you manage and engage your community effectively.">
-    <meta property="og:url" content="https://emeraldnetwork.groups.id/discordemeraldbotcmds">
-    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/discordemeraldbot/utility.webp">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="EmeraldNetwork | Discord Bot Commands">
-    <meta name="twitter:description" content="EmeraldBot Commands. Explore the full list of commands to see how EmeraldBot can help you manage and engage your community effectively.">
-    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/discordemeraldbot/utility.webp">
-    <meta name="theme-color" content="#239a4d">
-    </head>
-<body class="i1">
-    <header class="navbar sticky-top i14">
-        <div class="navcontainer nav-container">
-            <a href="/" class="logo">
-                <img href="/" src="/assets/images/ui/favicon.webp" width="30" height="30" class="icon-primary" fetchpriority="high" alt="">
-                <span href="/" class="logo-text i2">EmeraldNetwork</span>
-            </a>
-            <nav class="nav-links">
-                <a class="i2" href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot">Invite</a>
-                <a class="i2" href="discordemeraldbot">Get Started</a>
-            </nav>
-        </div>
-    </header>
-
-    <div id="custom-context-menu" class="rightclick-menu">
-        <div class="context-section">
-            <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="i3"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
-            <a onclick="copyTextContent()">Copy Text</a>
-            <a onclick="copyPageLink()">Copy Page Link</a>
-            <a onclick="showElementInfo()">Show Element Info</a>
-        </div>
-    </div>
-    <div id="custom-toast" class="custom-toast"></div>
-
-    <main>
-        <div class="i4"></div>
-        <section class="container command-docs animate-on-scroll">
-          <h1 class="i5">EmeraldBot Commands</h1>
-            <div class="cmd-tabs">
-                <button class="cmd-tab active" onclick="showCategory('utility')">Utility</button>
-                <button class="cmd-tab" onclick="showCategory('info')">Info</button>
-                <button class="cmd-tab" onclick="showCategory('moderation')">Moderation</button>
-                <button class="cmd-tab" onclick="showCategory('fun')">Fun</button>
-                <button class="cmd-tab" onclick="showCategory('music')">Music</button>
-            </div>
-            <div class="cmd-search-wrapper">
-                <span class="cmd-search-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                </span>
-                <input type="text" id="cmdSearch" class="cmd-search-input" placeholder="Search Commands..." oninput="filterCards(this.value)" />
-            </div>
-            <div id="cmdCardGrid" class="cmd-card-grid"></div>
-        </section>
-        <div class="i4"></div>
-
-        <section class="section i6">
-            <div class="container">
-                <div class="animate-on-scroll section-header i15">
-                    <h3 class="animate-on-scroll i16">
-                        Level up your Discord server with EmeraldBot
-                    </h3>
-                    <div class="i9"></div>
-                    <div class="i10">
-                        <div class="animate-on-scroll hero-buttons i17">
-                            <a href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot" class="button i12">
-                                Invite
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <line x1="5" y1="12" x2="19" y2="12"/>
-                                    <polyline points="12 5 19 12 12 19"/>
-                                </svg>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-                <div class="animate-on-scroll">
-                    <div class="i13"></div>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <footer class="footer footer--dark">
-        <div class="container footer-container">
-            <div class="footer-brand">
-                <img src="/assets/images/ui/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo" width="490" height="490" loading="lazy" decoding="async">
-                <div>
-                    <p class="footer-brand-name">EmeraldNetwork</p>
-                    <p class="footer-brand-tagline">Shaping the future of connection, intelligence, and digital possibility.</p>
-                </div>
-            </div>
-            <div class="footer-social-links">
-                <a href="https://youtube.com/iceemerald" target="_blank" rel="noopener noreferrer" class="social-icon-button-footer" aria-label="YouTube">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-2C18.88 4 12 4 12 4s-6.88 0-8.59.42a2.78 2.78 0 0 0-1.95 2A29.94 29.94 0 0 0 1 12a29.94 29.94 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 2C5.12 20 12 20 12 20s6.88 0 8.59-.42a2.78 2.78 0 0 0 1.95-2A29.94 29.94 0 0 0 23 12a29.94 29.94 0 0 0-.46-5.58z"></path><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"></polygon></svg>
-                </a>
-                <a href="https://instagram.com/iceemerald23" target="_blank" rel="noopener noreferrer" class="social-icon-button-footer" aria-label="Instagram">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.5" y2="6.5"/></svg>
-                </a>
-                <a href="mailto:hello@emeraldnetwork.groups.id" class="social-icon-button-footer" aria-label="Email">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-                </a>
-            </div>
-        </div>
-        <div class="footer-splitter"></div>
-        <div class="footer-bottom">
-            <p>&copy; <span id="current-year"></span> EmeraldNetwork · IceEmerald</p>
-            <div class="footer-links">
-                <a href="terms">Terms of Use</a>
-                <a href="privacy">Privacy Policy</a>
-                <a href="status">System status</a>
-            </div>
-        </div>
-    </footer>
-
-    <script src="/assets/scripts/shared/animationvisible.js"></script>
-    <script src="/assets/scripts/shared/scrollice.js"></script>
-    <script src="/assets/scripts/shared/dropdown.js"></script>
-    <script src="/assets/scripts/shared/rightclick.js"></script>
-    <script src="/assets/scripts/discordemeraldbotcmds/discordemeraldbotcmds.js"></script>
-    <script src="/assets/scripts/shared/footer-year.js"></script>
-    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmeraldBot Commands — EmeraldNetwork Wiki</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/wiki?section=discordemeraldbot">
+<meta http-equiv="refresh" content="0;url=/wiki?section=discordemeraldbot">
+<script>location.replace('/wiki?section=discordemeraldbot' + location.hash);</script>
+</head>
+<body>
+<p>Redirecting to the <a href="/wiki?section=discordemeraldbot">EmeraldBot commands in the wiki</a>…</p>
 </body>
 </html>
