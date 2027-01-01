@@ -7710,8 +7710,19 @@ function startAutosaveSnapshots() {
     return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
   }
 
+  function normalizeModalId(raw) {
+    if (typeof raw !== "string") return null;
+    var trimmed = raw.trim();
+    if (!trimmed) return null;
+    var id = trimmed.charAt(0) === "#" ? trimmed.slice(1) : trimmed;
+    if (!/^[A-Za-z0-9_\-:.]+$/.test(id)) return null;
+    return id;
+  }
+
   function openModal(id) {
-    var m = $(id);
+    var safeId = normalizeModalId(id);
+    if (!safeId) return;
+    var m = document.getElementById(safeId);
     if (m) {
 
       clearTimeout(m._closeTimer);
@@ -7724,7 +7735,9 @@ function startAutosaveSnapshots() {
   }
 
   function closeModal(id) {
-    var m = $(id);
+    var safeId = normalizeModalId(id);
+    if (!safeId) return;
+    var m = document.getElementById(safeId);
     if (!m) return;
     m.setAttribute("aria-hidden", "true");
     if (!m.classList.contains("open")) return;
