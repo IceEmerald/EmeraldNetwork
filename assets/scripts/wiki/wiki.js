@@ -1,5 +1,3 @@
-
-
 (function () {
     'use strict';
 
@@ -28,21 +26,6 @@
         if (className) n.className = className;
         if (text != null) n.textContent = text;
         return n;
-    }
-
-    function readStore(key, fallback) {
-        try {
-            var raw = localStorage.getItem(key);
-            return raw ? JSON.parse(raw) : fallback;
-        } catch (e) {
-            return fallback;
-        }
-    }
-
-    function writeStore(key, value) {
-        try {
-            localStorage.setItem(key, JSON.stringify(value));
-        } catch (e) {  }
     }
 
     function normalize(s) { return (s || '').toLowerCase(); }

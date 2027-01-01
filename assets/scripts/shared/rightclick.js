@@ -31,7 +31,6 @@ window.addEventListener("contextmenu", function (e) {
   const sel = window.getSelection();
   selectedText = sel ? sel.toString().trim() : "";
 
-  // If text is selected, allow the native context menu instead of showing the custom one
   if (selectedText) {
     clickedElement = e.target;
     hideContextMenu();

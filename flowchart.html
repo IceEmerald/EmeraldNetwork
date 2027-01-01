@@ -6,29 +6,8 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.google.com https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: https: wss: http://localhost:8787 http://127.0.0.1:8787; font-src 'self' data: https://*.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
     <meta name="referrer" content="origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script>
-      (function () {
-        try {
-          var ua = navigator.userAgent || navigator.vendor || '';
-          var mobile = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua) ||
-            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
-            (window.innerWidth <= 768);
-          if (mobile) {
-            document.documentElement.classList.add('fc-mobile');
-            window.__FC_MOBILE__ = true;
-          }
-        } catch (e) {}
-      })();
-    </script>
-    <style>
-      #mobile-block { display: none; }
-      .fc-mobile #mobile-block { display: flex !important; }
-      .fc-mobile .flowchart-app { display: none !important; }
-      @media (max-width: 768px) {
-        #mobile-block { display: flex !important; }
-        .flowchart-app { display: none !important; }
-      }
-    </style>
+    <script src="assets/scripts/shared/dom.js"></script>
+    <script src="assets/scripts/flowchart/mobile-detect.js"></script>
     <title>EmeraldStudio | Flowchart</title>
     <meta name="description"
         content="EmeraldStudio Flowchart — a visual flowchart programming environment. Build, run, and debug algorithms visually.">
@@ -37,22 +16,33 @@
     <link
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="assets/styles/flowchart.css?v=6">
-    <link rel="stylesheet" href="assets/styles/app-skeleton.css">
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
-    <link rel="icon" type="image/webp" href="/assets/images/favicon.webp">
-    <link rel="apple-touch-icon" href="/assets/images/favicon.webp">
-</head>
+<link rel="stylesheet" href="assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="assets/styles/flowchart.css?v=7">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.ico">
+    <link rel="icon" type="image/webp" href="/assets/images/ui/favicon.webp">
+    <link rel="apple-touch-icon" href="/assets/images/ui/favicon.webp">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/flowchart.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldStudio | Flowchart">
+    <meta property="og:description" content="EmeraldStudio Flowchart — a visual flowchart programming environment. Build, run, and debug algorithms visually.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/flowchart.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/flowchart.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldStudio | Flowchart">
+    <meta name="twitter:description" content="EmeraldStudio Flowchart — a visual flowchart programming environment. Build, run, and debug algorithms visually.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/flowchart.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 
 <body>
-    <div id="mobile-block" style="position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:var(--fc-bg,#F2F2F4);color:var(--fc-text,#2c3e50);font-family:var(--fc-sans,'DM Sans',system-ui,sans-serif);text-align:center;padding:24px;">
-        <div style="display:inline-flex;align-items:center;gap:11px;padding:8px 20px 8px 14px;background:var(--fc-surface,rgba(255,255,255,.96));border:1px solid var(--fc-border,rgba(0,0,0,.08));border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);height:55px;box-sizing:border-box;">
-            <img src="/assets/images/favicon.webp" alt="EmeraldStudio" style="width:32px;height:32px;border-radius:7px;object-fit:cover;display:block;flex-shrink:0;">
-            <span style="font-size:15px;font-weight:700;color:var(--fc-text,#2c3e50);letter-spacing:-.01em;white-space:nowrap;line-height:1;">EmeraldStudio Flowchart</span>
+    <div id="mobile-block" class="i1">
+        <div class="i2">
+            <img src="/assets/images/ui/favicon.webp" alt="EmeraldStudio" class="i3" width="490" height="490" fetchpriority="high">
+            <span class="i4">EmeraldStudio Flowchart</span>
         </div>
-        <div style="background:var(--fc-surface-strong,rgba(255,255,255,.98));border:1px solid var(--fc-border,rgba(0,0,0,.08));border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04),0 0 0 1px rgba(255,255,255,.5) inset;padding:28px 24px;max-width:360px;width:100%;box-sizing:border-box;animation:fc-brand-enter .4s var(--fc-ease,cubic-bezier(.16,1,.3,1)) both;">
-            <div style="font-size:20px;font-weight:700;color:var(--fc-text-strong,#1a1a1a);letter-spacing:-.01em;">Desktop required</div>
-            <div style="font-size:14px;color:var(--fc-text-muted,rgba(44,62,80,.5));margin-top:8px;line-height:1.5;">EmeraldStudio Flowchart is built for desktop use. Please reopen this page on a PC or laptop.</div>
+        <div class="i5">
+            <div class="i6">Desktop required</div>
+            <div class="i7">EmeraldStudio Flowchart is built for desktop use. Please reopen this page on a PC or laptop.</div>
         </div>
     </div>
     <div class="flowchart-app">
@@ -104,7 +94,7 @@
         </main>
 
         <div class="fc-brand-pill">
-            <img src="/assets/images/favicon.webp" alt="EmeraldStudio" class="fc-brand-icon">
+            <img src="/assets/images/ui/favicon.webp" alt="EmeraldStudio" class="fc-brand-icon" width="490" height="490" loading="lazy" decoding="async">
             <span class="fc-brand-text">EmeraldStudio Flowchart</span>
         </div>
 
@@ -290,12 +280,12 @@
     <div id="context-menu" class="fc-context-menu"></div>
     <div id="toast" class="fc-toast"></div>
 
-    <script src="assets/scripts/idb-storage.js?v=9"></script>
-    <script src="assets/scripts/auth-client.js?v=30"></script>
-    <script src="assets/scripts/auth-guard.js"></script>
-    <script src="assets/scripts/flowchart.js?v=9"></script>
-    <script src="assets/scripts/rightclick.js"></script>
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
+    <script src="assets/scripts/shared/idb-storage.js?v=9"></script>
+    <script src="assets/scripts/shared/auth-client.js?v=30"></script>
+    <script src="assets/scripts/shared/auth-guard.js"></script>
+    <script src="assets/scripts/flowchart/flowchart.js?v=9"></script>
+    <script src="assets/scripts/shared/rightclick.js"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
 </body>
 
 </html>

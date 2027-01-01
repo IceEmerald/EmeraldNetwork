@@ -26,9 +26,7 @@ async function decompressFromUrl(token) {
 class NotesApp {
     constructor() {
         this.notes = [];
-        // Notes currently in Drive Trash: excluded from this.notes (lists/
-        // cards) but still written by saveNotesToStorage() so their index
-        // record and per-note content key survive for Drive restore.
+
         this._trashedNotes = [];
         this.currentNoteId = null;
         this.saveTimeout = null;
@@ -130,14 +128,11 @@ class NotesApp {
             this._notesLoaded = true;
         } catch (error) {
             this._notesLoaded = false;
-            console.error('Error loading notes from storage:', error);
+
             this.notes = [];
         }
     }
-    // Drive trash state for one Suite app type, as a map of bare id -> true.
-    // Legacy shared trash map is the base; per-file Drive flags
-    // (`emerald.drive.flags.<prefix><id>`) are authoritative (a restore
-    // writes trashed:false there, hiding stale map entries).
+
     async _loadDriveTrashIds(prefix) {
         const out = Object.create(null);
         const s = window.EmeraldIDBStorage;
@@ -167,10 +162,7 @@ class NotesApp {
         }
         return out;
     }
-    // Move a Suite item to Drive Trash (legacy map + per-file flag). The
-    // item's own record/content stay untouched for Drive preview/restore.
-    // Returns false when sync storage is unavailable (caller falls back to
-    // the old permanent delete).
+
     async _moveToDriveTrash(prefix, id) {
         const s = window.EmeraldIDBStorage;
         if (!s || !s.setJSON || !id) return false;
@@ -210,10 +202,7 @@ class NotesApp {
         (this.notes || []).forEach(note => {
             if (!note || !note.id || note._isCollabNote) return;
             this._savedNoteIds.add(note.id);
-            // Only record a saved snapshot when the per-note key actually
-            // exists in storage. Legacy inline notes have no per-item key
-            // yet; recording them as saved would make the migration save
-            // skip writing the per-item key and lose the contents.
+
             let stored = null;
             try {
                 const storage = window.EmeraldIDBStorage;
@@ -228,15 +217,12 @@ class NotesApp {
     saveNotesToStorage() {
         const _storageCheck = window.EmeraldIDBStorage;
         if (_storageCheck && !this._notesLoaded) {
-            console.warn('[Notes] saveNotesToStorage skipped: notes not loaded yet, refusing to overwrite stored index.');
+
             return;
         }
         try {
             const toSave = this.notes.filter(n => !n._isCollabNote);
-            // Trashed notes are not in this.notes, but their index record
-            // and content key must survive every save (Drive Trash/restore
-            // reads them). Writing them here also keeps them in `seen`, so
-            // the missing-id sweep below never deletes their content key.
+
             const trashedToSave = (this._trashedNotes || []).filter(n => !n._isCollabNote);
             const allToSave = toSave.concat(trashedToSave);
             const storage = window.EmeraldIDBStorage;
@@ -261,8 +247,7 @@ class NotesApp {
                     let raw = null;
                     try { raw = JSON.stringify(note); } catch (_) {}
                     if (typeof note.content !== 'string') {
-                        // Index-only stub (lazy content not downloaded yet):
-                        // never overwrite the stored note contents.
+
                     } else if (raw !== null) {
                         if (this._savedNoteRaw.get(note.id) !== raw) {
                             if (typeof storage.setRawSync === 'function') storage.setRawSync('emeraldcore.storage.suite.notes.' + note.id, raw);
@@ -286,7 +271,7 @@ class NotesApp {
             }
             this.showSaveIndicator('saved');
         } catch (error) {
-            console.error('Error saving notes to storage:', error);
+
             this.showSaveIndicator('error');
         }
     }
@@ -312,9 +297,7 @@ class NotesApp {
             if (key === 'emeraldcore.storage.suite.notes' || (typeof key === 'string' && key.startsWith('emeraldcore.storage.suite.notes.'))) {
                 this.handleExternalNotesChange();
             } else if (key === 'emerald.drive.trash' || (typeof key === 'string' && key.startsWith('emerald.drive.flags.notes:'))) {
-                // Trashed/restored from Drive (maybe another tab): reload
-                // so the note leaves/returns to the lists. An actively
-                // edited note is preserved as a draft by the handler.
+
                 this.handleExternalNotesChange();
             }
         });
@@ -342,9 +325,7 @@ class NotesApp {
                 } else {
                     this.notes.unshift(activeDraft);
                 }
-                // The draft is back in the active list for this session;
-                // don't also keep the stored copy in the trash stash
-                // (saveNotesToStorage would write the id twice).
+
                 this._trashedNotes = (this._trashedNotes || []).filter(note => note.id !== activeDraft.id);
             }
 
@@ -359,7 +340,7 @@ class NotesApp {
                 this.showWelcomeScreenIfNeeded();
             }
         } catch (error) {
-            console.error('Error syncing notes from IndexedDB:', error);
+
         } finally {
             this._handlingExternalNotesChange = false;
         }
@@ -383,7 +364,7 @@ class NotesApp {
     }
     showToast(message, duration = 3000) {
         const toast = document.getElementById('custom-toast');
-        if (!toast) { console.warn(message); return; }
+        if (!toast) {  return; }
         const m = message.toLowerCase();
         let icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
         if (m.includes('clipboard') || m.includes('copied') || m.includes('link copied')) icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -423,7 +404,7 @@ class NotesApp {
     showSaveIndicator(status) {
         const indicator = document.getElementById('saveIndicator');
         if (!indicator) {
-            console.warn('Expected DOM element not found: saveIndicator');
+
             return;
         }
         const text = indicator.querySelector('.save-text');
@@ -1155,7 +1136,7 @@ class NotesApp {
                     }
                     return;
                 }
-                // Keep editing possible: don't navigate on plain click
+
                 e.preventDefault();
                 return;
             }
@@ -1195,15 +1176,13 @@ class NotesApp {
         const editor = document.getElementById('textEditor');
         if (selection.rangeCount > 0) {
             const range = selection.getRangeAt(0);
-            // Never let a toolbar/search-input selection overwrite the canvas one.
+
             if (editor && editor.contains(range.startContainer) && editor.contains(range.endContainer)) {
                 this.savedSelection = range.cloneRange();
             }
         }
     }
-    // Paint the preserved canvas range via CSS Custom Highlight while a
-    // dropdown input owns focus; re-adding the native selection would move
-    // focus back to the editor and break typing/search.
+
     clearSavedSelectionHighlight() {
         try {
             if (window.CSS && CSS.highlights) CSS.highlights.delete('notes-preserved-selection');
@@ -1264,7 +1243,7 @@ class NotesApp {
                 document.execCommand(command, false, null);
             }
         } catch (error) {
-            console.error('Error executing command:', command, error);
+
         }
         this.updateNoteContent();
         this.updateRibbonAvailability();
@@ -1683,7 +1662,7 @@ class NotesApp {
         setTimeout(() => {
             const titleInput = document.getElementById('noteTitle');
             if (!titleInput) {
-                console.warn('Expected DOM element not found: noteTitle');
+
                 return;
             }
             titleInput.select();
@@ -1707,13 +1686,13 @@ class NotesApp {
         this.currentNoteId = noteId;
         const noteTitle = document.getElementById('noteTitle');
         if (!noteTitle) {
-            console.warn('Expected DOM element not found: noteTitle');
+
             return;
         }
         noteTitle.value = note.title;
         const textEditorInit = document.getElementById('textEditor');
         if (!textEditorInit) {
-            console.warn('Expected DOM element not found: textEditor');
+
             return;
         }
         this._applySanitizedHtml(textEditorInit, note.content);
@@ -1744,19 +1723,19 @@ class NotesApp {
         if (welcomeScreen) {
             welcomeScreen.classList.add('hidden');
         } else {
-            console.warn('Expected DOM element not found: welcomeScreen');
+
         }
         const editorHeader = document.querySelector('.editor-header');
         if (editorHeader) {
             editorHeader.style.display = 'flex';
         } else {
-            console.warn('Expected DOM element not found: .editor-header');
+
         }
         const editorContent = document.querySelector('.editor-content');
         if (editorContent) {
             editorContent.style.display = 'flex';
         } else {
-            console.warn('Expected DOM element not found: .editor-content');
+
         }
         const _sb = document.getElementById('editorStatusbar');
         if (_sb) _sb.style.display = '';
@@ -1781,7 +1760,7 @@ class NotesApp {
                 textEditorFocus.focus();
                 this.updateRibbonAvailability();
             } else {
-                console.warn('Expected DOM element not found: textEditor');
+
             }
         }, 100);
     }
@@ -1841,8 +1820,7 @@ class NotesApp {
             const deletedNoteId = this.currentNoteId;
             const deletedNote = this.notes.find(n => n.id === deletedNoteId) || null;
             if (deletedNote) {
-                // Flush unsaved editor state into the note object so the
-                // trashed copy (Drive preview/restore) has the latest edits.
+
                 try {
                     const titleEl = document.getElementById('noteTitle');
                     if (titleEl) deletedNote.title = titleEl.value || deletedNote.title;
@@ -1853,10 +1831,7 @@ class NotesApp {
                     deletedNote.modifiedAt = new Date().toISOString();
                 } catch (_) {}
             }
-            // Deleting a shared note ends live collaboration for everyone
-            // before the note is removed. The room is closed server-side and
-            // the local session/shared URL are cleared so reload cannot rejoin
-            // or recreate the deleted note.
+
             const ec = this._ecCollabClient();
             let endedForDelete = null;
             if (ec && ec.endForDelete && (ec.isShared && ec.isShared() || ec.isSuspendedFor && ec.isSuspendedFor(deletedNoteId))) {
@@ -1870,9 +1845,7 @@ class NotesApp {
             }
             const trashedOk = await this._moveToDriveTrash('notes:', deletedNoteId);
             if (!trashedOk && deletedNote) {
-                // No sync storage to hold the trash state: fall back to the
-                // old permanent delete (saveNotesToStorage then removes the
-                // record and its content key as before).
+
                 this._trashedNotes = (this._trashedNotes || []).filter(note => note.id !== deletedNoteId);
             }
             if (this.notes.length > 0) {
@@ -1885,8 +1858,7 @@ class NotesApp {
                 const textEditor = document.getElementById('textEditor');
                 if (noteTitle) noteTitle.value = '';
                 if (textEditor) { textEditor.innerHTML = ''; textEditor.style.backgroundColor = 'rgba(255, 255, 255, 0.5)'; }
-                // Never leave ?owned=<deleted note> in the address bar: on
-                // reload it would promote the trashed note back into Notes.
+
                 this.updateOwnedLinkBar(null);
             }
             this.saveNotesToStorage();
@@ -1900,9 +1872,7 @@ class NotesApp {
         const notesList = document.getElementById('notesList');
         notesList.innerHTML = '';
         notesList.removeAttribute('aria-busy');
-        // A collaborator's in-memory shared note is session-only (never saved
-        // as their own note), but it must be visible in the note list while
-        // they are editing it.
+
         this.notes.forEach(note => { if (note) notesList.appendChild(this.createNoteListItem(note)); });
         this._updateLeaveButtonVisibility();
     }
@@ -2397,13 +2367,7 @@ class NotesApp {
         this.drawColor = '#000000';
         this.drawSize = 2;
         this._drawingMeta = null;
-        // Drawing is an overlay of vector strokes in editor content-box
-        // coordinates (see _eventToContentXY), persisted per note as
-        // note.drawingStrokes — never baked into the note content as an
-        // image. The overlay canvas covers the editor viewport and is
-        // re-rendered offset by the editor's scroll position, so ink
-        // stays anchored to the text it was drawn over while the whole
-        // (scrollable) note remains drawable.
+
         this.drawStrokes = [];
         this._currentStroke = null;
         this._drawRenderQueued = false;
@@ -2423,7 +2387,7 @@ class NotesApp {
         const drawEditor = document.getElementById('textEditor');
         if (drawEditor) {
             drawEditor.addEventListener('scroll', () => this._queueDrawRender(), { passive: true });
-            // Zen mode scrolls .editor-area instead of the editor.
+
             const drawArea = drawEditor.closest ? drawEditor.closest('.editor-area') : null;
             if (drawArea) drawArea.addEventListener('scroll', () => this._queueDrawRender(), { passive: true });
             if (window.ResizeObserver) {
@@ -2458,8 +2422,7 @@ class NotesApp {
             if (canvas) canvas.classList.add('eraser-active');
         });
         if (clearBtn) clearBtn.addEventListener('click', () => {
-            // Clear only the current mode's layer (editor doodles vs Zen
-            // doodles are independent).
+
             const layer = this._drawLayer();
             this.drawStrokes = (this.drawStrokes || []).filter(s =>
                 ((s && s.mode === 'zen') ? 'zen' : 'editor') !== layer);
@@ -2505,9 +2468,7 @@ class NotesApp {
     _drawEditor() {
         return document.getElementById('textEditor');
     }
-    // Which element actually scrolls the note: the editor itself in
-    // normal mode; .editor-area in Zen mode, where the editor becomes
-    // overflow:visible / height:auto and its padding centers the column.
+
     _drawScroller() {
         const editor = this._drawEditor();
         if (!editor) return null;
@@ -2517,10 +2478,7 @@ class NotesApp {
         }
         return editor;
     }
-    // Drawings are layered by view mode: strokes drawn in the normal
-    // editor ("cute" doodles) only show in the normal editor, and
-    // strokes drawn in Zen ("scary" doodles) only show in Zen. Strokes
-    // saved before layers existed have no mode and count as editor.
+
     _drawLayer() {
         return document.body.classList.contains('notes-zen') ? 'zen' : 'editor';
     }
@@ -2608,8 +2566,7 @@ class NotesApp {
         const cssW = this._drawCssW || canvas.clientWidth;
         const cssH = this._drawCssH || canvas.clientHeight;
         if (!cssW || !cssH) return;
-        // Hidden canvas has no layout rect; skip rendering (showing it
-        // via _syncDrawCanvasVisibility re-renders with valid rects).
+
         const preRect = canvas.getBoundingClientRect();
         if (!preRect.width && !preRect.height) return;
         const dpr = this._drawDpr || window.devicePixelRatio || 1;
@@ -2622,15 +2579,7 @@ class NotesApp {
         ctx.lineJoin = 'round';
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        // Strokes live in editor content-box coordinates (origin at the
-        // text area, NOT the padding box), so they stay over the same
-        // text when padding/layout changes (e.g. Zen mode's centered
-        // column). Map content-box -> canvas pixels with live rects:
-        // - normal mode: canvas is a viewport layer, editor scrolls
-        //   internally (editor.scroll* shifts the mapping);
-        // - Zen mode: canvas scrolls together with the editor inside
-        //   .editor-area (editor.scroll* stays 0, rects move together,
-        //   so the rect delta term stays ~0 at any scroll position).
+
         const edRect = editor.getBoundingClientRect();
         const cRect = canvas.getBoundingClientRect();
         const cs = window.getComputedStyle(editor);
@@ -2639,9 +2588,7 @@ class NotesApp {
         const baseX = (edRect.left + editor.clientLeft - cRect.left) + padL - editor.scrollLeft;
         const baseY = (edRect.top + editor.clientTop - cRect.top) + padT - editor.scrollTop;
         ctx.setTransform(dpr, 0, 0, dpr, baseX * dpr, baseY * dpr);
-        // In Zen the text column is centered with wide padding; keep ink
-        // confined to the column itself instead of spilling into the
-        // side margins. (Normal mode keeps the old margin behaviour.)
+
         const isZen = this._drawLayer() === 'zen';
         if (isZen) {
             const padR = parseFloat(cs.paddingRight) || 0;
@@ -2685,10 +2632,7 @@ class NotesApp {
     }
     finishDrawing() { if (this.isDrawMode) this.toggleDrawMode(); }
     _eventToContentXY(e) {
-        // Inverse of _renderDrawStrokes' mapping: returns coordinates in
-        // the editor's content box (origin inside the padding), using
-        // live rects so it is correct in normal mode (editor scrolls)
-        // and Zen mode (editor-area scrolls, editor rect moves).
+
         const editor = this._drawEditor();
         const edRect = editor.getBoundingClientRect();
         const cs = window.getComputedStyle(editor);
@@ -2697,8 +2641,7 @@ class NotesApp {
         let x = e.clientX - edRect.left - editor.clientLeft - padL + editor.scrollLeft;
         let y = e.clientY - edRect.top - editor.clientTop - padT + editor.scrollTop;
         if (this._drawLayer() === 'zen') {
-            // Confine Zen ink to the centered text column (mirrors the
-            // render clip in _renderDrawStrokes).
+
             const padR = parseFloat(cs.paddingRight) || 0;
             const padB = parseFloat(cs.paddingBottom) || 0;
             const contentW = Math.max(0, editor.clientWidth - padL - padR);
@@ -2789,9 +2732,7 @@ class NotesApp {
         }
         return out;
     }
-    // Strokes saved before content-box anchoring were stored in
-    // padding-box coordinates (normal-mode padding was 24px); shift
-    // them into content-box coordinates once.
+
     _migrateDrawStrokes(strokes) {
         for (const s of strokes) {
             s.pts = s.pts.map(p => [Math.round((p[0] - 24) * 10) / 10, Math.round((p[1] - 24) * 10) / 10]);
@@ -2846,10 +2787,7 @@ class NotesApp {
         this._drawingMeta = null;
         this._syncDrawCanvasVisibility();
         if (!note) return;
-        // Legacy: drawings saved by the old boxed-canvas code as an image
-        // (note.drawing) are migrated into the note content once, as
-        // before. New drawings are overlay strokes (note.drawingStrokes)
-        // and are never baked into the content as an image.
+
         const meta = this._getDrawingMeta(note);
         if (meta && meta.dataUrl) {
             const editor = document.getElementById('textEditor');
@@ -3094,8 +3032,7 @@ class NotesApp {
             });
             this.setupDropdownExtras(dropdown);
             btn.addEventListener('mousedown', (e) => {
-                // Keep focus and the painted text selection on the canvas while
-                // the dropdown menu opens.
+
                 e.preventDefault();
             });
             btn.addEventListener('click', (e) => {
@@ -3194,7 +3131,7 @@ class NotesApp {
             const firstItem = this.getFirstVisibleDropdownItem(dropdown);
             if (firstItem) firstItem.focus();
         }
-        // Keep the canvas selection visible while the menu/search owns focus.
+
         this.paintSavedSelection();
     }
     setupDropdownExtras(dropdown) {
@@ -3521,10 +3458,7 @@ class NotesApp {
             const zen = mode === 'zen';
             document.body.classList.toggle('notes-zen', zen);
             if (this._resizeTitle) requestAnimationFrame(this._resizeTitle);
-            // Editor layout/scroller/padding change with Zen: re-fit the
-            // drawing overlay and switch its visible layer (its
-            // ResizeObserver also fires, this makes the first
-            // post-toggle frame correct immediately).
+
             requestAnimationFrame(() => {
                 if (this._syncDrawCanvasVisibility) this._syncDrawCanvasVisibility();
                 else if (this._sizeDrawCanvas) this._sizeDrawCanvas();
@@ -3679,7 +3613,7 @@ class NotesApp {
                 })]);
                 range.deleteContents();
                 this.updateNoteContent();
-            } catch { try { document.execCommand('cut'); this.updateNoteContent(); } catch (err) { console.error('Cut failed:', err); } }
+            } catch { try { document.execCommand('cut'); this.updateNoteContent(); } catch (err) {  } }
         }
     }
     async modernCopy() {
@@ -3692,7 +3626,7 @@ class NotesApp {
                     'text/html': new Blob([this.getSelectedHtml()], { type: 'text/html' }),
                     'text/plain': new Blob([selectedText], { type: 'text/plain' })
                 })]);
-            } catch { try { document.execCommand('copy'); } catch (err) { console.error('Copy failed:', err); } }
+            } catch { try { document.execCommand('copy'); } catch (err) {  } }
         }
     }
     async modernPaste() {
@@ -3713,7 +3647,7 @@ class NotesApp {
                 const text = await navigator.clipboard.readText();
                 if (text) { this.insertTextAtSelection(text); this.updateNoteContent(); return; }
             } catch {
-                try { document.execCommand('paste'); this.updateNoteContent(); } catch (err) { console.error('Paste failed:', err); }
+                try { document.execCommand('paste'); this.updateNoteContent(); } catch (err) {  }
             }
         }
     }
@@ -4145,7 +4079,7 @@ class NotesApp {
             };
             cancelBtn.addEventListener('click', cleanup);
             copyBtn.addEventListener('click', handleCopy);
-        } catch (error) { console.error('Error encoding note:', error); }
+        } catch (error) {  }
     }
 
     openOwnedNoteFromUrl() {
@@ -4156,9 +4090,7 @@ class NotesApp {
 
         let note = this.notes.find(n => n.id === ownedId && !n._isCollabNote);
         if (!note && Array.isArray(this._trashedNotes)) {
-            // Trashed notes can still be opened by id (e.g. Drive Trash
-            // preview): promote the stash entry back to the in-memory
-            // active list for this session. Its Drive flag stays trashed.
+
             const stashIndex = this._trashedNotes.findIndex(n => n.id === ownedId && !n._isCollabNote);
             if (stashIndex >= 0) {
                 note = this._trashedNotes[stashIndex];
@@ -4178,8 +4110,7 @@ class NotesApp {
     }
 
     updateOwnedLinkBar(note) {
-        // A shared note keeps its ?shared= identifier in the address bar
-        // while the owner or a guest edits.
+
         if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('notes')) return;
         if (note && !note._isCollabNote) {
             const ownedUrl = `${window.location.origin}${window.location.pathname}?owned=${encodeURIComponent(note.id)}`;
@@ -4219,7 +4150,7 @@ class NotesApp {
             this.saveNotesToStorage();
             try { window.EmeraldHistory.action('Imported shared note \u201C' + (newNote.title || 'Untitled') + '\u201D'); } catch (_) {}
             setTimeout(() => this.showImportModal(data.t || 'Untitled'), 150);
-        } catch (error) { console.error('Error importing note:', error); }
+        } catch (error) {  }
     }
     showImportModal(noteTitle) {
         const modal = document.getElementById('importModal');
@@ -4443,7 +4374,6 @@ window.addEventListener('beforeunload', () => {
     if (app && app.saveTimeout) { clearTimeout(app.saveTimeout); app.saveNotesToStorage(); }
 });
 
-/* EmeraldSuite live collaboration (Notes adapter). */
 (function () {
     'use strict';
     if (!window.EmeraldCollab || !window.EmeraldCollabDom) return;
@@ -4468,9 +4398,7 @@ window.addEventListener('beforeunload', () => {
             leaveBtn.style.display = show ? 'inline-flex' : 'none';
         }
         document.querySelectorAll('#shareNoteBtn').forEach(function (el) { el.style.display = 'none'; });
-        // Keep the shared note on screen even when this account also has local
-        // notes: the normal welcome check keys off currentNoteId, which is
-        // intentionally empty for a guest copy.
+
         var origShowWelcomeIfNeeded = app.showWelcomeScreenIfNeeded.bind(app);
         app.showWelcomeScreenIfNeeded = function () {
             if (viewingGuestCopy && collab && collab.isShared()) { showEditor(); return; }
@@ -4479,9 +4407,7 @@ window.addEventListener('beforeunload', () => {
         app._ecIsLiveNote = function (note) {
             if (!collab || !note) return false;
             if (collab.isSuspendedFor && collab.isSuspendedFor(note.id)) return true;
-            // A live room in another tab marks its file as active here, but
-            // this tab does not auto-open or auto-attach to it. Opening the
-            // note explicitly resumes that live session.
+
             if (window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function') {
                 var liveRoom = window.EmeraldCollab.liveRoomFor('notes');
                 if (liveRoom && noteMatchesLive(note, liveRoom)) return true;
@@ -4536,8 +4462,7 @@ window.addEventListener('beforeunload', () => {
             } else if (meta.title) {
                 note.title = meta.title;
             }
-            // This tab is now actually inside the room, so it is no longer a
-            // passive "live elsewhere" placeholder.
+
             delete note._ecLivePlaceholder;
             app.currentNoteId = noteId;
             try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
@@ -4550,19 +4475,13 @@ window.addEventListener('beforeunload', () => {
             if (id === String(live.docId || '') || id === String(live.localDocId || '')) return true;
             return id.indexOf('_collab_') === 0 && !!live.roomId && id === '_collab_' + String(live.roomId);
         }
-        // A fresh tab has no in-memory guest note, but the live registry (or
-        // the owner's durable share record) still knows a shared note is
-        // active. Show it as a session-only card without opening it; clicking
-        // it goes through selectNote -> resumeFor and joins the room.
+
         function syncLivePlaceholder() {
             var live = null;
             try {
                 live = window.EmeraldCollab && typeof window.EmeraldCollab.liveRoomFor === 'function'
                     ? window.EmeraldCollab.liveRoomFor('notes') : null;
-                // A guest who switched to their own note keeps the shared
-                // room suspended in sessionStorage. After a reload there is no
-                // in-memory virtual note left, so render it from the suspended
-                // session too.
+
                 if (!live && window.EmeraldCollab && typeof window.EmeraldCollab.suspendedRoomFor === 'function') {
                     var susp = window.EmeraldCollab.suspendedRoomFor('notes');
                     if (susp && String(susp.docId || '').indexOf('_collab_') === 0) live = susp;
@@ -4682,8 +4601,7 @@ window.addEventListener('beforeunload', () => {
                 ti.value = value;
                 if (active && start != null) { try { ti.setSelectionRange(Math.min(start, ti.value.length), Math.min(end, ti.value.length)); } catch (_) {} }
             }
-            // Keep the note index (owner's note or the guest's shared note
-            // card) in step with a remotely edited title.
+
             if (app.currentNoteId) {
                 var note = app.notes.find(function (n) { return n.id === app.currentNoteId; });
                 if (note && note.title !== value) {
@@ -4714,8 +4632,7 @@ window.addEventListener('beforeunload', () => {
             held.clear(); app._ecApplying = true;
             setTitleValue(state.title || 'Untitled Note');
             if (meta.reconnect && ed.children.length) {
-                // Always apply the authoritative blocks, including the one
-                // under the caret, then restore the caret offset below.
+
                 Dom.apply(ed, state, {});
                 Dom.ensureIds(ed);
             } else {
@@ -4788,12 +4705,7 @@ window.addEventListener('beforeunload', () => {
             try { app.updateRibbonAvailability(); } catch (_) {}
             updateLeaveButton();
         }
-        function textOffset(block, node, offset) {
-            try {
-                var r = document.createRange(); r.selectNodeContents(block); r.setEnd(node, offset);
-                return r.toString().length;
-            } catch (_) { return 0; }
-        }
+
         function rangeForOffset(block, offset) {
             var remain = Math.max(0, offset || 0), target = null, targetOffset = 0, done = false;
             var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
@@ -4850,8 +4762,7 @@ window.addEventListener('beforeunload', () => {
                 } catch (_) {}
                 app._ecApplying = true;
                 setTitleValue(state.title || 'Untitled Note');
-                // Apply every block, including the focused one, so collaborators
-                // always see the same live text; caret offset is restored below.
+
                 var changed = Dom.apply(ed, state, {});
                 if (changed && focusedId) {
                     try {
@@ -4901,8 +4812,7 @@ window.addEventListener('beforeunload', () => {
                 app._ecShared = true;
                 if (!meta.isOwner) {
                     viewingGuestCopy = true;
-                    // The guest's note list keeps a single virtual card for the
-                    // shared note; it stays until the owner stops sharing.
+
                     ensureCollabNote(meta);
                     showEditor();
                 } else {
@@ -4934,9 +4844,7 @@ window.addEventListener('beforeunload', () => {
                 var ed = editor(); var ti = titleInput();
                 if (meta.wasOwner === false) {
                     if (!wasViewingGuestCopy && curNoteBefore && !curNoteBefore._isCollabNote) {
-                        // The guest had switched to one of their own notes
-                        // while the shared room stayed suspended. Drop only
-                        // the shared virtual entry and keep their note open.
+
                         applyActiveView();
                         try { app.updateOwnedLinkBar(curNoteBefore); } catch (_) {}
                         try { app.updateRibbonAvailability(); } catch (_) {}
@@ -5017,10 +4925,7 @@ window.addEventListener('beforeunload', () => {
             if ((e.ctrlKey || e.metaKey) && /^(b|i|u|z|y|x|v|a|k)$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); }
             else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
         }, true);
-        // Sharing is bound to a single note. Opening or creating another note
-        // detaches the shared one instead of blocking the action: the room stays
-        // open for collaborators and live sync resumes when the note is opened
-        // again.
+
         function suspendSharing() {
             try { syncCurrentNotePreview(); } catch (_) {}
             try { if (collab && collab.suspend) return collab.suspend(); } catch (_) {}
@@ -5033,8 +4938,7 @@ window.addEventListener('beforeunload', () => {
             }
             return origCreateNewNote();
         };
-        // Restore a suspended share when the page loads straight onto the
-        // shared note (reload, back/forward, or an ?owned= link).
+
         function resumeNoteShare(noteId) {
             if (!collab || !noteId) return Promise.resolve(false);
             if (collab.resumeFor) {
@@ -5059,21 +4963,16 @@ window.addEventListener('beforeunload', () => {
         };
         document.addEventListener('pointermove', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
         window.addEventListener('scroll', function () { if (collab.isShared()) collab.notifyPresence(); }, { passive: true });
-        // Another tab's live room marks its note active in this tab's list;
-        // when that room starts/stops, refresh the live dots/placeholder
-        // without opening it. The owner's durable share record is handled the
-        // same way so it survives closing every tab.
+
         window.addEventListener('storage', function (e) {
             var key = e && e.key;
             if (key && key.indexOf('emerald.collab.live.notes.') !== 0 && key.indexOf('emerald.collab.share.notes.') !== 0 && key.indexOf('emerald.collab.member.notes.') !== 0) return;
             syncLivePlaceholder();
             try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
         });
-        // Live entries expire after a short TTL; re-check so a crashed tab
-        // cannot leave a phantom shared note in this tab forever.
+
         setInterval(syncLivePlaceholder, 5000);
-        // The initial list/cards render before the collab adapter mounts, so
-        // repaint them once the live-note indicator is available.
+
         syncLivePlaceholder();
         try { app.renderNotesList(); app.renderNotesCards(); } catch (_) {}
         app._ecCollab = collab;

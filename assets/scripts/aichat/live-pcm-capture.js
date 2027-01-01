@@ -1,5 +1,3 @@
-
-
 class LivePcmCapture extends AudioWorkletProcessor {
   constructor(options) {
     super();

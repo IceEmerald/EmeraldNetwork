@@ -10,21 +10,25 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/style.css">
-    <link rel="stylesheet" href="/assets/styles/wiki.css?v=18">
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
-    <link rel="icon" href="/assets/images/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="/assets/styles/wiki.css?v=19">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
+    <link rel="icon" href="/assets/images/ui/favicon.ico" sizes="any">
     <meta name="color-scheme" content="light dark">
-    <script>
-
-        (function () {
-            try {
-                var t = JSON.parse(localStorage.getItem('emeraldcore.wiki.theme'));
-                document.documentElement.setAttribute('data-wiki-theme', t === 'dark' ? 'dark' : 'light');
-            } catch (e) {  }
-        }());
-    </script>
-</head>
+    <script src="/assets/scripts/shared/dom.js"></script>
+    <script src="/assets/scripts/shared/wiki-theme.js"></script>
+<link rel="canonical" href="https://emeraldnetwork.groups.id/wiki.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldNetwork | Wiki">
+    <meta property="og:description" content="Guides to EmeraldNetwork's website, browser apps, and account features.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/wiki.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/suite-hub.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldNetwork | Wiki">
+    <meta name="twitter:description" content="Guides to EmeraldNetwork's website, browser apps, and account features.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/suite-hub.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 
 <body class="wiki-page">
 
@@ -36,7 +40,7 @@
         </button>
 
         <a href="/" class="logo" aria-label="EmeraldNetwork home">
-            <img src="/assets/images/favicon.webp" width="28" height="28" alt="">
+            <img src="/assets/images/ui/favicon.webp" width="28" height="28" alt="" fetchpriority="high">
         </a>
 
         <div class="su-search">
@@ -80,7 +84,7 @@
                 Try a shorter word, or clear the search with <span class="wiki-key">Esc</span>.
             </div>
 
-            <section class="wiki-block" id="start" data-group="Overview" data-tags="introduction about readme contents how to use this wiki" style="--w-app:#239a4d" data-product="home" data-product-label="Home" data-category="Getting started">
+            <section class="wiki-block i1" id="start" data-group="Overview" data-tags="introduction about readme contents how to use this wiki" data-product="home" data-product-label="Home" data-category="Getting started">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.03A9 9 0 0 0 3 12a9 9 0 0 0 18 0c0-.6-.06-1.18-.17-1.74"/><path d="M12 2v4.03"/></svg>
@@ -248,7 +252,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="appmap" data-group="Overview" data-tags="app map index products overview all apps routes urls" style="--w-app:#0f766e" data-product="home" data-product-label="Home" data-category="Getting started">
+            <section class="wiki-block i2" id="appmap" data-group="Overview" data-tags="app map index products overview all apps routes urls" data-product="home" data-product-label="Home" data-category="Getting started">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -263,35 +267,35 @@
 
                     <div class="wiki-apps">
                         <a class="wiki-app" href="#hub">
-                            <img src="/assets/images/favicon.webp" alt="" loading="lazy" width="36" height="36">
+                            <img src="/assets/images/ui/favicon.webp" alt="" loading="lazy" width="36" height="36">
                             <span class="wiki-app-body">
                                 <b>EmeraldSuite</b>
                                 <span>The hub. One library for files from the apps below.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#notes">
-                            <img src="/assets/images/notesicon.webp" alt="" loading="lazy" width="36" height="36">
+                            <img src="/assets/images/ui/notesicon.webp" alt="" loading="lazy" width="36" height="36">
                             <span class="wiki-app-body">
                                 <b>EmeraldNotes</b>
                                 <span>Rich text, to-dos, tables, drawing and live sharing.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#docs">
-                            <img src="/assets/images/docsicon.webp" alt="" loading="lazy" width="36" height="36">
+                            <img src="/assets/images/ui/docsicon.webp" alt="" loading="lazy" width="36" height="36">
                             <span class="wiki-app-body">
                                 <b>EmeraldDocs</b>
                                 <span>Documents with real pages, headings, contents and footnotes.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#slides">
-                            <img src="/assets/images/slidesicon.webp" alt="" loading="lazy" width="36" height="36">
+                            <img src="/assets/images/ui/slidesicon.webp" alt="" loading="lazy" width="36" height="36">
                             <span class="wiki-app-body">
                                 <b>EmeraldSlides</b>
                                 <span>Presentations with themes, transitions, animations and presenter notes.</span>
                             </span>
                         </a>
                         <a class="wiki-app" href="#sheets">
-                            <img src="/assets/images/sheetsicon.webp" alt="" loading="lazy" width="36" height="36">
+                            <img src="/assets/images/ui/sheetsicon.webp" alt="" loading="lazy" width="36" height="36">
                             <span class="wiki-app-body">
                                 <b>EmeraldSheets</b>
                                 <span>Spreadsheets with formulas, charts, comments and named ranges.</span>
@@ -373,7 +377,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block ds-page" id="design" data-group="Design" data-tags="design system logo color palette gradient typography spacing radius elevation components button input badge card alert navigation accessibility contrast wcag foundations" style="--w-app:#157a38" data-product="design" data-product-label="Design" data-category="Design">
+            <section class="wiki-block ds-page i3" id="design" data-group="Design" data-tags="design system logo color palette gradient typography spacing radius elevation components button input badge card alert navigation accessibility contrast wcag foundations" data-product="design" data-product-label="Design" data-category="Design">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.4a2.6 2.6 0 0 0 0-5.2H12a2 2 0 0 1 0-4h4.2A4.8 4.8 0 0 0 21 7.1 4.1 4.1 0 0 0 16.9 3z"/><circle cx="7.6" cy="10.6" r="1"/><circle cx="10" cy="7.1" r="1"/><circle cx="14.1" cy="7.1" r="1"/></svg>
@@ -394,7 +398,7 @@
                     </ul>
 
                     <h3 id="design-logo">Logo</h3>
-                    <p><img src="/assets/images/logo.png" alt="EmeraldNetwork geometric symbol" width="144" height="144"></p>
+                    <p><img src="/assets/images/ui/logo.webp" alt="EmeraldNetwork geometric symbol" width="144" height="144" loading="lazy" decoding="async"></p>
                     <p>The symbol. Keep its proportions and gradient unchanged.</p>
                     <ul class="wiki-features">
                         <li><b>Lockups</b>: symbol alone, horizontal lockup (default), or stacked lockup for narrow surfaces. The wordmark is DM Sans Bold. Never set type against the symbol.</li>
@@ -414,7 +418,7 @@
                     <div class="ds-logo-grid">
                         <figure class="ds-logo-tile">
                             <div class="ds-logo-stage">
-                                <img class="ds-logo-symbol" src="/assets/images/logo.png" alt="EmeraldNetwork geometric symbol">
+                                <img class="ds-logo-symbol" src="/assets/images/ui/logo.webp" alt="EmeraldNetwork geometric symbol" loading="lazy" decoding="async">
                             </div>
                             <figcaption>
                                 <b>Symbol alone</b>
@@ -424,7 +428,7 @@
                         <figure class="ds-logo-tile">
                             <div class="ds-logo-stage">
                                 <div class="ds-lockup">
-                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                                     <span class="ds-wordmark">EmeraldNetwork</span>
                                 </div>
                             </div>
@@ -436,7 +440,7 @@
                         <figure class="ds-logo-tile">
                             <div class="ds-logo-stage">
                                 <div class="ds-lockup ds-lockup--stacked">
-                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                                     <span class="ds-wordmark">EmeraldNetwork</span>
                                 </div>
                             </div>
@@ -462,7 +466,7 @@
                         <div class="ds-safe" role="img" aria-label="Clear space diagram: clear space equal to the symbol height on all four sides of the lockup, with a tight proportional gap between symbol and wordmark.">
                             <div class="ds-safe__stage">
                                 <div class="ds-safe__art">
-                                    <img class="ds-logo-symbol" src="/assets/images/logo.png" alt="" style="width:64px;height:64px">
+                                    <img class="ds-logo-symbol i4" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                                     <span class="ds-wordmark ds-wordmark--diagram">EmeraldNetwork</span>
                                 </div>
                             </div>
@@ -474,46 +478,46 @@
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--do">
                                 <div class="ds-use__clear">
-                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                    <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                                 </div>
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Keep the symbol intact with generous clear space.</figcaption>
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--dont ds-misuse--crowd">
-                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                                 <span class="ds-wordmark ds-wordmark--tight">EmeraldNetwork</span>
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Crowd the mark or let type touch the symbol.</figcaption>
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--do ds-use--grayscale">
-                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Use grayscale when color is unavailable: print and single-color reproduction.</figcaption>
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--dont ds-misuse--stretch">
-                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Stretch, squash or rotate the artwork.</figcaption>
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--do ds-use--dark">
-                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--do">Do</span> Place the mark on dark surfaces. The gradient stays legible on the dark base.</figcaption>
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--dont ds-misuse--recolor">
-                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Recolor the symbol outside the brand palette. Grayscale is the only exception.</figcaption>
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--do">
                                 <div class="ds-lockup ds-lockup--compact">
-                                    <img class="ds-logo-symbol ds-logo-symbol--tiny" src="/assets/images/logo.png" alt="">
+                                    <img class="ds-logo-symbol ds-logo-symbol--tiny" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                                     <span class="ds-wordmark ds-wordmark--tight">EmeraldNetwork</span>
                                 </div>
                             </div>
@@ -521,7 +525,7 @@
                         </figure>
                         <figure class="ds-use">
                             <div class="ds-use__stage ds-use__stage--dont ds-misuse--contrast">
-                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/logo.png" alt="">
+                                <img class="ds-logo-symbol ds-logo-symbol--small" src="/assets/images/ui/logo.webp" alt="" loading="lazy" decoding="async">
                             </div>
                             <figcaption><span class="ds-verdict ds-verdict--dont">Don't</span> Place the mark on a low-contrast background.</figcaption>
                         </figure>
@@ -529,9 +533,9 @@
 
 <h4>Minimum size</h4>
                     <div class="ds-minsize">
-                        <div class="ds-minsize__item"><img src="/assets/images/logo.png" alt="" style="width:40px;height:40px"><span>40 px</span></div>
-                        <div class="ds-minsize__item"><img src="/assets/images/logo.png" alt="" style="width:32px;height:32px"><span>32 px</span></div>
-                        <div class="ds-minsize__item"><img src="/assets/images/logo.png" alt="" style="width:24px;height:24px"><span>24 px</span></div>
+                        <div class="ds-minsize__item"><img src="/assets/images/ui/logo.webp" alt="" class="i5" loading="lazy" decoding="async"><span>40 px</span></div>
+                        <div class="ds-minsize__item"><img src="/assets/images/ui/logo.webp" alt="" class="i6" loading="lazy" decoding="async"><span>32 px</span></div>
+                        <div class="ds-minsize__item"><img src="/assets/images/ui/logo.webp" alt="" class="i7" loading="lazy" decoding="async"><span>24 px</span></div>
                         <div class="ds-minsize__note">
                             The symbol works down to <b>24 px</b>. Never reproduce it smaller, and never set the
                             wordmark at a size where the symbol falls below 24 px.
@@ -560,7 +564,7 @@
                     <p><code class="wiki-code">background: linear-gradient(90deg, #2AD155 0%, #37BEC5 100%);</code></p>
 
 <div class="ds-palette">
-                        <article class="ds-color-card" style="--ds-chip:#2AD155">
+                        <article class="ds-color-card i8">
                             <div class="ds-color-card__chip"></div>
                             <div class="ds-color-card__body">
                                 <h4>Emerald Green</h4>
@@ -571,7 +575,7 @@
                                 </dl>
                                 </div>
                         </article>
-                        <article class="ds-color-card" style="--ds-chip:#37BEC5">
+                        <article class="ds-color-card i9">
                             <div class="ds-color-card__chip"></div>
                             <div class="ds-color-card__body">
                                 <h4>Maximum Blue Green</h4>
@@ -593,37 +597,37 @@
                         <div class="ds-swatch-board ds-swatch-board--light">
                             <div class="ds-swatch-board__head"><b>Emerald Green · light base</b><code>#FFFFFF</code></div>
                             <div class="ds-swatch-row">
-                                <div class="ds-swatch" style="--ds-swatch:#55DA77"><span>80%</span><code>#55DA77</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#7FE399"><span>60%</span><code>#7FE399</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#AAEDBB"><span>40%</span><code>#AAEDBB</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#D4F6DD"><span>20%</span><code>#D4F6DD</code></div>
+                                <div class="ds-swatch i10"><span>80%</span><code>#55DA77</code></div>
+                                <div class="ds-swatch i11"><span>60%</span><code>#7FE399</code></div>
+                                <div class="ds-swatch i12"><span>40%</span><code>#AAEDBB</code></div>
+                                <div class="ds-swatch i13"><span>20%</span><code>#D4F6DD</code></div>
                             </div>
                         </div>
                         <div class="ds-swatch-board ds-swatch-board--dark">
                             <div class="ds-swatch-board__head"><b>Emerald Green · dark base</b><code>#1A1A1A</code></div>
                             <div class="ds-swatch-row">
-                                <div class="ds-swatch" style="--ds-swatch:#27AC49"><span>80%</span><code>#27AC49</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#24883D"><span>60%</span><code>#24883D</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#206332"><span>40%</span><code>#206332</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#1D3F26"><span>20%</span><code>#1D3F26</code></div>
+                                <div class="ds-swatch i14"><span>80%</span><code>#27AC49</code></div>
+                                <div class="ds-swatch i15"><span>60%</span><code>#24883D</code></div>
+                                <div class="ds-swatch i16"><span>40%</span><code>#206332</code></div>
+                                <div class="ds-swatch i17"><span>20%</span><code>#1D3F26</code></div>
                             </div>
                         </div>
                         <div class="ds-swatch-board ds-swatch-board--light">
                             <div class="ds-swatch-board__head"><b>Maximum Blue Green · light base</b><code>#FFFFFF</code></div>
                             <div class="ds-swatch-row">
-                                <div class="ds-swatch" style="--ds-swatch:#5FCBD1"><span>80%</span><code>#5FCBD1</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#87D8DC"><span>60%</span><code>#87D8DC</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#AFE5E8"><span>40%</span><code>#AFE5E8</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#D7F2F3"><span>20%</span><code>#D7F2F3</code></div>
+                                <div class="ds-swatch i18"><span>80%</span><code>#5FCBD1</code></div>
+                                <div class="ds-swatch i19"><span>60%</span><code>#87D8DC</code></div>
+                                <div class="ds-swatch i20"><span>40%</span><code>#AFE5E8</code></div>
+                                <div class="ds-swatch i21"><span>20%</span><code>#D7F2F3</code></div>
                             </div>
                         </div>
                         <div class="ds-swatch-board ds-swatch-board--dark">
                             <div class="ds-swatch-board__head"><b>Maximum Blue Green · dark base</b><code>#1A1A1A</code></div>
                             <div class="ds-swatch-row">
-                                <div class="ds-swatch" style="--ds-swatch:#319DA3"><span>80%</span><code>#319DA3</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#2B7C81"><span>60%</span><code>#2B7C81</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#265C5E"><span>40%</span><code>#265C5E</code></div>
-                                <div class="ds-swatch" style="--ds-swatch:#203B3C"><span>20%</span><code>#203B3C</code></div>
+                                <div class="ds-swatch i22"><span>80%</span><code>#319DA3</code></div>
+                                <div class="ds-swatch i23"><span>60%</span><code>#2B7C81</code></div>
+                                <div class="ds-swatch i24"><span>40%</span><code>#265C5E</code></div>
+                                <div class="ds-swatch i25"><span>20%</span><code>#203B3C</code></div>
                             </div>
                         </div>
                     </div>
@@ -635,14 +639,14 @@
                     </p>
                     <div class="ds-gradients">
                         <div class="ds-gradient">
-                            <div class="ds-gradient__bar" style="background:linear-gradient(90deg,#37BEC5 0%,#2AD155 100%)"></div>
+                            <div class="ds-gradient__bar i26"></div>
                             <div class="ds-gradient__meta">
                                 <b>Maximum Blue Green → Emerald Green</b>
                             </div>
                             <div class="wiki-copy"><code>background: linear-gradient(90deg, #37BEC5 0%, #2AD155 100%);</code></div>
                         </div>
                         <div class="ds-gradient">
-                            <div class="ds-gradient__bar" style="background:linear-gradient(90deg,#2AD155 0%,#37BEC5 100%)"></div>
+                            <div class="ds-gradient__bar i27"></div>
                             <div class="ds-gradient__meta">
                                 <b>Emerald Green → Maximum Blue Green</b>
                             </div>
@@ -849,17 +853,17 @@
                             <div class="ds-nav-row">
                                 <div class="ds-rail" aria-hidden="true">
                                     <span class="ds-rail__item is-active"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></span>
-                                    <span class="ds-rail__item"><img src="/assets/images/notesicon.webp" width="26" height="26" alt=""><span>Notes</span></span>
-                                    <span class="ds-rail__item"><img src="/assets/images/docsicon.webp" width="26" height="26" alt=""><span>Documents</span></span>
-                                    <span class="ds-rail__item"><img src="/assets/images/slidesicon.webp" width="26" height="26" alt=""><span>Slides</span></span>
-                                    <span class="ds-rail__item"><img src="/assets/images/sheetsicon.webp" width="26" height="26" alt=""><span>Sheets</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/ui/notesicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async"><span>Notes</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/ui/docsicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async"><span>Documents</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/ui/slidesicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async"><span>Slides</span></span>
+                                    <span class="ds-rail__item"><img src="/assets/images/ui/sheetsicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async"><span>Sheets</span></span>
                                 </div>
                                 <div class="ds-filterbar" role="group" aria-label="Filter files">
                                     <button type="button" class="ds-filter-btn is-active" data-ds-filter="all" aria-pressed="true">All files</button>
-                                    <button type="button" class="ds-filter-btn" data-ds-filter="notes" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/notesicon.webp" alt="">Notes</button>
-                                    <button type="button" class="ds-filter-btn" data-ds-filter="docs" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/docsicon.webp" alt="">Documents</button>
-                                    <button type="button" class="ds-filter-btn" data-ds-filter="slides" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/slidesicon.webp" alt="">Slides</button>
-                                    <button type="button" class="ds-filter-btn" data-ds-filter="sheets" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/sheetsicon.webp" alt="">Sheets</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="notes" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/ui/notesicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Notes</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="docs" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/ui/docsicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Documents</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="slides" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/ui/slidesicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Slides</button>
+                                    <button type="button" class="ds-filter-btn" data-ds-filter="sheets" aria-pressed="false"><img class="ds-filter-btn__icon" src="/assets/images/ui/sheetsicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Sheets</button>
                                 </div>
                             </div>
                         </div>
@@ -914,7 +918,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="hub" data-group="EmeraldSuite" data-tags="suite hub home files library storage quota search filter sort rename delete recent" style="--w-app:#239a4d" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
+            <section class="wiki-block i1" id="hub" data-group="EmeraldSuite" data-tags="suite hub home files library storage quota search filter sort rename delete recent" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
@@ -925,10 +929,10 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/emeraldsuite">/emeraldsuite</a>. Files you create in Notes, Docs, Slides and Sheets appear under <b>Your files</b>.</p>
+                    <p class="wiki-lead">Open <a href="/emeraldsuite.html">/emeraldsuite</a>. Files you create in Notes, Docs, Slides and Sheets appear under <b>Your files</b>.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/suite-hub.webp" alt="The EmeraldSuite hub showing recent files, quick access and the file list" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/suite-hub.webp" alt="The EmeraldSuite hub showing recent files, quick access and the file list" width="1200" height="750" loading="lazy">
                         <figcaption>The hub. Quick-access tiles create files. Filters and sorting appear once you have files.</figcaption>
                     </figure>
 
@@ -954,19 +958,19 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="notes" data-group="EmeraldSuite" data-tags="notes emeraldnotes rich text markdown formatting tables todo drawing images collaboration share link find replace" style="--w-app:#a21caf" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
+            <section class="wiki-block i28" id="notes" data-group="EmeraldSuite" data-tags="notes emeraldnotes rich text markdown formatting tables todo drawing images collaboration share link find replace" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
                 <header class="wiki-block-head">
-                    <span class="wiki-block-icon"><img src="/assets/images/notesicon.webp" alt=""></span>
+                    <span class="wiki-block-icon"><img src="/assets/images/ui/notesicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async"></span>
                     <div class="wiki-block-titles">
                         <h2>EmeraldNotes</h2>
                         <p>Rich text notes with tables, to-do lists, drawing and live sharing.</p>
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/notes">/notes</a>. There is no save button. Notes save automatically while you type.</p>
+                    <p class="wiki-lead">Open <a href="/notes.html">/notes</a>. There is no save button. Notes save automatically while you type.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/notes.webp" alt="The EmeraldNotes welcome screen" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/notes.webp" alt="The EmeraldNotes welcome screen" width="1200" height="750" loading="lazy">
                         <figcaption>The Notes welcome screen. Choose <b>Create New Note</b> to start.</figcaption>
                     </figure>
 
@@ -1034,9 +1038,9 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="docs" data-group="EmeraldSuite" data-tags="docs emeralddocs word processor pages pagination table of contents footnotes endnotes citations comments cover page watermark equation smartart export pdf docx import" style="--w-app:#0891b2" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
+            <section class="wiki-block i29" id="docs" data-group="EmeraldSuite" data-tags="docs emeralddocs word processor pages pagination table of contents footnotes endnotes citations comments cover page watermark equation smartart export pdf docx import" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
                 <header class="wiki-block-head">
-                    <span class="wiki-block-icon"><img src="/assets/images/docsicon.webp" alt=""></span>
+                    <span class="wiki-block-icon"><img src="/assets/images/ui/docsicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async"></span>
                     <div class="wiki-block-titles">
                         <h2>EmeraldDocs</h2>
                         <p>A word processor with real pages, a contents list, footnotes and PDF export.</p>
@@ -1046,7 +1050,7 @@
                     <p class="wiki-lead">Docs works in page sheets. A4 is the default size. Text flows between pages as you type. Inserted page breaks always start a new page.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/docs.webp" alt="The EmeraldDocs welcome screen" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/docs.webp" alt="The EmeraldDocs welcome screen" width="1200" height="750" loading="lazy">
                         <figcaption>The Docs welcome screen. Create a new document, or import one you already have.</figcaption>
                     </figure>
 
@@ -1127,19 +1131,19 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="slides" data-group="EmeraldSuite" data-tags="slides emeraldslides presentation deck shapes transitions animations themes templates presenter notes present mode icons video audio crop export pptx" style="--w-app:#f97316" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
+            <section class="wiki-block i30" id="slides" data-group="EmeraldSuite" data-tags="slides emeraldslides presentation deck shapes transitions animations themes templates presenter notes present mode icons video audio crop export pptx" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
                 <header class="wiki-block-head">
-                    <span class="wiki-block-icon"><img src="/assets/images/slidesicon.webp" alt=""></span>
+                    <span class="wiki-block-icon"><img src="/assets/images/ui/slidesicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async"></span>
                     <div class="wiki-block-titles">
                         <h2>EmeraldSlides</h2>
                         <p>Presentations with themes, transitions, animations and presenter notes.</p>
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/slides">/slides</a>. The canvas is 960 by 540. Choose a theme before you build. A theme applies to every slide.</p>
+                    <p class="wiki-lead">Open <a href="/slides.html">/slides</a>. The canvas is 960 by 540. Choose a theme before you build. A theme applies to every slide.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/slides.webp" alt="The EmeraldSlides welcome screen" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/slides.webp" alt="The EmeraldSlides welcome screen" width="1200" height="750" loading="lazy">
                         <figcaption>The Slides welcome screen. Start a new deck, or import PowerPoint and PDF.</figcaption>
                     </figure>
 
@@ -1211,19 +1215,19 @@
                     <p>Undo history is 50 steps per presentation. It clears when you open or create another deck. Video and audio are stored in the deck, so media-heavy presentations get large fast. <b>Slide Sorter</b> closes the presenter notes panel.</p>
                 </div>
             </section>
-            <section class="wiki-block" id="sheets" data-group="EmeraldSuite" data-tags="sheets emeraldsheets spreadsheet formulas functions charts comments named ranges sort print xlsx csv import export formatting colours styles command palette go to trace" style="--w-app:#217346" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
+            <section class="wiki-block i31" id="sheets" data-group="EmeraldSuite" data-tags="sheets emeraldsheets spreadsheet formulas functions charts comments named ranges sort print xlsx csv import export formatting colours styles command palette go to trace" data-product="emeraldsuite" data-product-label="EmeraldSuite" data-category="Create">
                 <header class="wiki-block-head">
-                    <span class="wiki-block-icon"><img src="/assets/images/sheetsicon.webp" alt=""></span>
+                    <span class="wiki-block-icon"><img src="/assets/images/ui/sheetsicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async"></span>
                     <div class="wiki-block-titles">
                         <h2>EmeraldSheets</h2>
                         <p>Spreadsheets with formulas, charts, comments and named ranges.</p>
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/sheets">/sheets</a> and choose <b>Create New Spreadsheet</b>. A workbook holds up to 10 sheets.</p>
+                    <p class="wiki-lead">Open <a href="/sheets.html">/sheets</a> and choose <b>Create New Spreadsheet</b>. A workbook holds up to 10 sheets.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/sheets.webp" alt="The EmeraldSheets welcome screen" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/sheets.webp" alt="The EmeraldSheets welcome screen" width="1200" height="750" loading="lazy">
                         <figcaption>The Sheets welcome screen. Start a new workbook, or import XLSX and CSV.</figcaption>
                     </figure>
 
@@ -1330,7 +1334,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="drive" data-group="Drive" data-tags="drive files folders upload download storage quota trash star recent shared preview zip image pdf video audio copy move rename account sync" style="--w-app:#0f766e" data-product="drive" data-product-label="Drive" data-category="Create">
+            <section class="wiki-block i2" id="drive" data-group="Drive" data-tags="drive files folders upload download storage quota trash star recent shared preview zip image pdf video audio copy move rename account sync" data-product="drive" data-product-label="Drive" data-category="Create">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
@@ -1405,7 +1409,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="flowchart" data-group="EmeraldStudio" data-tags="flowchart flowcode visual programming algorithm shapes statements run step breakpoint variables console expressions syntax builtins emeraldc" style="--w-app:#7c3aed" data-product="emeraldstudio" data-product-label="Flowchart" data-category="Create">
+            <section class="wiki-block i32" id="flowchart" data-group="EmeraldStudio" data-tags="flowchart flowcode visual programming algorithm shapes statements run step breakpoint variables console expressions syntax builtins emeraldc" data-product="emeraldstudio" data-product-label="Flowchart" data-category="Create">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="5" rx="1.5"/><path d="M12 7v3"/><path d="m12 10-5 3v4l5 3 5-3v-4z"/><path d="M12 20v3"/></svg>
@@ -1416,10 +1420,10 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/flowchart">/flowchart</a>. A fresh canvas starts with <b>Start</b>, <b>Output "Hello"</b> and <b>End</b>. Press <b>Run</b> and <code class="wiki-code">Hello</code> appears in the Console.</p>
+                    <p class="wiki-lead">Open <a href="/flowchart.html">/flowchart</a>. A fresh canvas starts with <b>Start</b>, <b>Output "Hello"</b> and <b>End</b>. Press <b>Run</b> and <code class="wiki-code">Hello</code> appears in the Console.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/flowchart.webp" alt="The Flowchart editor with the starter program centered on the canvas" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/flowchart.webp" alt="The Flowchart editor with the starter program centered on the canvas" width="1200" height="750" loading="lazy">
                         <figcaption>A fresh canvas. The statement palette, Variables panel and Console are on screen from the start.</figcaption>
                     </figure>
 
@@ -1496,7 +1500,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="decide" data-group="EmeraldStudio" data-tags="decide decision yes no choice score rubric probability canvas input context questions attachments media run reset clear properties library connect disconnect" style="--w-app:#239a4d" data-product="decide" data-product-label="Decide" data-category="Create">
+            <section class="wiki-block i1" id="decide" data-group="EmeraldStudio" data-tags="decide decision yes no choice score rubric probability canvas input context questions attachments media run reset clear properties library connect disconnect" data-product="decide" data-product-label="Decide" data-category="Create">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="7" rx="2"/><rect x="2.5" y="14" width="8.5" height="7" rx="2"/><rect x="13" y="14" width="8.5" height="7" rx="2"/><path d="M12 10v4"/><path d="M6.75 14v-1.5M17.25 14v-1.5"/></svg>
@@ -1507,10 +1511,10 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/decide">/decide</a>. One Input block holds the shared subject. Questions connect to it and show their results on the canvas. Running a decision needs the internet. The flow itself saves in this browser and syncs with your account.</p>
+                    <p class="wiki-lead">Open <a href="/decide.html">/decide</a>. One Input block holds the shared subject. Questions connect to it and show their results on the canvas. Running a decision needs the internet. The flow itself saves in this browser and syncs with your account.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/decide.webp" alt="The Decide canvas with an Input block connected to Yes / No, Choice and Score questions showing results" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/decide.webp" alt="The Decide canvas with an Input block connected to Yes / No, Choice and Score questions showing results" width="1200" height="750" loading="lazy">
                         <figcaption>One shared input with three connected questions. The question library is on the left. Properties are on the right.</figcaption>
                     </figure>
 
@@ -1564,7 +1568,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="chat" data-group="EmeraldBot AI" data-tags="ai chat assistant emeraldbot emeraldcore models reasoning thinking web search attachments files images generate edit memories quizzes suggestions markdown latex katex code preview branch regenerate library settings import export" style="--w-app:#2563eb" data-product="aichat" data-product-label="AI Chat" data-category="Ask and automate">
+            <section class="wiki-block i33" id="chat" data-group="EmeraldBot AI" data-tags="ai chat assistant emeraldbot emeraldcore models reasoning thinking web search attachments files images generate edit memories quizzes suggestions markdown latex katex code preview branch regenerate library settings import export" data-product="aichat" data-product-label="AI Chat" data-category="Ask and automate">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.5"/></svg>
@@ -1575,10 +1579,10 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">Open <a href="/aichat">/aichat</a>. Sign-in and an internet connection are required. Prompts, your display name, saved memories and attachments are sent to the hosted model service. Conversations save in this browser and sync with your account.</p>
+                    <p class="wiki-lead">Open <a href="/aichat.html">/aichat</a>. Sign-in and an internet connection are required. Prompts, your display name, saved memories and attachments are sent to the hosted model service. Conversations save in this browser and sync with your account.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/aichat.webp" alt="The EmeraldBot AI Chat welcome screen" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/aichat.webp" alt="The EmeraldBot AI Chat welcome screen" width="1200" height="750" loading="lazy">
                         <figcaption>The welcome screen. Pick a model group at the top, or start from a quick action.</figcaption>
                     </figure>
 
@@ -1591,7 +1595,7 @@
 
                     <h3>Choose a model group</h3>
                     <p>Pick a group from the name at the top of the chat: <b>EmeraldCore Auto</b>, <b>EmeraldCore Flash</b>, <b>EmeraldCore Void</b>, <b>EmeraldCore Pulse</b>, <b>EmeraldCore Pro</b> or <b>EmeraldCore Ultra</b>. You choose a group, not an individual model. The best model in the group handles each message. If one is temporarily unavailable, another model in the same group answers.</p>
-                    <p>Group names describe configured behavior only. They do not remove rules, provider filters, the <a href="/terms">Terms of Use</a> or applicable law.</p>
+                    <p>Group names describe configured behavior only. They do not remove rules, provider filters, the <a href="/terms.html">Terms of Use</a> or applicable law.</p>
                     <p>The <b>Thinking</b> toggle sits next to the message box. Thinking mode is slower and more thorough. If a response is cut off, it continues automatically up to four times.</p>
 
                     <h3>Read a response</h3>
@@ -1669,7 +1673,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="livevoice" data-group="EmeraldBot AI" data-tags="live voice call realtime microphone orb transcribe speech conversational hands free" style="--w-app:#0b7285" data-product="aichat" data-product-label="AI Chat" data-category="Ask and automate">
+            <section class="wiki-block i34" id="livevoice" data-group="EmeraldBot AI" data-tags="live voice call realtime microphone orb transcribe speech conversational hands free" data-product="aichat" data-product-label="AI Chat" data-category="Ask and automate">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -1683,7 +1687,7 @@
                     <p class="wiki-lead">Live voice uses the same assistant and the same memories as <a href="#chat">Text chat</a>. It needs a working microphone and an internet connection.</p>
 
                     <figure class="wiki-figure wiki-figure--wide">
-                        <img src="/assets/images/wiki/live-voice.webp" alt="EmeraldCore Live voice chat screen with the orb and in-call controls" width="1200" height="750" loading="lazy">
+                        <img src="/assets/images/content/wiki/live-voice.webp" alt="EmeraldCore Live voice chat screen with the orb and in-call controls" width="1200" height="750" loading="lazy">
                         <figcaption>The active call view, with the orb and call controls.</figcaption>
                     </figure>
 
@@ -1720,7 +1724,7 @@
                     </div>
                 </div>
             </section>
-            <section class="wiki-block" id="discordbot" data-group="EmeraldBot for Discord" data-tags="discord bot commands moderation music fun info utility prefix invite permissions ban mute purge warnings automod rps dice coinflip" style="--w-app:#5865f2" data-product="discordemeraldbot" data-product-label="Discord bot" data-category="Ask and automate">
+            <section class="wiki-block i35" id="discordbot" data-group="EmeraldBot for Discord" data-tags="discord bot commands moderation music fun info utility prefix invite permissions ban mute purge warnings automod rps dice coinflip" data-product="discordemeraldbot" data-product-label="Discord bot" data-category="Ask and automate">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.3 4.6A19 19 0 0 0 15.6 3l-.5 1a17 17 0 0 0-6.2 0L8.4 3a19 19 0 0 0-4.7 1.6C.8 9.3-.6 13.9.2 18.4A19 19 0 0 0 5.9 22l1.2-1.7c-1-.4-1.9-.9-2.8-1.5l.7-.5a13.6 13.6 0 0 0 11.9 0l.7.5c-.9.6-1.8 1.1-2.8 1.5L16 22a19 19 0 0 0 5.8-3.6c.9-5.2-.8-9.7-1.5-13.8ZM8.6 15.6c-1.1 0-2-1-2-2.3s.9-2.3 2-2.3 2 1 2 2.3-.9 2.3-2 2.3Zm6.8 0c-1.1 0-2-1-2-2.3s.9-2.3 2-2.3 2 1 2 2.3-.9 2.3-2 2.3Z"/></svg>
@@ -1732,7 +1736,7 @@
                 </header>
                 <div class="wiki-block-body">
 
-                    <p class="wiki-lead">EmeraldBot runs on Discord. Invite it from the <a href="/discordemeraldbot">bot page</a>. This page lists its 41 commands by category.</p>
+                    <p class="wiki-lead">EmeraldBot runs on Discord. Invite it from the <a href="/discordemeraldbot.html">bot page</a>. This page lists its 41 commands by category.</p>
 
                     <p>Every command starts with <code class="wiki-code">e!</code>. Arguments in <code class="wiki-code">&lt;angle brackets&gt;</code> are required. Arguments in <code class="wiki-code">[square brackets]</code> are optional. Where a command takes a user, mention the user or give their ID.</p>
 
@@ -1750,7 +1754,7 @@
 
                     <div class="wiki-commands" data-filter-scope="discord-cmds">
 
-                        <h4 style="grid-column:1/-1;margin-top:1.4rem">Moderation: 13 commands</h4>
+                        <h4 class="i36">Moderation: 13 commands</h4>
                         <div class="wiki-cmd" data-cat="moderation">
                             <div class="wiki-cmd-name">e!banworduser</div>
                             <p class="wiki-cmd-desc">Stop a specific member from using a specific word. Combine with <b>e!unbanworduser</b> to undo.</p>
@@ -1817,7 +1821,7 @@
                             <code class="wiki-cmd-usage">e!joinleave &lt;enable | disable&gt; &lt;channel&gt;</code>
                         </div>
 
-                        <h4 style="grid-column:1/-1;margin-top:1.4rem">Music: 8 commands</h4>
+                        <h4 class="i36">Music: 8 commands</h4>
                         <div class="wiki-cmd" data-cat="music">
                             <div class="wiki-cmd-name">e!play</div>
                             <p class="wiki-cmd-desc">Play a song or a whole playlist. Search terms and links both work.</p>
@@ -1859,7 +1863,7 @@
                             <code class="wiki-cmd-usage">e!nowplaying</code>
                         </div>
 
-                        <h4 style="grid-column:1/-1;margin-top:1.4rem">Utility: 9 commands</h4>
+                        <h4 class="i36">Utility: 9 commands</h4>
                         <div class="wiki-cmd" data-cat="utility">
                             <div class="wiki-cmd-name">e!afk</div>
                             <p class="wiki-cmd-desc">Mark yourself as away. Optional reason shown next to your name.</p>
@@ -1906,7 +1910,7 @@
                             <code class="wiki-cmd-usage">e!voiceprivate</code>
                         </div>
 
-                        <h4 style="grid-column:1/-1;margin-top:1.4rem">Info: 7 commands</h4>
+                        <h4 class="i36">Info: 7 commands</h4>
                         <div class="wiki-cmd" data-cat="info">
                             <div class="wiki-cmd-name">e!help</div>
                             <p class="wiki-cmd-desc">Show the bot's own help menu.</p>
@@ -1943,7 +1947,7 @@
                             <code class="wiki-cmd-usage">e!banwordlist &lt;user&gt;</code>
                         </div>
 
-                        <h4 style="grid-column:1/-1;margin-top:1.4rem">Fun: 4 commands</h4>
+                        <h4 class="i36">Fun: 4 commands</h4>
                         <div class="wiki-cmd" data-cat="fun">
                             <div class="wiki-cmd-name">e!coinflip</div>
                             <p class="wiki-cmd-desc">Flip a coin.</p>
@@ -1999,11 +2003,11 @@
 
                     <h3>Permissions</h3>
                     <p>The invite asks for a broad permission set because features need different rights: music needs <b>Connect</b> and <b>Speak</b> in voice channels, moderation needs <b>Manage Messages</b> and <b>Manage Roles</b>, and logging needs <b>Manage Channels</b>. Restrict the bot role to the channels it needs, and place the bot role above member roles so it can act.</p>
-                    <p>Invites and help: the <a href="/discordemeraldbot">bot page</a> and the <a href="https://discord.gg/CQqZ34T8Jn">EmeraldNetwork Discord server</a>.</p>
+                    <p>Invites and help: the <a href="/discordemeraldbot.html">bot page</a> and the <a href="https://discord.gg/CQqZ34T8Jn">EmeraldNetwork Discord server</a>.</p>
                 </div>
             </section>
 
-            <section class="wiki-block" id="emeraldessentialsplugin" data-group="EmeraldEssentials" data-product="emeraldessentialsplugin" data-tags="minecraft plugin server essentials commands permissions" style="--w-app:#55a630" data-product-label="EmeraldEssentials" data-category="Reference">
+            <section class="wiki-block i37" id="emeraldessentialsplugin" data-group="EmeraldEssentials" data-product="emeraldessentialsplugin" data-tags="minecraft plugin server essentials commands permissions" data-product-label="EmeraldEssentials" data-category="Reference">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5v8l-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8M12 3v18"/></svg>
@@ -2015,11 +2019,11 @@
                 </header>
                 <div class="wiki-block-body">
                     <p class="wiki-lead">EmeraldEssentials is still in development. There is no command list or configuration reference here.</p>
-                    <p>Compatibility, features and release status change while it is built. For current availability and support, use the contact details on the <a href="/emeraldessentialsplugin">EmeraldEssentials product page</a>.</p>
+                    <p>Compatibility, features and release status change while it is built. For current availability and support, use the contact details on the <a href="/emeraldessentialsplugin.html">EmeraldEssentials product page</a>.</p>
                 </div>
             </section>
 
-            <section class="wiki-block" id="status" data-group="Platform" data-tags="status uptime outage incident operational degraded service health monitoring" style="--w-app:#0f766e" data-product="status" data-product-label="System status" data-category="Reference">
+            <section class="wiki-block i2" id="status" data-group="Platform" data-tags="status uptime outage incident operational degraded service health monitoring" data-product="status" data-product-label="System status" data-category="Reference">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12L16 12h5"/></svg>
@@ -2030,7 +2034,7 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">The <a href="/status">status page</a> reports three services separately. One can be down while the others work. Check it before you report a problem.</p>
+                    <p class="wiki-lead">The <a href="/status.html">status page</a> reports three services separately. One can be down while the others work. Check it before you report a problem.</p>
                     <ul class="wiki-features">
                         <li><b>EmeraldCore</b>: the core system behind AI features.</li>
                         <li><b>Website</b>: the EmeraldNetwork site and all its apps.</li>
@@ -2066,7 +2070,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="account" data-group="Platform" data-tags="account sign in register login google profile devices security sync export delete password drive files" style="--w-app:#0f766e" data-product="account" data-product-label="Account" data-category="Platform">
+            <section class="wiki-block i2" id="account" data-group="Platform" data-tags="account sign in register login google profile devices security sync export delete password drive files" data-product="account" data-product-label="Account" data-category="Platform">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
                     <div class="wiki-block-titles">
@@ -2075,11 +2079,11 @@
                     </div>
                 </header>
                 <div class="wiki-block-body">
-                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and AI Chat need sign-in. Signed-out visitors go to <a href="/account">/account</a> and return to the requested page after signing in.</p>
+                    <p class="wiki-lead">The Suite hub, Notes, Docs, Slides, Sheets, Drive, Flowchart, Decide and AI Chat need sign-in. Signed-out visitors go to <a href="/account.html">/account</a> and return to the requested page after signing in.</p>
 
                     <h3>Sign in or create an account</h3>
                     <ol class="wiki-steps">
-                        <li>Open the app you want to use. If you are signed out, you are sent to <a href="/account">/account</a>. The page remembers where to send you afterward. You can also open it directly.</li>
+                        <li>Open the app you want to use. If you are signed out, you are sent to <a href="/account.html">/account</a>. The page remembers where to send you afterward. You can also open it directly.</li>
                         <li>Choose <b>Create account</b> or sign in. New email accounts need a password of at least 8 characters. Google sign-in is also available.</li>
                         <li>After you sign in, you return to the app. Sync starts in the background while you are online.</li>
                     </ol>
@@ -2106,7 +2110,7 @@
                 </div>
             </section>
 
-            <section class="wiki-block" id="reference" data-group="Platform" data-tags="reference shortcuts index storage keys offline limits privacy data where is my data browser support help faq drive files" style="--w-app:#475569" data-product="reference" data-product-label="Reference" data-category="Reference">
+            <section class="wiki-block i38" id="reference" data-group="Platform" data-tags="reference shortcuts index storage keys offline limits privacy data where is my data browser support help faq drive files" data-product="reference" data-product-label="Reference" data-category="Reference">
                 <header class="wiki-block-head">
                     <span class="wiki-block-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 0 4 20.5z"/></svg>
@@ -2199,7 +2203,7 @@
                         <li><b>Discord bot</b>: runs on Discord and sees what a bot normally sees in your server.</li>
                         <li><b>Analytics</b>: these apps use no analytics or tracking script.</li>
                     </ul>
-                    <p>Full details: <a href="/privacy">Privacy Policy</a>.</p>
+                    <p>Full details: <a href="/privacy.html">Privacy Policy</a>.</p>
 
                     <h3>Keyboard shortcuts in this wiki</h3>
                     <div class="wiki-table-wrap">
@@ -2216,7 +2220,7 @@
 
                     <h3>Get help</h3>
                     <ul class="wiki-features">
-                        <li>Check <a href="/status">System status</a> first. Your problem may already be listed.</li>
+                        <li>Check <a href="/status.html">System status</a> first. Your problem may already be listed.</li>
                         <li>Ask in the <a href="https://discord.gg/CQqZ34T8Jn">EmeraldNetwork Discord server</a>.</li>
                         <li>Email <a href="mailto:hello@emeraldnetwork.groups.id">hello@emeraldnetwork.groups.id</a>.</li>
                     </ul>
@@ -2233,7 +2237,7 @@
     <footer class="footer">
         <div class="container footer-container">
             <div class="footer-brand">
-                <img src="/assets/images/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo">
+                <img src="/assets/images/ui/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo" width="490" height="490" loading="lazy" decoding="async">
                 <div>
                     <p class="footer-brand-name">EmeraldNetwork</p>
                     <p class="footer-brand-tagline">Shaping the future of connection, intelligence, and digital possibility.</p>
@@ -2255,9 +2259,9 @@
         <div class="footer-bottom">
             <p>&copy; <span id="current-year"></span> EmeraldNetwork · IceEmerald</p>
             <div class="footer-links">
-                <a href="terms">Terms of Use</a>
-                <a href="privacy">Privacy Policy</a>
-                <a href="status">System status</a>
+                <a href="terms.html">Terms of Use</a>
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="status.html">System status</a>
             </div>
         </div>
     </footer>
@@ -2274,9 +2278,9 @@
 </div>
 <div id="custom-toast" class="custom-toast"></div>
 
-<script src="/assets/scripts/rightclick.js"></script>
-<script src="/assets/scripts/footer-year.js"></script>
-<script src="/assets/scripts/wiki.js?v=4"></script>
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
+<script src="/assets/scripts/shared/rightclick.js"></script>
+<script src="/assets/scripts/shared/footer-year.js"></script>
+<script src="/assets/scripts/wiki/wiki.js?v=4"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
 </body>
 </html>

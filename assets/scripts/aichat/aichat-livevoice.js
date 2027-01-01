@@ -1,5 +1,3 @@
-
-
 (function () {
   "use strict";
 
@@ -768,7 +766,7 @@
     } catch (err) {
       if (!LV.orbWarned) {
         LV.orbWarned = true;
-        console.warn("[live] orb draw failed", err);
+
       }
     }
 
@@ -801,7 +799,7 @@
         ? `<div class="message-avatar-user user message-avatar--img"><img src="${escapeHtmlAttr(avatarImg)}" alt="${escapeHtml(initials)}"></div>`
         : `<div class="message-avatar-user user">${escapeHtml(initials)}</div>`;
     } else {
-      avatar = `<div class="message-avatar ai"><img src="/assets/images/favicon.webp" alt="EmeraldBot"></div>`;
+      avatar = `<div class="message-avatar ai"><img src="/assets/images/ui/favicon.webp" alt="EmeraldBot"></div>`;
     }
 
     div.innerHTML = `
@@ -950,8 +948,7 @@ function updateLiveActions(running) {
   }
 
   function resetCoworkForLive() {
-    // Live chats are never Cowork chats: drop any Cowork draft toggle,
-    // close the workspace panel, and repaint the topbar chrome.
+
     try {
       if (typeof state !== "undefined") state.isCowork = false;
       if (typeof _coworkDraftEnvId !== "undefined") _coworkDraftEnvId = null;
@@ -1023,8 +1020,6 @@ function updateLiveActions(running) {
       view.classList.remove("is-switching");
     }
 
-    // Restore whatever model is selected now, not the label captured when
-    // live mode was first entered (the user may have switched models since).
     if (typeof refreshModelSelectorUI === "function") {
       try { refreshModelSelectorUI(); } catch {}
     } else {
@@ -1067,7 +1062,6 @@ function updateLiveActions(running) {
       if (typeof updateTopbarTitle === "function") updateTopbarTitle(conv.title);
       return id;
     } catch (e) {
-      if (typeof console !== "undefined") console.warn("[live] could not create conversation:", e);
       return null;
     }
   }
@@ -1124,7 +1118,6 @@ function updateLiveActions(running) {
       if (typeof updateTopbarTitle === "function") updateTopbarTitle(conv.title);
       return true;
     } catch (e) {
-      if (typeof console !== "undefined") console.warn("[live] save failed:", e);
       return false;
     }
   }
@@ -2109,7 +2102,7 @@ function applyLiveConversation(conv) {
       let usedWorklet = false;
       if (ctx.audioWorklet) {
         try {
-          await ctx.audioWorklet.addModule("/assets/scripts/live-pcm-capture.js");
+          await ctx.audioWorklet.addModule("/assets/scripts/aichat/live-pcm-capture.js");
           capture = new AudioWorkletNode(ctx, "live-pcm-capture", {
             numberOfInputs: 1,
             numberOfOutputs: 1,
@@ -2224,7 +2217,7 @@ function applyLiveConversation(conv) {
     }
 
     function videoError(msg, detail) {
-      if (detail && typeof console !== "undefined") console.warn("[live] " + msg + " — " + detail);
+      if (detail && typeof console !== "undefined") ;
       stopVideo();
       if (api && typeof api.onVideoError === "function") api.onVideoError(msg);
       return false;
@@ -2287,9 +2280,6 @@ function applyLiveConversation(conv) {
         const msg = videoDeniedMessage(mode, e);
 
         if (!msg) {
-          if (typeof console !== "undefined") {
-            console.info("[live] " + mode + " share cancelled (" + (e && e.name) + ")");
-          }
           return false;
         }
         return videoError(msg, String(e));
@@ -2485,7 +2475,7 @@ function applyLiveConversation(conv) {
       if (stopped) return;
       stopped = true;
       teardown();
-      if (detail && typeof console !== "undefined") console.warn("[live] " + msg + " — " + detail);
+      if (detail && typeof console !== "undefined") ;
       api.onError(msg);
     }
 

@@ -1,10 +1,3 @@
-/* EmeraldSuite live collaboration client.
- *
- * Shared transport, sharing dialog, limits, reconnect/offline queue and
- * presence overlay. Each app supplies a small adapter that turns its editor
- * state into a keyed JSON document and applies remote changes without
- * rebuilding the editor around the local selection.
- */
 (function () {
   'use strict';
   if (window.EmeraldCollab) return;
@@ -40,7 +33,7 @@
       if (!isObj(n) || unsafeKey(p[i])) return;
       if (!Object.prototype.hasOwnProperty.call(n, p[i]) || !isObj(n[p[i]])) {
         if (remove) return;
-        // defineProperty keeps "__proto__" from reaching the prototype setter.
+
         Object.defineProperty(n, p[i], { value: {}, writable: true, enumerable: true, configurable: true });
       }
       n = n[p[i]];
@@ -78,9 +71,7 @@
     return out;
   }
   function diffState(base, curr) {
-    // Always emit granular leaf operations. Replacing a whole parent object
-    // here would let two people editing different cells/blocks overwrite one
-    // another's concurrent changes.
+
     return diffObject(isObj(base) ? base : {}, isObj(curr) ? curr : {}, '', [], 0);
   }
 
@@ -125,8 +116,7 @@
             photo = cleanPhoto(p.photo) || photo;
           }
         } catch (_) {}
-        // Never invent a collaborator name from the email address: use the
-        // signed-in account's real profile name/photo, or a neutral fallback.
+
         resolve({ name: name || 'Emerald user', photo: photo, email: email });
       })();
     });
@@ -142,9 +132,6 @@
     })();
   }
 
-  // Shared links are query based and stable: notes?shared=note_<id>.
-  // The opaque <id> packs the room id and join token so a fresh browser can
-  // join from the link alone while the visible URL stays on the page.
   var SHARE_PREFIX = { notes: 'note', docs: 'docs', sheets: 'sheets', slides: 'slides' };
   function encodeShareId(app, roomId, token) {
     var prefix = SHARE_PREFIX[app] || 'shared';
@@ -167,10 +154,6 @@
     } catch (_) { return null; }
   }
 
-  // A live shared session advertises itself in localStorage only while a tab
-  // actually has that room open. A fresh tab in the same browser profile can
-  // attach to it immediately; plain same-tab navigation clears the entry on
-  // pagehide and keeps the remembered room suspended instead.
   var LIVE_PREFIX = 'emerald.collab.live.';
   var LIVE_TTL_MS = 120000;
   var TAB_ID = uid(12);
@@ -250,16 +233,9 @@
       });
     } catch (_) {}
   }
-  // A Durable owner share record outlives the owner's tabs. The live entry
-  // above is tab-scoped and vanishes when the last tab closes, which used to
-  // make a still-open room impossible to resume without pasting the link.
-  // This record stores only the room link ids + title, scoped by the owner's
-  // auth fingerprint, and is removed on stop/end/delete. It is never used to
-  // auto-open a plain app URL.
+
   var SAVED_SHARE_PREFIX = 'emerald.collab.share.';
-  // A guest's joined collaboration is durable too: it stays on their Notes
-  // welcome/list until they explicitly Leave (or the room ends/is deleted).
-  // It is scoped by the guest's auth fingerprint and never auto-opens.
+
   var SAVED_MEMBER_PREFIX = 'emerald.collab.member.';
   function savedSharePrefix(app) { return SAVED_SHARE_PREFIX + app + '.'; }
   function savedMemberPrefix(app) { return SAVED_MEMBER_PREFIX + app + '.'; }
@@ -458,7 +434,7 @@
       if (C.els.modal) C.els.modal.classList.toggle('ec-offline', !!on);
     }
 
-    function log() { try { console.debug.apply(console, ['[Collab:' + app + ']'].concat([].slice.call(arguments))); } catch (_) {} }
+    function log() {}
     function toast(msg, kind) {
       if (typeof adapter.toast === 'function') { try { adapter.toast(msg, kind || 'info'); return; } catch (_) {} }
       var t = document.getElementById('ec-collab-toast');
@@ -478,7 +454,6 @@
       return data;
     }
 
-    // ---------- share UI ----------
     function buttonHost() {
       if (typeof adapter.buttonHost === 'function') return adapter.buttonHost();
       if (adapter.buttonHost && adapter.buttonHost.nodeType === 1) return adapter.buttonHost;
@@ -487,8 +462,7 @@
     function injectUI() {
       var host = buttonHost();
       if (!host) return;
-      // Reuse the host app's own placeholder when present (Notes ships the
-      // button in its ribbon, between the color dropdown and Export).
+
       var btn = document.getElementById('ec-share-btn');
       if (!btn) {
         btn = document.createElement('button');
@@ -554,11 +528,9 @@
       C.els.seg.addEventListener('click', onPermissionClick);
       C.els.stop.addEventListener('click', function () { requestStop(); });
       C.els.leave.addEventListener('click', function () { C.leave(); });
-      // The end state is applied once by notifyEnded(); closing this notice
-      // only dismisses the dialog so it can never reset the editor twice.
+
       C.els.endedOk.addEventListener('click', function () { closeModal(); });
-      // Keep keyboard focus inside the dialog while it is open and restore
-      // it to the Share button when the dialog closes.
+
       modal.addEventListener('keydown', function (e) {
         if (e.key !== 'Tab' || !C.modalOpen) return;
         var f = Array.prototype.filter.call(modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'), function (el) {
@@ -707,8 +679,7 @@
       if (!C.els.syncNote) return;
       var text = '';
       if (C.connected) text = C.pending.length ? 'Syncing ' + C.pending.length + ' change' + (C.pending.length === 1 ? '' : 's') + '…' : '';
-      // Only talk about a lost connection once one actually existed; the first
-      // join is "Connecting…" rather than a failure message.
+
       else if (C.everConnected) text = 'Connection lost. Your edits are saved on this device and will sync when you reconnect.';
       else if (C.connectFailed) text = 'Could not connect to the collaboration service. Retrying…';
       else if (C.roomOpen) text = 'Connecting…';
@@ -733,7 +704,6 @@
       finally { b.disabled = false; }
     }
 
-    // ---------- start / join / socket ----------
     async function startShare() {
       if (C.started) return;
       var suspended = suspendedInfo();
@@ -802,8 +772,7 @@
       } catch (_) {}
     }
     function loadSession() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (_) { return null; } }
-    // A suspended session keeps the room alive for collaborators while the
-    // owner or guest works on a different file in this tab.
+
     function suspendedInfo() {
       var saved = loadSession();
       if (C.suspended && C.roomId && C.token) return { roomId: C.roomId, token: C.token, docId: C.suspendedDocId || '', link: C.link || shareUrlFor(C.roomId, C.token), title: (saved && saved.roomId === C.roomId && saved.title) || C.title || '' };
@@ -815,7 +784,7 @@
         var q = new URLSearchParams(location.search).get('shared');
         if (q) { var d = decodeShareId(q); if (d) return d; }
       } catch (_) {}
-      // Older links put the room and token in the fragment.
+
       var h = String(location.hash || '');
       var m = h.match(/[#&]share=([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{16,128})/);
       return m ? { roomId: m[1], token: m[2], legacy: true } : null;
@@ -833,10 +802,7 @@
         var localDocId = '';
         try { localDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {}
         if (typeof adapter.onShareOpened === 'function') { try { await adapter.onShareOpened({ isOwner: C.isOwner, role: C.role, title: C.title, docId: res.docId || '', fromLink: !!fromLink }); } catch (_) {} }
-        // Persist the canonical file id returned by the server. A shared-link
-        // reload has no local file open yet, so reading adapter.getDocId()
-        // before onShareOpened stored a placeholder/virtual id and the
-        // suspended room could not be matched to its file later.
+
         var joinedDocId = String(res.docId || '');
         if (!joinedDocId) { try { joinedDocId = String((typeof adapter.getDocId === 'function' && adapter.getDocId()) || ''); } catch (_) {} }
         C.docId = joinedDocId;
@@ -849,9 +815,7 @@
         connect();
       } catch (err) {
         var terminal = err.code === 'ended' || err.status === 410 || err.code === 'invalid' || err.code === 'missing' || err.code === 'wrong-app' || err.status === 404 || err.status === 403;
-        // Keep the shared query for sign-in and network failures so the link
-        // can be retried (or survives a sign-in redirect); only discard it
-        // when the link itself is dead.
+
         if (terminal) clearShareUrl();
         if (terminal) {
           C.suspended = false; C.suspendedDocId = ''; C.suspendedTitle = '';
@@ -863,8 +827,7 @@
         else if (err.status === 401) { toast('Sign in with your Emerald account to open this shared file', 'error'); }
         else { toast(err.message || 'Could not open shared file', 'error'); }
         if (typeof adapter.onJoinFailed === 'function') { try { adapter.onJoinFailed(err); } catch (_) {} }
-        // A failed resume keeps the file suspended so the user can retry;
-        // only a dead link ends the session for good.
+
         if (!(C._resuming && !terminal)) notifyEnded({ wasOwner: false, joinFailed: true, code: err.code || '' });
       } finally { C.connecting = false; }
     }
@@ -984,8 +947,7 @@
       C.snapshotLoaded = true;
       C.connected = true; C.everConnected = true; C.connectFailed = false; C.reconnectAttempt = 0; C.version = msg.version || 0;
       C.role = msg.role === 'edit' ? 'edit' : 'view'; C.isOwner = !!msg.isOwner; C.permission = msg.permission || 'edit'; C.title = msg.title || C.title;
-      // Capture edits made in the debounce window while offline before the
-      // reconnecting snapshot merges saved pending operations.
+
       if (wasReconnect && C.role === 'edit' && isObj(C.base)) { try { syncNow(); } catch (_) {} }
       C.self = msg.self || null; C.selfId = msg.self ? msg.self.connId : null;
       C.users = newMap();
@@ -1007,7 +969,7 @@
         if (!sameAsLocal) {
           try { adapter.applySnapshot(clone(mergedInitial), { initial: true, role: C.role, isOwner: C.isOwner, docId: msg.docId || '' }); } catch (e) { log('applySnapshot failed', e); }
         } else if (C.isOwner && msg.docId && typeof adapter.onShareOpened === 'function') { try { adapter.onShareOpened({ isOwner: true, role: C.role, title: C.title, docId: msg.docId, ready: true }); } catch (_) {} }
-        // Capture any local edits made while the opening snapshot was loading.
+
         if (C.role === 'edit') {
           var current = clone(adapter.getState()); var localNow = diffState(C.base, current);
           localNow.forEach(function (op) { queueLocalOp(op); });
@@ -1043,7 +1005,6 @@
       if (prev !== C.role) toast(C.role === 'edit' ? 'You can now edit this file' : (msg.reason === 'edit-full' ? 'Editing is full right now — you can view this file' : 'You now have view-only access'), C.role === 'edit' ? 'success' : 'info');
     }
 
-    // ---------- local diff / pending ----------
     function queueLocalOp(op) {
       var item = { opId: uid(10), path: op.path, action: op.action, value: op.value };
       C.pending.push(item); C.pendingIds.add(item.opId); updateShareButton();
@@ -1091,9 +1052,7 @@
       C.pending = C.pending.filter(function (p) { if (ids.has(p.opId)) { C.pendingIds.delete(p.opId); return false; } return true; });
       toast(msg.message || 'That change could not be saved', 'error');
       if (msg.code === 'read-only') { C.role = 'view'; applyRoleToAdapter(); }
-      // A whole-batch rejection (view-only or oversized file) resets this
-      // client to the authoritative room state. A single bad op leaves other
-      // pending edits / the local document intact.
+
       if (isObj(msg.state) && (msg.code === 'read-only' || msg.code === 'file-too-large')) {
         C.pending = []; C.pendingIds.clear(); C.remoteQueue = []; C.localVersions = newMap();
         C.base = clone(msg.state);
@@ -1108,16 +1067,14 @@
     function onRemoteOps(msg) {
       if (!Array.isArray(msg.ops) || !msg.ops.length) return;
       syncNow();
-      // While local edits are waiting for acknowledgement, hold remote changes.
-      // Once our server-assigned version is known we can decide, per field,
-      // whether the remote value is older (discard) or newer (apply).
+
       if (C.pending.length) { C.remoteQueue.push(msg); flushPending(); return; }
       applyRemoteMessage(msg);
     }
     function drainRemoteQueue() {
       var q = C.remoteQueue; C.remoteQueue = [];
       q.sort(function (a, b) { return (a.version || 0) - (b.version || 0); });
-      q.forEach(function (msg) { if (C.role === 'view' && C.base) { /* still need view updates */ } applyRemoteMessage(msg); });
+      q.forEach(function (msg) { if (C.role === 'view' && C.base) {  } applyRemoteMessage(msg); });
     }
     function applyRemoteMessage(msg) {
       var ops = (msg.ops || []).filter(function (op) {
@@ -1144,7 +1101,6 @@
       try { var p = JSON.parse(localStorage.getItem(PENDING_KEY + '.' + C.roomId) || '[]'); return Array.isArray(p) ? p : []; } catch (_) { return []; }
     }
 
-    // ---------- presence ----------
     function pageFocused() {
       if (document.hidden) return false;
       try { return typeof document.hasFocus !== 'function' || document.hasFocus(); } catch (_) { return true; }
@@ -1217,15 +1173,12 @@
         var rect = null;
         try { rect = adapter.getCursorRect ? adapter.getCursorRect(u.presence, u) : null; } catch (_) { rect = null; }
         var isPointer = !!(rect && rect.kind === 'pointer');
-        // Sheets draws its own remote cell outline; hideLine keeps the hover name tag without the vertical caret.
+
         var hideLine = !isPointer && !!(rect && rect.hideLine);
         var wantsCaret = !!(u.presence && (u.presence.blockId || u.presence.sheetId || u.presence.slideId || u.presence.selectedId));
         seen[key] = true;
         if (!rect) {
-          // If the collaborator still has a text cursor but its block is
-          // momentarily missing while a remote patch lands, keep the last
-          // position instead of blinking the caret off and on. Pointer
-          // cursors simply disappear when the collaborator's mouse is gone.
+
           if (node && (node._cursorKind === 'pointer' || !wantsCaret)) { hideCursorNode(node); node._hoverBox = null; node._tagBox = null; }
           return;
         }
@@ -1277,7 +1230,7 @@
         var line = node.querySelector('.ec-cursor-line');
         if (line) { if (line.style.height !== height + 'px') line.style.height = height + 'px'; line.style.background = color; }
         node.style.transform = 'translate3d(' + (rx - padX) + 'px,' + (ry - padY) + 'px,0)';
-        // Generous hover target around the cursor.
+
         node._hoverBox = isPointer
           ? { x1: rx - 5, y1: ry - 3, x2: rx + 18, y2: ry + 22 }
           : { x1: rx - 10, y1: ry - 6, x2: rx + 26, y2: ry + height + 8 };
@@ -1293,7 +1246,6 @@
       });
     }
 
-    // ---------- stop / lifecycle ----------
     function restoreShareActions() {
       var warn = C.els.modal && C.els.modal.querySelector('#ec-stop-confirm');
       if (warn) warn.hidden = true;
@@ -1307,7 +1259,7 @@
       var others = Object.keys(otherIds).length;
       var risky = others > 0;
       if (!risky) { stopSharing(); return; }
-      // One confirmation only when other people are affected.
+
       C.els.active.hidden = true; C.els.start.hidden = true; C.els.ended.hidden = true;
       var warn = C.els.modal.querySelector('#ec-stop-confirm');
       if (!warn) {
@@ -1325,14 +1277,13 @@
       if (!C.connected) { toast('Connect to the internet to stop sharing', 'error'); restoreShareActions(); return; }
       C.stopping = true;
       syncNow(); flushPending();
-      // Wait briefly for our last local edits to be acknowledged before sealing the room.
+
       var started = Date.now(); while (C.pending.length && Date.now() - started < 2500) await new Promise(function (r) { setTimeout(r, 60); });
       if (C.els.stop) C.els.stop.disabled = true;
       try {
         var res = await api('/api/collab/room/' + encodeURIComponent(C.roomId) + '/close', { method: 'POST', body: JSON.stringify({ docId: String(adapter.getDocId() || '') }) });
         var finalState = isObj(res.state) ? res.state : clone(isObj(C.base) ? C.base : {});
-        // Any local operations still waiting for acknowledgement stay in the
-        // owner's saved copy; collaborators were never given those edits.
+
         if (C.pending.length) applyOpsToState(finalState, C.pending);
         var saved = true, usedSaveFinal = false;
         try {
@@ -1378,7 +1329,6 @@
       }
     }
 
-    // ---------- public API + wiring ----------
     C.refresh = function () { scheduleSync(); scheduleOverlay(); };
     C.getBase = function () { return isObj(C.base) ? clone(C.base) : null; };
     C.notifyPresence = function () { speedPresence(); };
@@ -1387,9 +1337,7 @@
     C.canEdit = function () { return !C.roomOpen || C.role === 'edit'; };
     C.getRoomInfo = function () { return { roomId: C.roomId, token: C.token, role: C.role, isOwner: C.isOwner, connected: C.connected, link: C.link, app: app, docId: C.docId || '' }; };
     C.disconnectLocal = function () { if (C.roomOpen) { try { C.socket && C.socket.close(1000, 'left'); } catch (_) {} closeRoomLocally('self'); } };
-    // A guest can explicitly leave the collaboration. The room stays open for
-    // everyone else, but this guest's durable shared card/session is removed
-    // so it no longer appears in their notes or welcome screen.
+
     C.leave = function () {
       if (C.isOwner) return false;
       if (!C.roomOpen && !C.suspended) return false;
@@ -1407,9 +1355,7 @@
       toast('You left the shared file', 'info');
       return true;
     };
-    // A deleted file must not stay shared: detach this tab, discard the local
-    // session/pending queue/URL, close the server room for everyone, and never
-    // restore a snapshot or save final state back into the deleted file.
+
     C.endForDelete = async function (docId) {
       var target = String(docId == null ? '' : docId);
       var activeDoc = '';
@@ -1452,8 +1398,7 @@
       } catch (_) {}
       return true;
     };
-    // Detach from the shared file without ending the room. Collaborators keep
-    // working; the same account can reopen the file and resume live sync.
+
     C.suspend = async function () {
       if (!C.roomOpen || C.suspended) return false;
       var docId = '';
@@ -1462,7 +1407,7 @@
       try { syncNow(); flushPending(); } catch (_) {}
       var started = Date.now();
       while (C.connected && C.pending.length && Date.now() - started < 800) await new Promise(function (r) { setTimeout(r, 50); });
-      // Remember the shared title now, before the UI switches to another file.
+
       var suspTitle = currentLiveTitle();
       C.suspended = true; C.suspendedDocId = docId; C.suspendedTitle = suspTitle;
       C.roomOpen = false; C.connected = false; C.everConnected = false; C.connectFailed = false;
@@ -1473,8 +1418,7 @@
       if (C.els.overlay) C.els.overlay.innerHTML = '';
       syncAdapterPresence([]);
       savePending(); storeSession(); clearShareUrl();
-      // Advertise the suspended room with a tab-scoped live entry so sibling
-      // tabs show it too. It still expires/clears when this tab closes.
+
       publishLive();
       notifyParticipants(); closeModal(); setOffline(false);
       updateShareButton(); updateFootStatus();
@@ -1496,9 +1440,7 @@
       }
       return !!C.roomOpen;
     };
-    // Resume the remembered room only when the opened file is its file.
-    // Sessions saved by older builds could carry an empty/virtual/placeholder
-    // doc id; ask the join endpoint for the canonical id once and repair it.
+
     C.resumeFor = async function (docId) {
       if (C.roomOpen || C.connecting) return false;
       var id = String(docId == null ? '' : docId);
@@ -1515,10 +1457,7 @@
           finally { C._resuming = false; }
           return !!C.roomOpen;
         }
-        // The owner's durable share record survives closing every tab. It is
-        // only consulted here on an explicit file open (never in boot), so a
-        // plain /notes tab still shows the welcome screen and just the live
-        // indicator until the user clicks the note.
+
         var savedFp = '';
         try { savedFp = await authFingerprint(); } catch (_) {}
         if (savedFp) {
@@ -1571,9 +1510,6 @@
     C.getSuspendedInfo = function () { return suspendedInfo(); };
     function speedPresence() { if (C.presenceFastTimer) return; C.presenceFastTimer = setTimeout(function () { C.presenceFastTimer = null; sendPresence(false); }, 45); }
 
-    // Drive-share snapshot mode: this file was seeded from a Drive link
-    // share (?owned=<id>&driveShare=<shareId>.<token>). Editors save back
-    // through the share API; a newer owner copy reloads the tab when clean.
     function initDriveShareSync() {
       var params = null;
       try { params = new URLSearchParams(location.search); } catch (_) { return; }
@@ -1693,12 +1629,7 @@
       if (fromHash && fromHash.roomId && fromHash.token) {
         setTimeout(function () { joinRoom(fromHash.roomId, fromHash.token, true); }, 0);
       } else {
-        // Only an explicit ?shared=/legacy share link reconnects on page load.
-        // A plain app link NEVER auto-opens or auto-attaches to a live room,
-        // even when another tab has one active. That room stays advertised as
-        // live so the app can show its active state, and opening the file later
-        // (resumeFor) attaches to it. A remembered active session in this tab
-        // is detached and kept suspended for the same reason.
+
         var saved = loadSession();
         if (saved && saved.roomId && saved.token) {
           C.roomId = saved.roomId; C.token = saved.token;
@@ -1706,8 +1637,7 @@
           C.docId = saved.docId || ''; C.localDocId = saved.docId || '';
           C.link = shareUrlFor(saved.roomId, saved.token);
           if (!saved.suspended) storeSession(null, saved.v === SESSION_VERSION ? SESSION_VERSION : 0, saved.title || '');
-          // Keep advertising a remembered suspended room to sibling tabs,
-          // but never auto-attach this tab itself.
+
           try { publishLive(); } catch (_) {}
         }
       }
@@ -1747,8 +1677,7 @@
       });
       document.addEventListener('visibilitychange', function () { if (document.hidden) persistNow(); });
       window.addEventListener('emerald-auth-changed', function () {
-        // A link opened while signed out keeps its ?shared= query; retry the
-        // join as soon as the Emerald account becomes available.
+
         if (C.roomOpen || C.connecting) return;
         var l = parseLink();
         if (l) joinRoom(l.roomId, l.token, true);
@@ -1774,10 +1703,7 @@
       } catch (_) {}
       if (/[#&]share=[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,128}/.test(String(location.hash || ''))) return true;
       try { if (new URLSearchParams(location.search).get('driveShare')) return true; } catch (_) {}
-      // A remembered session or another tab's live room is NOT intent to open
-      // the shared file. Without ?shared= (or a legacy share hash) the app
-      // keeps its normal welcome or ?owned= startup; opening the file later
-      // can still attach to the live/suspended room.
+
       return false;
     },
     liveRoomFor: function (app) {

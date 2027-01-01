@@ -2,27 +2,10 @@ const CHAT_WORKER_URL = "https://emeraldnetwork-aichatserver.iceemerald.workers.
 const IMAGE_SEARCH_URL = CHAT_WORKER_URL + "/image-search";
 const EMERALDBOT_API = "worker";
 const DISPLAY_MODEL = "EmeraldCore";
-(function _installConsoleNoiseFilter() {
-  if (window._esbConsoleFilterInstalled) return;
-  window._esbConsoleFilterInstalled = true;
-  const _origError = console.error.bind(console);
+(function _installNoiseRejectionFilter() {
+  if (window._esbNoiseFilterInstalled) return;
+  window._esbNoiseFilterInstalled = true;
   const NOISY_RE = /\b(40[04]|429|5\d{2})\b|API error \d|quota|rate.?limit|RESOURCE_EXHAUSTED|Too Many Requests|temporarily unavailable|please retry in|model not found|not_found|NOT_FOUND/i;
-  const _isNoisy = (...args) => {
-    const txt = args.slice(0, 3).map((a) => {
-      if (a instanceof Error) return a.message || "";
-      if (typeof a === "string") return a;
-      try {
-        return JSON.stringify(a);
-      } catch {
-        return String(a);
-      }
-    }).join(" ");
-    return NOISY_RE.test(txt);
-  };
-  console.error = function(...args) {
-    if (_isNoisy(...args)) return;
-    return _origError(...args);
-  };
   window.addEventListener("unhandledrejection", (ev) => {
     const r = ev && ev.reason;
     const msg = r && (r.message || r) || "";
@@ -32,9 +15,6 @@ const DISPLAY_MODEL = "EmeraldCore";
   });
 })();
 
-// User-facing model GROUPS. Individual models are never shown; the backend
-// automatically picks the best model inside the chosen group for each message
-// and only ever falls back to other models within the same group.
 const MODEL_GROUPS = [
   { id: "emeraldcore-flash", name: "EmeraldCore Flash", desc: "Lightning-fast everyday AI. Instant, natural answers for casual chat, quick questions, rewrites and simple tasks — always responsive. The best quick model is picked for each message." },
   { id: "emeraldcore-void",  name: "EmeraldCore Void",  desc: "Unfiltered everyday AI. Fewer refusals for creative writing, roleplay, fiction, candid answers and open-ended exploration — the best model inside is chosen for every message." },
@@ -44,9 +24,7 @@ const MODEL_GROUPS = [
 ];
 
 const MODEL_DEFAULT_ID = "auto";
-// Older chats (and raw backend headers/legacy saved selections) may carry an
-// individual model id or a pre-grouping codename. Map those to the closest
-// user-facing group so labels never degenerate to a bare "EmeraldCore".
+
 const MODEL_GROUP_ALIASES = Object.freeze({
   "emeraldcore flash": "emeraldcore-flash",
   "emeraldcore void": "emeraldcore-void",
@@ -102,7 +80,7 @@ function getSelectedModelId() {
   const s = loadSettings();
   const id = s.modelId || MODEL_DEFAULT_ID;
   if (id === "auto") return id;
-  // Legacy saved individual model selections no longer exist — fall back to Auto.
+
   return MODEL_GROUPS.some((g) => g.id === id) ? id : MODEL_DEFAULT_ID;
 }
 function setSelectedModelId(id) {
@@ -175,7 +153,6 @@ async function migrateChatStorageToIndexedDB() {
     ]);
   } catch (err) {
 
-    console.warn("migrateChatStorageToIndexedDB failed:", err);
   }
 }
 let state = {
@@ -222,10 +199,7 @@ function rememberConvStates(convs) {
   convs.forEach((conv) => {
     if (!conv || !conv.id) return;
     _convSavedIds.add(conv.id);
-    // Only record a saved snapshot when the per-conversation key actually
-    // exists in storage. Legacy inline records have no per-item key yet;
-    // recording them as saved would make the migration save skip writing
-    // the per-item key and then overwrite the index without contents.
+
     let stored = null;
     try { stored = S.get(convContentKey(conv.id)); } catch (_) {}
     if (stored == null) return;
@@ -270,10 +244,7 @@ function saveConvs(arr) {
     return;
   }
   if (!_convsHydrated) {
-    // Never let a not-yet-loaded (e.g. fresh/incognito) state overwrite the
-    // stored conversation index: that would hide every existing
-    // conversation on every device once synced.
-    console.warn("[AIChat] saveConvs skipped: conversations not hydrated yet.");
+
     return;
   }
   _convsCache = arr;
@@ -286,8 +257,7 @@ function saveConvs(arr) {
     let raw = null;
     try { raw = JSON.stringify(conv); } catch (_) {}
     if (raw !== null && !Array.isArray(conv.messages)) {
-      // Index-only stub (lazy content not downloaded yet): never write
-      // it back over the stored per-conversation content.
+
     } else if (raw !== null) {
       if (_convSavedRaw.get(conv.id) !== raw) {
         if (typeof window.EmeraldIDBStorage.setRawSync === "function") window.EmeraldIDBStorage.setRawSync(convContentKey(conv.id), raw);
@@ -374,8 +344,7 @@ function setupChatStorageSync() {
       applyTheme(loadSettings().theme || "system");
       refreshSidebarProfile();
       refreshThinkingToggleUI();
-      // Keep the selector in sync when settings arrive from another device or
-      // a background sync pull while a chat is already open.
+
       try { refreshModelSelectorUI(); } catch {}
     }
     if (isConvKey) {
@@ -411,7 +380,7 @@ function setupChatStorageSync() {
     }
   });
 }
-const FILE_INLINE_TOTAL_B64 = 14 * 1024 * 1024; // ~10.5 MB of raw bytes; model request cap is 20 MB
+const FILE_INLINE_TOTAL_B64 = 14 * 1024 * 1024;
 const FILE_INLINE_MAX_B64 = 8 * 1024 * 1024;
 const FILE_TEXT_MAX_B64 = 4 * 1024 * 1024;
 let _lastFilePartsSkipped = [];
@@ -527,7 +496,7 @@ ${atob(b64)}`;
         unreadable.push(name);
       }
     } catch (e) {
-      console.warn("Could not prepare attachment:", name, e);
+
       unreadable.push(name);
     }
   }
@@ -550,7 +519,7 @@ function _safeBuildFileParts(files) {
     }
     return parts;
   } catch (e) {
-    console.warn("Failed to prepare attachments:", e);
+
     showToast(`${_aiSvgWarn} Some attachments could not be read and were skipped.`, "error");
     return [];
   }
@@ -904,9 +873,6 @@ function showUsedModel() {
   }
 }
 
-// Only ever surface a known full group name — never an individual model name,
-// version tag, raw id, or a bare "EmeraldCore" (older saved messages and raw
-// backend headers may contain legacy values).
 function _contextModelLabel() {
   try {
     const conv = state && state.convId ? getConv(state.convId) : null;
@@ -987,8 +953,7 @@ function deleteConvConfirm(id) {
       _coworkResetDraftState();
       showWelcome();
     } else if (!state.convId && conv && _isCoworkConv(conv) && state.isCowork) {
-      // Deleted a Cowork chat while on the welcome screen with the Cowork
-      // draft toggle on: don't leave the toggle armed for the next chat.
+
       _coworkResetDraftState();
     }
     renderSidebar();
@@ -1048,6 +1013,8 @@ function _workspacePathFromMarkdownHref(rawHref) {
 }
 function setupMarked() {
   if (typeof marked === "undefined") return;
+  if (setupMarked._installed) return;
+  setupMarked._installed = true;
   function _codeRenderer(token) {
     const code = token && typeof token === "object" ? String(token.text ?? "") : String(token ?? "");
     const lang = token && typeof token === "object" ? String(token.lang ?? "") : "";
@@ -2001,7 +1968,7 @@ function renderMarkdown(raw) {
   });
   text = _collapseCharByCharRuns(text);
   text = text.replace(/\x02CODEBLOCK(\d+)\x02/g, (_, i) => codeBlocks[+i]);
-  let html = marked.parse(text);
+  let html = (typeof marked !== "undefined") ? marked.parse(text) : escapeHtml(text).replace(/\n/g, "<br>");
   if (typeof DOMPurify !== "undefined") {
     html = DOMPurify.sanitize(html, { ADD_ATTR: ["target", "loading", "referrerpolicy", "data-web-img", "data-cowork-path"] });
   }
@@ -2360,7 +2327,7 @@ async function copyCode(btn) {
       showToast(`${_aiSvgWarn} Failed to copy`);
     }
   } catch (err) {
-    console.error(err);
+
     showToast(`${_aiSvgWarn} Failed to copy`);
   }
 }
@@ -2453,7 +2420,7 @@ function createPreviewSrcdoc(html, css, js) {
   } catch (err) {}
 })();
 <\/script>`;
-  const virtualDialogHTML = '<div id="_esbOv" style="position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;z-index:2147483647;opacity:0;transition:opacity .18s ease;pointer-events:none;font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif"><div id="_esbDlg" style="background:#1c1c1c;border:1px solid #2a2a2a;border-radius:18px;padding:28px 24px 20px;min-width:270px;max-width:min(380px,88vw);box-shadow:0 28px 70px rgba(0,0,0,.75);transform:translateY(12px) scale(.96);transition:transform .22s cubic-bezier(.34,1.56,.64,1),opacity .18s ease;opacity:0"><div id="_esbIcon" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px"></div><div id="_esbKind" style="font-size:.68rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#505050;text-align:center;margin-bottom:8px"></div><div id="_esbMsg" style="font-size:.92rem;color:#c8c8c8;line-height:1.65;text-align:center;margin-bottom:20px;word-break:break-word;white-space:pre-wrap;max-height:160px;overflow-y:auto"></div><input id="_esbInp" type="text" style="display:none;width:100%;box-sizing:border-box;background:#111;border:1px solid #2e2e2e;border-radius:9px;color:#e0e0e0;font:inherit;font-size:.9rem;padding:9px 12px;margin-bottom:16px;outline:none"><div id="_esbBtns" style="display:flex;gap:8px;justify-content:flex-end"></div></div></div><div id="_esbCon" style="position:fixed;bottom:0;left:0;right:0;z-index:2147483640;background:#131313;border-top:1px solid #2a2a2a;font-family:ui-monospace,monospace;font-size:.76rem;display:flex;flex-direction:column;max-height:200px;transform:translateY(100%);transition:transform .25s cubic-bezier(.4,0,.2,1)"><div id="_esbConBar" style="display:flex;align-items:center;padding:5px 10px;gap:8px;user-select:none;border-bottom:1px solid #1d1d1d;flex-shrink:0;min-height:28px"><span style="font-size:.68rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#909090;flex:1">Console</span><span id="_esbBadge" style="background:#50c878;color:#000;font-size:.62rem;font-weight:700;border-radius:20px;padding:0 7px;line-height:18px;display:none">0</span><button id="_esbClr" style="background:none;border:none;color:#aaa;cursor:pointer;font-size:.7rem;font-weight:600;font-family:inherit;padding:2px 8px;border-radius:4px;letter-spacing:.04em">Clear</button></div><div id="_esbConBody" style="overflow-y:auto;flex:1;padding:2px 0"></div></div>';
+  const virtualDialogHTML = '<div id="_esbOv" style="position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;z-index:2147483647;opacity:0;transition:opacity .18s ease;pointer-events:none;font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif"><div id="_esbDlg" style="background:#1c1c1c;border:1px solid #2a2a2a;border-radius:18px;padding:28px 24px 20px;min-width:270px;max-width:min(380px,88vw);box-shadow:0 28px 70px rgba(0,0,0,.75);transform:translateY(12px) scale(.96);transition:transform .22s cubic-bezier(.34,1.56,.64,1),opacity .18s ease;opacity:0"><div id="_esbIcon" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px"></div><div id="_esbKind" style="font-size:.68rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#505050;text-align:center;margin-bottom:8px"></div><div id="_esbMsg" style="font-size:.92rem;color:#c8c8c8;line-height:1.65;text-align:center;margin-bottom:20px;word-break:break-word;white-space:pre-wrap;max-height:160px;overflow-y:auto"></div><input id="_esbInp" type="text" style="display:none;width:100%;box-sizing:border-box;background:#111;border:1px solid #2e2e2e;border-radius:9px;color:#e0e0e0;font:inherit;font-size:.9rem;padding:9px 12px;margin-bottom:16px;outline:none"><div id="_esbBtns" style="display:flex;gap:8px;justify-content:flex-end"></div></div></div>';
   const virtualDialogJS = `<script>
 (function(){
   var _cb = null;
@@ -2512,67 +2479,6 @@ function createPreviewSrcdoc(html, css, js) {
   window.confirm = function(m)    { return new Promise(function(r){ _open('c',m,null,r); }); };
   window.prompt  = function(m,d)  { return new Promise(function(r){ _open('p',m,d,r);   }); };
 
-  var _n = 0;
-  var LEVEL_STYLE = {
-    log:  'background:#1e1e1e;color:#606060',
-    info: 'background:rgba(100,160,255,.1);color:#64a0ff',
-    warn: 'background:rgba(255,196,0,.09);color:#c4970a',
-    error:'background:rgba(220,50,50,.1);color:#cc4444'
-  };
-  var MSG_STYLE = {
-    log:'color:#bababa', info:'color:#bababa',
-    warn:'color:#b8910e', error:'color:#c05050'
-  };
-  function _addLog(lvl, args){
-    var body  = document.getElementById('_esbConBody');
-    var badge = document.getElementById('_esbBadge');
-    var con   = document.getElementById('_esbCon');
-    if (!body) return;
-    _n++;
-    var text = Array.prototype.slice.call(args).map(function(a){
-      if(a===null) return 'null'; if(a===undefined) return 'undefined';
-      try{ return typeof a==='object'?JSON.stringify(a,null,2):String(a); }catch(e){ return String(a); }
-    }).join(' ');
-    var row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:8px;padding:3px 10px;border-bottom:1px solid #191919;align-items:baseline;line-height:1.55';
-    var tag = document.createElement('span');
-    tag.style.cssText = 'font-size:.62rem;font-weight:700;text-transform:uppercase;padding:0 5px;border-radius:4px;flex-shrink:0;line-height:16px;' + (LEVEL_STYLE[lvl]||LEVEL_STYLE.log);
-    tag.textContent = lvl;
-    var m = document.createElement('span');
-    m.style.cssText = 'word-break:break-all;white-space:pre-wrap;flex:1;min-width:0;' + (MSG_STYLE[lvl]||MSG_STYLE.log);
-    m.textContent = text;
-    row.appendChild(tag); row.appendChild(m);
-    body.appendChild(row);
-    body.scrollTop = body.scrollHeight;
-    if(badge){ badge.textContent=_n; badge.style.display='inline-block'; }
-    if(con && !con._open){ con.style.transform='translateY(0)'; con._open=true; }
-  }
-  ['log','info','warn','error'].forEach(function(m){
-    var orig = console[m]?console[m].bind(console):function(){};
-    console[m] = function(){ orig.apply(console,arguments); _addLog(m,arguments); };
-  });
-
-  function _wire(){
-    var clr = document.getElementById('_esbClr');
-    if(clr) clr.onclick = function(e){
-      e.stopPropagation();
-      var b=document.getElementById('_esbConBody'), badge=document.getElementById('_esbBadge');
-      if(b) b.innerHTML='';
-      if(badge){ badge.textContent='0'; badge.style.display='none'; }
-      _n=0;
-    };
-  }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',_wire); else _wire();
-
-  window.addEventListener('message', function(e){
-    if(!e.data || typeof e.data !== 'object') return;
-    var con = document.getElementById('_esbCon');
-    if(!con) return;
-    if(e.data.type === 'esb-console-toggle'){
-      con._open = !con._open;
-      con.style.transform = con._open ? 'translateY(0)' : 'translateY(100%)';
-    }
-  });
 })();
 <\/script>`;
   const relay = `<script>
@@ -2591,14 +2497,7 @@ body{padding:24px;padding-bottom:52px}
 button{font:inherit;border:1px solid #d0d7de;background:#f6f8fa;border-radius:8px;padding:8px 12px;cursor:pointer}
 ${css || ""}
 </style>`;
-  const consoleScrollCSS = `<style>
-#_esbConBody::-webkit-scrollbar{width:6px;height:6px}
-#_esbConBody::-webkit-scrollbar-track{background:#131313}
-#_esbConBody::-webkit-scrollbar-thumb{background:#2e2e2e;border-radius:10px}
-#_esbConBody::-webkit-scrollbar-thumb:hover{background:#555}
-#_esbConBody{scrollbar-width:thin;scrollbar-color:#2e2e2e #131313}
-</style>`;
-  const headInject = `${baseStyle}${consoleScrollCSS}${sandboxSupport}${virtualDialogJS}`;
+  const headInject = `${baseStyle}${sandboxSupport}${virtualDialogJS}`;
   const script = js ? `<script>${escapeClosingScript(js)}<\/script>` : "";
   let doc = String(html || "");
   if (!/<!doctype\s+html|<html[\s>]/i.test(doc)) {
@@ -2621,7 +2520,7 @@ function runCode(btn) {
     }
     openCodePreviewPanel(preview.title, preview.srcdoc);
   } catch (err) {
-    console.error(err);
+
     showToast(`${_aiSvgError} Failed to open code preview.`);
   }
 }
@@ -2726,7 +2625,7 @@ function animateChatSwitch(swapFn) {
 }
 
 function showWelcome() {
-  const wasShowingMessages = $("messagesArea") && $("messagesArea").style.display !== "none";
+  const wasShowingMessages = $("messagesArea") && getComputedStyle($("messagesArea")).display !== "none";
   const applyWelcome = () => {
     const GREETINGS = [
     (n) => `How can I help, ${n}?`,
@@ -2774,7 +2673,7 @@ function showMessages() {
 }
 function typingIndicatorHTML() {
   return `<div class="message" id="typingIndicator" style="display:none;">
-    <div class="message-avatar ai"><img src="/assets/images/favicon.webp" alt="EmeraldBot"></div>
+    <div class="message-avatar ai"><img src="/assets/images/ui/favicon.webp" alt="EmeraldBot"></div>
     <div class="message-body">
       <div class="message-sender">EmeraldBot</div>
       <div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>
@@ -3272,7 +3171,7 @@ async function renderPptxSlides(fileData, body) {
       body._pptxRO = ro;
     }
   } catch (e) {
-    console.error("PPTX render:", e);
+
     body.innerHTML = '<div class="fp-nopreview"><p>Could not render slides</p><small>' + escapeHtml(String(e)) + "</small></div>";
   }
 }
@@ -3353,7 +3252,7 @@ async function renderPdfCustom(fileData, body) {
     await _pdfRenderPage(vid, 1);
     _fpApplyZoom();
   } catch (e) {
-    console.error("PDF render:", e);
+
     body.innerHTML = '<div class="fp-nopreview"><p>Could not render PDF</p></div>';
   }
 }
@@ -3404,11 +3303,11 @@ async function _pdfRenderPage(vid, n) {
         });
         wrap.appendChild(tl);
       } catch (e) {
-        console.warn("PDF text layer build failed:", e);
+
       }
     }, 0);
   } catch (e) {
-    console.warn("PDF text content extraction failed:", e);
+
   }
   const ctr = document.getElementById(`${vid}-ctr`);
   if (ctr) ctr.textContent = `${n} / ${d.total}`;
@@ -3424,7 +3323,7 @@ window._pdfGo = async function(vid, dir) {
     showToast(`${_aiSvgError} Could not render page ${d.cur}: ${escapeHtml(String(err.message || err))}`);
   }
 };
-/* ---- XLSX / sheets workbook support ---- */
+
 function _xlsxXmlClean(s) {
   return (s || "")
     .replace(/<\?xml[\s\S]*?\?>/, "")
@@ -3600,7 +3499,7 @@ async function renderXlsxSheets(fileData, body) {
     body.innerHTML = html;
     _fpApplyZoom();
   } catch (e) {
-    console.error("XLSX render:", e);
+
     body.innerHTML = '<div class="fp-nopreview"><p>Could not render workbook</p></div>';
   }
 }
@@ -3639,7 +3538,7 @@ async function renderDocxCustom(fileData, body) {
     body.innerHTML = html;
     _fpApplyZoom();
   } catch (e) {
-    console.error("DOCX render:", e);
+
     body.innerHTML = '<div class="fp-nopreview"><p>Could not render document</p></div>';
   }
 }
@@ -3715,9 +3614,9 @@ function fileIconHTML(name, mimeType) {
   const isSheet = type.includes("sheet") || type.includes("xlsx") || type.includes("csv") || ["xlsx", "xls", "csv", "ods"].includes(ext);
   const isPres = type.includes("presentation") || type.includes("pptx") || ["pptx", "ppt", "odp"].includes(ext);
   if (isImg) return `<div class="lib-icon lib-icon--img"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
-  if (isDoc) return `<div class="lib-icon lib-icon--file"><img src="/assets/images/docsicon.webp" alt="doc"></div>`;
-  if (isSheet) return `<div class="lib-icon lib-icon--file"><img src="/assets/images/sheetsicon.webp" alt="sheet"></div>`;
-  if (isPres) return `<div class="lib-icon lib-icon--file"><img src="/assets/images/slidesicon.webp" alt="slides"></div>`;
+  if (isDoc) return `<div class="lib-icon lib-icon--file"><img src="/assets/images/ui/docsicon.webp" alt="doc"></div>`;
+  if (isSheet) return `<div class="lib-icon lib-icon--file"><img src="/assets/images/ui/sheetsicon.webp" alt="sheet"></div>`;
+  if (isPres) return `<div class="lib-icon lib-icon--file"><img src="/assets/images/ui/slidesicon.webp" alt="slides"></div>`;
   return `<div class="lib-icon lib-icon--other"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg></div>`;
 }
 function fileIcon(mimeType) {
@@ -4301,7 +4200,7 @@ function buildAIBubbleDOM(text, msgId, streaming = false) {
   div.dataset.ai = "1";
   div.dataset.msgId = msgId;
   div.innerHTML = `
-    <div class="message-avatar ai"><img src="/assets/images/favicon.webp" alt="EmeraldBot"></div>
+    <div class="message-avatar ai"><img src="/assets/images/ui/favicon.webp" alt="EmeraldBot"></div>
     <div class="message-body">
       <div class="message-sender">EmeraldBot</div>
       <div class="message-text md-content">${streaming ? "" : renderMarkdown(text)}</div>
@@ -4506,8 +4405,8 @@ async function handleSend(opts) {
       if (fileCtx && history.length && history[history.length - 1]?.parts?.length) {
         history[history.length - 1].parts.unshift({ text: fileCtx });
       }
-      // Profile data is kept out of every prompt; backend injects it only for profile-specific questions.
-    } catch (e) { console.warn("File context failed:", e); }
+
+    } catch (e) {  }
   }
   const urlsInMsg = extractUrls(text);
   const _wsNeeded = !_isCoworkSend && (detectWebSearchIntent(text) || urlsInMsg.length > 0);
@@ -4582,7 +4481,7 @@ async function handleSend(opts) {
           if (last?.parts?.length) last.parts[0] = { text: ctx + (last.parts[0]?.text || "") };
         }
       } catch (e) {
-        console.warn("Web search failed:", e);
+
         showToast(`${_aiSvgWarn} Web search unavailable — proceeding without context.`);
       }
     }
@@ -4828,8 +4727,7 @@ async function handleSend(opts) {
   };
   try {
     let _streamResult = await _doStream(history);
-    // An empty 200 response (no text, no finish reason) is usually a dropped
-    // upstream connection. Retry quietly instead of showing an error.
+
     let _emptyRetries = 0;
     while (!_isCoworkSend && !fullText && !_streamResult.finishReason && _emptyRetries < 2 &&
            !state.abortCtrl?.signal?.aborted && !_thinkingText && !_searchingBlock && !_codeExecData) {
@@ -5171,7 +5069,7 @@ async function handleSend(opts) {
     }
   }
   } catch (postErr) {
-    console.warn("Post-stream processing failed:", postErr);
+
     if (aiDiv && textEl && !textEl.querySelector(".md-error")) {
       textEl.insertAdjacentHTML("beforeend", `<div class="md-error">${escapeHtml(aiErrorMessage("finishing the response"))}</div>`);
     }
@@ -5219,7 +5117,7 @@ function buildHistory(conv) {
         const _ip = String(m.imagePrompt).replace(/\s+/g, " ").trim();
         text += `\n[${m.imageMode === "edit" ? "Image edited" : "Image generated"}: "${_ip.slice(0, 200)}${_ip.length > 200 ? "…" : ""}"]`;
       }
-      // The current turn's files are sent separately; include older turns' file text here.
+
       if (idx < arr.length - 1 && Array.isArray(m.files) && m.files.length) {
         const fileText = _contextFileText(m.files);
         if (fileText) text += (text ? "\n" : "") + fileText;
@@ -5477,7 +5375,7 @@ async function regenerateMessage(msgEl) {
     if (fileCtx && history.length && history[history.length - 1]?.parts?.length) {
       history[history.length - 1].parts.unshift({ text: fileCtx });
     }
-  } catch (e) { console.warn("File context failed:", e); }
+  } catch (e) {  }
   state.isStreaming = true;
   state.abortCtrl = new AbortController();
   state.streamConvId = conv ? conv.id : null;
@@ -5497,7 +5395,7 @@ async function regenerateMessage(msgEl) {
         if (last?.parts?.length) last.parts[0] = { text: ctx + (last.parts[0]?.text || "") };
       }
     } catch (e) {
-      console.warn("Web search failed:", e);
+
       showToast(`${_aiSvgWarn} Web search unavailable — proceeding without context.`);
     }
   }
@@ -5817,7 +5715,7 @@ textEl.innerHTML = (_sd.text ? renderMarkdown(_sd.text) : "") + _streamPreviewHT
     updateRegenNavDOM(regenBranchId);
   }
   } catch (postErr) {
-    console.warn("Post-stream processing failed (regenerate):", postErr);
+
     if (aiDiv && textEl && !textEl.querySelector(".md-error")) {
       textEl.insertAdjacentHTML("beforeend", `<div class="md-error">${escapeHtml(aiErrorMessage("finishing the response"))}</div>`);
     }
@@ -5885,12 +5783,12 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
         typeof window.EmeraldAuth.syncCurrentData === "function") {
       const syncState = window.EmeraldAuth.getSyncState();
       if (syncState && syncState.pending && syncState.online) {
-        // Don't block the chat request on a pending sync; let it finish in the background.
+
         window.EmeraldAuth.syncCurrentData().catch(() => null);
       }
     }
   } catch (err) {
-    console.warn("Auth preparation failed:", err);
+
   }
   const headers = { "Content-Type": "application/json" };
   try {
@@ -5899,11 +5797,9 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
       if (session && session.token) headers.Authorization = "Bearer " + session.token;
     }
   } catch (err) {
-    console.warn("Session lookup failed:", err);
+
   }
 
-  // Transient network/HTTP hiccups should not surface as a dead answer. Retry a
-  // few times before giving up, but only when nothing has been streamed yet.
   const MAX_REQUEST_ATTEMPTS = 3;
   const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
   const bodyText = JSON.stringify(reqBody);
@@ -5944,8 +5840,7 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
       break;
     }
     const errText = await res.text().catch(() => "");
-    // The worker returns { code, error }. Keep the code so the UI can show an
-    // accurate reason instead of guessing from free text.
+
     let errPayload = null;
     try { errPayload = JSON.parse(errText); } catch { errPayload = null; }
     lastErr = new Error(`HTTP ${res.status}${errText ? " \u2014 " + errText.slice(0, 300) : ""}`);
@@ -5954,7 +5849,7 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     lastErr._code = (errPayload && typeof errPayload.code === "string") ? errPayload.code : null;
     lastErr._serverMessage = (errPayload && typeof errPayload.error === "string") ? errPayload.error : null;
     if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_REQUEST_ATTEMPTS - 1) continue;
-    console.warn("EmeraldBot request failed:", { status: res.status, code: lastErr._code, error: lastErr._serverMessage, attempt: attempt + 1 });
+
     throw lastErr;
   }
   if (!res || !res.ok) throw lastErr || new Error("Could not reach the EmeraldBot server");
@@ -5969,9 +5864,7 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
   const usedModelId = res.headers.get("X-Model-Used") || requestedId;
   const usedModel = getModelById(usedModelId);
   const autoSwitched = res.headers.get("X-Auto-Switched") === "1";
-  // A model inside the chosen group may be temporarily unavailable; the backend
-  // transparently uses another model WITHIN the same group. The user's selected
-  // group is never changed, and models outside the group are never used.
+
   if (typeof onModelUsed === "function" && usedModel) {
     try {
       onModelUsed(usedModel);
@@ -5997,18 +5890,16 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
   let groundingMetadata = null;
 
   const STREAM_IDLE_TIMEOUT = 120000;
-  // Heartbeats keep the connection alive during long thinking phases, so also
-  // enforce an upper bound on how long the model may produce no real content.
+
   const STREAM_CONTENT_TIMEOUT = 240000;
   let lastContentAt = Date.now();
   let timedOut = false;
   let streamedChars = 0;
   let streamDone = false;
 
-  // A UI/rendering error inside a stream callback must never kill the answer.
   const _safeHandler = (fn, ...args) => {
     if (typeof fn !== "function") return;
-    try { fn(...args); } catch (err) { console.warn("Stream handler error:", err); }
+    try { fn(...args); } catch (err) {  }
   };
 
   const MIN_RESUME_TEXT = 1;
@@ -6111,7 +6002,7 @@ async function streamEmeraldBot(history, _unused, onChunk, options = {}) {
     const e = new Error(reasonMap[finishReason] || `Response blocked: ${finishReason}`);
     e._modelError = true;
     if (finishReason === "UPSTREAM_ERROR") {
-      // A mid-stream gateway failure is not a policy block.
+
       e._code = "upstream_dropped";
       e._httpStatus = 502;
     } else {
@@ -6337,7 +6228,7 @@ async function processFileForAttachment(f) {
       renderAttachmentPreviews();
       return;
     } catch (e) {
-      console.warn("Office extract failed:", e);
+
     }
   }
   const dataUrl = await _readFileAsDataURL(f);
@@ -6367,11 +6258,11 @@ function processIncomingFiles(list) {
       try {
         await processFileForAttachment(f);
       } catch (e) {
-        console.warn("attachment failed:", f && f.name, e);
+
         showToast(`${_aiSvgWarn} Could not attach ${escapeHtml(f?.name || "file")}.`, "error");
       }
     }
-  }).catch((e) => console.warn("attachment queue failed:", e));
+  }).catch(() => {});
   return _attachQueue;
 }
 function renderAttachmentPreviews() {
@@ -6724,7 +6615,7 @@ async function handleAvatarUpload(input) {
     const name = $("settName")?.value || loadSettings().userName || "";
     _refreshSettAvatarUI(name, _pendingAvatar);
   } catch (err) {
-    console.error(err);
+
     showToast("Failed to process avatar", "error");
   } finally {
 
@@ -6741,7 +6632,7 @@ function applyTheme(theme) {
   const isDark = theme === "dark" || theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches;
   document.body.classList.toggle("light-mode", !isDark);
 }
-/* ---------------- Cowork mode (Managed Agent sandbox session) ---------------- */
+
 const _COWORK_DRIVE_FOLDERS_KEY = "emerald.drive.folders";
 const _COWORK_DRIVE_FILES_KEY = "emerald.drive.files";
 const _COWORK_DRIVE_FLAGS_PREFIX = "emerald.drive.flags.";
@@ -6809,8 +6700,7 @@ function _coworkPatchConv(conv, patch) {
   upsertConv(conv);
 }
 function _coworkResetDraftState() {
-  // Single funnel for leaving Cowork draft mode (welcome screen / live):
-  // clears the toggle state, the draft env, the workspace panel, and repaints.
+
   state.isCowork = false;
   _coworkDraftEnvId = null;
   const b = $("coworkBtn");
@@ -6858,7 +6748,7 @@ function _refreshCoworkWelcomeCards(on) {
     }
   });
 }
-/* ---- Steering: interrupt the current answer and restart ONE merged answer ---- */
+
 function _updateSendBtnForSteering() {
   if (!state.isStreaming) return;
   const btn = $("sendBtn");
@@ -6970,7 +6860,7 @@ function toggleCoworkChat() {
   }
   showWelcome();
 }
-/* ---- Drive helpers (My Drive / Cowork / <chat timestamp> / ...) ---- */
+
 function _driveStore() { return window.EmeraldIDBStorage || null; }
 function _coworkBytesToB64(bytes) {
   let bin = "";
@@ -7215,7 +7105,7 @@ async function _driveTrashCoworkFolder(conv) {
     try { await ctx.store.delete(_COWORK_DRIVE_FLAGS_PREFIX + id); } catch (_) {}
   }
 }
-/* ---- Cowork worker client ---- */
+
 async function _coworkAuthHeaders() {
   const headers = { "Content-Type": "application/json" };
   try {
@@ -7296,11 +7186,9 @@ function _coworkSleep(ms, signal) {
 }
 function _coworkIsTransientLimitError(err) {
   if (!err) return false;
-  // Pre-stream HTTP rejections from the worker (429 quota burst, 408/425,
-  // 5xx, or its classified "capacity") never created an interaction, so
-  // resending the same leg input is safe.
+
   if (err._httpStatus && (err._code === "capacity" || err._httpStatus === 408 || err._httpStatus === 425 || err._httpStatus === 429 || err._httpStatus >= 500)) return true;
-  // Mid-stream interaction failures surface the upstream quota text/code.
+
   const t = String((err.message || "") + " " + (err._code || "")).toLowerCase();
   return /resource_exhausted|quota|rate.?limit|too many requests/.test(t);
 }
@@ -7397,7 +7285,7 @@ async function _coworkHydrateEnvironmentFromDrive(envId, conv, opts) {
     try {
       await _coworkUploadFile(envId, rel, blob, mime || blob.type || "application/octet-stream");
       out.uploaded++;
-    } catch (e) { console.warn("[cowork] restore upload failed for " + rel, e); }
+    } catch (e) {  }
   };
   const putText = async (rel, text) => {
     if (!text) return;
@@ -7444,7 +7332,7 @@ async function _coworkRecoverEnvironment(conv, opts) {
   const task = (async () => {
     const envId = await _coworkCreateEnvironment();
     try { await _coworkHydrateEnvironmentFromDrive(envId, conv, opts); }
-    catch (e) { console.warn("[cowork] environment restore from Drive failed:", e); }
+    catch (e) {  }
     const patch = { environmentId: envId, interactionId: null, completedInteractionId: null };
     if (!(opts && opts.keepRunning)) {
       Object.assign(patch, { runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null });
@@ -7647,7 +7535,7 @@ async function _coworkRunTurn(opts) {
     onState({ driveFolderId: chatId, driveFolderName: (conv.cowork && conv.cowork.driveFolderName) || _coworkChatFolderName(conv) });
     config = await _driveSyncConfig(driveCtx, chatId);
     await _driveCtxSave(driveCtx);
-  } catch (e) { console.warn("[cowork] Drive setup failed:", e); }
+  } catch (e) {  }
   const uploadedPaths = [];
   const uploadedEntries = [];
   const inlineAttachments = [];
@@ -7657,7 +7545,7 @@ async function _coworkRunTurn(opts) {
       known.environmentId = envId;
       _coworkDraftEnvId = envId;
       onState({ environmentId: envId });
-    } catch (e) { console.warn("[cowork] environment create failed, continuing with remote environment:", e); }
+    } catch (e) {  }
   }
   const usedNames = new Set();
   for (const file of attachments) {
@@ -7678,7 +7566,7 @@ async function _coworkRunTurn(opts) {
         uploadedPaths.push(rel);
         uploadedEntries.push({ file: file, rel: rel });
       } catch (e) {
-        console.warn("[cowork] upload failed for " + file.name, e);
+
         inlineAttachments.push({ name: file.name, mimeType: file.type || "", data: file.data });
       }
     } else {
@@ -7762,12 +7650,10 @@ async function _coworkRunTurn(opts) {
       });
     } catch (err) {
       if (_coworkIsTransientLimitError(err) && capacityRetries < 3) {
-        // A quota/429 blip between legs used to abort a task that was still
-        // working. Wait and resend the same leg input (the worker retries
-        // too; this covers its exhausted-retry and mid-stream failures).
+
         capacityRetries++;
         const _delayMs = [10000, 30000, 60000][capacityRetries - 1];
-        console.warn("[cowork] transient limit on leg, retrying", capacityRetries, err && (err._code || err._httpStatus || err.message));
+
         try { callbacks.onNotice && callbacks.onNotice("Cowork hit a transient limit \u2014 retrying in " + Math.round(_delayMs / 1000) + "s\u2026"); } catch (_) {}
         try {
           await _coworkSleep(_delayMs, state.abortCtrl?.signal);
@@ -7775,7 +7661,7 @@ async function _coworkRunTurn(opts) {
           await _clearTurnFailure();
           throw se;
         }
-        leg--; // a retry does not consume the leg budget
+        leg--;
         continue;
       }
       if (err && err._code === "cowork_session_reset" && !sessionRetried) {
@@ -7793,7 +7679,7 @@ async function _coworkRunTurn(opts) {
         let restoredEnv = null;
         try {
           restoredEnv = await _coworkRecoverEnvironment(conv, { driveCtx: driveCtx, chatId: chatId, config: config, keepRunning: true });
-        } catch (re) { console.warn("[cowork] expired workspace restore failed:", re); }
+        } catch (re) {  }
         try { callbacks.onNotice && callbacks.onNotice(restoredEnv ? "Cowork workspace expired — restored from Drive." : "Cowork workspace expired — starting a fresh workspace."); } catch (_) {}
         if (restoredEnv) {
           known.environmentId = restoredEnv;
@@ -7804,7 +7690,7 @@ async function _coworkRunTurn(opts) {
               const blob = await _coworkDataUrlToBlob(entry.file.data);
               const isArchive = /\.(zip|tar|gz|tgz)$/i.test(entry.file.name || "");
               await _coworkUploadFile(restoredEnv, entry.rel, blob, entry.file.type || blob.type, isArchive);
-            } catch (e) { console.warn("[cowork] re-upload after workspace restore failed for " + entry.rel, e); }
+            } catch (e) {  }
           }
           before = new Map();
           try {
@@ -7932,7 +7818,7 @@ async function _coworkRunTurn(opts) {
     state._coworkStopRequestedFor = null;
     if (known.interactionId) {
       try { await _coworkCancelInteraction(known.interactionId); }
-      catch (e) { console.warn("[cowork] cancel interaction failed:", e); }
+      catch (e) {  }
     }
     onState({ runningInteractionId: null, runningMsgId: null, runningStartedAt: null, runningBeforePaths: null, interactionId: (conv.cowork && conv.cowork.completedInteractionId) || null, environmentId: known.environmentId || undefined });
     return { finishReason: "STOPPED", status: "cancelled", interactionId: known.interactionId || null, environmentId: known.environmentId || null, usage: (done && done.usage) || null, coworkFiles: [], groundingMetadata: null, modelId: group, _coworkStopped: true, _coworkAbortedBackground: false };
@@ -7959,7 +7845,7 @@ async function _coworkRunTurn(opts) {
   }
   if (known.environmentId && done && !done._abortedBackground && (done.status === "completed" || done.status === "incomplete")) {
     try { coworkFiles = await _coworkFinalizeFiles({ conv: conv, envId: known.environmentId, before: before, extraFiles: extraFiles, driveCtx: driveCtx, chatFolderId: chatId }); }
-    catch (e) { console.warn("[cowork] finalize files failed:", e); }
+    catch (e) {  }
   }
   if (driveCtx) { try { await _driveCtxSave(driveCtx); } catch (_) {} }
   const wasAborted = !!(done && done._abortedBackground);
@@ -8206,7 +8092,7 @@ async function _executeCoworkTool(name, args, ctx, callId) {
     return { error: String((e && e.message) || e) };
   }
 }
-/* ---- Cowork background status / recovery ---- */
+
 async function _coworkFinalizeRecovered(conv, summary, isFailed) {
   const beforeMap = new Map(Object.entries((conv.cowork && conv.cowork._beforePaths) || {}));
   const msgId = (conv.cowork && conv.cowork.runningMsgId) || genId();
@@ -8580,7 +8466,7 @@ function _coworkTryResumeStream(conv) {
         upsertConv(conv);
       }
     } catch (e) {
-      console.warn("[cowork] resume stream failed:", e);
+
       if (!isCurrentRun()) return;
       if (e && e._code === "cowork_env_expired") {
         try { await _coworkRecoverEnvironment(conv); } catch (_) {
@@ -8611,7 +8497,7 @@ async function _coworkCheckRunning(conv) {
     else if (st === "requires_action" && summary.pendingCalls && summary.pendingCalls.length) await _coworkResumeWithTools(conv, summary);
     else { _coworkTryResumeStream(conv); }
   } catch (e) {
-    console.warn("[cowork] status check failed:", e);
+
     if (_coworkRunningId(conv) !== checkedId) return;
     if (e && e._code === "cowork_env_expired") {
       const oldMsgId = conv.cowork && conv.cowork.runningMsgId;
@@ -8641,7 +8527,7 @@ async function _coworkCheckRunning(conv) {
   }
 }
 function _coworkContinueFromMsg() { sendQuickPrompt("Continue the previous task from where you stopped."); }
-/* ---- Cowork file chips / preview / workspace panel ---- */
+
 function _coworkNormalizeSandboxPath(raw, convId) {
   let p = String(raw || "").trim();
   try { p = decodeURIComponent(p); } catch (_) {}
@@ -9468,12 +9354,7 @@ async function refreshCoworkWorkspace(manual) {
     _coworkWsPending = null;
     const msg = (e && e._serverMessage) || (e && e.message) || "Could not load workspace.";
     if (e && e._code === "cowork_env_expired" && (!cached || !cached.length)) {
-      // No files to restore: listing a still-empty workspace 404s upstream
-      // and is mapped to cowork_env_expired, even after recovery creates a
-      // fresh environment. Show the first-time empty state instead of an
-      // expired-workspace error, and drop the stale env id so the next
-      // message creates a fresh workspace (and reopening short-circuits
-      // to this same state without another recovery round-trip).
+
       _coworkWsCache = { envId: null, files: null };
       try { _coworkPatchConv(conv, { environmentId: null }); } catch (_) {}
       if (_coworkDraftEnvId === envId) _coworkDraftEnvId = null;
@@ -9489,7 +9370,7 @@ async function refreshCoworkWorkspace(manual) {
     if (refreshBtn && reqId === _coworkWsReqId) refreshBtn.classList.remove("is-spinning");
   }
 }
-/* ---- Resizable sidebar / workspace panel + feature flag ---- */
+
 function _initSidebarResize() {
   const handle = $("sidebarResizeHandle");
   const sb = $("sidebar");
@@ -9935,9 +9816,7 @@ function aiChatErrorText(err, action) {
   if (err?._timedOut) {
     return "The response took too long, so generation timed out. Please try again.";
   }
-  // Prefer the worker's stable error code. The old free-text matching treated
-  // any generic "please try again" (even from a 400) as a server outage, which
-  // hid the real reason behind a misleading message.
+
   const code = err?._code;
   if (code === "capacity") return "EmeraldBot is at capacity right now \u2014 please wait a moment and try again.";
   if (code === "context_too_long") return "This conversation is too long for the model. Start a new chat or remove some attachments, then try again.";
@@ -10172,14 +10051,14 @@ async function init() {
     refreshModelSelectorUI();
     refreshThinkingToggleUI();
   } catch (e) {
-    console.warn("init: refreshModelSelectorUI failed:", e);
+
   }
   requestAnimationFrame(() => {
     try {
       refreshModelSelectorUI();
       refreshThinkingToggleUI();
     } catch (e) {
-      console.warn("init: refreshModelSelectorUI (raf) failed:", e);
+
     }
   });
   await migrateChatStorageToIndexedDB();
@@ -10205,7 +10084,7 @@ async function init() {
   try {
     refreshModelSelectorUI();
   } catch (e) {
-    console.warn("init: refreshModelSelectorUI (post-onboarding) failed:", e);
+
   }
   const textarea = $("chatInput");
   textarea?.addEventListener("input", function() {
@@ -11364,7 +11243,7 @@ function appendStoredAIMessage(m) {
   if (m._regenBranchRef) div.dataset.regenBranchRef = m._regenBranchRef;
   if (m._editBranchRef) div.dataset.branchRef = m._editBranchRef;
   div.innerHTML = `
-    <div class="message-avatar ai"><img src="/assets/images/favicon.webp" alt="EmeraldBot"></div>
+    <div class="message-avatar ai"><img src="/assets/images/ui/favicon.webp" alt="EmeraldBot"></div>
     <div class="message-body">
       <div class="message-sender">EmeraldBot</div>
       <div class="message-text md-content"${_initText ? "" : ' style="display:none"'}>${_initHTML}</div>
@@ -11703,7 +11582,7 @@ async function _askDefaultChatSubmit(answers, card, opts, cardEl) {
     }
   }
   const prompt = _askAnswersPrompt(card.data, answers);
-  setTimeout(() => { try { handleSend({ silent: true, silentText: prompt }); } catch (e) { console.warn("ask submit failed", e); } }, 0);
+  setTimeout(() => { try { handleSend({ silent: true, silentText: prompt }); } catch (e) {  } }, 0);
   return true;
 }
 function _askBindCard(cardEl, card, opts) {
@@ -11752,7 +11631,7 @@ function _askBindCard(cardEl, card, opts) {
           result = false;
         }
       }
-    } catch (e) { console.warn("ask card submit failed:", e); result = false; }
+    } catch (e) {  result = false; }
     if (result === false) {
       if (!card.submitted) submitBtn.disabled = false;
       _askRefreshSubmit(cardEl, data);
@@ -11785,11 +11664,7 @@ function _askFindCardEl(root, id) {
   for (const el of list) if (el.dataset && el.dataset.askCard === id) return el;
   return null;
 }
-/*
- * Cowork interactive clarifying card helpers.
- * Cards live in conv.cowork.askCards while the turn is running and are moved onto
- * the final assistant message when it finishes, so reloads can restore them.
- */
+
 function _askCoworkCardsOf(conv) {
   return (conv && conv.cowork && Array.isArray(conv.cowork.askCards)) ? conv.cowork.askCards : [];
 }
@@ -11983,7 +11858,7 @@ function _extractQuiz(text) {
         quizData = _aggressiveJSONExtract(raw);
       } catch (e3) {
         parseFailed = true;
-        console.warn("Quiz JSON parse failed (all attempts):", e1?.message || e1);
+
       }
     }
   }
@@ -12205,7 +12080,7 @@ async function _accountProfileDetails() {
     return details.length ? details.join("\n") : "";
   } catch (_) { return ""; }
 }
-// Do not inject profile details into ordinary prompts; backend uses them only when explicitly requested.
+
 function _extractEmeraldApp(text) {
   const src = String(text || "");
   const m = src.match(/<es-app(?:\s[^>]*)?>([\s\S]+?)<\/es-app\s*>/) || src.match(/<es-app(?:\s[^>]*)?>([\s\S]+)$/);
@@ -12822,10 +12697,6 @@ function _esSlideElement(el, z, fallbackColor) {
     listType: src.listType === "ul" || src.listType === "ol" ? src.listType : ""
   });
 
-  // Slides text boxes render with 8px/10px internal padding in the editor,
-  // thumbnails and presentation. Compensate so the authored x/y/w/h are the
-  // GLYPH box (aligned with shapes), not the element box. _aiPad guards the
-  // double pass in _esBuildSlide (built elements are re-mapped once).
   if (!src._aiPad) {
     out.x = Math.max(0, out.x - 10);
     out.y = Math.max(0, out.y - 8);
@@ -13761,7 +13632,6 @@ async function openEsAppImport(id) {
     try { location.href = url; } catch (e) {}
   };
 
-  // Already imported once: just open that file instead of importing it again.
   if (rec.fileId) {
     go(app.file + "?owned=" + encodeURIComponent(rec.fileId));
     return;
@@ -13775,7 +13645,7 @@ async function openEsAppImport(id) {
     else if (kind === "slides") newId = await _esImportSlides(data);
     else if (kind === "sheets") newId = await _esImportSheets(data);
   } catch (e) {
-    console.warn("EmeraldSuite import failed:", e);
+
     rec.importing = false;
     closeWin();
     showToast(`${_aiSvgWarn} Could not import to EmeraldSuite.`, "error");
@@ -13953,7 +13823,7 @@ async function _efRead(app, id) {
       }).join("\n\n");
       return { app, id, title: data.title || "Untitled Spreadsheet", text: head + "\n" + (body || "(empty)"), exists: true };
     }
-  } catch (e) { console.warn("File read failed:", e); }
+  } catch (e) {  }
   return { app, id, title: "", text: "", exists: false };
 }
 
@@ -14983,7 +14853,7 @@ async function _efApplyOps(app, id, ops, meta, gate) {
       return { app, id, ok: true, title: prev.title, applied, notes, held: (gate && gate.held) || [] };
     }
   } catch (e) {
-    console.warn("Ops edit failed:", e);
+
     return { app, id, ok: false, error: "write-failed" };
   }
   return { app, id, ok: false, error: "unsupported" };
@@ -15158,7 +15028,7 @@ if (Array.isArray(edit.ops) && edit.ops.length) {
       return { app, id, ok: true, title };
     }
   } catch (e2) {
-    console.warn("File edit failed:", e2);
+
     return { app, id, ok: false, error: "write-failed" };
   }
   return { app, id, ok: false, error: "unsupported" };
@@ -15465,7 +15335,7 @@ async function submitUserMsgEdit(msgId) {
     if (fileCtx && history.length && history[history.length - 1]?.parts?.length) {
       history[history.length - 1].parts.unshift({ text: fileCtx });
     }
-  } catch (e) { console.warn("File context failed:", e); }
+  } catch (e) {  }
   state.isStreaming = true;
   state.abortCtrl = new AbortController();
   state.streamConvId = conv ? conv.id : null;
@@ -15484,7 +15354,7 @@ async function submitUserMsgEdit(msgId) {
         if (last?.parts?.length) last.parts[0] = { text: ctx + (last.parts[0]?.text || "") };
       }
     } catch (e) {
-      console.warn("Web search failed:", e);
+
       showToast(`${_aiSvgWarn} Web search unavailable — proceeding without context.`);
     }
   }
@@ -15788,7 +15658,7 @@ async function submitUserMsgEdit(msgId) {
     }
   }
   } catch (postErr) {
-    console.warn("Post-stream processing failed (resend):", postErr);
+
     if (aiDiv && aiTextEl && !aiTextEl.querySelector(".md-error")) {
       aiTextEl.insertAdjacentHTML("beforeend", `<div class="md-error">${escapeHtml(aiErrorMessage("finishing the response"))}</div>`);
     }
@@ -16021,11 +15891,6 @@ function extractUrls(text) {
   }
   return [... new Set([...full, ...bare])];
 }
-function togglePreviewConsole() {
-  const body = document.getElementById("codePreviewBody");
-  const iframe = body?.querySelector("iframe");
-  if (iframe) iframe.contentWindow.postMessage({ type: "esb-console-toggle" }, "*");
-}
 async function proxySearch(endpoint, params) {
   if (!SEARCH_PROXY_URL) return null;
   try {
@@ -16037,7 +15902,7 @@ async function proxySearch(endpoint, params) {
     clearTimeout(t);
     if (r.ok) return await r.json();
   } catch (e) {
-    console.warn("[proxySearch] " + endpoint + " failed:", e?.message || e);
+
   }
   return null;
 }
@@ -16831,7 +16696,7 @@ if (convObj) {
         }
     }
     } catch (e) {
-      console.warn("[ImageSearch] Failed to cache results:", e);
+
     }
   }
 }
@@ -17112,7 +16977,6 @@ try {
   if (typeof submitUserMsgEdit !== "undefined" && typeof window.submitUserMsgEdit === "undefined") window.submitUserMsgEdit = submitUserMsgEdit;
   if (typeof toggleAiDropdown !== "undefined" && typeof window.toggleAiDropdown === "undefined") window.toggleAiDropdown = toggleAiDropdown;
   if (typeof toggleModelDropdown !== "undefined" && typeof window.toggleModelDropdown === "undefined") window.toggleModelDropdown = toggleModelDropdown;
-  if (typeof togglePreviewConsole !== "undefined" && typeof window.togglePreviewConsole === "undefined") window.togglePreviewConsole = togglePreviewConsole;
   if (typeof toggleThinkingBlock !== "undefined" && typeof window.toggleThinkingBlock === "undefined") window.toggleThinkingBlock = toggleThinkingBlock;
   if (typeof toggleSearchingBlock !== "undefined" && typeof window.toggleSearchingBlock === "undefined") window.toggleSearchingBlock = toggleSearchingBlock;
   if (typeof toggleTempChat !== "undefined" && typeof window.toggleTempChat === "undefined") window.toggleTempChat = toggleTempChat;
@@ -17129,9 +16993,5 @@ try {
   if (typeof updateTopbarTitle !== "undefined" && typeof window.updateTopbarTitle === "undefined") window.updateTopbarTitle = updateTopbarTitle;
   if (typeof upsertConv !== "undefined" && typeof window.upsertConv === "undefined") window.upsertConv = upsertConv;
 } catch (e) {
-  console.warn("[chat] window exposure block failed:", e);
+
 }
-
-
-
-

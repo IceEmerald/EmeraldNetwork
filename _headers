@@ -5,3 +5,9 @@
   Strict-Transport-Security: max-age=31556952; includeSubDomains; preload
   Referrer-Policy: origin-when-cross-origin
   Permissions-Policy: camera=(self), microphone=(self), display-capture=(self), clipboard-read=(self), clipboard-write=(self), fullscreen=(self), geolocation=(), payment=(), usb=(), vibrate=()
+/assets/images/ui/*
+  X-Robots-Tag: noindex
+/assets/styles/*
+  Cache-Control: public, max-age=31536000, immutable
+/assets/images/*
+  Cache-Control: public, max-age=2592000

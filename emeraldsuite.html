@@ -11,17 +11,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/style.css" />
-    <link rel="stylesheet" href="/assets/styles/emeraldsuite.css?v=5" />
-    <link rel="stylesheet" href="/assets/styles/app-skeleton.css" />
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
-</head>
+<link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="/assets/styles/emeraldsuite.css?v=6">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/emeraldsuite.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldSuite | Home">
+    <meta property="og:description" content="EmeraldSuite Home. All your notes, documents, presentations and spreadsheets — synced in one place.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/emeraldsuite.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/suite-hub.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldSuite | Home">
+    <meta name="twitter:description" content="EmeraldSuite Home. All your notes, documents, presentations and spreadsheets — synced in one place.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/suite-hub.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 
 <body>
     <div class="suite-app">
         <header class="su-top" role="banner">
             <a href="/" class="logo" aria-label="EmeraldNetwork home">
-                <img src="/assets/images/favicon.webp" width="28" height="28" class="icon-primary" alt="EmeraldSuite logo">
+                <img src="/assets/images/ui/favicon.webp" width="28" height="28" class="icon-primary" alt="EmeraldSuite logo" fetchpriority="high">
             </a>
 
             <div class="su-search">
@@ -44,24 +54,24 @@
             <div class="su-sky" id="skyLayer" aria-hidden="true"></div>
 
             <aside class="su-rail" aria-label="Suite navigation">
-                <a class="rail-item active" href="/emeraldsuite" title="Home">
+                <a class="rail-item active" href="/emeraldsuite.html" title="Home">
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
                     <span>Home</span>
                 </a>
-                <a class="rail-item" href="/notes" title="Notes">
-                    <img src="/assets/images/notesicon.webp" width="26" height="26" alt="">
+                <a class="rail-item" href="/notes.html" title="Notes">
+                    <img src="/assets/images/ui/notesicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
                     <span>Notes</span>
                 </a>
-                <a class="rail-item" href="/docs" title="Documents">
-                    <img src="/assets/images/docsicon.webp" width="26" height="26" alt="">
+                <a class="rail-item" href="/docs.html" title="Documents">
+                    <img src="/assets/images/ui/docsicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
                     <span>Documents</span>
                 </a>
-                <a class="rail-item" href="/slides" title="Slides">
-                    <img src="/assets/images/slidesicon.webp" width="26" height="26" alt="">
+                <a class="rail-item" href="/slides.html" title="Slides">
+                    <img src="/assets/images/ui/slidesicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
                     <span>Slides</span>
                 </a>
-                <a class="rail-item" href="/sheets" title="Sheets">
-                    <img src="/assets/images/sheetsicon.webp" width="26" height="26" alt="">
+                <a class="rail-item" href="/sheets.html" title="Sheets">
+                    <img src="/assets/images/ui/sheetsicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
                     <span>Sheets</span>
                 </a>
             </aside>
@@ -89,29 +99,29 @@
                 <div class="collapsible-inner">
                 <h2 class="su-section-title">Quick access</h2>
                 <section class="apps-grid" aria-label="Create in EmeraldSuite">
-                    <a class="app-tile" href="/notes" title="EmeraldNotes" aria-label="EmeraldNotes" style="--c:#a21caf;--soft:rgba(162,28,175,0.12)">
-                        <span class="app-tile-icon"><img src="/assets/images/notesicon.webp" width="28" height="28" alt="EmeraldNotes"></span>
+                    <a class="app-tile i1" href="/notes.html" title="EmeraldNotes" aria-label="EmeraldNotes">
+                        <span class="app-tile-icon"><img src="/assets/images/ui/notesicon.webp" width="28" height="28" alt="EmeraldNotes" loading="lazy" decoding="async"></span>
                         <span class="app-tile-info">
                             <span class="app-tile-name">EmeraldNotes</span>
                             <span class="app-tile-desc">Notes</span>
                         </span>
                     </a>
-                    <a class="app-tile" href="/docs" title="EmeraldDocs" aria-label="EmeraldDocs" style="--c:#0891b2;--soft:rgba(8,145,178,0.12)">
-                        <span class="app-tile-icon"><img src="/assets/images/docsicon.webp" width="28" height="28" alt="EmeraldDocs"></span>
+                    <a class="app-tile i2" href="/docs.html" title="EmeraldDocs" aria-label="EmeraldDocs">
+                        <span class="app-tile-icon"><img src="/assets/images/ui/docsicon.webp" width="28" height="28" alt="EmeraldDocs" loading="lazy" decoding="async"></span>
                         <span class="app-tile-info">
                             <span class="app-tile-name">EmeraldDocs</span>
                             <span class="app-tile-desc">Documents</span>
                         </span>
                     </a>
-                    <a class="app-tile" href="/slides" title="EmeraldSlides" aria-label="EmeraldSlides" style="--c:#f97316;--soft:rgba(249,115,22,0.12)">
-                        <span class="app-tile-icon"><img src="/assets/images/slidesicon.webp" width="28" height="28" alt="EmeraldSlides"></span>
+                    <a class="app-tile i3" href="/slides.html" title="EmeraldSlides" aria-label="EmeraldSlides">
+                        <span class="app-tile-icon"><img src="/assets/images/ui/slidesicon.webp" width="28" height="28" alt="EmeraldSlides" loading="lazy" decoding="async"></span>
                         <span class="app-tile-info">
                             <span class="app-tile-name">EmeraldSlides</span>
                             <span class="app-tile-desc">Presentations</span>
                         </span>
                     </a>
-                    <a class="app-tile" href="/sheets" title="EmeraldSheets" aria-label="EmeraldSheets" style="--c:#217346;--soft:rgba(33,115,70,0.12)">
-                        <span class="app-tile-icon"><img src="/assets/images/sheetsicon.webp" width="28" height="28" alt="EmeraldSheets"></span>
+                    <a class="app-tile i4" href="/sheets.html" title="EmeraldSheets" aria-label="EmeraldSheets">
+                        <span class="app-tile-icon"><img src="/assets/images/ui/sheetsicon.webp" width="28" height="28" alt="EmeraldSheets" loading="lazy" decoding="async"></span>
                         <span class="app-tile-info">
                             <span class="app-tile-name">EmeraldSheets</span>
                             <span class="app-tile-desc">Spreadsheets</span>
@@ -126,10 +136,10 @@
                     <div class="files-toolbar">
                         <div class="filter-bar" id="filterBar">
                             <button class="filter-btn active" data-filter="all">All files</button>
-                            <button class="filter-btn" data-filter="notes"><img class="fd" src="/assets/images/notesicon.webp" alt="">Notes</button>
-                            <button class="filter-btn" data-filter="docs"><img class="fd" src="/assets/images/docsicon.webp" alt="">Documents</button>
-                            <button class="filter-btn" data-filter="slides"><img class="fd" src="/assets/images/slidesicon.webp" alt="">Presentations</button>
-                            <button class="filter-btn" data-filter="sheets"><img class="fd" src="/assets/images/sheetsicon.webp" alt="">Spreadsheets</button>
+                            <button class="filter-btn" data-filter="notes"><img class="fd" src="/assets/images/ui/notesicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Notes</button>
+                            <button class="filter-btn" data-filter="docs"><img class="fd" src="/assets/images/ui/docsicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Documents</button>
+                            <button class="filter-btn" data-filter="slides"><img class="fd" src="/assets/images/ui/slidesicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Presentations</button>
+                            <button class="filter-btn" data-filter="sheets"><img class="fd" src="/assets/images/ui/sheetsicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">Spreadsheets</button>
                         </div>
                         <div class="toolbar-actions">
                             <div class="sort-dd">
@@ -153,7 +163,7 @@
                     </div>
 
                     <div class="empty-state" id="emptyState" hidden>
-                        <img id="emptyStateImg" src="/assets/images/nofilefound.webp" alt="" hidden>
+                        <img id="emptyStateImg" src="/assets/images/ui/nofilefound.webp" alt="" hidden width="2882" height="1628" loading="lazy" decoding="async">
                         <h3 id="emptyTitle">No files here yet</h3>
                         <p id="emptyText">Create something new to see it appear in your suite.</p>
                     </div>
@@ -166,7 +176,7 @@
         <div class="account-pop-top"><div class="account-brand" id="accountProvider"></div><button id="accountSignOut" type="button">Sign out</button></div>
         <div class="account-pop-user">
             <div class="account-pop-photo"><span id="accountPopInitial">E</span><img id="accountPopAvatar" src="" alt="" hidden></div>
-            <div class="account-pop-details"><h2 id="accountPopName">Emerald user</h2><p id="accountPopEmail" title=""></p><a href="/account">View account</a></div>
+            <div class="account-pop-details"><h2 id="accountPopName">Emerald user</h2><p id="accountPopEmail" title=""></p><a href="/account.html">View account</a></div>
         </div>
     </div>
 
@@ -217,7 +227,7 @@
 
     <div id="custom-context-menu" class="rightclick-menu">
         <div class="context-section">
-            <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;display:inline-block"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
+            <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="i5"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
             <a onclick="copyTextContent()">Copy Text</a>
             <a onclick="copyPageLink()">Copy Page Link</a>
             <a onclick="showElementInfo()">Show Element Info</a>
@@ -225,12 +235,14 @@
     </div>
     <div id="custom-toast" class="custom-toast"></div>
 
-    <script src="/assets/scripts/rightclick.js"></script>
-    <script src="/assets/scripts/idb-storage.js?v=9"></script>
-    <script src="/assets/scripts/auth-client.js?v=30"></script>
-    <script src="/assets/scripts/auth-guard.js"></script>
-    <script src="/assets/scripts/emeraldsuite.js?v=15"></script>
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
+    <script src="/assets/scripts/shared/dom.js"></script>
+    <script src="/assets/scripts/shared/by-id.js"></script>
+    <script src="/assets/scripts/shared/rightclick.js"></script>
+    <script src="/assets/scripts/shared/idb-storage.js?v=9"></script>
+    <script src="/assets/scripts/shared/auth-client.js?v=30"></script>
+    <script src="/assets/scripts/shared/auth-guard.js"></script>
+    <script src="/assets/scripts/emeraldsuite/emeraldsuite.js?v=15"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
 </body>
 
 </html>

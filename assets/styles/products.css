@@ -1,12 +1,3 @@
-/* Product cards — native HTML/CSS rebuild of the Figma PRODUCTS frames
-   (2160x2262 each). Every element is absolutely positioned in cqw
-   (1cqw = 2160px frame width / 100) taken directly from the Figma
-   node coordinates, so the remake scales 1:1 at any rendered size.
-   No-JS / reduced-motion default = final Figma state. */
-
-/* trustbackground.webp is one 1980x2160 canvas (squares bleeding off
-   both edges): cover it once, never tile it when the section outgrows
-   the image (browser zoom <100% / wider viewports). */
 .products-section {
   background-repeat: no-repeat;
   background-size: cover;
@@ -21,18 +12,11 @@
   flex-wrap: wrap;
 }
 
-/* Slot is the query container: cqw on the card itself would resolve
-   against the viewport (an element cannot be its own container). */
 .product-slot {
   container-type: inline-size;
   flex: 0 1 350px;
   width: 100%;
-  /* Original webp cards were 2380x2482 exports of the 2160x2262 frame
-     (110px padding each side for the shadow), so the visible card only
-     filled 2160/2380 = 90.76% of the 350px slot. Keep that inset so the
-     native cards match the original size and spacing exactly.
-     Fixed px, NOT cqw: cqw on the container itself would resolve
-     against the viewport (an element cannot query itself). */
+
   padding: 16px;
   box-sizing: border-box;
 }
@@ -43,7 +27,7 @@
   width: 100%;
   aspect-ratio: 2160 / 2262;
   overflow: hidden;
-  background: #fff;
+  background: var(--background);
   border: 0.278cqw solid #e3e3e3;
   border-radius: 4.722cqw;
   box-shadow: 0 1.111cqw 4.63cqw -1.111cqw rgba(0, 0, 0, 0.25);
@@ -52,13 +36,12 @@
   color: inherit;
 }
 
-/* suite / flowchart / decide / drive / aichat frame background */
 .product-card--suite,
 .product-card--flowchart,
 .product-card--decide,
 .product-card--drive,
 .product-card--aichat {
-  background: linear-gradient(to top, #fff 38.992%, #ececec);
+  background: linear-gradient(to top, var(--background) 38.992%, #ececec);
 }
 
 .product-card:focus-visible {
@@ -71,7 +54,6 @@
 .pc-scene p, .pc-scene pre { margin: 0; }
 .pc-scene img { display: block; }
 
-/* ---------- shared: title / subtitle (all 7 frames identical) ---------- */
 .pc-title {
   position: absolute;
   left: 0;
@@ -99,16 +81,15 @@
   white-space: nowrap;
 }
 
-/* ---------- shared pieces ---------- */
 .pc-topband {
   left: 0; top: 0; width: 100%; height: 63.056cqw;
   background: linear-gradient(180deg, rgba(217, 217, 217, 0.5), rgba(255, 255, 255, 0.5));
   border-radius: 4.722cqw 4.722cqw 0 0;
 }
 .pc-vline { top: 0; width: 0.278cqw; }
-.pc-vline--a { background: linear-gradient(180deg, #888, #fff); }
-.pc-vline--b { background: linear-gradient(180deg, #9e9e9e, #fff); }
-.pc-vline--c { background: linear-gradient(180deg, #8d8d8d, #fff); }
+.pc-vline--a { background: linear-gradient(180deg, #888, var(--background)); }
+.pc-vline--b { background: linear-gradient(180deg, #9e9e9e, var(--background)); }
+.pc-vline--c { background: linear-gradient(180deg, #8d8d8d, var(--background)); }
 .pc-hline--l { background: linear-gradient(90deg, #a9a9a9, transparent); }
 .pc-hline--r { background: linear-gradient(90deg, transparent, #a9a9a9); }
 
@@ -126,8 +107,6 @@
   -webkit-text-fill-color: transparent;
 }
 
-/* EmeraldSuite backdrop: editor windows behind the foreground elements
-   (title bar + faint code-line bars, no text, nothing enclosed) */
 .pc-winbox {
   border: 0.278cqw solid rgba(0, 0, 0, 0.06);
   border-radius: 2.444cqw;
@@ -175,7 +154,6 @@
 
 .pc-avatar { border-radius: 50%; object-fit: cover; background: #e8e8e8; }
 
-/* ---------- EmeraldEssentials ---------- */
 .pc-ess-chat {
   font-size: 3.333cqw;
   font-weight: 400;
@@ -235,7 +213,6 @@
   background: rgba(217, 217, 217, 0.75);
 }
 
-/* ---------- EmeraldBot (Discord) ---------- */
 .pc-bot-username {
   font-size: 3.611cqw; font-weight: 600; line-height: 1.3; color: #4e4e4e; white-space: nowrap;
 }
@@ -272,12 +249,11 @@
   font-size: 3.611cqw; font-weight: 400; line-height: 1.3; color: #666;
 }
 
-/* ---------- EmeraldBot (AI Chat) ---------- */
 .pc-chat-name {
   font-size: 3.241cqw; font-weight: 600; line-height: 1.3; color: #545454; white-space: nowrap;
 }
 .pc-chat-bubblebox {
-  background: #fff;
+  background: var(--background);
   border: 0.139cqw solid #bebebe;
   border-radius: 1.852cqw;
 }
@@ -288,7 +264,7 @@
   font-size: 3.241cqw; font-weight: 400; line-height: 1.3; color: #000;
 }
 .pc-chat-inputbox {
-  background: #fff;
+  background: var(--background);
   border: 0.139cqw solid #939393;
   border-radius: 9.213cqw;
 }
@@ -304,7 +280,6 @@
 }
 .pc-chat-send svg { width: 1.62cqw; height: 1.62cqw; }
 
-/* ---------- EmeraldSuite ---------- */
 .pc-suite-burger { display: flex; flex-direction: column; gap: 0.978cqw; }
 .pc-suite-burger i {
   display: block; width: 3.667cqw; height: 0.489cqw;
@@ -312,7 +287,6 @@
 }
 .pc-dot { border-radius: 50%; }
 
-/* ---------- Flowchart ---------- */
 .pc-flow-pill {
   display: flex; align-items: center; justify-content: center;
   background: #fff8db;
@@ -327,9 +301,8 @@
 }
 .pc-arrow { transform: translateX(-50%); }
 
-/* ---------- Decide ---------- */
 .pc-dec-card {
-  background: #fff;
+  background: var(--background);
   border-radius: 2.315cqw;
   box-shadow: 0 0.185cqw 1.157cqw rgba(0, 0, 0, 0.25);
 }
@@ -345,9 +318,8 @@
   color: #000;
 }
 
-/* ---------- Drive ---------- */
 .pc-drive-searchbox {
-  background: #fff;
+  background: var(--background);
   border-radius: 0.694cqw;
   box-shadow: 0 0.185cqw 0.694cqw rgba(0, 0, 0, 0.15);
 }
@@ -364,3 +336,104 @@
 @media (max-width: 560px) {
   .product-slot { flex-basis: 100%; max-width: 350px; }
 }
+.i2 {background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26));
+                        -webkit-background-clip: text;
+                        -webkit-text-fill-color: transparent;
+                        background-clip: text;}
+.i3 {margin-bottom: 5rem;}
+.i4 {left:20.833cqw;height:46.944cqw;}
+.i5 {left:32.778cqw;height:38.889cqw;}
+.i6 {left:9.722cqw;height:42.5cqw;}
+.i7 {left:0;top:20.833cqw;width:57.778cqw;height:0.278cqw;}
+.i8 {left:0;top:10.601cqw;width:67.5cqw;height:0.354cqw;}
+.i9 {left:81.944cqw;top:9.444cqw;width:8.102cqw;height:8.102cqw;}
+.i10 {left:8.889cqw;top:27.963cqw;transform:translateY(-50%);}
+.i11 {color:#17c700;}
+.i12 {color:#c7a900;}
+.i13 {color:#00b7d8;}
+.i14 {left:36.111cqw;top:39.167cqw;width:51.111cqw;height:6.111cqw;}
+.i15 {left:60.463cqw;top:41.898cqw;color:#11cbff;}
+.i16 {color:#ffeb11;}
+.i17 {left:8.889cqw;top:47.222cqw;width:82.222cqw;height:9.722cqw;}
+.i18 {left:45.162cqw;top:49.722cqw;}
+.i19 {left:23.333cqw;top:60cqw;}
+.i20 {left:48.333cqw;top:59.167cqw;}
+.i21 {left:54.722cqw;top:60cqw;}
+.i22 {left:23.333cqw;top:63.056cqw;width:53.611cqw;height:0.556cqw;}
+.i23 {left:23.333cqw;top:64.722cqw;}
+.i24 {left:82.5cqw;height:46.944cqw;}
+.i25 {left:72.5cqw;height:38.889cqw;}
+.i26 {left:91.667cqw;height:42.5cqw;}
+.i27 {left:52.222cqw;top:20.833cqw;width:47.778cqw;height:0.278cqw;}
+.i28 {left:43.889cqw;top:10.61cqw;width:56.111cqw;height:0.354cqw;}
+.i29 {left:12.778cqw;top:11.389cqw;width:6.944cqw;height:6.944cqw;}
+.i30 {left:24.167cqw;top:12.5cqw;}
+.i31 {left:35cqw;top:18.889cqw;width:25cqw;height:5.556cqw;}
+.i32 {left:41.065cqw;top:19.444cqw;}
+.i33 {color:#4678c4;}
+.i34 {left:81.481cqw;top:10.463cqw;width:8.565cqw;height:6.528cqw;}
+.i35 {left:11.111cqw;top:37.778cqw;width:77.778cqw;height:5.833cqw;}
+.i36 {left:11.111cqw;top:43.611cqw;width:77.778cqw;height:14.722cqw;}
+.i37 {left:15cqw;top:47.222cqw;width:6.944cqw;height:6.944cqw;}
+.i38 {left:25.556cqw;top:46.389cqw;}
+.i39 {left:25.556cqw;top:51.389cqw;}
+.i40 {left:8.889cqw;top:59.167cqw;width:82.222cqw;height:9.722cqw;}
+.i41 {left:12.5cqw;top:61.667cqw;width:5cqw;height:5cqw;}
+.i42 {left:26.204cqw;top:61.667cqw;}
+.i43 {left:60.509cqw;top:15.509cqw;}
+.i44 {left:81.157cqw;top:15.648cqw;width:8.148cqw;height:8.148cqw;}
+.i45 {left:52.13cqw;top:20.972cqw;width:27.222cqw;height:9.352cqw;}
+.i46 {left:58.611cqw;top:23.519cqw;}
+.i47 {left:10.694cqw;top:37.454cqw;width:6.111cqw;height:6.111cqw;}
+.i48 {left:18.611cqw;top:36.296cqw;}
+.i49 {left:18.611cqw;top:41.528cqw;width:65.185cqw;}
+.i50 {left:15.833cqw;top:63.194cqw;width:68.38cqw;height:7.176cqw;}
+.i51 {left:18.611cqw;top:64.583cqw;}
+.i52 {left:24.028cqw;top:65.278cqw;}
+.i53 {left:77.778cqw;top:64.213cqw;width:5.185cqw;height:5.185cqw;}
+.i54 {left:-9cqw;top:-7cqw;width:64cqw;height:46cqw;}
+.i55 {left:-6cqw;top:44cqw;width:44cqw;height:30cqw;}
+.i56 {left:34cqw;top:16cqw;width:72cqw;height:52cqw;}
+.i57 {left:15.88cqw;top:13.565cqw;width:6.111cqw;height:6.111cqw;}
+.i58 {left:26.898cqw;top:14.815cqw;width:9.778cqw;height:3.519cqw;}
+.i59 {left:61.065cqw;top:14.861cqw;}
+.i60 {left:68.626cqw;top:14.514cqw;width:3.667cqw;height:3.667cqw;background:#d5d5d5;}
+.i61 {left:74.431cqw;top:14.514cqw;width:3.667cqw;height:3.667cqw;background:#cecece;}
+.i62 {left:80.236cqw;top:14.514cqw;width:3.667cqw;height:3.667cqw;background:#b4b4b4;}
+.i63 {--tile-c:rgba(255,121,248,0.5);left:28.704cqw;top:24.722cqw;width:20.278cqw;height:20.278cqw;}
+.i64 {--tile-c:rgba(0,238,217,0.5);left:50.926cqw;top:24.722cqw;width:20.278cqw;height:20.278cqw;}
+.i65 {--tile-c:rgba(45,240,90,0.5);left:28.704cqw;top:47.454cqw;width:20.278cqw;height:20.278cqw;}
+.i66 {--tile-c:rgba(241,108,46,0.5);left:50.787cqw;top:47.407cqw;width:20.278cqw;height:20.278cqw;}
+.i67 {left:-5.741cqw;top:-23.148cqw;width:122.876cqw;}
+.i68 {left:36.019cqw;top:17.454cqw;width:28.009cqw;height:8.102cqw;}
+.i69 {left:50%;top:25.602cqw;width:3.333cqw;height:11.389cqw;}
+.i70 {left:35.88cqw;top:36.991cqw;width:28.287cqw;height:8.588cqw;}
+.i71 {left:50%;top:39.306cqw;}
+.i72 {left:50%;top:45.556cqw;width:3.333cqw;height:11.389cqw;}
+.i73 {left:36.019cqw;top:56.991cqw;width:28.009cqw;height:8.102cqw;}
+.i74 {left:-1.435cqw;top:-2.176cqw;width:122.876cqw;}
+.i75 {left:80.926cqw;top:20.194cqw;width:3.667cqw;height:3.667cqw;background:#b4b4b4;}
+.i76 {left:80.926cqw;top:26cqw;width:3.667cqw;height:3.667cqw;background:#cecece;}
+.i77 {left:80.926cqw;top:31.806cqw;width:3.667cqw;height:3.667cqw;background:#d5d5d5;}
+.i78 {left:21.944cqw;top:16.528cqw;width:56.111cqw;height:18.102cqw;}
+.i79 {left:3.704cqw;top:3.38cqw;width:1.296cqw;height:1.435cqw;}
+.i80 {left:6.528cqw;top:2.963cqw;color:#008aca;}
+.i81 {left:3.704cqw;top:7.546cqw;width:49.769cqw;}
+.i82 {left:50%;top:34.63cqw;width:3.333cqw;height:11.389cqw;}
+.i83 {left:21.944cqw;top:46.759cqw;width:56.111cqw;height:18.102cqw;}
+.i84 {left:3.38cqw;top:3.38cqw;width:1.769cqw;height:1.296cqw;}
+.i85 {left:6.528cqw;top:2.963cqw;color:#ca0003;}
+.i86 {left:12.5cqw;top:10.972cqw;width:6.111cqw;height:6.111cqw;}
+.i87 {left:83.333cqw;top:12.176cqw;width:3.667cqw;height:3.667cqw;background:#b4b4b4;}
+.i88 {left:27.731cqw;top:11.343cqw;width:44.769cqw;height:5.417cqw;}
+.i89 {left:34cqw;top:12.55cqw;}
+.i90 {left:32.731cqw;top:29.167cqw;width:4.63cqw;height:4.63cqw;}
+.i91 {--tile-c:rgba(255,121,248,0.5);left:-12.315cqw;top:43.27cqw;width:20.278cqw;height:20.278cqw;}
+.i92 {--tile-c:rgba(145,145,145,0.5);left:11.574cqw;top:43.27cqw;width:20.278cqw;height:20.278cqw;}
+.i93 {width:6.074cqw;height:7.593cqw;}
+.i94 {--tile-c:rgba(241,108,46,0.5);left:35.463cqw;top:34.491cqw;width:29.057cqw;height:29.057cqw;}
+.i95 {--tile-c:rgba(217,151,220,0.5);left:68.148cqw;top:43.131cqw;width:20.278cqw;height:20.278cqw;}
+.i96 {width:7.963cqw;height:9.017cqw;}
+.i97 {--tile-c:rgba(0,238,217,0.5);left:92.037cqw;top:43.177cqw;width:20.278cqw;height:20.278cqw;}
+.i98 {background-image: url('/assets/images/ui/trustbackground.webp');}
+.i99 {margin-top: 3rem;}

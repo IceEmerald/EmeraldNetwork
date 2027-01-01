@@ -5,19 +5,16 @@ Allow: /
 # Private / authenticated pages
 Disallow: /account.html
 
+# UI images: icons, avatars, empty states, backgrounds (not indexed)
+Disallow: /assets/images/ui/
+
 # Non-content assets and internal files
-Disallow: /assets/images/discordemeraldbot/
-Disallow: /assets/images/emeraldessentialsplugin/
-Disallow: /assets/images/news/
 Disallow: /assets/data/
-Disallow: /cloudflare/
-Disallow: /localcloudflareworker/
 Disallow: /offline.html
 Disallow: /404.html
 Disallow: /sw.js
 Disallow: /CNAME
 Disallow: /README.md
 Disallow: /SECURITY.md
-Disallow: /AGENT_REWORKER.emeraldcore
 
 Sitemap: https://emeraldnetwork.groups.id/sitemap.xml

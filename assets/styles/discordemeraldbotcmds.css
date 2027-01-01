@@ -3,7 +3,7 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #1a1a1a;
+  background: var(--primary);
 }
 
 ::-webkit-scrollbar-thumb {
@@ -208,3 +208,17 @@
   max-width: 1100px;
   margin: 0 auto;
 }
+.i1 {background-color: var(--primary);}
+.i2 {color: #f0f0f0;}
+.i3 {vertical-align:-1px;display:inline-block;}
+.i4 {margin-bottom: 5rem;}
+.i5 {background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; justify-content: center; align-items: center; display: flex; margin-bottom: 2rem; margin-top: 1.5rem;}
+.i6 {background-color: #7289da; background-repeat: no-repeat; background-position: center center; background-size: auto; background-attachment: local;}
+.i9 {margin-bottom: 2rem;}
+.i10 {align-items: center; justify-content: center; display: flex;}
+.i12 {color:white;}
+.i13 {margin-bottom: 4rem;}
+.i14 {background-color: rgba(32, 32, 32, 0.4); border-bottom: 1px solid #313131 !important;}
+.i15 {margin-top: 3rem;}
+.i16 {background: #FFFFFF; -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-align: center; width: 100%; display: block;}
+.i17 {display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem;}

@@ -11,15 +11,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/account.css?v=77" />
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
-</head>
+<link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="/assets/styles/account.css?v=78">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/account.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldNetwork | Account">
+    <meta property="og:description" content="Manage your EmeraldNetwork account — personal info, devices, security, data and storage.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/account.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/aboutemeraldnet.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldNetwork | Account">
+    <meta name="twitter:description" content="Manage your EmeraldNetwork account — personal info, devices, security, data and storage.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/aboutemeraldnet.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 
 <body>
     <main class="auth-shell" id="authShell">
         <aside class="auth-visual">
             <a href="/" class="logo" aria-label="EmeraldNetwork home">
-                <img src="/assets/images/favicon.webp" class="icon-primary" width="30" height="30" alt="EmeraldNetwork logo">
+                <img src="/assets/images/ui/favicon.webp" class="icon-primary" width="30" height="30" alt="EmeraldNetwork logo" fetchpriority="high">
                 <span class="logo-text">EmeraldNetwork</span>
             </a>
             <div class="visual-stars" id="visualStars" aria-hidden="true"></div>
@@ -34,7 +46,7 @@
 
         <section class="auth-panel">
             <a href="/" class="mobile-logo" aria-label="EmeraldNetwork home">
-                <img src="/assets/images/favicon.webp" class="icon-primary" width="30" height="30" alt="EmeraldNetwork logo">
+                <img src="/assets/images/ui/favicon.webp" class="icon-primary" width="30" height="30" alt="EmeraldNetwork logo" loading="lazy" decoding="async">
                 <span class="logo-text">EmeraldNetwork</span>
             </a>
             <header class="panel-top">
@@ -175,7 +187,7 @@
                 </div>
             </div>
             <footer class="auth-footer" id="authFooter">
-                <p>By continuing, you agree to EmeraldNetwork's <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
+                <p>By continuing, you agree to EmeraldNetwork's <a href="/terms.html">Terms</a> and <a href="/privacy.html">Privacy Policy</a>.</p>
             </footer>
         </section>
     </main>
@@ -183,7 +195,7 @@
     <section id="accountDashboard" class="account-dashboard" hidden>
         <header class="dash-header">
             <a href="/" class="dash-logo" aria-label="EmeraldNetwork home">
-                <img src="/assets/images/favicon.webp" width="28" height="28" alt="">
+                <img src="/assets/images/ui/favicon.webp" width="28" height="28" alt="" loading="lazy" decoding="async">
             </a>
 
             <div class="dash-search">
@@ -204,7 +216,6 @@
             </div>
         </header>
 
-        <!-- Mobile ribbon tab bar (shown on narrow screens) -->
         <div class="dash-mobile-tabs">
             <div class="dash-tab-scroll">
                 <div class="dash-tab-inner" role="tablist" aria-label="Account sections">
@@ -236,7 +247,7 @@
 
             <main class="dash-main">
                 <div class="dash-section active" id="section-overview">
-                    <h1 class="dash-title" id="overviewGreeting">Your account</h1>
+                    <h2 class="dash-title" id="overviewGreeting">Your account</h2>
                     <p class="dash-sub">Manage your info, devices, security and data.</p>
                     <div class="dash-card profile-card">
                         <img class="profile-photo" id="overviewAvatar" src="" alt="">
@@ -336,7 +347,7 @@
                 <div class="dash-section" id="section-personal">
                     <div class="personal-head">
                         <div>
-                            <h1 class="dash-title">Personal info</h1>
+                            <h2 class="dash-title">Personal info</h2>
                             <p class="dash-sub">Manage the details connected to your EmeraldNetwork account.</p>
                         </div>
                     </div>
@@ -425,7 +436,7 @@
                 </div>
 
                 <div class="dash-section" id="section-devices">
-                    <h1 class="dash-title">Devices</h1>
+                    <h2 class="dash-title">Devices</h2>
                     <p class="dash-sub">Devices signed in to your account.</p>
                     <div class="dash-card">
                         <ul class="device-list" id="deviceList"></ul>
@@ -436,7 +447,7 @@
                 </div>
 
                 <div class="dash-section" id="section-security">
-                    <h1 class="dash-title">Security</h1>
+                    <h2 class="dash-title">Security</h2>
                     <p class="dash-sub">Manage your password and account sign-in settings.</p>
                     <div class="dash-card">
                         <h2>Email address</h2>
@@ -473,7 +484,7 @@
                 </div>
 
                 <div class="dash-section" id="section-data">
-                    <h1 class="dash-title">Data &amp; privacy</h1>
+                    <h2 class="dash-title">Data &amp; privacy</h2>
                     <p class="dash-sub">Review your activity, export a copy, or permanently delete your account data.</p>
                     <div class="dash-card">
                         <h2>Download your data</h2>
@@ -501,7 +512,7 @@
                 </div>
 
                 <div class="dash-section" id="section-storage">
-                    <h1 class="dash-title">Storage</h1>
+                    <h2 class="dash-title">Storage</h2>
                     <p class="dash-sub">A breakdown of the space each EmeraldNetwork app uses.</p>
                     <div class="dash-card storage-section-card">
                         <div class="storage-summary">
@@ -519,7 +530,7 @@
                 </div>
 
                 <div class="dash-section" id="section-connections">
-                    <h1 class="dash-title">Connections</h1>
+                    <h2 class="dash-title">Connections</h2>
                     <p class="dash-sub">Control how Emerald products and services can use your account.</p>
                     <section class="connection-group" aria-labelledby="suiteConnectionTitle">
                         <div class="dash-card connection-card">
@@ -572,13 +583,14 @@
     </div>
     <div id="custom-toast" class="custom-toast" aria-live="polite"></div>
 
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
-    <script src="/assets/scripts/idb-storage.js?v=9"></script>
-    <script src="/assets/scripts/auth-client.js?v=30"></script>
-    <script src="/assets/scripts/account.js?v=72"></script>
-    <script src="/assets/scripts/aboutgl.js?v=3"></script>
-    <script src="/assets/scripts/scrollice.js"></script>
-    <script src="/assets/scripts/rightclick.js"></script>
+    <script src="/assets/scripts/shared/dom.js"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
+    <script src="/assets/scripts/shared/idb-storage.js?v=9"></script>
+    <script src="/assets/scripts/shared/auth-client.js?v=30"></script>
+    <script src="/assets/scripts/account/account.js?v=72"></script>
+    <script src="/assets/scripts/shared/aboutgl.js?v=3"></script>
+    <script src="/assets/scripts/shared/scrollice.js"></script>
+    <script src="/assets/scripts/shared/rightclick.js"></script>
 </body>
 
 </html>

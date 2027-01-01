@@ -3,7 +3,7 @@
 .status-hero-icon { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.1rem; }
 .status-hero-icon.operational { background: #10b981; }
 .status-hero-icon.outage      { background: #f59e0b; }
-.status-hero-icon svg { width: 28px; height: 28px; color: #fff; }
+.status-hero-icon svg { width: 28px; height: 28px; color: var(--background); }
 .status-hero h1 { margin-bottom: 0.4rem; font-size: 3.5rem; background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .status-hero p { font-size: 1.125rem; }
 #last-updated { display: inline-flex; justify-content: center; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
@@ -38,7 +38,7 @@
 .uptime-bar-seg.outage   { background: #dc2626; }
 .uptime-bar-labels { display: flex; justify-content: space-between; margin-top: 0.35rem; }
 .uptime-bar-labels span { font-size: 0.75rem; color: var(--muted-foreground); }
-.seg-tooltip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; font-size: 0.75rem; padding: 0.3rem 0.6rem; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 100; }
+.seg-tooltip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #1f2937; color: var(--background); font-size: 0.75rem; padding: 0.3rem 0.6rem; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 100; }
 .uptime-bar-seg:hover .seg-tooltip { opacity: 1; }
 
 .section-label { color: var(--foreground); margin: 2.5rem 0 1rem; font-size: 1.15rem; font-weight: 700; }
@@ -55,3 +55,6 @@
 .badge-resolved { background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
 .badge-ongoing  { background: #fef9c3; color: #a16207; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
 .status-no-incidents { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.5rem 1.25rem; text-align: center; color: var(--muted-foreground); font-size: 0.9rem; }
+.i1 {vertical-align:-1px;display:inline-block;}
+.i2 {-webkit-text-fill-color: transparent;}
+.i3 {display:none;}

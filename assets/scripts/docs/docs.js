@@ -1,5 +1,3 @@
-
-
 (function () {
   "use strict";
 
@@ -36,9 +34,7 @@
   var autosaveTimer = null;
   var pendingExternalReload = false;
   var lastEditorRange = null;
-  // Ctrl/Cmd+A selects the whole document. A native selection cannot span the
-  // separate contenteditable pages, so the range is painted with the CSS
-  // Custom Highlight API and this flag records that the selection is active.
+
   var docWideSelection = false;
   var toastTimer = null;
   var theme = "light";
@@ -47,20 +43,14 @@
   var pageMargins = { top: 96, right: 96, bottom: 96, left: 96 };
   var goalTarget = 0;
   var assetRepaginateToken = 0;
-  // Drawings live on their .page element (__drawStrokes) while editing and
-  // are serialized by page order (see getSerializedDrawings). Strokes whose
-  // page does not exist yet after a load (page count changed) wait here by
-  // page index instead of being dropped.
+
   var docDrawingsOverflow = {};
 
   var canUndo = false;
   var canRedo = false;
 
   var documents = [];
-  // Docs trashed via Drive (or trashed here): kept out of `documents` so
-  // they never render in lists, but still written back by saveIndex() so
-  // the stored index record survives for Drive Trash/restore. Content keys
-  // are never touched by trashing.
+
   var trashedDocuments = [];
   var currentDocId = null;
   var currentTitle = "Untitled Document";
@@ -68,8 +58,6 @@
   var _welcomeCollabSignature = null;
   var _deleteTargetId = null;
   var _ecDocsSharedOpening = false;
-
-  function $(id) { return document.getElementById(id); }
 
   function getPages() {
     var wrapper = $(PAGES_WRAPPER_ID);
@@ -79,17 +67,12 @@
   function getContent(page) { return page.querySelector(".page-content"); }
 
   function isFloatingTable(el) {
-    // "Floating" covers absolutely positioned tables (legacy) and
-    // floated tables, which are the ones text wraps around. Pagination
-    // must never move either kind with the flowing blocks.
+
     return !!(el && el.nodeType === 1 && el.tagName === "TABLE" &&
       el.style && (el.style.position === "absolute" ||
         el.style.float === "left" || el.style.float === "right"));
   }
 
-  // Tables and images taken out of normal flow (floated, with text
-  // wrapping around them, or absolutely positioned) are anchored to
-  // their page and must never be moved by pagination flow logic.
   function isPlacedElement(el) {
     if (!el || el.nodeType !== 1 || !el.style) return false;
     if (el.tagName === "TABLE") return isFloatingTable(el);
@@ -100,12 +83,6 @@
     return false;
   }
 
-  // Floating tables (placed anywhere on the paper, Word-style) are
-  // serialized in page order like other content, so after a reload they
-  // arrive in the first page's content. Their data-float-page attribute
-  // says which page they belong to; move them there and clamp them
-  // inside that page. Runs at the end of paginate(); idempotent, and
-  // pagination itself never moves floating tables.
   function rehomeFloatingTables() {
     var pages = getPages();
     if (!pages.length) return;
@@ -116,7 +93,7 @@
       for (var ti = 0; ti < tables.length; ti++) {
         var table = tables[ti];
         if (!isPlacedElement(table)) continue;
-        // Holder-owned (PDF page) and in-cell placed elements stay put.
+
         if (table.closest && table.closest(".emdocs-pdf-page")) continue;
         if (table.parentElement && table.parentElement.closest &&
             table.parentElement.closest("td, th")) continue;
@@ -128,11 +105,7 @@
         var targetIdx = Math.max(0, Math.min(desired, pages.length - 1));
         var targetContent = getContent(pages[targetIdx]);
         if (!targetContent) continue;
-        // Floated tables wrap the blocks that follow them in the flow,
-        // so on a cross-page move (i.e. after a reload) they must be
-        // reinserted at their recorded index among the target page's
-        // blocks, not just appended. Within the same page, pagination
-        // leaves them exactly where they are.
+
         var isFloat = table.style.float === "left" || table.style.float === "right";
         if (targetContent !== content) {
           if (isFloat) {
@@ -179,9 +152,7 @@
     if (!content.querySelector) {
       return content.scrollHeight > content.clientHeight + 1;
     }
-    // With placed (floated/absolute) tables or images present, flow
-    // overflow is judged by the flowing blocks' bottoms only — placed
-    // elements may legitimately extend into the margins.
+
     var hasPlaced = false;
     for (var ci = 0; ci < content.children.length; ci++) {
       if (isPlacedElement(content.children[ci])) { hasPlaced = true; break; }
@@ -636,7 +607,7 @@
     var overflowBlock = block.cloneNode(false);
     overflowBlock.removeAttribute(CARET_BLOCK_ATTR);
     overflowBlock.removeAttribute(CARET_OFFSET_ATTR);
-    // Keep pagination pieces of one logical paragraph identified together.
+
     overflowBlock.__ecBlockToken = block.__ecBlockToken || (block.__ecBlockToken = {});
     for (var j = 0; j < removed.length; j++) {
       overflowBlock.appendChild(removed[j]);
@@ -1122,7 +1093,7 @@
       buildOutline();
       panel.classList.add("open");
       panel.setAttribute("aria-hidden", "false");
-      /* On mobile, only one side panel may be open at a time. */
+
       if (window.matchMedia("(max-width: 1023px)").matches) {
         var tp = $("thumbnailsPanel");
         if (tp && tp.classList.contains("open")) toggleThumbnails(false);
@@ -1364,10 +1335,6 @@
     img.removeAttribute("data-float-index");
   }
 
-  // Place an image as a floated object (text wraps around it) at its
-  // current visual position: insert it in the flow at the block nearest
-  // its top, float it to the nearer side, then offset with margins so it
-  // lands exactly where it is now. Records page/index for reloads.
   function placeImageFloat(img) {
     var content = img.closest && img.closest(".page-content");
     if (!content) return false;
@@ -1403,10 +1370,7 @@
     var zoomY = (cr.height / Math.max(1, content.clientHeight)) || 1;
     var side = (ghost.left + ghost.width / 2) < (cr.left + cr.width / 2) ? "left" : "right";
     img.style.float = side;
-    // Relative + z-index (no visual offset) lifts the float above
-    // positioned siblings such as a PDF page's opaque background image,
-    // which would otherwise paint over a floated image moved into the
-    // page flow and make it look invisible.
+
     img.style.position = "relative";
     img.style.zIndex = "5";
     img.style.margin = "0";
@@ -1451,8 +1415,6 @@
     return true;
   }
 
-  // Flow slot (before/after a block) under the dragged image's centre, in
-  // whichever page's content that is; null over empty paper.
   function imgSlotForGhost(img, placeholder) {
     function excluded(el) { return el === img || el === placeholder; }
     var r = img.getBoundingClientRect();
@@ -1564,9 +1526,6 @@
       }
     });
 
-    // Drag an image by its body to place it anywhere (Word-style):
-    // drop on text inserts it inline there; drop on empty paper (or if
-    // it started out floating) floats it there with text wrapping.
     document.addEventListener("pointerdown", function (e) {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       var app = $("app");
@@ -1757,9 +1716,7 @@
     window.addEventListener("scroll", positionResizeOverlay, true);
     window.addEventListener("resize", positionResizeOverlay);
     if (window.visualViewport) window.visualViewport.addEventListener("resize", positionResizeOverlay);
-    // Zoom (wrapper CSS zoom, browser zoom, pinch) changes the image's
-    // rendered size without firing window resize/scroll — track the
-    // image itself so the overlay always hugs it.
+
     if (window.ResizeObserver) {
       resizeImgObserver = new ResizeObserver(function () { positionResizeOverlay(); });
       resizeImgObserver.observe(img);
@@ -1796,8 +1753,6 @@
     window.removeEventListener("resize", positionResizeOverlay);
   }
 
-  // IME composition cannot be replaced through beforeinput. Clear the whole
-  // document first, then let the composition type into the empty page.
   function onCompositionStart() {
     if (docWideSelection) clearWholeDocument();
   }
@@ -1891,9 +1846,6 @@ function startAutosaveSnapshots() {
     }
   }
 
-  // While a dropdown's search/custom input owns focus, the native canvas
-  // selection cannot stay highlighted (re-adding it would move focus back to
-  // the page). CSS Custom Highlight paints the preserved range without focus.
   var PRESERVED_SELECTION_HIGHLIGHT = "docs-preserved-selection";
 
   function clearPreservedEditorSelection() {
@@ -1922,9 +1874,6 @@ function startAutosaveSnapshots() {
     }
   }
 
-  // Return real focus to the editable canvas (so execCommand targets it) while
-  // keeping the given range selected. Needed after font/size/color dropdowns
-  // move focus into their search/custom inputs.
   function focusEditorAtRange(range) {
     clearPreservedEditorSelection();
     var target = null;
@@ -1984,8 +1933,6 @@ function startAutosaveSnapshots() {
     } catch (e) {}
   }
 
-  // Keep a collapsed native caret so typing/IME still produces beforeinput
-  // events, while the Custom Highlight shows the whole document as selected.
   function setDocWideNativeCaret() {
     var pages = getPages();
     if (!pages.length) return;
@@ -2080,8 +2027,6 @@ function startAutosaveSnapshots() {
     setTimeout(function () { updateToolbarStates(); updateRibbonAvailability(); }, 10);
   }
 
-  // Run a selection-based command once for every page. Used while a
-  // document-wide selection is active so formatting applies to all pages.
   function applyToAllPages(fn) {
     var pages = getPages();
     if (!pages.length) return;
@@ -2241,12 +2186,6 @@ function startAutosaveSnapshots() {
     restoreEditorSelection();
   }
 
-  // Inline styling for a (possibly multi-block / multi-page) selection.
-  // The old approach wrapped the whole extracted fragment in one span,
-  // which corrupts ranges containing a table, and native execCommand
-  // only applies inside the focused nested editor (e.g. a table cell).
-  // Instead, split every intersected text node at the range boundaries
-  // and wrap just the selected substring in its own styled span.
   function collectRangeTextNodes(range) {
     var root = range.commonAncestorContainer;
     var rootEl = root && root.nodeType === Node.ELEMENT_NODE ? root : root && root.parentElement;
@@ -2369,9 +2308,6 @@ function startAutosaveSnapshots() {
 
     restoreEditorSelection();
 
-    // Inline styles on a non-collapsed (possibly table-spanning)
-    // selection go through the per-text-node wrapper; native
-    // execCommand only applies inside the focused nested editor.
     if (cmd === "bold" || cmd === "italic" || cmd === "underline" ||
         cmd === "strikeThrough" || cmd === "subscript" || cmd === "superscript" ||
         cmd === "foreColor" || cmd === "hiliteColor") {
@@ -2411,8 +2347,7 @@ function startAutosaveSnapshots() {
       var firstContent = getContent(getPages()[0]);
       if (firstContent) firstContent.focus();
     } else if (editorRange) {
-      // If a dropdown search/custom input owns focus, execCommand would target
-      // that input. Move focus back to the canvas and re-select the range.
+
       focusEditorAtRange(editorRange);
     }
     var before = editorSnapshot();
@@ -2443,8 +2378,7 @@ function startAutosaveSnapshots() {
     schedulePaginate();
     scheduleAutosave();
   }
-  // Whole-document formatting writes the style onto every element instead of
-  // wrapping page contents in one large inline span (which breaks pagination).
+
   function applyWholeDocumentStyle(prop, value) {
     var pages = getPages();
     if (!pages.length) return;
@@ -2674,9 +2608,7 @@ function startAutosaveSnapshots() {
   function formatSpacingValue(value) {
     var v = Math.round(parseFloat(value) * 100) / 100;
     if (!isFinite(v)) return "";
-    // Values that are really a preset (within px/% rounding drift, e.g.
-    // 1.52 for 1.5) display as the preset; genuinely custom spacing from
-    // imported/pasted content keeps its exact value.
+
     for (var i = 0; i < LINE_SPACING_PRESETS.length; i++) {
       if (Math.abs(v - LINE_SPACING_PRESETS[i]) <= 0.06) return String(LINE_SPACING_PRESETS[i]);
     }
@@ -2749,7 +2681,7 @@ function startAutosaveSnapshots() {
           if (isFinite(fs) && isFinite(lh) && fs > 0) {
             ratio = lh / fs;
           } else if (isFinite(fs) && fs > 0) {
-            // line-height: normal (or unset keyword) — measure the first line box.
+
             var measureRange = document.createRange();
             measureRange.selectNodeContents(block);
             var rects = measureRange.getClientRects();
@@ -2784,28 +2716,6 @@ function startAutosaveSnapshots() {
   }
 
   function clearFormatting() { exec("removeFormat"); }
-
-  function cssColorToHex(value) {
-    var v = String(value == null ? "" : value).trim().toLowerCase();
-    if (!v || v === "transparent" || v === "none" || v === "currentcolor" || v === "inherit") return "";
-    if (v.charAt(0) === "#") {
-      if (v.length === 7) return v;
-      if (v.length === 4) return "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
-      return "";
-    }
-    var m = /^rgba?\(([^)]*)\)$/.exec(v);
-    if (!m) return "";
-    var parts = m[1].split(/[,\s\/]+/).filter(Boolean);
-    if (parts.length < 3) return "";
-    if (parts.length > 3 && parseFloat(parts[3]) === 0) return "";
-    var hex = "#";
-    for (var i = 0; i < 3; i++) {
-      var n = Math.round(parseFloat(parts[i]));
-      if (isNaN(n)) return "";
-      hex += ("0" + Math.max(0, Math.min(255, n)).toString(16)).slice(-2);
-    }
-    return hex;
-  }
 
   function rgbToHexColor(r, g, b) {
     var parts = [r, g, b];
@@ -3292,8 +3202,7 @@ function startAutosaveSnapshots() {
   }
 
   function ecDocsHasActiveDoc() {
-    // Shared guests intentionally have no local currentDocId, but the shared
-    // document on screen is still an active document for the ribbon.
+
     return !!currentDocId || (ecDocsSharedActive() && getPages().length > 0);
   }
 
@@ -3431,11 +3340,7 @@ function startAutosaveSnapshots() {
       comments: comments,
       drawings: getSerializedDrawings(),
     };
-    // Page setup must round-trip through autosave: without these, the
-    // first autosave drops them and a reload falls back to the default
-    // page size/margins, shrinking/clipping fixed-size content such as
-    // imported PDF pages. Stored in the inverse of applyDocPageSize's
-    // convention so the current dimensions are reproduced exactly.
+
     var layoutNow = currentPageLayout();
     out.pageSize = layoutNow.pageSize;
     out.pageMargins = layoutNow.pageMargins;
@@ -3495,10 +3400,6 @@ function startAutosaveSnapshots() {
     } catch (e) {}
   }
 
-  // Drive trash state for one Suite app type, as a map of bare id -> true.
-  // The legacy shared trash map is the base; per-file Drive flags
-  // (`emerald.drive.flags.<prefix><id>`) are authoritative and override it
-  // (a restore writes trashed:false there, hiding stale map entries).
   async function loadDriveTrashIds(prefix) {
     var out = Object.create(null);
     var s = window.EmeraldIDBStorage;
@@ -3529,10 +3430,6 @@ function startAutosaveSnapshots() {
     return out;
   }
 
-  // Move a Suite item to Drive Trash: write the legacy trash map entry and
-  // the authoritative per-file Drive flag. The item's own record/content
-  // stay untouched so Drive can preview and restore it. Returns false when
-  // sync storage is unavailable (callers then fall back to permanent delete).
   async function moveToDriveTrash(prefix, id) {
     var s = window.EmeraldIDBStorage;
     if (!s || !s.setJSON || !id) return false;
@@ -3576,11 +3473,10 @@ function startAutosaveSnapshots() {
 
         var blocks = body.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div,tr,figcaption");
         for (var i = 0; i < blocks.length; i++) blocks[i].insertAdjacentText("afterend", "\n");
-        // Table cells run together without a separator ("NoMateri").
+
         var cells = body.querySelectorAll("td, th");
         for (var ci = 0; ci < cells.length; ci++) cells[ci].insertAdjacentText("afterend", " ");
-        // PDF text runs are trimmed chunks; separate them by space, or
-        // by newline when the next run starts a new visual line.
+
         var pdfRuns = body.querySelectorAll(".emdocs-pdf-run");
         var prevTop = null, prevLeft = null;
         for (var ri = 0; ri < pdfRuns.length; ri++) {
@@ -3908,9 +3804,7 @@ function startAutosaveSnapshots() {
     if (!c || !c.isShared || !c.isShared()) return true;
     try { return c.getRole() === 'edit'; } catch (e) { return false; }
   }
-  // The collab client already owns durable owner-share and guest-membership
-  // records. Read those records here instead of adding a second Docs-only
-  // store (and never insert shared entries into the local document index).
+
   function ecDocsLiveRecord() {
     var rec = null;
     try {
@@ -4004,8 +3898,7 @@ function startAutosaveSnapshots() {
           if (susp && c.resume && (sameRoom || sameDoc)) ok = await c.resume();
         } catch (_) {}
       }
-      // A failed/ended resume clears the durable membership in the collab
-      // client; refresh so a dead card cannot linger on the welcome screen.
+
       if (!ok) syncDocsWelcomeCollabState();
     } finally { _ecDocsSharedOpening = false; }
   }
@@ -4089,9 +3982,7 @@ function startAutosaveSnapshots() {
   }
 
   async function createNewDocument() {
-    // New docs start from the default (saved global) margins and page
-    // size — never inherit the previously open doc's setup (e.g. a PDF
-    // import's 0px margins).
+
     resetMarginsToDefaults();
     var id = makeDocId();
     var title = nextUntitledTitle();
@@ -4158,7 +4049,7 @@ function startAutosaveSnapshots() {
       if (documents[di] && documents[di].id === id) { deletedTitle = documents[di].title; deletedDoc = documents[di]; break; }
     }
     if (wasCurrent) {
-      // Flush pending edits so the trashed copy has the latest content.
+
       try { saveDocument(false); } catch (e) {}
       currentDocId = null;
       if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
@@ -4167,16 +4058,14 @@ function startAutosaveSnapshots() {
     if (deletedDoc) trashedDocuments.push(deletedDoc);
     var trashedOk = await moveToDriveTrash("docs:", id);
     if (!trashedOk && deletedDoc) {
-      // No sync storage to hold the trash state: fall back to the old
-      // permanent delete rather than leaving a zombie active doc.
+
       trashedDocuments = trashedDocuments.filter(function (d) { return d.id !== id; });
       await deleteDocData(id);
     }
     await saveIndex();
     if (wasCurrent) closeDocument();
     else {
-      // A stale ?owned= / ?shared= for the deleted id must not promote the
-      // trashed document back on reload.
+
       try {
         var du = new URL(location.href);
         var staleOwned = (du.searchParams.get("owned") === String(id));
@@ -4277,9 +4166,6 @@ function startAutosaveSnapshots() {
     }
     applyEmpty(false);
 
-    // A collaborator's shared document is derived from the collab client's
-    // live/membership record, not stored in the local document index. Keep it
-    // first and always visible; local cards fill the remaining slots.
     var snapshot = [];
     if (guestEntry) snapshot.push(guestEntry);
     var localSlots = Math.max(0, 12 - snapshot.length);
@@ -4305,8 +4191,7 @@ function startAutosaveSnapshots() {
           var page = document.createElement("div");
           page.className = "document-card-page" + (data && data.content ? "" : " is-empty");
           if (data && data.content) {
-            // Use the same stored markup as the editor, with the normal Docs
-            // sanitizer, so cover pages, images, headings and formatting show.
+
             var previewSource = document.createElement("div");
             previewSource.innerHTML = sanitizeStoredHtml(data.content);
             var firstPage = previewSource.querySelector(".page-content");
@@ -5566,8 +5451,7 @@ function startAutosaveSnapshots() {
           }
           return null;
         })(node) || "";
-        // Anchored (floating) pictures: keep their horizontal alignment
-        // as a float so the diagram sits beside the text like in Word.
+
         var anchorAlign = null;
         if (node.kids) {
           for (var ai = 0; ai < node.kids.length; ai++) {
@@ -5622,9 +5506,6 @@ function startAutosaveSnapshots() {
 
   var docxMediaCache = null;
 
-  // Sniff the real image type from magic bytes (falling back to the file
-  // extension). Returns null for formats browsers cannot render
-  // (EMF/WMF), so those pictures are omitted instead of broken.
   function docxSniffMime(bytes, name) {
     var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
     if (!b.length) return null;
@@ -5658,8 +5539,7 @@ function startAutosaveSnapshots() {
   }
 
   async function docxPrimeMedia(arrayBuffer, rels) {
-    // Accumulate across calls (body + header/footer parts): the caller
-    // resets docxMediaCache before a conversion.
+
     if (!docxMediaCache) docxMediaCache = {};
     var targets = [];
     for (var id in rels) {
@@ -6319,7 +6199,7 @@ function startAutosaveSnapshots() {
     var ab = await file.arrayBuffer();
     var docEntry = await zipReadEntry(ab, "word/document.xml");
     if (!docEntry) {
-      console.warn("[docs] docx: word/document.xml not found in the archive");
+
       return null;
     }
     var docRoot = xmlParse(new TextDecoder("utf-8").decode(docEntry));
@@ -6368,8 +6248,7 @@ function startAutosaveSnapshots() {
         var entry = await zipReadEntry(ab, "word/" + String(target).replace(/^\.\.\//, ""));
         if (!entry) continue;
         var root = xmlParse(new TextDecoder("utf-8").decode(entry));
-        // Header/footer pictures resolve through the part's OWN rels
-        // (word/_rels/header1.xml.rels), not the document's.
+
         var partBase = String(target).replace(/^\.\.\//, "").split("/").pop();
         var partRels = rels;
         var partRelsEntry = await zipReadEntry(ab, "word/_rels/" + partBase + ".rels");
@@ -6406,7 +6285,7 @@ function startAutosaveSnapshots() {
     try { full = await convertDocxDocument(file); }
     catch (e) {
       full = null;
-      console.warn("[docs] .docx converter fell back to Mammoth:", (e && e.stack) || e);
+
     }
     if (full && full.html && full.html.replace(/\S/g, "")) {
       return {
@@ -6417,6 +6296,7 @@ function startAutosaveSnapshots() {
         sections: full.sections || null,
       };
     }
+    try { await window.loadScriptOnce("mammoth", "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js", "sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz"); } catch (e) {}
     var text = (typeof mammoth !== "undefined")
       ? await mammoth.convertToHtml({ arrayBuffer: ab })
           .then(function (r) { return r.value; }).catch(function () { return null; })
@@ -6458,7 +6338,7 @@ function startAutosaveSnapshots() {
     if (!txt || !txt.replace(/\s/g, "")) {
       throw new Error("EMPTYDOC");
     }
-    console.warn("[docs] .doc: recovered text only — this is the binary Word 97-2003 format, which carries its layout in a table this app cannot read. Re-save it as .docx for a faithful import.");
+
     return { html: importTextToHtml(txt, false), pageSetup: null, header: "", footer: "" };
   }
 
@@ -6630,7 +6510,7 @@ function startAutosaveSnapshots() {
         color: (style && style.color) ? style.color : [0, 0, 0],
       });
     }
-    // Keep the raw items too: table reconstruction assigns them to cells.
+
     return { runs: pdfMergeRuns(items), items: items };
   }
 
@@ -6643,18 +6523,13 @@ function startAutosaveSnapshots() {
     return out;
   }
 
-  // Walk the operator list once, collecting (a) stroked/filled line
-  // segments in viewport coordinates (for ruled-table detection) and
-  // (b) painted-image bounding boxes (for extracting embedded pictures
-  // as separate selectable images instead of baking them into the page
-  // background). Tracks the graphics-state CTM stack.
   async function pdfPageVectorInfo(page, viewport) {
     var lib = window.pdfjsLib;
     var ops = await pdfPageOps(page);
     var H = [], V = [], images = [];
     var stack = [[1, 0, 0, 1, 0, 0]];
     var ctm = stack[0];
-    var pathSegs = [];   // user-space [x0,y0,x1,y1] pending stroke/fill
+    var pathSegs = [];
     var subStart = null, curPt = null;
     var strokeColor = [0, 0, 0], fillColor = [0, 0, 0], lineW = 1;
 
@@ -6702,9 +6577,7 @@ function startAutosaveSnapshots() {
       else if (fn === lib.OPS.setFillRGBColor) { fillColor = pdfColor255(args); }
       else if (fn === lib.OPS.setFillGray) { fillColor = pdfColor255([args[0], args[0], args[0]]); }
       else if (fn === lib.OPS.constructPath) {
-        // pdf.js >= 3 batches path construction: args = [opcodes, flat
-        // coords, bbox], opcodes are lib.OPS.moveTo/lineTo/curveTo/
-        // rectangle/closePath values.
+
         var codes = args[0] || [], coords = args[1] || [], ci = 0;
         for (var co = 0; co < codes.length; co++) {
           var code = codes[co];
@@ -6732,7 +6605,7 @@ function startAutosaveSnapshots() {
       else if (fn === lib.OPS.closePath) { addSeg(curPt, subStart); curPt = subStart; }
       else if (fn === lib.OPS.stroke) { commitSegs(strokeColor, lineW); pathSegs = []; curPt = null; subStart = null; }
       else if (fn === lib.OPS.fill || fn === lib.OPS.eoFill) {
-        // Thin filled rectangles are how many generators draw rules.
+
         var pts = committedPoints();
         if (pts.length >= 4) {
           var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -6806,9 +6679,6 @@ function startAutosaveSnapshots() {
     return out.map(function (c) { return c.v; });
   }
 
-  // Detect ruled tables: grid cells whose four edges are all covered by
-  // merged line segments, grouped into connected components. Assigns raw
-  // text items to cells by centre point.
   function pdfDetectTables(vec, items) {
     var H = vec.H || [], V = vec.V || [];
     if (H.length < 2 || V.length < 2) return [];
@@ -6847,7 +6717,6 @@ function startAutosaveSnapshots() {
       }
     }
 
-    // Connected components over present cells.
     var seen = {}, tables = [];
     function keyOf(r, c) { return r + "," + c; }
     for (var sr = 0; sr < rows; sr++) {
@@ -6918,7 +6787,6 @@ function startAutosaveSnapshots() {
       if (!overlaps) kept.push(t);
     }
 
-    // Assign raw items to cells by centre point.
     for (var ii = 0; ii < (items || []).length; ii++) {
       var it = items[ii];
       var cx = it.x + it.width / 2;
@@ -7093,10 +6961,6 @@ function startAutosaveSnapshots() {
     };
   }
 
-  // Erase converted table grid lines from the raster (canvas px = PDF
-  // units * render scale) by interpolating between the colours just
-  // above/below (or beside) each line, so the HTML table's own borders
-  // are the only ones visible and stay attached if the table is edited.
   function pdfEraseLines(canvas, tables, scale) {
     var ctx;
     try { ctx = canvas.getContext("2d", { willReadFrequently: true }); } catch (e) { return; }
@@ -7177,9 +7041,6 @@ function startAutosaveSnapshots() {
     return "rgb(" + d[bestIdx] + "," + d[bestIdx + 1] + "," + d[bestIdx + 2] + ")";
   }
 
-  // Crop embedded pictures out of the rendered page canvas so they become
-  // separate, selectable/movable images; the hole in the background is
-  // filled with the majority colour sampled around its perimeter.
   function pdfExtractImages(canvas, images, sheetW, sheetH, scale) {
     var out = [];
     if (!canvas || !images || !images.length) return out;
@@ -7212,7 +7073,7 @@ function startAutosaveSnapshots() {
       crops.push({ rect: im, sx: sx, sy: sy, w: crop.width, h: crop.height, url: crop.toDataURL("image/jpeg", 0.92) });
       crop.width = 0; crop.height = 0;
     }
-    // Fill the holes with the surrounding majority colour.
+
     var mainCtx;
     try { mainCtx = canvas.getContext("2d", { willReadFrequently: true }); } catch (e) { mainCtx = ctx; }
     var imgData = null;
@@ -7338,7 +7199,7 @@ function startAutosaveSnapshots() {
       'px;height:' + pdfRound(boxH) + 'px">' +
       '<img class="emdocs-pdf-bg" src="' + dataUrl + '" alt="" style="left:' + offX +
       'px;top:' + offY + 'px;width:' + pdfRound(artW) + 'px;height:' + pdfRound(artH) + 'px" />';
-    // Embedded pictures as separate selectable images.
+
     var imgList = images || [];
     for (var ei = 0; ei < imgList.length; ei++) {
       var im = imgList[ei];
@@ -7347,9 +7208,7 @@ function startAutosaveSnapshots() {
         "px;width:" + pdfRound((im.x1 - im.x0) * fit) + "px;height:" +
         pdfRound((im.y1 - im.y0) * fit) + 'px" />';
     }
-    // Text runs first, reconstructed tables after them in DOM order, so
-    // text extraction/previews read in document order (title, body, then
-    // table). Table-cell runs are rendered by the cells, not as spans.
+
     var tableList = tables || [];
     for (var i = 0; i < runs.length; i++) {
       var r = runs[i];
@@ -7369,6 +7228,7 @@ function startAutosaveSnapshots() {
   }
 
   async function convertPdfToDoc(file, onProgress) {
+    try { await window.loadScriptOnce("pdfjs", "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", "sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"); } catch (e) {}
     var lib = window.pdfjsLib;
     if (!lib) throw new Error("PDFLIB");
     if (!lib.GlobalWorkerOptions.workerSrc) lib.GlobalWorkerOptions.workerSrc = PDF_WORKER_SRC;
@@ -7597,7 +7457,8 @@ function startAutosaveSnapshots() {
     }, 50);
   }
 
-  function printToPdf(done) {
+  async function printToPdf(done) {
+    try { await Promise.all([await window.loadScriptOnce("jspdf", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"), await window.loadScriptOnce("html2canvas", "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js", "sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H")]); } catch (e) {}
     var jsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
     var canCapture = typeof html2canvas !== "undefined";
     try { togglePrintPreview(false); } catch (e) {}
@@ -7758,7 +7619,7 @@ function startAutosaveSnapshots() {
       toast("Exported as .docx", "success");
       try { window.EmeraldHistory.action("Exported document as DOCX"); } catch (_) {}
     } catch (e) {
-      console.error("[docs] docx export failed:", e);
+
       toast("DOCX export failed: " + (e && e.message || e), "error");
     } finally {
       restoreCaret();
@@ -8621,19 +8482,13 @@ function startAutosaveSnapshots() {
     setTimeout(apply, 420);
   }
 
-  // --- Per-tab ribbon scrolling -----------------------------------------
-  // The ribbon row scrolls horizontally; each tab/panel gets its own
-  // automatically computed max-swipe (scrollWidth - clientWidth), reclamped
-  // whenever the active panel changes, on resize, or on scroll. Switching
-  // tabs resets scroll to the start. The current max is exposed on the
-  // container as data-max-scroll.
   function setupRibbonScroll() {
     var content = document.querySelector(".ribbon-content");
     if (!content) return;
     var panels = content.querySelectorAll(".ribbon-panel");
 
     function recalc() {
-      // Max swipe is driven by how much the ACTIVE tab's content actually is.
+
       var active = content.querySelector(".ribbon-panel.active");
       var max = 0;
       if (active) {
@@ -8643,7 +8498,7 @@ function startAutosaveSnapshots() {
         var needed = active.offsetWidth + padL + padR;
         max = Math.max(0, needed - content.clientWidth);
       }
-      // Never allow scrolling past the browser's real scrollable range.
+
       max = Math.min(max, Math.max(0, content.scrollWidth - content.clientWidth));
       if (content.scrollLeft > max) content.scrollLeft = max;
       if (content.scrollLeft < 0) content.scrollLeft = 0;
@@ -8681,13 +8536,11 @@ function startAutosaveSnapshots() {
     scheduleRecalc();
   }
 
-  // Reset per-tab horizontal scroll so switching tabs doesn't leave phantom
-  // blank space, and let each tab's max swipe match its own content width.
   function resetRibbonScroll() {
     var content = document.querySelector('.ribbon-content');
     if (!content) return;
     content.scrollLeft = 0;
-    // Re-clamp after layout settles (active panel width changed)
+
     if (window.requestAnimationFrame) {
       window.requestAnimationFrame(function () { content.scrollLeft = 0; });
     }
@@ -9486,10 +9339,6 @@ function startAutosaveSnapshots() {
     applyPageMargins();
   }
 
-  // Restore the saved global margin defaults (or 96px defaults when none
-  // were ever saved). Used when a doc without stored margins is opened
-  // and when creating/closing docs, so one doc's margins (e.g. a PDF
-  // import's 0) never leak into the next document.
   function resetMarginsToDefaults() {
     var m = null;
     try {
@@ -9520,8 +9369,6 @@ function startAutosaveSnapshots() {
     return Math.max(0, Math.min(MAX_MARGIN, Math.round(v)));
   }
 
-  // Word's margin presets: Normal, Narrow, Moderate (1" top/bottom, 0.75" sides),
-  // Wide (1" top/bottom, 2" sides).
   var MARGIN_PRESETS = {
     narrow: { top: 48, right: 48, bottom: 48, left: 48 },
     default: { top: 96, right: 96, bottom: 96, left: 96 },
@@ -9594,16 +9441,7 @@ function startAutosaveSnapshots() {
   function fireConfetti() {
     var container = $("confettiContainer");
     if (!container) return;
-    function secureRandomInt(maxExclusive) {
-      var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
-      var values = new Uint32Array(1);
-      var x;
-      do {
-        crypto.getRandomValues(values);
-        x = values[0];
-      } while (x >= max);
-      return x % maxExclusive;
-    }
+
     var colors = ["#0f9d6e", "#2ecc8f", "#fff59d", "#ffb300", "#e0a800", "#27b07c"];
     var count = 60;
     for (var i = 0; i < count; i++) {
@@ -9961,7 +9799,7 @@ function startAutosaveSnapshots() {
       buildThumbnails();
       panel.classList.add("open");
       panel.setAttribute("aria-hidden", "false");
-      /* On mobile, only one side panel may be open at a time. */
+
       if (window.matchMedia("(max-width: 1023px)").matches) {
         var op = $("outlinePanel");
         if (op && op.classList.contains("open")) toggleOutline(false);
@@ -10327,8 +10165,7 @@ function startAutosaveSnapshots() {
         docMarginsApplied = true;
       }
     }
-    // Docs saved without margins (or malformed ones) get the defaults,
-    // not whatever the previously open doc left behind.
+
     if (!docMarginsApplied) resetMarginsToDefaults();
     applyDocMarginsVars();
 
@@ -11636,7 +11473,7 @@ function startAutosaveSnapshots() {
       var first = getFirstVisibleDocsDropdownItem(dropdown);
       if (first) first.focus();
     }
-    // Keep the canvas selection visible while the menu/search owns focus.
+
     paintPreservedEditorSelection();
   }
 
@@ -11650,8 +11487,6 @@ function startAutosaveSnapshots() {
       try { await idb.ready(); } catch (e) {}
     }
 
-    // Global margin defaults must load BEFORE any document is opened,
-    // otherwise they overwrite the opened doc's own page margins.
     loadMargins();
     ensureFirstPage();
     paginate();
@@ -11698,9 +11533,7 @@ function startAutosaveSnapshots() {
         if (documents[mi].id === ownedParam) { meta = documents[mi]; break; }
       }
       if (!meta) {
-        // Trashed docs can still be opened by id (e.g. Drive Trash preview):
-        // promote the stash entry back to the in-memory active list for
-        // this session only. Its Drive trash flag is left untouched.
+
         for (var ti = 0; ti < trashedDocuments.length; ti++) {
           if (trashedDocuments[ti].id === ownedParam) {
             meta = trashedDocuments[ti];
@@ -11991,8 +11824,7 @@ function startAutosaveSnapshots() {
         }
 
         btn.addEventListener("mousedown", function (e) {
-          // Keep focus (and the painted text selection) on the canvas while
-          // the dropdown opens; the menu grabs focus only for its inputs.
+
           e.preventDefault();
           storeEditorSelectionFromContext();
         });
@@ -12469,7 +12301,6 @@ function startAutosaveSnapshots() {
     $("btnPages").addEventListener("click", function () { toggleThumbnails(); });
     $("thumbnailsClose").addEventListener("click", function () { toggleThumbnails(false); });
 
-    /* On mobile, keep only one side panel open at a time (also when resizing). */
     window.addEventListener("resize", function () {
       if (!window.matchMedia("(max-width: 1023px)").matches) return;
       if ($("outlinePanel").classList.contains("open") && $("thumbnailsPanel").classList.contains("open")) {
@@ -12651,8 +12482,7 @@ function startAutosaveSnapshots() {
       if (change.at && change.at < crossTabIgnoreUntil) return;
 
       if (change.key === "emerald.drive.trash" || (typeof change.key === "string" && change.key.indexOf("emerald.drive.flags.docs:") === 0)) {
-        // Trashed/restored from Drive (maybe another tab): reclassify the
-        // index so welcome cards match without a manual reload.
+
         loadIndex().then(function () {
           if (!currentDocId) renderWelcomeCards();
         });
@@ -12665,7 +12495,7 @@ function startAutosaveSnapshots() {
 
         reloadFromStorageQuietly();
       } else if (change.key === MARGINS_KEY) {
-        // Don't let another tab's global defaults clobber this doc's margins.
+
         if (!currentDocId) loadMargins();
         schedulePaginate();
       } else if (change.key === GOAL_KEY) {
@@ -12753,10 +12583,7 @@ function startAutosaveSnapshots() {
 
   var footnotes = [];
   var endnotes = [];
-  // Drawing: one canvas per .page (clipped by the page itself). Strokes are
-  // stored on the page element as __drawStrokes with points normalized to
-  // the page size ([0..1] x [0..1]) so they survive zoom, page-size changes
-  // and reloads. See getSerializedDrawings()/applyDrawingsToPages().
+
   var drawMode = false;
   var drawColor = "#000000";
   var drawWidth = 2;
@@ -13280,10 +13107,6 @@ function startAutosaveSnapshots() {
     return canvas;
   }
 
-  // Make sure every page has a canvas sized to the page and painted with its
-  // strokes. The canvas is a child of the (overflow:hidden) page, so strokes
-  // can never appear outside the paper. Repaints only when a page's size or
-  // backing scale changed, so this is cheap to call from paginate().
   function syncDrawCanvases(force) {
     var pages = getPages();
     for (var i = 0; i < pages.length; i++) {
@@ -13506,8 +13329,7 @@ function startAutosaveSnapshots() {
 
   function commitActiveStroke() {
     if (!activeStroke || !activeStrokePage) return;
-    // Draw the final segment incrementally (midpoint of the last pair to the
-    // last point); repaints from the stored points include it too.
+
     var tailCanvas = activeStrokePage.__drawCanvas;
     if (tailCanvas && activeLinePoints.length >= 2) {
       var tailCtx = tailCanvas.getContext("2d");
@@ -13565,8 +13387,7 @@ function startAutosaveSnapshots() {
     var pos = drawPointerPos(canvas, e);
     if (!pos) return;
     if (!pos.inside) {
-      // Outside the paper: end the current segment instead of drawing
-      // across the grey area. Re-entering starts a fresh stroke.
+
       if (activeStroke) commitActiveStroke();
       drawSuspended = true;
       return;
@@ -14585,7 +14406,6 @@ function startAutosaveSnapshots() {
     lastWordCount = newCount;
   }
 
-  /* EmeraldSuite live collaboration (Docs adapter). */
   (function () {
     if (!window.EmeraldCollab || !window.EmeraldCollabDom) return;
     var collab = null, applying = false, booted = false, viewingGuestCopy = false, endedApplied = false;
@@ -14623,23 +14443,7 @@ function startAutosaveSnapshots() {
       });
       return out;
     }
-    function attrsOf(el) {
-      var out = [];
-      Array.prototype.forEach.call(el.attributes, function (a) {
-        if (a.name === 'data-ec-block' || a.name === 'contenteditable') return;
-        out.push([a.name, a.value]);
-      });
-      return out;
-    }
-    function applyAttrs(el, attrs) {
-      Array.prototype.slice.call(el.attributes).forEach(function (a) {
-        if (a.name !== 'data-ec-block' && a.name !== 'contenteditable') el.removeAttribute(a.name);
-      });
-      (attrs || []).forEach(function (pair) {
-        if (!pair || typeof pair[0] !== 'string' || pair[0] === 'data-ec-block' || pair[0] === 'contenteditable') return;
-        try { el.setAttribute(pair[0], pair[1]); } catch (_) {}
-      });
-    }
+
     function groupsNow() {
       ensureAllIds();
       var groups = [], byId = {};
@@ -14648,9 +14452,7 @@ function startAutosaveSnapshots() {
         var token = blockToken(el);
         var g = byId[id];
         if (g && g.token !== token) {
-          // Enter (or another editing command) copies data-ec-block onto the
-          // new paragraph. Only pagination splits share a token; anything
-          // else is a distinct block and needs its own state key.
+
           id = newBlockId();
           el.setAttribute('data-ec-block', id);
           g = null;
@@ -14779,7 +14581,7 @@ function startAutosaveSnapshots() {
           if (scroller) savedScroll = scroller.scrollTop;
         } catch (_) {}
       }
-      try { applyDocData(stateToDocData(state)); } catch (e) { console.warn('[Collab docs] snapshot', e); }
+      try { applyDocData(stateToDocData(state)); } catch (e) {  }
       try { syncPageSizeUI(); } catch (_) {}
       applyTitleValue(state.title || 'Untitled Document');
       try {
@@ -14850,9 +14652,7 @@ function startAutosaveSnapshots() {
       if (replaceRow) replaceRow.style.display = editable ? '' : 'none';
       try { updateRibbonAvailability(); } catch (_) {}
     }
-    function textOffset(block, node, offset) {
-      try { var r = document.createRange(); r.selectNodeContents(block); r.setEnd(node, offset); return r.toString().length; } catch (_) { return 0; }
-    }
+
     function rangeForOffset(block, offset) {
       var remain = Math.max(0, offset || 0), target = null, targetOffset = 0, done = false;
       var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null), n, texts = [];
@@ -14898,7 +14698,7 @@ function startAutosaveSnapshots() {
           var desiredOrder = state.order || [], desiredBlocks = state.blocks || {};
           var desiredSet = {}; desiredOrder.forEach(function (id) { desiredSet[id] = 1; });
           var changed = layoutChanged, reorderNeeded = false;
-          // Remove block groups that no longer exist.
+
           fr.list.forEach(function (g) {
             if (!desiredSet[g.id]) {
               g.els.forEach(function (el) { el.remove(); });
@@ -14931,9 +14731,7 @@ function startAutosaveSnapshots() {
                 g.els = [replacement]; primary = replacement; reorderNeeded = true;
               } else {
                 if (attrsChanged) applyAttrs(primary, specAttrs);
-                // Apply even when the caret is in this block. The caret
-                // offset saved above is restored after the DOM update, so a
-                // collaborator focused in the paragraph still sees live edits.
+
                 if (htmlChanged) primary.innerHTML = specHtml;
                 if (g.els.length > 1) { g.els.slice(1).forEach(function (e) { e.remove(); }); g.els = [primary]; reorderNeeded = true; }
               }
@@ -14941,7 +14739,7 @@ function startAutosaveSnapshots() {
             }
             g.els.forEach(function (el) { sequence.push(el); });
           });
-          // Check logical order against DOM order.
+
           var currentOrder = [];
           contentEls().forEach(function (c) { Array.prototype.forEach.call(c.children, function (el) { if (el.getAttribute('data-ec-block')) currentOrder.push(el); }); });
           if (!reorderNeeded) {
@@ -14986,7 +14784,7 @@ function startAutosaveSnapshots() {
           }
           ensureAllIds();
           if (currentDocId) { try { scheduleAutosave(); } catch (_) {} }
-        } catch (e) { console.warn('[Collab docs] apply', e); }
+        } catch (e) {  }
         applying = false;
         setTimeout(function () { applying = false; }, 0);
       },
@@ -15017,9 +14815,7 @@ function startAutosaveSnapshots() {
         if (meta.wasOwner === false) {
           viewingGuestCopy = false;
           if (currentDocId) {
-            // The guest had switched to one of their own local documents while
-            // the shared room stayed suspended. Keep that document open and
-            // only remove the shared state/card.
+
             applyActiveView();
             try { updateOwnedUrl(); } catch (_) {}
             try { updateRibbonAvailability(); } catch (_) {}
@@ -15103,9 +14899,7 @@ function startAutosaveSnapshots() {
       var nameInput = document.getElementById('fileModalNameInput');
       if (nameInput) nameInput.addEventListener('input', function () { if (!applying && collab.isShared()) collab.refresh(); });
       window.__ecDocsCollab = collab;
-      // Keep the welcome cards/dots in step with durable collab records and
-      // rooms active in other tabs. Live entries expire after a short TTL, so
-      // re-check occasionally without repainting when nothing changed.
+
       window.addEventListener('storage', function (e) {
         var key = e && e.key;
         if (!key || (key.indexOf('emerald.collab.live.docs.') !== 0 &&

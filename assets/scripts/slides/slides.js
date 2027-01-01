@@ -1,10 +1,4 @@
-
-
-
-
-
 'use strict';
-
 
 function uid() {
     const arr = new Uint8Array(6);
@@ -19,28 +13,6 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
-}
-
-function cssColorToHex(value) {
-    var v = String(value == null ? '' : value).trim().toLowerCase();
-    if (!v || v === 'transparent' || v === 'none' || v === 'currentcolor' || v === 'inherit') return '';
-    if (v.charAt(0) === '#') {
-        if (v.length === 7) return v;
-        if (v.length === 4) return '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
-        return '';
-    }
-    var m = /^rgba?\(([^)]*)\)$/.exec(v);
-    if (!m) return '';
-    var parts = m[1].split(/[,\s\/]+/).filter(Boolean);
-    if (parts.length < 3) return '';
-    if (parts.length > 3 && parseFloat(parts[3]) === 0) return '';
-    var hex = '#';
-    for (var i = 0; i < 3; i++) {
-        var n = Math.round(parseFloat(parts[i]));
-        if (isNaN(n)) return '';
-        hex += ('0' + Math.max(0, Math.min(255, n)).toString(16)).slice(-2);
-    }
-    return hex;
 }
 
 function hexToRgbColor(hex) {
@@ -107,16 +79,8 @@ function normalizeCssColor(value) {
     return cssColorToHex(v) || normalizeHexInput(v);
 }
 
-
-
-
-
-
 function sanitizeUserHtml(html) {
-    
-    
-    
-    
+
     let src = String(html || '');
     if (typeof DOMPurify !== 'undefined') {
         src = DOMPurify.sanitize(src, { FORCE_BODY: true });
@@ -132,7 +96,7 @@ function sanitizeUserHtml(html) {
             if (/^on/i.test(name) || name === 'srcdoc' || name === 'sandbox') { el.removeAttribute(attr.name); return; }
             if (['href', 'src', 'xlink:href', 'srcset', 'action', 'formaction', 'poster', 'background'].includes(name)) {
                 const m = val.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):/);
-                
+
                 if (/^\/\//.test(val) ||
                     (m && !/^(https?|mailto|tel|blob)$/i.test(m[1]) &&
                     !(name === 'src' && /^data:image\//i.test(val)))) {
@@ -144,23 +108,11 @@ function sanitizeUserHtml(html) {
     return doc.body.innerHTML;
 }
 
-
-
-
-
-
-
 function uriClean(v) {
     try {
         return decodeURIComponent(encodeURIComponent(v));
     } catch (e) { return ''; }
 }
-
-
-
-
-
-
 
 function urlToCodes(s) {
     const codes = [];
@@ -173,32 +125,25 @@ function codesToUrl(codes) {
     return out;
 }
 
-
-
-
 function safeMediaUrl(u, kind) {
     let s = String(u || '').trim();
     const k = String(kind || '').toLowerCase();
     if (!s) return '';
-    
-    
+
     const scheme = s.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):/);
     if (scheme) s = scheme[1].toLowerCase() + ':' + s.slice(scheme.index + scheme[1].length + 1);
     if (s.startsWith('https://')) return codesToUrl(urlToCodes(uriClean(s)));
     if (s.startsWith('http://')) return codesToUrl(urlToCodes(uriClean(s)));
     if (s.startsWith('blob:')) return codesToUrl(urlToCodes(uriClean(s)));
     if (s.startsWith('data:')) {
-        
+
         if (k && new RegExp('^data:' + k + '/', 'i').test(s)) return codesToUrl(urlToCodes(uriClean(s)));
         return '';
     }
-    
-    
+
     if (!/^[a-zA-Z][a-zA-Z0-9+.\-]*:/.test(s) && !s.startsWith('//')) return codesToUrl(urlToCodes(uriClean(s)));
     return '';
 }
-
-
 
 function safeOpenUrl(u) {
     let s = String(u || '').trim();
@@ -211,11 +156,9 @@ function safeOpenUrl(u) {
         if (/^\/\//.test(s)) return;
         if (s.charAt(0) !== '/' && s.charAt(0) !== '#') s = 'https://' + s;
     }
-    
-    
+
     window.open(codesToUrl(urlToCodes(s)), '_blank', 'noopener');
 }
-
 
 function svgPaint(v, fallback) {
     const s = String(v == null ? '' : v).trim();
@@ -228,8 +171,7 @@ function svgPaint(v, fallback) {
 }
 
 function stripHtmlToText(html) {
-    
-    
+
     let src = String(html || '');
     if (typeof DOMPurify !== 'undefined') {
         src = DOMPurify.sanitize(src, { FORCE_BODY: true });
@@ -244,11 +186,8 @@ function generateSecureId(length = 9) {
     return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('').slice(0, length);
 }
 
-function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
-
 function htmlToText(html) {
-    
-    
+
     let src = String(html || '');
     if (typeof DOMPurify !== 'undefined') {
         src = DOMPurify.sanitize(src, { FORCE_BODY: true });
@@ -261,8 +200,6 @@ function formatDate(ts) {
     return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-
-
 function stripComments(text) {
     return text.replace(/\r\n?/g, '\n')
                .split('\n')
@@ -270,9 +207,6 @@ function stripComments(text) {
                .join('\n');
 }
 
-
-// Expand Office font names into stacks with close web fallbacks so imported
-// decks do not drop to the browser's serif default when Calibri is absent.
 function fontStack(name) {
     const raw = String(name || '').trim();
     if (!raw) return "'DM Sans',sans-serif";
@@ -299,7 +233,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     const attrs = `fill="${f}" stroke="${s}" stroke-width="${sw}"`;
     const pad = sw / 2;
 
-    
     const starPts = (n, outerR, innerRatio) => {
         const outer = outerR - pad, inner = outer * innerRatio, pts = [];
         const total = n * 2;
@@ -311,7 +244,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         return pts.join(' ');
     };
 
-    
     const polyPts = (n, rVal) => {
         const r = rVal - pad;
         return Array.from({ length: n }, (_, i) => {
@@ -321,7 +253,7 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     };
 
     const map = {
-        
+
         rect:            `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" ${attrs}/>`,
         rounded:         `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" rx="${radius}" ry="${radius}" ${attrs}/>`,
         snipSame:        `<polygon points="${pad},12 12,${pad} ${100-pad},${pad} ${100-pad},${100-sw} ${pad},${100-sw}" ${attrs}/>`,
@@ -336,7 +268,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         ribbon:          `<path d="M${pad},12 L12,${pad} L88,${pad} L${100-pad},12 L88,${100-sw-12} L50,88 L12,${100-sw-12} Z" ${attrs}/>`,
         foldCorner:      `<path d="M${pad},${pad} H${100-sw-16} V${100-sw-16} H${pad} Z M${100-sw},${100-sw} L${100-sw-16},${100-sw-16} V${100-sw} Z" ${attrs}/>`,
 
-        
         ellipse:         `<ellipse cx="50" cy="50" rx="${50-pad}" ry="${50-pad}" ${attrs}/>`,
         triangle:        `<polygon points="50,${pad} ${100-pad},${100-pad} ${pad},${100-pad}" ${attrs}/>`,
         rightTriangle:   `<polygon points="${pad},${pad} ${100-pad},${100-pad} ${pad},${100-pad}" ${attrs}/>`,
@@ -377,7 +308,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         corner:          `<polygon points="${pad},${pad} ${100-pad},${pad} ${pad},${100-pad}" ${attrs}/>`,
         halfFrame:       `<polygon points="${pad},${pad} ${100-pad},${pad} ${100-pad},50 50,50 50,${100-pad} ${pad},${100-pad}" ${attrs}/>`,
 
-        
         arrow:           `<polygon points="${pad},35 70,35 70,${10+pad} ${100-pad},50 70,${90-pad} 70,65 ${pad},65" ${attrs}/>`,
         arrowLeft:       `<polygon points="${100-pad},35 30,35 30,${10+pad} ${pad},50 30,${90-pad} 30,65 ${100-pad},65" ${attrs}/>`,
         arrowUp:         `<polygon points="35,${100-pad} 35,30 ${10+pad},30 50,${pad} ${90-pad},30 65,30 65,${100-pad}" ${attrs}/>`,
@@ -397,7 +327,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         arrowCalloutD:   `<polygon points="${pad},${pad} ${pad},70 35,70 50,${100-pad} 65,70 ${100-pad},${pad} 65,70 ${pad},${pad}" ${attrs}/>`,
         arrowCircular:   `<path d="M50,${pad} A40,40 0 1 1 ${pad},50 L15,40 L${pad},50" ${attrs}/>`,
 
-        
         star:            `<polygon points="${starPts(5, 50, 0.4)}" ${attrs}/>`,
         star4:           `<polygon points="${starPts(4, 50, 0.25)}" ${attrs}/>`,
         star6:           `<polygon points="${starPts(6, 50, 0.5)}" ${attrs}/>`,
@@ -411,7 +340,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         seal2:           `<polygon points="50,${pad} 62,18 75,${pad+5} 68,32 85,35 72,48 85,62 68,58 75,75 62,68 50,85 38,68 25,75 32,58 15,62 28,48 15,35 32,32 25,${pad+5} 38,18" ${attrs}/>`,
         starRibbon:      `<polygon points="${starPts(5, 50, 0.4)}" ${attrs}/><polygon points="30,85 40,75 50,90 60,75 70,85" fill="${f}" stroke="${s==='none'?f:s}" stroke-width="${sw}"/>`,
 
-        
         calloutRect:     `<polygon points="${pad},${pad} ${100-pad},${pad} ${100-pad},65 55,65 55,${100-pad} 45,65 ${pad},65" ${attrs}/>`,
         calloutRound:    `<rect x="${pad}" y="${pad}" width="${100-sw}" height="58" rx="8" ${attrs}/><polygon points="50,58 45,${100-pad} 55,58" ${attrs}/>`,
         calloutEllipse:  `<ellipse cx="50" cy="30" rx="${45-pad}" ry="25" ${attrs}/><polygon points="50,55 45,${100-pad} 55,55" ${attrs}/>`,
@@ -420,7 +348,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         calloutLine2:    `<rect x="${pad}" y="${pad}" width="${100-sw}" height="50" rx="2" ${attrs}/><line x1="50" y1="50" x2="${100-pad}" y2="${100-pad}" stroke="${s==='none'?f:s}" stroke-width="${sw}"/>`,
         calloutLine3:    `<rect x="${pad}" y="${pad}" width="${100-sw}" height="50" rx="8" ${attrs}/><line x1="50" y1="50" x2="50" y2="${100-pad}" stroke="${s==='none'?f:s}" stroke-width="${sw}"/>`,
 
-        
         fcProcess:       `<rect x="${pad}" y="${pad}" width="${100-sw}" height="${100-sw}" ${attrs}/>`,
         fcDecision:      `<polygon points="50,${pad} ${100-pad},50 50,${100-pad} ${pad},50" ${attrs}/>`,
         fcData:          `<polygon points="25,${pad} ${100-pad},${pad} ${100-pad-25},${100-pad} ${pad},${100-pad}" ${attrs}/>`,
@@ -446,7 +373,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
         fcSumming:       `<circle cx="50" cy="50" r="${35-pad}" ${attrs}/><line x1="50" y1="${pad+15}" x2="50" y2="${100-pad-15}" stroke="${s==='none'?f:s}" stroke-width="2"/><line x1="${pad+15}" y1="50" x2="${100-pad-15}" y2="50" stroke="${s==='none'?f:s}" stroke-width="2"/>`,
         fcOr:            `<circle cx="50" cy="50" r="${35-pad}" ${attrs}/><line x1="${pad+15}" y1="50" x2="${100-pad-15}" y2="50" stroke="${s==='none'?f:s}" stroke-width="2"/>`,
 
-        
         line:            `<line x1="${pad}" y1="50" x2="${100-pad}" y2="50" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 3)}" stroke-linecap="round"/>`,
         lineArrow:       `<line x1="${pad}" y1="50" x2="${100-pad-10}" y2="50" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 3)}" stroke-linecap="round"/><polyline points="${100-pad-10},40 ${100-pad},50 ${100-pad-10},60" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}"/>`,
         lineDouble:      `<line x1="${pad}" y1="50" x2="${100-pad-10}" y2="50" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 3)}" stroke-linecap="round"/><polyline points="${100-pad-10},40 ${100-pad},50 ${100-pad-10},60" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}"/><polyline points="${pad+10},40 ${pad},50 ${pad+10},60" fill="none" stroke="${s === 'none' ? f : s}" stroke-width="${Math.max(sw, 2)}"/>`,
@@ -463,7 +389,6 @@ function shapeSVG(shape, fill, stroke, strokeWidth, cornerRadius, customPath) {
     const inner = typeof shape === 'string' && Object.prototype.hasOwnProperty.call(map, shape) ? map[shape] : map.rect;
     return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
 }
-
 
 function makeTextEl(x = 100, y = 100, w = 320, h = 80) {
     return {
@@ -555,54 +480,43 @@ function makePresentation(title = 'Untitled Presentation') {
     };
 }
 
-
 class SlidesApp {
     constructor() {
-        
+
         this.presentations = [];
-        // Presentations in Drive Trash: kept out of `presentations` so
-        // they never render in lists, but still written back by saveIndex()
-        // so the stored index record survives for Drive Trash/restore.
+
         this._trashedPresentations = [];
         this._welcomeCollabSignature = null;
         this._ecSlidesSharedOpening = false;
-        this.pres = null;          
-            this.slideIdx = 0;         
-        this.selectedId = null;    
-        this.editingId = null;     
-        this.savedSelection = null; 
-        this.clipboard = null;     
+        this.pres = null;
+            this.slideIdx = 0;
+        this.selectedId = null;
+        this.editingId = null;
+        this.savedSelection = null;
+        this.clipboard = null;
         this.history = [];
         this.histIdx = -1;
         this.scale = 1;
-        this.drag = null;          
+        this.drag = null;
         this.isPresenting = false;
         this.presentIdx = 0;
         this._saveTimer = null;
         this._pendingBgValue = null;
-        this._deleteTarget = null; 
+        this._deleteTarget = null;
         this._thumbScaleCache = {};
-        
+
         this._portalMenu = null;
         this._portalDropdown = null;
         this._portalBtn = null;
         this._activeTab = 'home';
-        this._previousTab = null; 
-        this._cropMode = false; 
-        this._activeTemplateIdx = 0; 
-        
-        
-        
-        
-        
-        
+        this._previousTab = null;
+        this._cropMode = false;
+        this._activeTemplateIdx = 0;
+
         this._trAnimTimer = null;
-        
-        
-        
+
         this._morphAnimTimer = null;
 
-        
         this.PRES_INDEX_KEY = 'emeraldcore.storage.suite.slides';
         this.PRES_DATA_KEY  = (id) => `emeraldcore.storage.suite.slides.${id}`;
 
@@ -631,18 +545,13 @@ class SlidesApp {
         this.setupCustomColorPicker();
         this.setupPresenterNotes();
         this._setupConnectionMonitor();
-        
-        
-        
+
         if (!sharedStartup) this.showWelcomeScreen(true);
         else { try { this.showWelcomeScreen(false); } catch (_) {} }
 
-        
         const viewNormalBtn = document.getElementById('viewNormalBtn');
         if (viewNormalBtn) viewNormalBtn.classList.add('active');
 
-        
-        
         const params = new URLSearchParams(location.search);
         const ownedId = sharedStartup ? null : params.get('owned');
         const legacyPresId = sharedStartup ? null : params.get('pres');
@@ -650,10 +559,7 @@ class SlidesApp {
         if (openId) {
             let meta = this.presentations.find(p => p.id === openId);
             if (!meta && Array.isArray(this._trashedPresentations)) {
-                // Trashed presentations can still be opened by id (e.g.
-                // Drive Trash preview): promote the stash entry back to
-                // the in-memory active list for this session only. Its
-                // Drive trash flag is left untouched.
+
                 const stashIndex = this._trashedPresentations.findIndex(p => p.id === openId);
                 if (stashIndex >= 0) {
                     meta = this._trashedPresentations[stashIndex];
@@ -663,26 +569,21 @@ class SlidesApp {
             }
 
             if (meta) { await this.openPresentation(openId, false); return; }
-            
+
             history.replaceState(null, '', location.pathname);
         }
-        
+
         if (this.presentations.length === 0) {
-            
+
         }
     }
 
-    
     async loadIndex() {
         try {
             const storage = window.EmeraldIDBStorage;
             let idx = storage ? await storage.getJSON(this.PRES_INDEX_KEY) : null;
             this.presentations = Array.isArray(idx) ? idx : [];
 
-            
-            
-            
-            
             const seen = new Map();
             for (const meta of this.presentations) {
                 if (!meta || typeof meta !== 'object' || !meta.id) continue;
@@ -706,8 +607,7 @@ class SlidesApp {
                 this.presentations = activePresentations;
             }
             if (this.presentations.length !== beforeLen) {
-                
-                console.warn('[Slides] Collapsed duplicate index entries:', beforeLen, '→', this.presentations.length);
+
                 await this.saveIndex();
             }
         } catch (e) {
@@ -721,13 +621,9 @@ class SlidesApp {
             const storage = window.EmeraldIDBStorage;
             const meta = this.presentations.concat(this._trashedPresentations || []);
             if (storage) await storage.setJSON(this.PRES_INDEX_KEY, meta);
-        } catch (e) { console.warn('saveIndex', e); }
+        } catch (e) {  }
     }
 
-    // Drive trash state for one Suite app type, as a map of bare id -> true.
-    // Legacy shared trash map is the base; per-file Drive flags
-    // (`emerald.drive.flags.<prefix><id>`) are authoritative (a restore
-    // writes trashed:false there, hiding stale map entries).
     async _loadDriveTrashIds(prefix) {
         const out = Object.create(null);
         const s = window.EmeraldIDBStorage;
@@ -757,10 +653,7 @@ class SlidesApp {
         }
         return out;
     }
-    // Move a Suite item to Drive Trash (legacy map + per-file flag). The
-    // item's own record/content stay untouched for Drive preview/restore.
-    // Returns false when sync storage is unavailable (caller falls back to
-    // the old permanent delete).
+
     async _moveToDriveTrash(prefix, id) {
         const s = window.EmeraldIDBStorage;
         if (!s || !s.setJSON || !id) return false;
@@ -843,7 +736,7 @@ class SlidesApp {
             });
             this._savedSlideKeys.set(pres.id, slideIds.slice());
             await Promise.all(writes);
-        } catch (e) { console.warn('savePresData', e); }
+        } catch (e) {  }
     }
 
     async deletePresData(id) {
@@ -873,7 +766,7 @@ class SlidesApp {
     async commitSave() {
         if (!this.pres) return;
         this.pres.updatedAt = Date.now();
-        
+
         const meta = this.presentations.find(p => p.id === this.pres.id);
         if (meta) {
             meta.title = this.pres.title;
@@ -896,22 +789,16 @@ class SlidesApp {
         }
     }
 
-    
-    
     _toastIcon(rawMsg) {
-        
-        
+
         const msg = String(rawMsg || '').replace(/^\s*[\u2705\u2714\u2716\u2728\u26a0\ufe0f\u2757\u2753\u2139]+\s*/u, '').trim();
         const m = msg.toLowerCase();
 
-        
         const INK = '#111';
 
-        
         const svg = (paths) =>
             `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
-        
         if (m.includes('reconnected')) {
             return { icon: svg('<polyline points="20 6 9 17 4 12"/>'), msg };
         }
@@ -919,52 +806,42 @@ class SlidesApp {
             return { icon: svg('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'), msg };
         }
 
-        
         if (m.startsWith('generating') || m.startsWith('importing') || m.includes('this may take')) {
             return { icon: svg('<line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>'), msg };
         }
 
-        
         if (m.includes('clipboard') || m.includes('copied') || m.includes('element copied')) {
             return { icon: svg('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'), msg };
         }
 
-        
         if (m.startsWith('pptx exported') || m.startsWith('pdf exported') || m.startsWith('imported ') || m.includes('exported!')) {
             return { icon: svg('<polyline points="20 6 9 17 4 12"/>'), msg };
         }
 
-        
         if (m.includes('failed') || m.includes('error') || m.includes('could not load') || m.includes('could not')) {
             return { icon: svg('<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>'), msg };
         }
 
-        
         if (m.includes('not loaded') || m.includes('library') || m.includes('check your internet') || m.includes('unavailable')) {
             return { icon: svg('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'), msg };
         }
 
-        
         if (m.includes('must have') || m.includes('must be') || m.includes('select an element') || m.includes('select a') || m.includes('no slides found') || m.includes('no transition')) {
             return { icon: svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'), msg };
         }
 
-        
         if (m.includes('deleted') || m.includes('removed')) {
             return { icon: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/>'), msg };
         }
 
-        
         if (m.includes('transition')) {
             return { icon: svg('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'), msg };
         }
 
-        
         if (m.includes('animation') || m.includes('animate')) {
             return { icon: svg('<path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1"/><circle cx="12" cy="12" r="3"/>'), msg };
         }
 
-        
         if (m.includes('normal view')) {
             return { icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/>'), msg };
         }
@@ -972,7 +849,6 @@ class SlidesApp {
             return { icon: svg('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'), msg };
         }
 
-        
         if (m.includes('notes panel opened') || m.includes('notes panel open')) {
             return { icon: svg('<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>'), msg };
         }
@@ -980,7 +856,6 @@ class SlidesApp {
             return { icon: svg('<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/><line x1="3" y1="3" x2="21" y2="21"/>'), msg };
         }
 
-        
         return { icon: svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'), msg };
     }
 
@@ -1003,10 +878,6 @@ class SlidesApp {
         this._toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
     }
 
-    
-    
-    
-    
     _setupConnectionMonitor() {
         this._disconnected = false;
         this._reconnectTimer = null;
@@ -1024,8 +895,7 @@ class SlidesApp {
             this._disconnected = false;
             clearTimeout(this._reconnectTimer);
             this._reconnectTimer = null;
-            
-            
+
             if (!this._disconnectModalEl) this.showToast('Reconnected!', 4000);
         };
         window.addEventListener('offline', onOffline);
@@ -1075,13 +945,8 @@ class SlidesApp {
         }
     }
 
-    
     async newPresentation() {
-        
-        
-        
-        
-        
+
         const nextTitle = this._nextUntitledTitle();
 
         const pres = makePresentation(nextTitle);
@@ -1097,10 +962,6 @@ class SlidesApp {
         try { window.EmeraldHistory.action(`Created presentation \u201C${pres.title}\u201D`); } catch (_) {}
     }
 
-    
-    
-    
-    
     _nextUntitledTitle() {
         const base = 'Untitled Presentation';
         let maxN = 0;
@@ -1113,24 +974,6 @@ class SlidesApp {
         return maxN === 0 ? base : `${base} ${maxN + 1}`;
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     async _suspendSharing() {
         const c = this._ecCollab;
         if (!c || !c.isShared || !c.isShared() || !c.suspend) return false;
@@ -1162,12 +1005,9 @@ class SlidesApp {
         if (slidesList) slidesList.innerHTML = '';
         const slideCanvas = document.getElementById('slideCanvas');
         if (slideCanvas) slideCanvas.innerHTML = '';
-        
+
         history.replaceState(null, '', location.pathname);
-        
-        
-        
-        
+
         document.body.classList.add('no-active-note');
         this.showWelcomeScreen(true);
     }
@@ -1196,14 +1036,11 @@ class SlidesApp {
         this.updateRibbonState();
         this.updateStatusBar();
         this._loadPresenterNotes();
-        
-        
+
         this._restoreDrawing();
-        
-        
+
         this._syncTransitionTimingUI?.();
-        
-        
+
         this._syncAnimationTimingUI?.();
         this.renderAnimationPane();
         this.showWelcomeScreen(false);
@@ -1212,9 +1049,7 @@ class SlidesApp {
         } else if (this._ecCollab && this._ecCollab.isSuspendedFor && this._ecCollab.isSuspendedFor(id) && this._ecCollab.resume) {
             try { await this._ecCollab.resume(); } catch (_) {}
         }
-        
-        
-        
+
         this._switchTab('home');
 
         const editorArea = document.getElementById('editorArea');
@@ -1224,13 +1059,12 @@ class SlidesApp {
             editorArea.classList.add('appearing');
             setTimeout(() => editorArea.classList.remove('appearing'), 600);
         }
-        
+
         const ribbon = document.getElementById('mainRibbon');
         if (ribbon) { ribbon.classList.add('entering'); setTimeout(() => ribbon.classList.remove('entering'), 600); }
         const ribbonTabs = document.getElementById('mainRibbonTabs');
         if (ribbonTabs) { ribbonTabs.classList.add('entering'); setTimeout(() => ribbonTabs.classList.remove('entering'), 600); }
 
-        
         if (!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('slides'))) {
             const url = new URL(location.href);
             url.searchParams.set('owned', this.pres.id);
@@ -1240,15 +1074,6 @@ class SlidesApp {
             try { window.EmeraldHistory.action(`Opened presentation \u201C${this.pres.title || 'Untitled Presentation'}\u201D`); } catch (_) {}
         }
     }
-
-    
-
-
-
-
-
-
-
 
     updateOwnedLinkBar() {
         if (window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('slides')) return;
@@ -1290,7 +1115,7 @@ class SlidesApp {
         if (sc && sc.endForDelete && ((sc.isShared && sc.isShared()) || (sc.isSuspendedFor && sc.isSuspendedFor(id)))) {
             try { endCollabForDelete = sc.endForDelete(id); } catch (_) {}
         }
-        // Flush pending edits so the trashed copy has the latest content.
+
         if (this.pres && this.pres.id === id) { try { await this.commitSave(); } catch (_) {} }
         const deleted = this.presentations.find(p => p.id === id);
         this.presentations = this.presentations.filter(p => p.id !== id);
@@ -1300,8 +1125,7 @@ class SlidesApp {
         }
         const trashedOk = await this._moveToDriveTrash('slides:', id);
         if (!trashedOk && deleted) {
-            // No sync storage to hold the trash state: fall back to the old
-            // permanent delete rather than leaving a zombie active pres.
+
             this._trashedPresentations = (this._trashedPresentations || []).filter(p => p.id !== id);
             await this.deletePresData(id);
         }
@@ -1316,8 +1140,7 @@ class SlidesApp {
             history.replaceState(null, '', location.pathname);
             this.showWelcomeScreen(true);
         } else {
-            // A stale ?owned= / ?shared= for the deleted id must not promote
-            // the trashed presentation back on reload.
+
             try {
                 const u = new URL(location.href);
                 const staleOwned = u.searchParams.get('owned') === String(id) || u.searchParams.get('pres') === String(id);
@@ -1335,7 +1158,6 @@ class SlidesApp {
         try { window.EmeraldHistory.action(`Deleted presentation \u201C${(deleted && deleted.title) || 'Untitled Presentation'}\u201D`); } catch (_) {}
     }
 
-    
     addSlide(afterIdx = null) {
         if (!this.pres) return;
         this.pushHistory();
@@ -1347,9 +1169,7 @@ class SlidesApp {
         this.renderSlideList();
         this.renderCanvas();
         this.updateStatusBar();
-        
-        
-        
+
         this._refreshTransitionHighlight?.();
         this._syncTransitionTimingUI?.();
         this._syncAnimationTimingUI?.();
@@ -1372,8 +1192,7 @@ class SlidesApp {
         this.renderSlideList();
         this.renderCanvas();
         this.updateStatusBar();
-        
-        
+
         this._refreshTransitionHighlight?.();
         this._syncTransitionTimingUI?.();
         this._syncAnimationTimingUI?.();
@@ -1393,24 +1212,21 @@ class SlidesApp {
         this.renderSlideList();
         this.renderCanvas();
         this.updateStatusBar();
-        
-        
-        
+
         this._refreshTransitionHighlight?.();
         this._syncTransitionTimingUI?.();
         this._syncAnimationTimingUI?.();
         this.renderAnimationPane();
         this.scheduleSave();
-        
+
         this.showToast('Slide deleted.');
     }
 
     selectSlide(idx) {
         if (!this.pres || idx === this.slideIdx) return;
-        
+
         this._savePresenterNotes();
-        
-        
+
         if (this._isDrawMode) this._persistDrawing();
         this.deselectElement();
         this.exitTextEditing();
@@ -1419,27 +1235,21 @@ class SlidesApp {
         this.updateRibbonState();
         this.updateStatusBar();
         this._loadPresenterNotes();
-        
-        
-        
+
         this._restoreDrawing();
-        
+
         document.querySelectorAll('.slide-thumb-item').forEach((el, i) => {
             el.classList.toggle('active', i === this.slideIdx);
         });
-        
-        
+
         this._refreshTransitionHighlight?.();
-        
-        
-        
+
         this._syncTransitionTimingUI?.();
-        
-        
+
         this._syncAnimationTimingUI?.();
-        
+
         this.renderAnimationPane();
-        
+
         const thumb = document.querySelectorAll('.slide-thumb-item')[this.slideIdx];
         if (thumb) thumb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
@@ -1471,11 +1281,10 @@ class SlidesApp {
         return this.pres ? this.pres.slides[this.slideIdx] : null;
     }
 
-    
     addElement(el) {
         if (!this.currentSlide) return;
         this.pushHistory();
-        
+
         const maxZ = this.currentSlide.elements.reduce((m, e) => Math.max(m, e.z || 1), 0);
         el.z = maxZ + 1;
         this.currentSlide.elements.push(el);
@@ -1485,7 +1294,6 @@ class SlidesApp {
         return el;
     }
 
-    
     _removeSelectionFromDOM(id) {
         if (!id) return;
         const domEl = document.getElementById(`el-${id}`);
@@ -1495,7 +1303,6 @@ class SlidesApp {
         if (handles) handles.remove();
     }
 
-    
     _addSelectionToDOM(id) {
         if (!id) return;
         const el = this.getElement(id);
@@ -1507,17 +1314,13 @@ class SlidesApp {
 
     selectElement(id) {
         if (this.editingId && this.editingId !== id) this.exitTextEditing();
-        
+
         if (this.selectedId === id) {
             this.updateRibbonState();
             this.updateStatusBar();
             return;
         }
-        
-        
-        
-        
-        
+
         const prevId = this.selectedId;
         this.selectedId = id;
         this._removeSelectionFromDOM(prevId);
@@ -1579,9 +1382,6 @@ class SlidesApp {
         this.scheduleSave();
     }
 
-    
-
-    
     _setImageFx(id, changes, noHistory = false) {
         const el = this.getElement(id);
         if (!el) return;
@@ -1589,8 +1389,6 @@ class SlidesApp {
         this.updateElement(id, { fx: el.fx }, noHistory);
     }
 
-    
-    
     _imageFilterCSS(el) {
         const fx = el.fx || {};
         const parts = [];
@@ -1605,7 +1403,6 @@ class SlidesApp {
         return parts.join(' ');
     }
 
-    
     _imageFilterLabel(el) {
         const fx = el.fx || {};
         if (fx.grayscale) return 'Grayscale';
@@ -1615,7 +1412,6 @@ class SlidesApp {
         return 'Original';
     }
 
-    
     _imageFilterPreset(name) {
         const presets = {
             none:       { grayscale: 0, sepia: 0, invert: 0, blur: 0 },
@@ -1627,14 +1423,11 @@ class SlidesApp {
         return presets[name] || presets.none;
     }
 
-    
-    
     _ribbonRestoreTab() {
         const t = this._previousTab;
         return t && t !== 'shape-format' && t !== 'image-format' && t !== 'table-design' ? t : 'home';
     }
 
-    
     _syncImageFormatControls(el) {
         if (!el) return;
         const fx = el.fx || {};
@@ -1679,14 +1472,13 @@ class SlidesApp {
     }
 
     reZIndex() {
-        
+
         if (!this.currentSlide) return;
         const sorted = [...this.currentSlide.elements].sort((a, b) => (a.z || 1) - (b.z || 1));
         sorted.forEach((el, i) => { el.z = i + 1; });
         this.renderCanvas();
     }
 
-    
     enterTextEditing(id) {
         const el = this.getElement(id);
         if (!el || el.type !== 'text') return;
@@ -1699,7 +1491,7 @@ class SlidesApp {
         if (content) {
             content.contentEditable = 'true';
             content.focus();
-            
+
             const range = document.createRange();
             range.selectNodeContents(content);
             range.collapse(false);
@@ -1718,10 +1510,10 @@ class SlidesApp {
             const content = domEl.querySelector('.text-content');
             if (content) {
                 content.contentEditable = 'false';
-                
+
                 const el = this.getElement(this.editingId);
                 if (el) {
-                    
+
                     this._cleanupEmptyLists(content, el);
                     el.html = content.innerHTML;
                     this.scheduleSave();
@@ -1751,7 +1543,6 @@ class SlidesApp {
         this.updateThumbnail(this.slideIdx);
     }
 
-    
     saveSelection() {
         const selection = window.getSelection();
         if (selection.rangeCount > 0) {
@@ -1759,11 +1550,10 @@ class SlidesApp {
         }
     }
 
-    
     restoreSelection(contentEl) {
         if (!contentEl) return;
         if (this.savedSelection) {
-            
+
             const sc = this.savedSelection.startContainer;
             const ec = this.savedSelection.endContainer;
             if (sc && ec && contentEl.contains(sc) && contentEl.contains(ec)) {
@@ -1774,11 +1564,11 @@ class SlidesApp {
                     selection.addRange(this.savedSelection.cloneRange());
                     return;
                 } catch (e) {
-                    
+
                 }
             }
         }
-        
+
         contentEl.focus();
         try {
             const range = document.createRange();
@@ -1788,22 +1578,19 @@ class SlidesApp {
             sel.removeAllRanges();
             sel.addRange(range);
         } catch (e) {
-            
+
         }
     }
 
-    
-    
     _cleanupEmptyLists(contentEl, el) {
         if (!contentEl || !el) return;
-        
+
         let changed = false;
         contentEl.querySelectorAll('ul, ol').forEach(list => {
             const lis = list.querySelectorAll('li');
             const hasText = Array.from(lis).some(li => li.textContent.trim() !== '');
             if (lis.length === 0 || !hasText) {
-                // Empty lists are not worth persisting: unwrap the items into
-                // plain blocks so exiting an empty text box leaves clean HTML.
+
                 const wrapper = document.createElement('div');
                 wrapper.innerHTML = list.innerHTML;
                 wrapper.querySelectorAll('li').forEach(li => {
@@ -1818,7 +1605,7 @@ class SlidesApp {
                 changed = true;
             }
         });
-        
+
         const hasUl = !!contentEl.querySelector('ul');
         const hasOl = !!contentEl.querySelector('ol');
         if (hasOl) el.listType = 'ol';
@@ -1827,12 +1614,11 @@ class SlidesApp {
         return changed;
     }
 
-    
     _hasRealList(contentEl, type) {
         if (!contentEl) return false;
         const lists = contentEl.querySelectorAll(type);
         if (lists.length === 0) return false;
-        
+
         return Array.from(lists).some(list => {
             const lis = list.querySelectorAll('li');
             return Array.from(lis).some(li => li.textContent.trim() !== '');
@@ -1910,8 +1696,7 @@ class SlidesApp {
             let node = range.startContainer;
             if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
             let list = node && node.closest ? node.closest(tag) : null;
-            // Chrome can leave the caret at the content root after execCommand
-            // creates a list inside an empty text box.
+
             if (!list && node === contentEl) {
                 const all = Array.from(contentEl.querySelectorAll(tag));
                 if (all.length) list = this._getDeepestList(all, contentEl);
@@ -1946,7 +1731,6 @@ class SlidesApp {
         return `<${tag}>${items}</${tag}>`;
     }
 
-    // Match Docs/Notes: each click cycles the list style, then turns the list off.
     cycleList(kind) {
         if (!this.selectedId && !this.editingId) return;
         const targetId = this.editingId || this.selectedId;
@@ -2072,8 +1856,6 @@ class SlidesApp {
         });
     }
 
-    
-
     _fmtTime(sec) {
         if (!sec || !isFinite(sec)) return '0:00';
         const m = Math.floor(sec / 60);
@@ -2089,8 +1871,6 @@ class SlidesApp {
         const VOL_ON_SVG = '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
         const VOL_OFF_SVG = '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
-        
-        
         let didDrag = false;
 
         function togglePlay() {
@@ -2117,9 +1897,6 @@ class SlidesApp {
             }
         }
 
-        
-        
-        
         vid.addEventListener('click', (e) => { e.stopPropagation(); if (!didDrag) togglePlay(); });
         bigPlay.addEventListener('click', (e) => { e.stopPropagation(); if (!didDrag) togglePlay(); });
         playBtn.addEventListener('click', (e) => { e.stopPropagation(); if (!didDrag) togglePlay(); });
@@ -2131,7 +1908,6 @@ class SlidesApp {
         vid.addEventListener('loadedmetadata', () => { updateTime.call(this); updateBuffer(); });
         vid.addEventListener('progress', updateBuffer);
 
-        
         progWrap.addEventListener('click', (e) => {
             e.stopPropagation();
             const rect = progWrap.getBoundingClientRect();
@@ -2139,7 +1915,6 @@ class SlidesApp {
             if (vid.duration) vid.currentTime = pct * vid.duration;
         });
 
-        
         volSlider.addEventListener('input', (e) => {
             e.stopPropagation();
             vid.volume = parseFloat(volSlider.value);
@@ -2153,20 +1928,16 @@ class SlidesApp {
             volSlider.value = vid.muted ? '0' : String(vid.volume);
         });
 
-        
         const FS_ENTER_SVG = '<svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
         const FS_EXIT_SVG = '<svg viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
         fsBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            
-            
-            
-            
+
             if (this.isPresenting) {
                 const overlay = document.getElementById('presentOverlay');
                 if (!overlay) return;
                 if (this._expandedVideoPlayer === player) {
-                    
+
                     if (player._origParent && player._origNextSibling !== undefined) {
                         if (player._origNextSibling) {
                             player._origParent.insertBefore(player, player._origNextSibling);
@@ -2177,7 +1948,7 @@ class SlidesApp {
                     player.classList.remove('vid-expanded');
                     delete this._expandedVideoPlayer;
                 } else {
-                    
+
                     player._origParent = player.parentElement;
                     player._origNextSibling = player.nextElementSibling;
                     player.classList.add('vid-expanded');
@@ -2186,7 +1957,7 @@ class SlidesApp {
                 }
                 return;
             }
-            
+
             const isPlayerFs = document.fullscreenElement === player ||
                                document.webkitFullscreenElement === player;
             if (isPlayerFs) {
@@ -2197,7 +1968,7 @@ class SlidesApp {
                 player.webkitRequestFullscreen();
             }
         });
-        
+
         const updateFsIcon = () => {
             const isPlayerFs = document.fullscreenElement === player ||
                                document.webkitFullscreenElement === player;
@@ -2209,22 +1980,16 @@ class SlidesApp {
         document.addEventListener('fullscreenchange', updateFsIcon);
         document.addEventListener('webkitfullscreenchange', updateFsIcon);
 
-        
-        
-        
-        
         const controls = player.querySelector('.vid-controls');
         if (controls) {
             controls.querySelectorAll('button, input, .vid-progress-wrap').forEach(el => {
                 el.addEventListener('mousedown', (e) => e.stopPropagation());
             });
         }
-        
+
         const bigPlayEl = player.querySelector('.vid-big-play');
         if (bigPlayEl) bigPlayEl.addEventListener('mousedown', (e) => e.stopPropagation());
 
-        
-        
         player._setDidDrag = () => { didDrag = true; };
         player._resetDidDrag = () => { didDrag = false; };
     }
@@ -2237,8 +2002,6 @@ class SlidesApp {
         const VOL_ON_SVG = '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
         const VOL_OFF_SVG = '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
-        
-        
         let didDrag = false;
 
         function togglePlay() {
@@ -2258,7 +2021,6 @@ class SlidesApp {
             }
         }
 
-        
         playBtn.addEventListener('click', (e) => { e.stopPropagation(); if (!didDrag) togglePlay(); });
         aud.addEventListener('play', updateState);
         aud.addEventListener('pause', updateState);
@@ -2266,7 +2028,6 @@ class SlidesApp {
         aud.addEventListener('timeupdate', updateTime.bind(this));
         aud.addEventListener('loadedmetadata', () => updateTime.call(this));
 
-        
         progWrap.addEventListener('click', (e) => {
             e.stopPropagation();
             const rect = progWrap.getBoundingClientRect();
@@ -2274,7 +2035,6 @@ class SlidesApp {
             if (aud.duration) aud.currentTime = pct * aud.duration;
         });
 
-        
         volSlider.addEventListener('input', (e) => {
             e.stopPropagation();
             aud.volume = parseFloat(volSlider.value);
@@ -2288,10 +2048,6 @@ class SlidesApp {
             volSlider.value = aud.muted ? '0' : String(aud.volume);
         });
 
-        
-        
-        
-        
         const audCtrl = player.querySelector('.aud-controls');
         if (audCtrl) {
             audCtrl.querySelectorAll('button, input, .aud-progress-wrap').forEach(el => {
@@ -2299,19 +2055,15 @@ class SlidesApp {
             });
         }
 
-        
-        
         const audArt = player.querySelector('.aud-art');
         if (audArt) audArt.addEventListener('click', (e) => { e.stopPropagation(); if (!didDrag) togglePlay(); });
 
-        
-        
         player._setDidDrag = () => { didDrag = true; };
         player._resetDidDrag = () => { didDrag = false; };
     }
 
     applyTextFormat(cmd, value = null) {
-        
+
         if (!this.selectedId && !this.editingId) return;
         const targetId = this.editingId || this.selectedId;
         const el = this.getElement(targetId);
@@ -2327,17 +2079,12 @@ class SlidesApp {
         const domEl = document.getElementById(`el-${targetId}`);
         const content = domEl?.querySelector('.text-content');
 
-        
-        
-        
-        
         if (this.editingId && content) {
-            
-            
+
             if (!content.contains(document.activeElement)) {
                 this.restoreSelection(content);
             }
-            
+
             if (cmd === 'textAlign') {
                 const execCmd = value === 'left' ? 'justifyLeft' : value === 'center' ? 'justifyCenter' : 'justifyRight';
                 document.execCommand(execCmd, false, null);
@@ -2363,7 +2110,7 @@ class SlidesApp {
             }
             el.html = content.innerHTML;
         } else {
-            
+
             switch (cmd) {
                 case 'bold':      this.updateElement(targetId, { bold: !el.bold }); break;
                 case 'italic':    this.updateElement(targetId, { italic: !el.italic }); break;
@@ -2379,12 +2126,11 @@ class SlidesApp {
         this.updateRibbonState();
     }
 
-    
     _applyTableTextFormat(el, cmd, value) {
         const editing = this.editingId === el.id;
 
         if (!editing) {
-            
+
             const changes = {};
             if (cmd === 'fontFamily') changes.fontFamily = value || 'DM Sans';
             else if (cmd === 'fontSize') changes.fontSize = parseFloat(value) || 16;
@@ -2633,7 +2379,7 @@ class SlidesApp {
         else if (c < 0) { c = cols - 1; r -= 1; }
         if (r < 0) { r = 0; c = 0; }
         if (r >= rows.length) {
-            
+
             this.pushHistory();
             el.rows.push(Array.from({ length: cols }, () => makeTableCell('')));
             this._tableActive = { elId: el.id, r: el.rows.length - 1, c: 0 };
@@ -2747,7 +2493,7 @@ class SlidesApp {
         const coord = this._tableActiveCoord(el);
         this.updateRibbonState();
         requestAnimationFrame(() => {
-            
+
             if (opts.keepCaret && domEl) {
                 const target = domEl.querySelector(`td[data-r="${coord.r}"][data-c="${coord.c}"], th[data-r="${coord.r}"][data-c="${coord.c}"]`);
                 const sel = window.getSelection();
@@ -3206,21 +2952,18 @@ class SlidesApp {
     renderCanvas() {
         const canvas = document.getElementById('slideCanvas');
         if (!canvas) return;
-        
-        
+
         requestAnimationFrame(() => this.renderRulers());
 
-        
         canvas.innerHTML = '';
-        
+
         document.querySelector('.comment-popup')?.remove();
 
         const slide = this.currentSlide;
         if (!slide) return;
 
-        
         const bg = slide.background;
-        
+
         canvas.style.backgroundImage = '';
         canvas.style.backgroundSize = '';
         canvas.style.backgroundPosition = '';
@@ -3235,7 +2978,6 @@ class SlidesApp {
             canvas.style.background = '#ffffff';
         }
 
-        
         const sorted = [...slide.elements].sort((a, b) => (a.z || 1) - (b.z || 1));
 
         sorted.forEach(el => {
@@ -3243,8 +2985,6 @@ class SlidesApp {
             canvas.appendChild(domEl);
         });
 
-
-        
         sorted.forEach(el => {
             if (el.link) {
                 const badge = document.createElement('div');
@@ -3257,22 +2997,21 @@ class SlidesApp {
             }
         });
 
-        
         if (slide.comments && slide.comments.length) {
             slide.comments.forEach((comment, ci) => {
-                
+
                 let pinX = comment.x;
                 let pinY = comment.y;
                 if (comment.elementId) {
                     const linkedEl = slide.elements.find(e => e.id === comment.elementId);
                     if (linkedEl) {
-                        pinX = linkedEl.x + linkedEl.w + 10; 
+                        pinX = linkedEl.x + linkedEl.w + 10;
                         pinY = linkedEl.y;
                     } else {
-                        
+
                         slide.comments.splice(ci, 1);
                         this.scheduleSave();
-                        return; 
+                        return;
                     }
                 }
                 const pin = document.createElement('div');
@@ -3281,7 +3020,7 @@ class SlidesApp {
                 pin.title = `${comment.author}: ${comment.text}`;
                 pin.style.cssText = `position:absolute;left:${pinX}px;top:${pinY}px;z-index:${999 + ci};`;
                 pin.innerHTML = `<div class="comment-pin-icon"><span>${comment.author.charAt(0)}</span></div>`;
-                
+
                 pin.addEventListener('click', (e) => {
                     e.stopPropagation();
                     this.showCommentPopup(comment, ci, pin);
@@ -3322,11 +3061,10 @@ class SlidesApp {
             content.setAttribute('data-placeholder', 'Click to edit text');
             content.style.cssText = 'width:100%;height:100%;outline:none;word-break:break-word;white-space:pre-wrap;';
             content.innerHTML = sanitizeUserHtml(el.html) || '';
-            
-            
+
             content.addEventListener('input', () => {
                 el.html = content.innerHTML;
-                
+
                 const hasRealUl = this._hasRealList(content, 'ul');
                 const hasRealOl = this._hasRealList(content, 'ol');
                 if (el.listType === 'ul' && !hasRealUl) el.listType = '';
@@ -3337,18 +3075,17 @@ class SlidesApp {
                 this.updateThumbnail(this.slideIdx);
                 this.updateRibbonState();
             });
-            
+
             content.addEventListener('blur', () => this.saveSelection());
             div.appendChild(content);
         } else if (el.type === 'table') {
             this._renderTableInto(div, el);
         } else if (el.type === 'shape') {
-            
+
             if (el.shape === 'icon') {
                 div.innerHTML = sanitizeUserHtml(el.svg) || '';
             } else if (el.shape === 'rounded' || el.shape === 'roundRect') {
-                
-                
+
                 const r = Math.max(0, Math.round((el.cornerRadius || 16.667) / 100 * Math.min(el.w || 0, el.h || 0)));
                 div.style.borderRadius = r + 'px';
                 div.style.overflow = 'visible';
@@ -3369,16 +3106,16 @@ class SlidesApp {
             imgWrap.className = 'slide-el-image-wrap';
             imgWrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;border-radius:inherit;';
             const img = document.createElement('img');
-            
+
             img.src = safeMediaUrl(el.src, 'image');
             img.draggable = false;
             img.alt = el.alt || '';
-            
+
             const crop = el.crop || { l: 0, t: 0, r: 0, b: 0 };
             const visibleW = 1 - crop.l - crop.r;
             const visibleH = 1 - crop.t - crop.b;
             if (visibleW <= 0 || visibleH <= 0) {
-                
+
                 img.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;object-fit:contain;';
             } else if (crop.l > 0 || crop.t > 0 || crop.r > 0 || crop.b > 0) {
                 const scaleW = 1 / visibleW;
@@ -3387,10 +3124,10 @@ class SlidesApp {
             } else {
                 img.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;object-fit:contain;';
             }
-            
+
             const filterStyle = this._imageFilterCSS(el);
             if (filterStyle) img.style.filter = filterStyle;
-            
+
             if (el.borderWidth && el.borderColor && el.borderColor !== 'none') {
                 imgWrap.style.border = `${el.borderWidth}px solid ${el.borderColor}`;
                 imgWrap.style.boxSizing = 'border-box';
@@ -3400,20 +3137,20 @@ class SlidesApp {
         } else if (el.type === 'video') {
             const player = document.createElement('div');
             player.className = 'slide-video-player paused';
-            
+
             const vid = document.createElement('video');
             vid.src = safeMediaUrl(el.src, 'video');
             vid.preload = 'metadata';
             vid.setAttribute('poster', safeMediaUrl(el.poster, 'image') || '');
             vid.setAttribute('playsinline', '');
-            
+
             const bigPlay = document.createElement('div');
             bigPlay.className = 'vid-big-play';
             bigPlay.innerHTML = '<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
-            
+
             const controls = document.createElement('div');
             controls.className = 'vid-controls';
-            
+
             const progWrap = document.createElement('div');
             progWrap.className = 'vid-progress-wrap';
             const bufferBar = document.createElement('div');
@@ -3422,7 +3159,7 @@ class SlidesApp {
             progBar.className = 'vid-progress-bar';
             progWrap.appendChild(bufferBar);
             progWrap.appendChild(progBar);
-            
+
             const btns = document.createElement('div');
             btns.className = 'vid-btns';
             const playBtn = document.createElement('button');
@@ -3434,7 +3171,7 @@ class SlidesApp {
             timeEl.textContent = '0:00 / 0:00';
             const spacer = document.createElement('div');
             spacer.className = 'vid-spacer';
-            
+
             const volWrap = document.createElement('div');
             volWrap.className = 'vid-vol-wrap';
             const volBtn = document.createElement('button');
@@ -3447,7 +3184,7 @@ class SlidesApp {
             volSlider.min = '0'; volSlider.max = '1'; volSlider.step = '0.05'; volSlider.value = '1';
             volWrap.appendChild(volBtn);
             volWrap.appendChild(volSlider);
-            
+
             const fsBtn = document.createElement('button');
             fsBtn.className = 'vid-btn';
             fsBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
@@ -3463,28 +3200,28 @@ class SlidesApp {
             player.appendChild(bigPlay);
             player.appendChild(controls);
             div.appendChild(player);
-            
+
             this._wireVideoPlayer(player, vid, { bigPlay, playBtn, timeEl, progWrap, progBar, bufferBar, volBtn, volSlider, fsBtn });
         } else if (el.type === 'audio') {
             const player = document.createElement('div');
             player.className = 'slide-audio-player';
-            
+
             const art = document.createElement('div');
             art.className = 'aud-art';
             const wave = document.createElement('div');
             wave.className = 'aud-wave';
             for (let i = 0; i < 5; i++) wave.appendChild(document.createElement('span'));
             art.appendChild(wave);
-            
+
             const audCtrl = document.createElement('div');
             audCtrl.className = 'aud-controls';
-            
+
             const progWrap = document.createElement('div');
             progWrap.className = 'aud-progress-wrap';
             const progBar = document.createElement('div');
             progBar.className = 'aud-progress-bar';
             progWrap.appendChild(progBar);
-            
+
             const btns = document.createElement('div');
             btns.className = 'aud-btns';
             const playBtn = document.createElement('button');
@@ -3496,7 +3233,7 @@ class SlidesApp {
             timeEl.textContent = '0:00';
             const spacer = document.createElement('div');
             spacer.className = 'aud-spacer';
-            
+
             const volWrap = document.createElement('div');
             volWrap.className = 'aud-vol-wrap';
             const volBtn = document.createElement('button');
@@ -3515,7 +3252,7 @@ class SlidesApp {
             btns.appendChild(volWrap);
             audCtrl.appendChild(progWrap);
             audCtrl.appendChild(btns);
-            
+
             const aud = document.createElement('audio');
             aud.src = safeMediaUrl(el.src, 'audio');
             aud.preload = 'metadata';
@@ -3523,27 +3260,26 @@ class SlidesApp {
             player.appendChild(audCtrl);
             player.appendChild(aud);
             div.appendChild(player);
-            
+
             this._wireAudioPlayer(player, aud, { playBtn, timeEl, progWrap, progBar, volBtn, volSlider });
         }
 
-        
         div.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
-            
+
             if ((e.ctrlKey || e.metaKey) && el.link) {
                 this._lastDragHadMoved = false;
                 return;
             }
-            
+
             if (this.editingId === el.id && el.type === 'text') return;
             if (this.editingId && this.editingId !== el.id) this.exitTextEditing();
             const wasSelected = this.selectedId === el.id;
-            this._wasSelectedBeforeClick = wasSelected; 
-            this._lastDragHadMoved = false; 
+            this._wasSelectedBeforeClick = wasSelected;
+            this._lastDragHadMoved = false;
             this.selectElement(el.id);
-            
+
             if (el.type === 'text' && wasSelected) {
                 this.enterTextEditing(el.id);
                 return;
@@ -3551,7 +3287,6 @@ class SlidesApp {
             this.startDrag(e, el.id, 'move');
         });
 
-        
         if (el.type === 'text') {
             div.addEventListener('dblclick', (e) => {
                 e.stopPropagation();
@@ -3559,14 +3294,13 @@ class SlidesApp {
             });
         }
 
-        
         if (el.link) {
             div.addEventListener('click', (e) => {
-                
+
                 if (this.editingId === el.id) return;
-                
+
                 if (this._lastDragHadMoved) return;
-                
+
                 if (!e.ctrlKey && !e.metaKey) return;
                 e.preventDefault();
                 e.stopPropagation();
@@ -3575,7 +3309,6 @@ class SlidesApp {
             div.classList.add('has-link');
         }
 
-        
         if (this.selectedId === el.id) {
             div.classList.add('selected');
             this.appendHandles(div, el);
@@ -3639,12 +3372,12 @@ class SlidesApp {
                 domEl.innerHTML = shapeSVG(el.shape, el.fill, el.stroke, el.strokeWidth, el.cornerRadius, el.svgPath);
             }
         } else if (el.type === 'image') {
-            
+
             const crop = el.crop || { l: 0, t: 0, r: 0, b: 0 };
             const visibleW = 1 - crop.l - crop.r;
             const visibleH = 1 - crop.t - crop.b;
             domEl.innerHTML = '';
-            
+
             const imgWrap = document.createElement('div');
             imgWrap.className = 'slide-el-image-wrap';
             imgWrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;border-radius:inherit;';
@@ -3661,10 +3394,10 @@ class SlidesApp {
             } else {
                 img.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;object-fit:contain;';
             }
-            
+
             const filterStyle = this._imageFilterCSS(el);
             if (filterStyle) img.style.filter = filterStyle;
-            
+
             if (el.borderWidth && el.borderColor && el.borderColor !== 'none') {
                 imgWrap.style.border = `${el.borderWidth}px solid ${el.borderColor}`;
                 imgWrap.style.boxSizing = 'border-box';
@@ -3673,13 +3406,12 @@ class SlidesApp {
             domEl.appendChild(imgWrap);
         }
 
-        
         const existingHandles = domEl.querySelector('.el-handles');
         if (existingHandles) existingHandles.remove();
         if (this.selectedId === id) {
             this.appendHandles(domEl, el);
         }
-  
+
     }
 
     appendHandles(domEl, el) {
@@ -3698,7 +3430,6 @@ class SlidesApp {
             wrapper.appendChild(h);
         });
 
-        
         if (el.shape !== 'line' && el.shape !== 'lineArrow' && el.shape !== 'lineDouble' && el.shape !== 'lineElbow' && el.shape !== 'lineCurve') {
             const rh = document.createElement('div');
             rh.className = 'el-rotate-handle';
@@ -3714,19 +3445,11 @@ class SlidesApp {
         domEl.appendChild(wrapper);
     }
 
-    
-    
-    
-    
-    
     startDrag(e, id, type, handle = null) {
         const el = this.getElement(id);
         if (!el) return;
 
-        
-        
-        
-        const isCorner = handle && handle.length === 2; 
+        const isCorner = handle && handle.length === 2;
         const shiftHeld = e.shiftKey;
         const canCrop = el.type === 'image' || el.type === 'shape';
         const cropMode = shiftHeld && canCrop && type === 'resize';
@@ -3744,16 +3467,14 @@ class SlidesApp {
             cropMode,
             isCorner,
             shiftHeld,
-            
-            
-            
+
             aspect: (el.type === 'image' && !cropMode) ? (el.w / el.h) : null,
-            
+
             pendingHistory: true,
         };
 
         if (type === 'rotate') {
-            
+
             const canvas = document.getElementById('slideCanvas');
             const rect = canvas.getBoundingClientRect();
             this.drag.cx = rect.left + (el.x + el.w / 2) * this.scale;
@@ -3761,15 +3482,11 @@ class SlidesApp {
             this.drag.startAngle = Math.atan2(e.clientY - this.drag.cy, e.clientX - this.drag.cx) * 180 / Math.PI;
         }
 
-        
         if (cropMode) {
             const domEl = document.getElementById(`el-${id}`);
             if (domEl) domEl.classList.add('crop-mode');
         }
 
-        
-        
-        
         const dragEl = document.getElementById(`el-${id}`);
         if (dragEl) dragEl.classList.add('slide-el-dragging');
 
@@ -3787,21 +3504,14 @@ class SlidesApp {
         const dx = (e.clientX - this.drag.startMX) / this.scale;
         const dy = (e.clientY - this.drag.startMY) / this.scale;
 
-        
-        
-        
-        
-        
         if (this.drag.pendingHistory && (Math.abs(dx) > 1 || Math.abs(dy) > 1)) {
             this.pushHistory();
             this.drag.pendingHistory = false;
         }
 
-        
-        
         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
             this.drag.hasMoved = true;
-            
+
             const domEl = document.getElementById(`el-${this.drag.id}`);
             if (domEl) {
                 const player = domEl.querySelector('.slide-video-player, .slide-audio-player');
@@ -3817,22 +3527,21 @@ class SlidesApp {
             el.r = Math.round(this.drag.startR + (angle - this.drag.startAngle));
         } else if (this.drag.type === 'resize') {
             if (this.drag.cropMode) {
-                
-                
+
                 const fx = dx / this.drag.startW;
                 const fy = dy / this.drag.startH;
                 const h = this.drag.handle;
                 const c = { ...this.drag.startCrop };
 
                 if (h.includes('e')) {
-                    
+
                     c.r = clamp(c.r + fx, 0, 0.95 - c.l);
                 }
                 if (h.includes('s')) {
                     c.b = clamp(c.b + fy, 0, 0.95 - c.t);
                 }
                 if (h.includes('w')) {
-                    
+
                     c.l = clamp(c.l - fx, 0, 0.95 - c.r);
                 }
                 if (h.includes('n')) {
@@ -3840,46 +3549,38 @@ class SlidesApp {
                 }
                 el.crop = c;
             } else {
-                
+
                 const h = this.drag.handle;
                 let { startX: x, startY: y, startW: w, startH: h2 } = this.drag;
                 const isCorner = this.drag.isCorner;
                 const aspect = this.drag.aspect;
 
-                
                 const MIN = 10;
                 if (h.includes('e')) { w = Math.max(MIN, w + dx); }
                 if (h.includes('s')) { h2 = Math.max(MIN, h2 + dy); }
                 if (h.includes('w')) { x = this.drag.startX + dx; w = Math.max(MIN, this.drag.startW - dx); }
                 if (h.includes('n')) { y = this.drag.startY + dy; h2 = Math.max(MIN, this.drag.startH - dy); }
 
-                
-                
-                
-                
-                
                 if (aspect) {
-                    
-                    
-                    
+
                     const isSide = !isCorner;
                     if (isSide) {
-                        
+
                         const horiz = h.includes('e') || h.includes('w'); 
                         if (horiz) {
-                            
+
                             const newH = w / aspect;
-                            
+
                             if (h.includes('n')) y = this.drag.startY + (this.drag.startH - newH);
                             h2 = newH;
                         } else {
-                            
+
                             const newW = h2 * aspect;
                             if (h.includes('w')) x = this.drag.startX + (this.drag.startW - newW);
                             w = newW;
                         }
                     } else {
-                        
+
                         const newAspect = w / h2;
                         if (newAspect > aspect) {
                             const newH = w / aspect;
@@ -3898,12 +3599,6 @@ class SlidesApp {
             }
         }
 
-        
-        
-        
-        
-        
-        
         const domEl = document.getElementById(`el-${this.drag.id}`);
         if ((this.drag.type === 'move' || this.drag.type === 'rotate') && domEl) {
             domEl.style.left = '0px';
@@ -3912,17 +3607,10 @@ class SlidesApp {
         } else {
             this.renderElementDOM(this.drag.id);
         }
-        
-        
-        
+
         this._scheduleDragUI();
     };
 
-    
-    
-    
-    
-    
     _scheduleDragUI() {
         if (this._dragUiRaf) return;
         this._dragUiRaf = requestAnimationFrame(() => {
@@ -3961,7 +3649,7 @@ class SlidesApp {
                     pinEl.style.left = (el.x + el.w + 10) + 'px'; 
                     pinEl.style.top = el.y + 'px';
                 }
-                
+
                 const popupEl = document.querySelector('.comment-popup');
                 if (popupEl) {
                     this._positionCommentPopup(pinEl, popupEl);
@@ -3976,25 +3664,22 @@ class SlidesApp {
         document.body.style.userSelect = '';
         document.body.style.cursor = '';
         if (this.drag) {
-            
+
             const domEl = document.getElementById(`el-${this.drag.id}`);
             if (domEl) domEl.classList.remove('crop-mode');
-            
-            
-            
+
             if (this.drag.hasMoved && domEl) {
                 const player = domEl.querySelector('.slide-video-player, .slide-audio-player');
                 if (player && player._resetDidDrag) {
                     setTimeout(() => player._resetDidDrag(), 50);
                 }
             }
-            
+
             this._lastDragHadMoved = this.drag ? !!this.drag.hasMoved : false;
             this.scheduleSave();
-            
-            
+
             if (domEl) domEl.classList.remove('slide-el-dragging');
-            this.renderCanvas(); 
+            this.renderCanvas();
             this.drag = null;
             this._cropMode = false;
         }
@@ -4010,13 +3695,11 @@ class SlidesApp {
         };
     }
 
-    
     updateScalerSize() {
         const wrapper = document.getElementById('slideCanvasWrapper');
         const scaler = document.getElementById('slideCanvasScaler');
         if (!wrapper || !scaler) return;
-        // When the editor/welcome screen is hidden the wrapper has no layout
-        // box; keep the last good zoom instead of computing a bogus scale.
+
         if (wrapper.clientWidth <= 0 || wrapper.clientHeight <= 0) return;
 
         const availW = Math.max(1, wrapper.clientWidth - 80);
@@ -4055,25 +3738,21 @@ class SlidesApp {
         }
         this.updateScalerSize();
 
-        
         const editorContent = document.getElementById('editorContent');
         if (editorContent) {
             editorContent.addEventListener('wheel', (e) => {
-                
+
                 if (!e.ctrlKey && !e.metaKey) return;
                 e.preventDefault();
                 e.stopPropagation();
 
-                
-                
                 const delta = e.deltaY > 0 ? -1 : 1;
-                const factor = 1 + (delta * 0.08); 
+                const factor = 1 + (delta * 0.08);
                 this.setZoom(this.scale * factor);
             }, { passive: false });
         }
     }
 
-    
     renderSlideList() {
         const list = document.getElementById('slidesList');
         if (!list || !this.pres) return;
@@ -4105,10 +3784,8 @@ class SlidesApp {
             item.appendChild(num);
             item.appendChild(wrap);
 
-            
             item.addEventListener('click', () => this.selectSlide(idx));
 
-            
             item.addEventListener('dragstart', (e) => {
                 e.dataTransfer.setData('text/plain', idx);
                 item.style.opacity = '0.5';
@@ -4125,9 +3802,6 @@ class SlidesApp {
 
             list.appendChild(item);
 
-            
-            
-            
             if (prevCount === 0) {
                 item.style.animation = '0.3s cubic-bezier(0.4, 0, 0.2, 1) noteItemFadeIn';
                 item.addEventListener('animationend', () => { item.style.animation = ''; }, { once: true });
@@ -4196,8 +3870,7 @@ class SlidesApp {
                 }
                 d.appendChild(img);
             } else if (el.type === 'video') {
-                
-                
+
                 d.style.background = '#000';
                 d.style.display = 'flex';
                 d.style.alignItems = 'center';
@@ -4205,8 +3878,7 @@ class SlidesApp {
                 d.style.borderRadius = '0';
                 d.innerHTML = '<div style="width:24px;height:24px;border-radius:50%;background:#f97316;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3)"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><polygon points="6 4 20 12 6 20 6 4"/></svg></div>';
             } else if (el.type === 'audio') {
-                
-                
+
                 d.style.background = 'linear-gradient(135deg, #1e1e2e 0%, #2a2a3c 100%)';
                 d.style.display = 'flex';
                 d.style.alignItems = 'center';
@@ -4218,7 +3890,7 @@ class SlidesApp {
             }
             inner.appendChild(d);
         });
-        
+
         if (slide.comments && slide.comments.length) {
             slide.comments.forEach(comment => {
                 let px = comment.x, py = comment.y;
@@ -4231,8 +3903,7 @@ class SlidesApp {
                 inner.appendChild(pin);
             });
         }
-        
-        
+
         if (slide.drawingData) {
             const drawImg = document.createElement('img');
             drawImg.src = safeMediaUrl(slide.drawingData, 'image');
@@ -4249,16 +3920,13 @@ class SlidesApp {
         if (inner) this.renderThumbContent(inner, slide);
     }
 
-    
-    
     relayoutThumbs() {
         document.querySelectorAll('.slide-thumb-item').forEach(item => {
             const wrap = item.querySelector('.slide-thumb-canvas-wrap');
             const inner = item.querySelector('.slide-thumb-inner');
             if (!wrap || !inner) return;
             const w = wrap.clientWidth;
-            // 0 means the list/sidebar is hidden or mid-layout; wait for the
-            // ResizeObserver instead of baking in the 276px fallback scale.
+
             if (!w) return;
             const scale = w / 960;
             inner.style.width = '960px';
@@ -4298,17 +3966,11 @@ class SlidesApp {
         }, 120);
     }
 
-    
-    
-    
-    
-    
-    
     switchView(mode) {
         if (!this.pres) return;
         const sorter = mode === 'sorter';
         const body = document.body;
-        
+
         this._setNotesEnabled(!sorter);
         if (sorter) this.toggleNotes(false);
         const btnIds = ['viewSorterBtn', 'viewNotesBtn', 'immersiveReaderBtn', 'viewNormalBtn'];
@@ -4317,10 +3979,10 @@ class SlidesApp {
         });
         body.classList.toggle('view-sorter', sorter);
         body.classList.remove('view-notes');
-        
+
         this.relayoutThumbs();
         this.showToast(sorter ? 'Slide sorter view.' : 'Normal view.');
-        
+
         if (this._viewTimer) clearTimeout(this._viewTimer);
         this._viewTimer = setTimeout(() => {
             this._viewTimer = null;
@@ -4328,9 +3990,6 @@ class SlidesApp {
         }, 260);
     }
 
-    
-    
-    
     toggleNotes(force) {
         if (document.body.classList.contains('view-sorter')) return false;
         const panel = document.getElementById('presenterNotesPanel');
@@ -4343,13 +4002,12 @@ class SlidesApp {
         notesBtn?.classList.toggle('active', willShow);
         if (notesBtn) notesBtn.title = willShow ? 'Hide Presenter Notes' : 'Show Presenter Notes';
         if (willShow) setTimeout(() => document.getElementById('presenterNotesInput')?.focus(), 50);
-        
+
         this._scheduleRulerRender();
         setTimeout(() => this._scheduleRulerRender(), 260);
         return willShow;
     }
 
-    
     _setNotesEnabled(enabled) {
         const ribBtn = document.getElementById('viewNotesBtn');
         const notesBtn = document.getElementById('notesToggleBtn');
@@ -4369,7 +4027,6 @@ class SlidesApp {
         this.scheduleSave();
     }
 
-    
     setupCanvasInteraction() {
         const wrapper = document.getElementById('slideCanvasWrapper');
         const canvas  = document.getElementById('slideCanvas');
@@ -4377,14 +4034,13 @@ class SlidesApp {
 
         canvas.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
-            
+
             if (e.target === canvas) {
                 this.exitTextEditing();
                 this.deselectElement();
             }
         });
 
-        
         wrapper.addEventListener('mousedown', (e) => {
             if (e.target === wrapper || e.target === document.getElementById('slideCanvasScaler')) {
                 this.exitTextEditing();
@@ -4393,16 +4049,13 @@ class SlidesApp {
         });
     }
 
-    
     setupKeyboard() {
         document.addEventListener('keydown', (e) => {
             if (!this.pres) return;
 
-            
             if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName) &&
                 document.activeElement.id !== 'slideCanvas') return;
 
-            
             if (this.editingId) {
                 if (e.key === 'Escape') { e.preventDefault(); this.exitTextEditing(); }
                 return;
@@ -4425,7 +4078,6 @@ class SlidesApp {
             if (e.key === 'Escape') { this.deselectElement(); return; }
             if (e.key === 'F11') { e.preventDefault(); this.startPresentation(0); return; }
 
-            
             if (this.selectedId && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
                 e.preventDefault();
                 const el = this.getElement(this.selectedId);
@@ -4440,7 +4092,6 @@ class SlidesApp {
                 return;
             }
 
-            
             if (e.key === 'PageDown' || (e.key === 'ArrowRight' && !this.selectedId)) {
                 if (!this.selectedId) this.selectSlide(this.slideIdx + 1);
             }
@@ -4450,7 +4101,6 @@ class SlidesApp {
         });
     }
 
-    
     copyElement() {
         if (!this.selectedId) return;
         const el = this.getElement(this.selectedId);
@@ -4471,10 +4121,9 @@ class SlidesApp {
         this.addElement(copy);
     }
 
-    
     pushHistory() {
         if (!this.pres) return;
-        
+
         this.history = this.history.slice(0, this.histIdx + 1);
         this.history.push(JSON.parse(JSON.stringify(this.pres.slides)));
         if (this.history.length > 50) this.history.shift(); else this.histIdx++;
@@ -4486,7 +4135,7 @@ class SlidesApp {
         const current = JSON.parse(JSON.stringify(this.pres.slides));
         if (this.histIdx >= this.history.length) return;
         const prev = this.history[this.histIdx];
-        
+
         this.history[this.histIdx] = current;
         this.histIdx = Math.max(-1, this.histIdx - 1);
         if (prev) {
@@ -4522,18 +4171,15 @@ class SlidesApp {
         if (redoBtn) redoBtn.disabled = this.histIdx >= this.history.length - 1;
     }
 
-    
     setupRibbon() {
-        
+
         document.getElementById('undoBtn')?.addEventListener('click', () => this.undo());
         document.getElementById('redoBtn')?.addEventListener('click', () => this.redo());
 
-        
         document.getElementById('cutBtn')?.addEventListener('click', () => this.cutElement());
         document.getElementById('copyBtn')?.addEventListener('click', () => this.copyElement());
         document.getElementById('pasteBtn')?.addEventListener('click', () => this.pasteElement());
 
-        
         document.getElementById('insertTextBtn')?.addEventListener('click', () => {
             if (!this.pres) return;
             const el = makeTextEl(120, 100, 320, 80);
@@ -4550,15 +4196,12 @@ class SlidesApp {
             const reader = new FileReader();
             reader.onload = (ev) => {
                 const dataUrl = ev.target.result;
-                
-                
-                
-                
+
                 const probe = new Image();
                 probe.onload = () => {
                     const natW = probe.naturalWidth || 360;
                     const natH = probe.naturalHeight || 270;
-                    const MAX = 480; 
+                    const MAX = 480;
                     let w, h;
                     if (natW >= natH) {
                         w = Math.min(MAX, natW);
@@ -4567,14 +4210,14 @@ class SlidesApp {
                         h = Math.min(MAX, natH);
                         w = Math.round(h * natW / natH);
                     }
-                    
+
                     const x = Math.max(20, Math.round((960 - w) / 2));
                     const y = Math.max(20, Math.round((540 - h) / 2));
                     const el = makeImageEl(dataUrl, x, y, w, h);
                     this.addElement(el);
                 };
                 probe.onerror = () => {
-                    
+
                     const el = makeImageEl(dataUrl, 130, 100, 360, 270);
                     this.addElement(el);
                 };
@@ -4584,25 +4227,23 @@ class SlidesApp {
             e.target.value = '';
         });
 
-        
         document.querySelectorAll('.shape-option').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (!this.pres) return;
                 const shape = btn.dataset.shape;
-                
+
                 const isLine = shape === 'line' || shape === 'lineArrow' || shape === 'lineDouble' || shape === 'lineElbow' || shape === 'lineCurve';
                 const isArrow = shape.startsWith('arrow') && !shape.startsWith('arrowCallout');
                 const isCallout = shape.startsWith('callout') || shape.startsWith('arrowCallout');
                 const w = isLine ? 300 : (isCallout ? 200 : (isArrow ? 180 : 200));
                 const h = isLine ? 4 : (isCallout ? 140 : (shape === 'calloutCloud' ? 120 : 140));
                 const el = makeShapeEl(shape, 200, 150, w, h);
-                
+
                 document.getElementById('shapeDropdown')?.classList.remove('active');
                 this.addElement(el);
             });
         });
 
-        
         const fontFamilyDd = document.getElementById('fontFamilyDropdown');
         fontFamilyDd?.querySelectorAll('.ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
@@ -4616,7 +4257,6 @@ class SlidesApp {
             });
         });
 
-        
         const fontSizeDd = document.getElementById('fontSizeDropdown');
         fontSizeDd?.querySelectorAll('.ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
@@ -4628,12 +4268,10 @@ class SlidesApp {
             });
         });
 
-        
         document.getElementById('boldBtn')?.addEventListener('click', () => this.applyTextFormat('bold'));
         document.getElementById('italicBtn')?.addEventListener('click', () => this.applyTextFormat('italic'));
         document.getElementById('underlineBtn')?.addEventListener('click', () => this.applyTextFormat('underline'));
 
-        
         document.querySelectorAll('#fontColorDropdown .ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
                 const dd = document.getElementById('fontColorDropdown');
@@ -4650,7 +4288,6 @@ class SlidesApp {
         });
         this._wireCustomColorItem(document.getElementById('fontColorDropdown'), 'color');
 
-        
         document.querySelectorAll('#highlightColorDropdown .ms-dropdown-item[data-value]').forEach(item => {
             item.addEventListener('click', () => {
                 const dd = document.getElementById('highlightColorDropdown');
@@ -4667,16 +4304,13 @@ class SlidesApp {
         });
         this._wireCustomColorItem(document.getElementById('highlightColorDropdown'), 'highlight');
 
-        
         document.getElementById('alignLeftBtn')?.addEventListener('click', () => this.applyTextFormat('textAlign', 'left'));
         document.getElementById('alignCenterBtn')?.addEventListener('click', () => this.applyTextFormat('textAlign', 'center'));
         document.getElementById('alignRightBtn')?.addEventListener('click', () => this.applyTextFormat('textAlign', 'right'));
 
-        
         document.getElementById('bulletListBtn')?.addEventListener('click', () => this.cycleList('ul'));
         document.getElementById('numberListBtn')?.addEventListener('click', () => this.cycleList('ol'));
 
-        
         document.querySelectorAll('#fillColorDropdown .ms-dropdown-item').forEach(item => {
             item.addEventListener('click', () => {
                 const color = item.dataset.value;
@@ -4697,7 +4331,6 @@ class SlidesApp {
             });
         });
 
-        
         document.querySelectorAll('#strokeColorDropdown .ms-dropdown-item').forEach(item => {
             item.addEventListener('click', () => {
                 const color = item.dataset.value;
@@ -4717,7 +4350,7 @@ class SlidesApp {
                 if (strokeBtn) strokeBtn.setAttribute('aria-expanded', 'false');
             });
         });
-        
+
         const swDropdown = document.getElementById('strokeWidthDropdown');
         if (swDropdown) {
             swDropdown.querySelectorAll('.ms-dropdown-item').forEach(item => {
@@ -4726,7 +4359,7 @@ class SlidesApp {
                     const label = document.getElementById('strokeWidthLabel');
                     if (label) label.textContent = item.dataset.label;
                     if (this.selectedId) this.updateElement(this.selectedId, { strokeWidth: val }, true);
-                    
+
                     swDropdown.classList.remove('active');
                     const btn = swDropdown.querySelector('.ms-dropdown-btn');
                     if (btn) btn.setAttribute('aria-expanded', 'false');
@@ -4734,60 +4367,50 @@ class SlidesApp {
             });
         }
 
-        
         document.getElementById('bringFrontBtn')?.addEventListener('click', () => this.bringToFront());
         document.getElementById('sendBackBtn')?.addEventListener('click', () => this.sendToBack());
         document.getElementById('duplicateElBtn')?.addEventListener('click', () => this.duplicateElement());
         document.getElementById('deleteElBtn')?.addEventListener('click', () => this.deleteElement());
 
-        
         document.getElementById('presentFromStartBtn')?.addEventListener('click', () => this.startPresentation(0));
         document.getElementById('presentFromCurrentBtn')?.addEventListener('click', () => this.startPresentation(this.slideIdx));
 
-        
         document.getElementById('newSlideBtn')?.addEventListener('click', () => this.addSlide());
         document.getElementById('newSlideBtnRibbon')?.addEventListener('click', () => this.addSlide());
         document.getElementById('duplicateSlideBtn')?.addEventListener('click', () => this.duplicateSlide());
         document.getElementById('deleteSlideBtn')?.addEventListener('click', () => this.deleteSlide());
 
-        
         document.getElementById('notesToggleBtn')?.addEventListener('click', () => this.toggleNotes());
 
-        
         document.getElementById('welcomeNewBtn')?.addEventListener('click', () => this.newPresentation());
 
-        
         document.getElementById('presentationTitle')?.addEventListener('input', (e) => {
             if (!this.pres) return;
             this.pres.title = e.target.value || 'Untitled Presentation';
                 this.scheduleSave();
         });
 
-        
         document.getElementById('deleteModalCancel')?.addEventListener('click', () => this.closeDeleteModal());
         document.getElementById('deleteModalConfirm')?.addEventListener('click', () => this.confirmDelete());
 
-        
         document.getElementById('bgPickerCancel')?.addEventListener('click', () => this.closeBgPicker());
         document.getElementById('bgPickerApply')?.addEventListener('click', () => this.applyBgPicker());
 
-        
         document.querySelectorAll('#bgDropdown .bg-color-item').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (!this.currentSlide) return;
                 const bgVal = btn.dataset.bg;
                 this.applyBackgroundImmediate(bgVal);
-                
+
                 document.getElementById('bgDropdown')?.classList.remove('active');
             });
         });
-        
+
         document.querySelector('#bgDropdown #bgColorCustom')?.addEventListener('input', (e) => {
             if (!this.currentSlide) return;
             this.applyBackgroundImmediate(e.target.value);
         });
 
-        
         document.querySelectorAll('#bgPickerModal .bg-color-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 document.querySelectorAll('#bgPickerModal .bg-color-btn').forEach(b => b.classList.remove('active'));
@@ -4802,7 +4425,6 @@ class SlidesApp {
             document.querySelectorAll('#bgPickerModal .bg-color-btn').forEach(b => b.classList.remove('active'));
         });
 
-        
         document.addEventListener('selectionchange', () => {
             if (!this.editingId) return;
             const domEl = document.getElementById(`el-${this.editingId}`);
@@ -4814,7 +4436,6 @@ class SlidesApp {
         });
     }
 
-    
     applyBackgroundImmediate(value) {
         if (!this.currentSlide) return;
         this.pushHistory();
@@ -4829,7 +4450,7 @@ class SlidesApp {
     }
 
     setupDropdownMenus() {
-        
+
         document.querySelectorAll('.ms-dropdown').forEach(dropdown => {
             const btn = dropdown.querySelector(':scope > .ms-dropdown-btn, :scope > button.ribbon-btn.ms-dropdown-btn');
             const menu = dropdown.querySelector(':scope > .ms-dropdown-menu');
@@ -4860,7 +4481,6 @@ class SlidesApp {
             });
         });
 
-        
         document.addEventListener('mousedown', (e) => {
             if (this._portalMenu &&
                 !this._portalMenu.contains(e.target) &&
@@ -4869,7 +4489,6 @@ class SlidesApp {
             }
         });
 
-        
         window.addEventListener('scroll', (e) => {
             if (this._portalMenu && (e.target === this._portalMenu || this._portalMenu.contains(e.target))) return;
             this._closePortal();
@@ -4886,12 +4505,11 @@ class SlidesApp {
         dropdown.classList.add('active');
         btn.setAttribute('aria-expanded', 'true');
 
-        
         const isColorList = menu.classList && menu.classList.contains('color-list-menu');
         const isColorGrid = menu.classList && menu.classList.contains('color-grid-menu');
         const cap = isColorList ? 240 : (isColorGrid ? 320 : 320);
         const maxH = Math.min(cap, window.innerHeight * 0.6);
-        
+
         menu.style.cssText = `position:fixed;visibility:hidden;display:block;z-index:999999;margin:0;max-height:${maxH}px;overflow-y:auto;`;
         const btnRect = btn.getBoundingClientRect();
         const mW = menu.offsetWidth || 200;
@@ -4936,7 +4554,6 @@ class SlidesApp {
         }
     }
 
-    
     _ddMenu(dropdown) {
         if (!dropdown) return null;
         return dropdown.querySelector(':scope > .ms-dropdown-menu') ||
@@ -5207,8 +4824,8 @@ class SlidesApp {
 
         if (!dd.hasAttribute('data-rest-label')) {
             dd.setAttribute('data-rest-label', label ? label.textContent : '');
-            dd.setAttribute('data-rest-bg', swatch ? swatch.style.background : '');
-            dd.setAttribute('data-rest-border', swatch ? swatch.style.border : '');
+            dd.setAttribute('data-rest-bg', swatch ? getComputedStyle(swatch).background : '');
+            dd.setAttribute('data-rest-border', swatch ? getComputedStyle(swatch).border : '');
         }
         const menu = this._ddMenu(dd) || dd;
         const items = menu.querySelectorAll('.ms-dropdown-item[data-value]');
@@ -5258,7 +4875,6 @@ class SlidesApp {
         });
     }
 
-    
     setupCustomColorPicker() {
         if (this._ccState) return;
         const state = this._ccState = { h: 0, s: 0, v: 0, oldHex: '#000000', apply: null };
@@ -5428,7 +5044,6 @@ class SlidesApp {
         if (fn) { try { fn(hex); } catch (e) {} }
     }
 
-    
     setupRibbonTabs() {
         const tabs = document.querySelectorAll('.ribbon-tab[data-tab]');
         tabs.forEach(tab => {
@@ -5436,12 +5051,7 @@ class SlidesApp {
                 this._switchTab(tab.dataset.tab);
             });
         });
-        
-        
-        
-        
-        
-        
+
         requestAnimationFrame(() => requestAnimationFrame(() => this._updateRibbonTabIndicator()));
         if (!this._viewportResizeBound) {
             this._viewportResizeBound = true;
@@ -5452,7 +5062,7 @@ class SlidesApp {
                 window.visualViewport.addEventListener('resize', relayout, { passive: true });
             }
         }
-        
+
         if (document.fonts && document.fonts.ready) {
             document.fonts.ready.then(() => this._updateRibbonTabIndicator());
         }
@@ -5466,23 +5076,10 @@ class SlidesApp {
                 }
             } catch (_) {}
         }
-        
-        
+
         this._setupRulerObserver();
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     _switchTab(target) {
         const tabs = document.querySelectorAll('.ribbon-tab[data-tab]');
         const targetTab = document.querySelector(`.ribbon-tab[data-tab="${target}"]`);
@@ -5557,10 +5154,6 @@ class SlidesApp {
         }
     }
 
-    
-    
-    
-    
     _updateRibbonTabIndicator() {
         const indicator = document.getElementById('ribbonTabIndicator');
         if (!indicator) return;
@@ -5579,11 +5172,8 @@ class SlidesApp {
         indicator.classList.add('visible');
     }
 
-    
-    
-    
     static TRANSITIONS = [
-        
+
         { value: 'none',         label: 'None',         category: 'Subtle',   preview: '#ffffff' },
         { value: 'fade',         label: 'Fade',         category: 'Subtle',   preview: 'linear-gradient(90deg,#fff,#aaa)' },
         { value: 'push',         label: 'Push',         category: 'Subtle',   preview: 'linear-gradient(90deg,#f97316 50%,#fff 50%)' },
@@ -5597,7 +5187,6 @@ class SlidesApp {
         { value: 'shape',        label: 'Shape',        category: 'Subtle',   preview: 'linear-gradient(45deg,#f97316 50%,#fff 50%)' },
         { value: 'blinds',       label: 'Blinds',       category: 'Subtle',   preview: 'repeating-linear-gradient(0deg,#f97316 0 8%,#fff 8% 16%)' },
 
-        
         { value: 'morph',        label: 'Morph',        category: 'Exciting', preview: 'radial-gradient(circle at 25% 30%,#f97316 0 18%,transparent 19%),radial-gradient(circle at 75% 70%,#fff 0 18%,#f97316 19%)' },
         { value: 'fade-black',   label: 'Fade Black',   category: 'Exciting', preview: 'linear-gradient(90deg,#fff,#000)' },
         { value: 'zoom',         label: 'Zoom',         category: 'Exciting', preview: 'radial-gradient(circle,#f97316 30%,#fff)' },
@@ -5620,7 +5209,6 @@ class SlidesApp {
         { value: 'glitter',      label: 'Glitter',      category: 'Exciting', preview: 'radial-gradient(circle at 20% 30%,#fbbf24 8%,transparent 9%),radial-gradient(circle at 70% 60%,#fbbf24 8%,transparent 9%),#fff' },
         { value: 'comb',         label: 'Comb',         category: 'Exciting', preview: 'repeating-linear-gradient(0deg,#f97316 0 4%,#fff 4% 8%)' },
 
-        
         { value: 'pan',          label: 'Pan',          category: 'Dynamic',  preview: 'linear-gradient(90deg,#f97316 30%,#fff 30%)' },
         { value: 'rotate',       label: 'Rotate',       category: 'Dynamic',  preview: 'conic-gradient(from 45deg,#f97316 0 90deg,#fff 90deg)' },
         { value: 'orbit',        label: 'Orbit',        category: 'Dynamic',  preview: 'radial-gradient(circle at 30% 30%,#f97316 30%,#fff 31%)' },
@@ -5629,12 +5217,7 @@ class SlidesApp {
     ];
 
     setupTransitionsTab() {
-        
-        
-        
-        
-        
-        
+
         const row = document.getElementById('transitionThumbnailRow');
         if (row) {
             row.innerHTML = '';
@@ -5645,9 +5228,6 @@ class SlidesApp {
             });
         }
 
-        
-        
-        
         const gallery = document.getElementById('transitionGalleryMenu');
         if (gallery) {
             gallery.innerHTML = '';
@@ -5671,69 +5251,36 @@ class SlidesApp {
             });
         }
 
-        
-        
         this._refreshTransitionHighlight();
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
         this._wireTransitionTimingPanel();
 
-        
         document.getElementById('applyTransitionAllBtn')?.addEventListener('click', () => {
             if (!this.pres || this.pres.slides.length === 0) return;
             const current = this.pres.slides[this.slideIdx]?.transition ||
                 { type: 'none', duration: 0.7, onClick: true, autoAfter: false, afterSec: 5 };
             this.pres.slides.forEach(s => { s.transition = { ...current }; });
             this.scheduleSave();
-            
-            
-            
+
             this._syncTransitionTimingUI?.();
             this.showToast(`Applied "${current.type}" transition to all slides.`);
         });
 
-        
         document.getElementById('previewTransitionBtn')?.addEventListener('click', () => {
             this.previewTransition();
         });
 
-        
-        
-        
-        
         this._syncTransitionTimingUI();
     }
 
-    
-    
-    
-    
-    
     _wireTransitionTimingPanel() {
         const durInput = document.getElementById('transitionDuration');
         const afterSec = document.getElementById('transitionAfterSec');
         const afterField = document.getElementById('transitionAfterField');
         const toggle = document.getElementById('transitionTriggerToggle');
 
-        
-        
-        
-        
-        
         document.querySelectorAll('.tr-num-step').forEach(btn => {
-            
+
             if (btn.__trBound) return;
             btn.__trBound = true;
             btn.addEventListener('click', () => {
@@ -5746,14 +5293,13 @@ class SlidesApp {
                 val = val + step;
                 if (!Number.isNaN(min)) val = Math.max(min, val);
                 if (!Number.isNaN(max)) val = Math.min(max, val);
-                
+
                 if (step % 1 !== 0) val = Math.round(val * 10) / 10;
                 target.value = val;
                 target.dispatchEvent(new Event('change', { bubbles: true }));
             });
         });
 
-        
         if (durInput && !durInput.__trBound) {
             durInput.__trBound = true;
             durInput.addEventListener('change', () => {
@@ -5765,7 +5311,6 @@ class SlidesApp {
             });
         }
 
-        
         if (afterSec && !afterSec.__trBound) {
             afterSec.__trBound = true;
             afterSec.addEventListener('change', () => {
@@ -5773,27 +5318,20 @@ class SlidesApp {
                 if (!Number.isFinite(v) || v <= 0) v = 5;
                 v = Math.min(600, Math.max(1, Math.round(v)));
                 afterSec.value = v;
-                
-                
-                
+
                 const autoAfter = this._triggerPillState('autoAfter');
                 this.updateTransitionTiming({ autoAfter, afterSec: v });
             });
         }
 
-        
-        
-        
-        
         if (toggle && !toggle.__trBound) {
             toggle.__trBound = true;
             toggle.querySelectorAll('.tr-trigger-pill').forEach(pill => {
                 pill.addEventListener('click', () => {
-                    const key = pill.dataset.trigger; 
+                    const key = pill.dataset.trigger;
                     const next = !(pill.getAttribute('aria-pressed') === 'true');
                     pill.setAttribute('aria-pressed', String(next));
-                    
-                    
+
                     if (key === 'autoAfter') {
                         if (afterSec) afterSec.disabled = !next;
                         if (afterField) afterField.classList.toggle('disabled', !next);
@@ -5804,19 +5342,11 @@ class SlidesApp {
         }
     }
 
-    
     _triggerPillState(key) {
         const pill = document.querySelector(`.tr-trigger-pill[data-trigger="${key}"]`);
         return pill ? pill.getAttribute('aria-pressed') === 'true' : false;
     }
 
-    
-    
-    
-    
-    
-    
-    
     _syncTransitionTimingUI() {
         const slide = this.pres?.slides?.[this.slideIdx];
         const t = slide?.transition || { type: 'none', duration: 0.7, onClick: true, autoAfter: false, afterSec: 5 };
@@ -5833,17 +5363,12 @@ class SlidesApp {
 
         const onClickPill = document.querySelector('.tr-trigger-pill[data-trigger="onClick"]');
         const afterPill = document.querySelector('.tr-trigger-pill[data-trigger="autoAfter"]');
-        
-        
+
         const onClickOn = t.onClick !== undefined ? !!t.onClick : true;
         if (onClickPill) onClickPill.setAttribute('aria-pressed', String(onClickOn));
         if (afterPill)   afterPill.setAttribute('aria-pressed', String(afterOn));
     }
 
-    
-    
-    
-    
     _buildTransitionThumb(tr) {
         const btn = document.createElement('button');
         btn.className = 'transition-thumb';
@@ -5861,18 +5386,12 @@ class SlidesApp {
         return btn;
     }
 
-    
-    
-    
-    
-    
     _refreshTransitionHighlight() {
         const current = this.pres?.slides?.[this.slideIdx]?.transition?.type || 'none';
         document.querySelectorAll('.transition-thumb').forEach(o => {
             o.classList.toggle('active', o.dataset.value === current);
         });
-        
-        
+
         const labelEl = document.getElementById('transitionLabel');
         if (labelEl) {
             labelEl.textContent = current === 'none' ? 'None' :
@@ -5884,92 +5403,43 @@ class SlidesApp {
         if (!this.pres) return;
         const slide = this.pres.slides[this.slideIdx];
         if (!slide) return;
-        
-        
-        
-        
-        
-        
-        
-        
+
         slide.transition = { ...(slide.transition || {}), type };
-        
-        
-        
-        
-        
+
         this._refreshTransitionHighlight?.();
-        
-        
-        
-        
-        
-        
+
         this._syncTransitionTimingUI?.();
         this.scheduleSave();
-        
-        
-        
-        
-        
-        
-        
+
         if (type && type !== 'none' && type !== 'morph') {
             this.previewTransition();
         }
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     _runTransitionClass(container, cls, durationSec) {
         if (!container) return;
-        
-        
-        
-        
+
         if (this._trAnimTimer) {
             clearTimeout(this._trAnimTimer);
             this._trAnimTimer = null;
         }
-        
-        
-        
-        
-        
-        
+
         if (this._morphAnimTimer) {
             clearTimeout(this._morphAnimTimer);
             this._morphAnimTimer = null;
         }
-        
-        
+
         const prevClasses = Array.from(container.classList).filter(c =>
             c.startsWith('tr-') || c === 'fade-in' ||
             c === 'slide-in-right' || c === 'slide-in-left'
         );
         prevClasses.forEach(c => container.classList.remove(c));
-        
-        
-        
-        
+
         void container.offsetWidth;
         container.classList.add(cls);
-        
+
         const durMs = Math.ceil((durationSec || 0.7) * 1000) + 50;
-        
-        
-        
-        
+
         const onEnd = () => {
             container.removeEventListener('animationend', onEnd);
             container.classList.remove(cls);
@@ -6001,30 +5471,14 @@ class SlidesApp {
         const type = slide.transition?.type || 'none';
         if (type === 'none') { this.showToast('No transition selected.'); return; }
 
-        
-        
-        
-        
-        
-        
-        
-        
         const container = this.isPresenting
             ? document.getElementById('presentSlide')
             : document.getElementById('slideCanvas');
         if (!container) return;
         const trDur = slide.transition?.duration || 0.7;
-        
-        
-        
-        
+
         container.style.setProperty('--tr-duration', `${trDur}s`);
 
-        
-        
-        
-        
-        
         if (type === 'morph') {
             const idx = this.isPresenting ? this.presentIdx : this.slideIdx;
             const prevIdx = idx > 0 ? idx - 1 : (this.pres.slides.length - 1);
@@ -6042,40 +5496,16 @@ class SlidesApp {
             return;
         }
 
-        
-        
-        
-        
-        
         this._runTransitionClass(container, `tr-${type}-in`, trDur);
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     _applyMorphTransition(container, newSlide, prevSlide, trDur) {
-        
-        
-        
-        
-        
-        
-        
+
         if (container) {
             container.querySelectorAll('.morph-flip-wrapper').forEach(w => {
                 const inner = w.firstChild;
                 if (inner && w.parentNode) {
-                    
-                    
-                    
+
                     if (inner.style) {
                         inner.style.left = '';
                         inner.style.top = '';
@@ -6087,18 +5517,13 @@ class SlidesApp {
             });
         }
 
-        
-        
         if (this._morphAnimTimer) {
             clearTimeout(this._morphAnimTimer);
             this._morphAnimTimer = null;
         }
 
         if (!container || !newSlide || !prevSlide || prevSlide === newSlide) {
-            
-            
-            
-            
+
             this._runTransitionClass(container, 'tr-fade-in', trDur || 0.7);
             return;
         }
@@ -6106,8 +5531,6 @@ class SlidesApp {
         const dur = trDur || 0.7;
         const animMs = Math.ceil(dur * 1000) + 50;
 
-        
-        
         const sigOf = (el) => {
             if (!el) return '?::';
             if (el.type === 'text')  return `t::${(el.html || '').slice(0, 200)}`;
@@ -6118,8 +5541,6 @@ class SlidesApp {
             return `?::${el.type}`;
         };
 
-        
-        
         const prevMap = new Map();
         prevSlide.elements.forEach(el => {
             const sig = sigOf(el);
@@ -6127,29 +5548,10 @@ class SlidesApp {
             prevMap.get(sig).push(el);
         });
 
-        
-        
-        
-        
         const sorted = [...newSlide.elements].sort((a, b) => (a.z || 1) - (b.z || 1));
         const numElements = sorted.length;
         const childEls = Array.from(container.children).slice(0, numElements);
 
-        
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
-        
-        
-        
-        
         const unwrapCallbacks = [];
 
         childEls.forEach((child, i) => {
@@ -6166,14 +5568,12 @@ class SlidesApp {
             );
 
             if (prevEl && posChanged) {
-                
+
                 const dx = prevEl.x - newEl.x;
                 const dy = prevEl.y - newEl.y;
                 const sx = (newEl.w > 0) ? (prevEl.w / newEl.w) : 1;
                 const sy = (newEl.h > 0) ? (prevEl.h / newEl.h) : 1;
 
-                
-                
                 if (!isFinite(sx) || !isFinite(sy) || sx <= 0 || sy <= 0) {
                     child.style.transition = `opacity ${dur}s ease-out`;
                     child.style.opacity = '0';
@@ -6183,11 +5583,6 @@ class SlidesApp {
                     return;
                 }
 
-                
-                
-                
-                
-                
                 const wrapper = document.createElement('div');
                 wrapper.className = 'morph-flip-wrapper';
                 wrapper.style.cssText =
@@ -6197,25 +5592,15 @@ class SlidesApp {
                     `transform:translate(${dx}px, ${dy}px) scale(${sx}, ${sy});` +
                     `transition:transform ${dur}s cubic-bezier(0.4, 0, 0.2, 1);`;
 
-                
-                
-                
                 container.replaceChild(wrapper, child);
                 wrapper.appendChild(child);
                 child.style.left = '0';
                 child.style.top = '0';
 
-                
-                
                 void wrapper.offsetWidth;
 
-                
                 wrapper.style.transform = 'none';
 
-                
-                
-                
-                
                 unwrapCallbacks.push(() => {
                     child.style.left = newEl.x + 'px';
                     child.style.top = newEl.y + 'px';
@@ -6224,14 +5609,9 @@ class SlidesApp {
                     }
                 });
             } else if (prevEl) {
-                
-                
-                
-                
-                
-                
+
             } else {
-                
+
                 child.style.transition = `opacity ${dur}s ease-out`;
                 child.style.opacity = '0';
                 void child.offsetWidth;
@@ -6240,14 +5620,6 @@ class SlidesApp {
             }
         });
 
-        
-        
-        
-        
-        
-        
-        
-        
         this._morphAnimTimer = setTimeout(() => {
             this._morphAnimTimer = null;
             unwrapCallbacks.forEach(cb => {
@@ -6256,7 +5628,6 @@ class SlidesApp {
         }, animMs);
     }
 
-    
     static ANIMATIONS = [
         { value: 'appear', label: 'Appear',  icon: '<circle cx="12" cy="12" r="9"/>' },
         { value: 'fade',   label: 'Fade In', icon: '<circle cx="12" cy="12" r="9" stroke-dasharray="3,3"/>' },
@@ -6282,23 +5653,21 @@ class SlidesApp {
             list.appendChild(item);
         });
 
-        
         document.getElementById('animationPaneBtn')?.addEventListener('click', () => this.toggleAnimationPane());
         document.getElementById('apCloseBtn')?.addEventListener('click', () => this.toggleAnimationPane(false));
 
-        
         document.getElementById('apAddBtn')?.addEventListener('click', () => {
-            
+
             if (this._activeTab !== 'animations') {
                 this._switchTab('animations');
-                
+
                 setTimeout(() => {
                     const dd = document.getElementById('animationDropdown');
                     const ddBtn = dd?.querySelector('.ms-dropdown-btn');
                     if (ddBtn) ddBtn.click();
                 }, 250);
             } else {
-                
+
                 const dd = document.getElementById('animationDropdown');
                 const ddBtn = dd?.querySelector('.ms-dropdown-btn');
                 if (ddBtn) ddBtn.click();
@@ -6306,24 +5675,19 @@ class SlidesApp {
         });
         document.getElementById('apPreviewBtn')?.addEventListener('click', () => this.previewAnimations());
 
-        
-        
-        
-        
         const startToggle = document.getElementById('animStartToggle');
         if (startToggle) {
             startToggle.querySelectorAll('.anim-start-pill').forEach(pill => {
                 pill.addEventListener('click', () => {
-                    
+
                     startToggle.querySelectorAll('.anim-start-pill').forEach(p => p.setAttribute('aria-pressed', 'false'));
                     pill.setAttribute('aria-pressed', 'true');
-                    const v = pill.dataset.start; 
+                    const v = pill.dataset.start;
                     this.updateAnimationTiming({ start: v });
                 });
             });
         }
 
-        
         const durInput = document.getElementById('animDuration');
         durInput?.addEventListener('change', () => {
             let v = parseFloat(durInput.value);
@@ -6333,7 +5697,6 @@ class SlidesApp {
             this.updateAnimationTiming({ duration: v });
         });
 
-        
         const delayInput = document.getElementById('animDelay');
         delayInput?.addEventListener('change', () => {
             let v = parseFloat(delayInput.value);
@@ -6343,16 +5706,6 @@ class SlidesApp {
             this.updateAnimationTiming({ delay: v });
         });
 
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
         this._syncAnimationTimingUI?.();
     }
 
@@ -6385,13 +5738,6 @@ class SlidesApp {
         this._syncAnimationTimingUI?.();
     }
 
-    
-    
-    
-    
-    
-    
-    
     _syncAnimationTimingUI() {
         const slide = this.pres?.slides?.[this.slideIdx];
         const anim = slide?.animations?.[slide.animations.length - 1] || null;
@@ -6401,7 +5747,7 @@ class SlidesApp {
         const delayInput = document.getElementById('animDelay');
 
         if (!anim) {
-            
+
             if (startToggle) {
                 startToggle.querySelectorAll('.anim-start-pill').forEach(p => p.setAttribute('aria-pressed', 'false'));
                 const defaultPill = startToggle.querySelector('.anim-start-pill[data-start="click"]');
@@ -6412,7 +5758,6 @@ class SlidesApp {
             return;
         }
 
-        
         const start = anim.start || 'click';
         if (startToggle) {
             startToggle.querySelectorAll('.anim-start-pill').forEach(p => {
@@ -6420,11 +5765,9 @@ class SlidesApp {
             });
         }
 
-        
         const dur = Number.isFinite(anim.duration) ? anim.duration : 0.5;
         if (durInput) durInput.value = dur;
 
-        
         const delay = Number.isFinite(anim.delay) ? anim.delay : 0;
         if (delayInput) delayInput.value = delay;
     }
@@ -6434,12 +5777,11 @@ class SlidesApp {
         if (!pane) return;
         const show = force === undefined ? !pane.classList.contains('visible') : force;
         pane.classList.toggle('visible', show);
-        
-        
+
         const btn = document.getElementById('animationPaneBtn');
         btn?.classList.toggle('active', show);
         if (show) this.renderAnimationPane();
-        
+
         this._scheduleRulerRender();
         setTimeout(() => this._scheduleRulerRender(), 260);
     }
@@ -6460,7 +5802,7 @@ class SlidesApp {
             const isSelected = this.selectedId === a.elementId;
             const item = document.createElement('div');
             item.className = 'ap-item' + (isSelected ? ' selected' : '');
-            
+
             const startBadge = a.start === 'with' ? 'W' : a.start === 'after' ? 'A' : '1';
             item.innerHTML = `
                 <div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:${isSelected ? 'rgba(249,115,22,0.15)' : 'rgba(0,0,0,0.04)'};color:${isSelected ? 'var(--ui-accent,#f97316)' : 'rgba(44,62,80,0.6)'};font-size:11px;font-weight:700;flex-shrink:0;">${i + 1}</div>
@@ -6476,7 +5818,7 @@ class SlidesApp {
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
             `;
-            
+
             item.addEventListener('click', (e) => {
                 if (e.target.closest('.ap-item-remove')) return; 
                 this.selectedId = a.elementId;
@@ -6495,9 +5837,8 @@ class SlidesApp {
         });
     }
 
-    
     setupImageFormatTab() {
-        
+
         document.querySelectorAll('#imageFilterDropdown .ms-dropdown-item').forEach(item => {
             item.addEventListener('click', () => {
                 this._closePortal(false);
@@ -6510,8 +5851,6 @@ class SlidesApp {
             });
         });
 
-        
-        
         const fxInputs = {
             imgBrightness: 'brightness',
             imgContrast: 'contrast',
@@ -6534,7 +5873,6 @@ class SlidesApp {
             });
         }
 
-        
         document.querySelectorAll('#imageBorderColorDropdown .ms-dropdown-item').forEach(item => {
             item.addEventListener('click', () => {
                 this._closePortal(false);
@@ -6552,7 +5890,6 @@ class SlidesApp {
             });
         });
 
-        
         document.querySelectorAll('#imageBorderWidthDropdown .ms-dropdown-item').forEach(item => {
             item.addEventListener('click', () => {
                 this._closePortal(false);
@@ -6569,7 +5906,6 @@ class SlidesApp {
             });
         });
 
-        
         const opInput = document.getElementById('imageOpacity');
         if (opInput && !opInput.__imgOpBound) {
             opInput.__imgOpBound = true;
@@ -6586,23 +5922,19 @@ class SlidesApp {
         }
     }
 
-    
     setupViewTab() {
-        
+
         document.getElementById('zoomInBtn2')?.addEventListener('click', () => this.setZoom(this.scale * 1.1));
         document.getElementById('zoomOutBtn2')?.addEventListener('click', () => this.setZoom(this.scale / 1.1));
         document.getElementById('zoomFitBtn')?.addEventListener('click', () => this.fitZoom());
         document.getElementById('zoom100Btn')?.addEventListener('click', () => this.setZoom(1));
 
-        
-        
         document.getElementById('viewNormalBtn')?.addEventListener('click', () => this.switchView('normal'));
         document.getElementById('viewSorterBtn')?.addEventListener('click', () => this.switchView('sorter'));
         document.getElementById('viewNotesBtn')?.addEventListener('click', () => {
             this.toggleNotes();
         });
 
-        
         document.getElementById('toggleRulersBtn')?.addEventListener('click', (e) => {
             document.body.classList.toggle('show-rulers');
             e.currentTarget.classList.toggle('active');
@@ -6615,18 +5947,16 @@ class SlidesApp {
             if (wrapper) wrapper.classList.toggle('show-guides');
         });
 
-        
         document.getElementById('immersiveReaderBtn')?.addEventListener('click', () => this.openImmersiveReader());
     }
 
-    
     setupExtraTabs() {
-        
+
         document.getElementById('fileNewBtn')?.addEventListener('click', () => {
             this.confirmDiscardAndCreate();
         });
         document.getElementById('fileOpenBtn')?.addEventListener('click', () => {
-            
+
             const ws = document.getElementById('welcomeScreen');
             if (ws && ws.parentElement) ws.parentElement.classList.remove('hidden');
             document.getElementById('welcomeScreen')?.scrollIntoView({ behavior: 'smooth' });
@@ -6646,14 +5976,12 @@ class SlidesApp {
         document.getElementById('fileExportPptxBigBtn')?.addEventListener('click', () => { this.exportPPTX(); });
         document.getElementById('fileExportPdfBigBtn')?.addEventListener('click', () => { this.exportPDF(); });
 
-        
-        
         document.getElementById('fileModalCloseXBtn')?.addEventListener('click', () => this.closeFileModal());
-        
+
         document.getElementById('fileModal')?.addEventListener('click', (e) => {
             if (e.target.id === 'fileModal') this.closeFileModal();
         });
-        
+
         document.getElementById('fileRenameBtn')?.addEventListener('click', () => {
             const nameInput = document.getElementById('fileModalNameInput');
             if (nameInput) { nameInput.focus(); nameInput.select(); }
@@ -6684,7 +6012,7 @@ class SlidesApp {
             this.closeFileModal();
             this.exportSVGs();
         });
-        
+
         const triggerImport = () => {
             document.getElementById('fileImportInput')?.click();
         };
@@ -6704,7 +6032,7 @@ class SlidesApp {
             }
             e.target.value = '';
         });
-        
+
         document.getElementById('fileModalNameInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.target.blur();
@@ -6719,7 +6047,6 @@ class SlidesApp {
             this.scheduleSave();
         });
 
-        
         this._drawColor = '#000000';
         this._drawWidth = 2;
         this._drawTool = 'pen';
@@ -6727,9 +6054,9 @@ class SlidesApp {
         this._isDrawing = false;
         this._drawPoints = [];
         this._drawCtx = null;
-        
+
         document.getElementById('insertDrawBtn')?.addEventListener('click', () => this.toggleDrawMode());
-        
+
         const penBtn = document.getElementById('drawPenBtn');
         const highlighterBtn = document.getElementById('drawHighlighterBtn');
         const eraserBtn = document.getElementById('drawEraserBtn');
@@ -6741,7 +6068,7 @@ class SlidesApp {
             if (tool === 'pen' && penBtn) penBtn.classList.add('active');
             if (tool === 'highlighter' && highlighterBtn) highlighterBtn.classList.add('active');
             if (tool === 'eraser' && eraserBtn) eraserBtn.classList.add('active');
-            
+
             const hideColor = (tool === 'eraser');
             if (colorSection) colorSection.classList.toggle('eraser-hidden', hideColor);
             if (colorDivider && colorDivider.classList.contains('color-divider')) colorDivider.classList.toggle('eraser-hidden', hideColor);
@@ -6751,7 +6078,7 @@ class SlidesApp {
         if (penBtn) penBtn.addEventListener('click', () => setTool('pen'));
         if (highlighterBtn) highlighterBtn.addEventListener('click', () => setTool('highlighter'));
         if (eraserBtn) eraserBtn.addEventListener('click', () => setTool('eraser'));
-        
+
         const colorPresets = document.getElementById('drawColorPresets');
         if (colorPresets) {
             colorPresets.addEventListener('click', (e) => {
@@ -6772,7 +6099,7 @@ class SlidesApp {
                 if (colorPresets) colorPresets.querySelectorAll('.draw-color-swatch').forEach(s => s.classList.remove('active'));
             });
         }
-        
+
         const toolbar = document.getElementById('drawToolbar');
         if (toolbar) {
             toolbar.addEventListener('click', (e) => {
@@ -6786,35 +6113,25 @@ class SlidesApp {
                 }
             });
         }
-        
+
         document.getElementById('drawClearBtn')?.addEventListener('click', () => this.clearDrawing());
         document.getElementById('drawDoneBtn')?.addEventListener('click', () => this.finishDrawing());
-        
-        
-        
+
         this._initDrawingCanvas();
 
-        
         this.renderThemes();
-        
-        this.renderThemeGallery();  
 
-        
+        this.renderThemeGallery();
+
         this.renderTemplates();
         this.renderTemplateGallery();
 
-        
         document.getElementById('designerBtn')?.addEventListener('click', () => this.openDesigner());
 
-        
         document.getElementById('previewAnimBtn')?.addEventListener('click', () => this.previewAnimations());
         document.getElementById('animMoveEarlierBtn')?.addEventListener('click', () => this.moveAnimation(-1));
         document.getElementById('animMoveLaterBtn')?.addEventListener('click', () => this.moveAnimation(1));
-        
-        
-        
 
-        
         document.getElementById('insertNewSlideBtn')?.addEventListener('click', () => this.addSlide());
         document.getElementById('insertVideoBtn')?.addEventListener('click', () => document.getElementById('insertVideoInput')?.click());
         document.getElementById('insertVideoInput')?.addEventListener('change', (e) => {
@@ -6822,8 +6139,7 @@ class SlidesApp {
             if (!file) return;
             const reader = new FileReader();
             reader.onload = (ev) => {
-                
-                
+
                 const dataUrl = ev.target.result;
                 const probe = document.createElement('video');
                 probe.preload = 'metadata';
@@ -6861,8 +6177,7 @@ class SlidesApp {
             if (!file) return;
             const reader = new FileReader();
             reader.onload = (ev) => {
-                
-                
+
                 const el = { id: uid(), type: 'audio', x: 130, y: 100, w: 260, h: 70, r: 0, z: 1, src: ev.target.result, opacity: 1 };
                 this.addElement(el);
                 this.showToast('Audio inserted.');
@@ -6875,8 +6190,6 @@ class SlidesApp {
         document.getElementById('insertCommentBtn')?.addEventListener('click', () => this.insertComment());
         document.getElementById('insertSymbolBtn')?.addEventListener('click', () => this.openSymbolPicker());
     }
-
-    
 
     confirmDiscardAndCreate() {
         if (this.pres && this.pres.slides && this.pres.slides.length > 0 && !confirm('Start a new presentation? Current one is saved in your library.')) return;
@@ -6902,18 +6215,11 @@ class SlidesApp {
         try { window.EmeraldHistory.action(`Saved a copy \u201C${newTitle}\u201D`); } catch (_) {}
     }
 
-    
-    
-    
-    
-    
-    
     _initDrawingCanvas() {
         const canvas = document.getElementById('drawingCanvas');
         if (!canvas) return;
         this._drawCtx = canvas.getContext('2d');
-        
-        
+
         canvas.width = 960;
         canvas.height = 540;
         if (this._drawCtx) {
@@ -6922,11 +6228,11 @@ class SlidesApp {
             this._drawCtx.imageSmoothingEnabled = true;
             this._drawCtx.imageSmoothingQuality = 'high';
         }
-        
+
         canvas.addEventListener('mousedown', (e) => this.startDraw(e));
         canvas.addEventListener('mousemove', (e) => this.drawLine(e));
         window.addEventListener('mouseup', () => this.endDraw());
-        
+
         canvas.addEventListener('touchstart', (e) => { e.preventDefault(); this.startDraw(e.touches[0]); }, { passive: false });
         canvas.addEventListener('touchmove', (e) => { if (this._isDrawing) e.preventDefault(); this.drawLine(e.touches[0]); }, { passive: false });
         canvas.addEventListener('touchend', () => this.endDraw());
@@ -6939,9 +6245,7 @@ class SlidesApp {
         const drawBtn = document.getElementById('insertDrawBtn');
         this._isDrawMode = !this._isDrawMode;
         if (this._isDrawMode) {
-            
-            
-            
+
             this.deselectElement();
             this.exitTextEditing?.();
             document.getElementById('symbolToolbar')?.classList.remove('visible');
@@ -6955,8 +6259,7 @@ class SlidesApp {
             this._restoreDrawing();
             this.showToast('Draw mode on — click and drag on the slide to draw.');
         } else {
-            
-            
+
             this._persistDrawing();
             if (canvas) canvas.style.pointerEvents = 'none';
             if (toolbar) toolbar.classList.remove('visible');
@@ -6970,23 +6273,18 @@ class SlidesApp {
     clearDrawing() {
         const canvas = document.getElementById('drawingCanvas');
         if (canvas && this._drawCtx) this._drawCtx.clearRect(0, 0, canvas.width, canvas.height);
-        
-        
+
         const slide = this.currentSlide;
         if (slide) slide.drawingData = null;
         this.scheduleSave();
         this.updateThumbnail(this.slideIdx);
     }
 
-    
-    
-    
     _eventToCanvasXY(e) {
         const canvas = document.getElementById('drawingCanvas');
         if (!canvas) return { x: 0, y: 0 };
         const rect = canvas.getBoundingClientRect();
-        
-        
+
         const sx = (e.clientX - rect.left) / rect.width * 960;
         const sy = (e.clientY - rect.top) / rect.height * 540;
         return { x: sx, y: sy };
@@ -7009,7 +6307,7 @@ class SlidesApp {
             this._drawCtx.strokeStyle = this._drawColor || '#000000';
             this._drawCtx.fillStyle = this._drawColor || '#000000';
             this._drawCtx.lineWidth = thickness * 2.5;
-            this._drawCtx.globalAlpha = 0.4; 
+            this._drawCtx.globalAlpha = 0.4;
         } else {
             this._drawCtx.globalCompositeOperation = 'source-over';
             this._drawCtx.strokeStyle = this._drawColor || '#000000';
@@ -7017,7 +6315,7 @@ class SlidesApp {
             this._drawCtx.lineWidth = thickness;
             this._drawCtx.globalAlpha = 1;
         }
-        
+
         this._drawCtx.beginPath();
         this._drawCtx.arc(x, y, Math.max(0.5, this._drawCtx.lineWidth / 2), 0, Math.PI * 2);
         this._drawCtx.fill();
@@ -7030,7 +6328,7 @@ class SlidesApp {
         const { x, y } = this._eventToCanvasXY(e);
         const pts = this._drawPoints;
         pts.push({ x, y });
-        
+
         if (pts.length >= 3) {
             const p0 = pts[pts.length - 3];
             const p1 = pts[pts.length - 2];
@@ -7053,9 +6351,9 @@ class SlidesApp {
     endDraw() {
         if (!this._isDrawing) return;
         this._isDrawing = false;
-        
+
         if (this._drawCtx) this._drawCtx.globalAlpha = 1;
-        
+
         const pts = this._drawPoints;
         if (pts.length >= 2 && this._drawCtx) {
             const p1 = pts[pts.length - 2], p2 = pts[pts.length - 1];
@@ -7066,19 +6364,17 @@ class SlidesApp {
             this._drawCtx.stroke();
         }
         this._drawPoints = [];
-        
+
         this._persistDrawing();
         this.updateThumbnail(this.slideIdx);
     }
 
-    
     _persistDrawing() {
         const canvas = document.getElementById('drawingCanvas');
         const slide = this.currentSlide;
         if (!canvas || !slide || !this._drawCtx) return;
         try {
-            
-            
+
             const img = this._drawCtx.getImageData(0, 0, canvas.width, canvas.height);
             let hasContent = false;
             for (let i = 3; i < img.data.length; i += 4) {
@@ -7091,7 +6387,6 @@ class SlidesApp {
         this.scheduleSave();
     }
 
-    
     _restoreDrawing() {
         const canvas = document.getElementById('drawingCanvas');
         const slide = this.currentSlide;
@@ -7106,9 +6401,8 @@ class SlidesApp {
         img.src = slide.drawingData;
     }
 
-    
     static THEMES = [
-        
+
         { name: 'Accent Box', bg: '#ffffff', title: '#1a1a1a', sub: '#f97316' },
         { name: 'Wisp',       bg: '#f5f3ff', title: '#4c1d95', sub: '#7c3aed' },
         { name: 'Gallery',    bg: '#fef2f2', title: '#7f1d1d', sub: '#ef4444' },
@@ -7116,25 +6410,21 @@ class SlidesApp {
         { name: 'Organic',    bg: '#f0fdf4', title: '#14532d', sub: '#22c55e' },
         { name: 'Office',     bg: '#ffffff', title: '#1a1a1a', sub: '#2b579a' },
 
-        
         { name: 'Slice',      bg: '#0f172a', title: '#f8fafc', sub: '#38bdf8' },
         { name: 'Integral',   bg: '#1e293b', title: '#f1f5f9', sub: '#f97316' },
         { name: 'Parallax',   bg: '#1a1a1a', title: '#fafafa', sub: '#fbbf24' },
         { name: 'Obsidian',   bg: '#111827', title: '#f9fafb', sub: '#a78bfa' },
 
-        
         { name: 'Couture',    bg: '#fdf4ff', title: '#581c87', sub: '#a21caf' },
         { name: 'Vapor',      bg: '#fdf2f8', title: '#831843', sub: '#ec4899' },
         { name: 'Frame',      bg: '#fffbeb', title: '#78350f', sub: '#f59e0b' },
         { name: 'Terra',      bg: '#fff7ed', title: '#7c2d12', sub: '#ea580c' },
 
-        
         { name: 'Lagoon',     bg: '#ecfeff', title: '#155e75', sub: '#0891b2' },
         { name: 'Indigo',     bg: '#eef2ff', title: '#312e81', sub: '#4f46e5' },
         { name: 'Forest',     bg: '#f0fdf4', title: '#14532d', sub: '#16a34a' },
         { name: 'Mist',       bg: '#f8fafc', title: '#334155', sub: '#64748b' },
 
-        
         { name: 'Aurora',     bg: 'linear-gradient(135deg,#667eea 0%,#764ba2 100%)', title: '#ffffff', sub: '#fbbf24', isGradient: true },
         { name: 'Sunset',     bg: 'linear-gradient(135deg,#f97316 0%,#ef4444 100%)', title: '#ffffff', sub: '#fde68a', isGradient: true },
         { name: 'Ocean',      bg: 'linear-gradient(135deg,#06b6d4 0%,#3b82f6 100%)', title: '#ffffff', sub: '#fef08a', isGradient: true },
@@ -7149,10 +6439,8 @@ class SlidesApp {
         { name: 'Cyber',      bg: 'linear-gradient(135deg,#6366f1 0%,#ec4899 100%)', title: '#ffffff', sub: '#fde68a', isGradient: true },
     ];
 
-    
-    
     static TEMPLATES = [
-        
+
         {
             name: 'Executive Title',
             category: 'business',
@@ -7210,7 +6498,7 @@ class SlidesApp {
                 { name: 'Teal',    bg: '#f0fdfa', fg: '#134e4a', accent: '#14b8a6' },
             ],
         },
-        
+
         {
             name: 'Lecture Slide',
             category: 'education',
@@ -7248,7 +6536,7 @@ class SlidesApp {
                 { name: 'Purple',  bg: '#f5f3ff', fg: '#4c1d95', accent: '#7c3aed' },
             ],
         },
-        
+
         {
             name: 'Hero Splash',
             category: 'creative',
@@ -7305,7 +6593,7 @@ class SlidesApp {
                 { name: 'Rose',    bg: '#fff1f2', fg: '#881337', accent: '#e11d48' },
             ],
         },
-        
+
         {
             name: 'Chart Slide',
             category: 'data',
@@ -7347,7 +6635,7 @@ class SlidesApp {
                 { name: 'Warm',    bg: '#fff7ed', fg: '#7c2d12', accent: '#ea580c' },
             ],
         },
-        
+
         {
             name: 'Photo Gallery',
             category: 'photo',
@@ -7385,14 +6673,11 @@ class SlidesApp {
         },
     ];
 
-    
-
-    
     renderTemplates() {
         const row = document.getElementById('templateThumbnailRow');
         if (!row) return;
         const templates = SlidesApp.TEMPLATES;
-        
+
         const slice = templates.slice(0, 6);
         row.innerHTML = '';
         slice.forEach((t, i) => {
@@ -7405,7 +6690,6 @@ class SlidesApp {
             btn.title = `${t.name} — ${t.description}`;
             btn.style.background = t.bg;
 
-            
             this._renderTemplateRealPreview(btn, t);
 
             btn.addEventListener('click', () => {
@@ -7418,7 +6702,6 @@ class SlidesApp {
         });
     }
 
-    
     _renderTemplateRealPreview(container, template) {
         const v = template.variants[0];
         template.elements.forEach(el => {
@@ -7437,7 +6720,7 @@ class SlidesApp {
                 div.style.overflow = 'hidden';
                 div.style.lineHeight = '1.2';
                 div.textContent = el.text;
-                
+
                 if (container.classList.contains('template-thumb') && !container.closest('.template-gallery-card')) {
                     div.style.fontSize = Math.max(3, el.fontSize * 0.09) + 'px';
                 }
@@ -7460,22 +6743,21 @@ class SlidesApp {
         });
     }
 
-    
     renderTemplateGallery() {
         const menu = document.getElementById('templateGalleryMenu');
         if (!menu) return;
         menu.innerHTML = '';
-        
+
         const header = document.createElement('div');
         header.className = 'theme-gallery-header';
         header.textContent = 'All Templates';
         menu.appendChild(header);
-        
+
         this._renderTemplateGalleryGrid(menu);
     }
 
     _renderTemplateGalleryGrid(menu) {
-        
+
         const existing = menu.querySelector('.template-gallery-grid');
         if (existing) existing.remove();
         const grid = document.createElement('div');
@@ -7493,7 +6775,6 @@ class SlidesApp {
             thumb.className = 'template-thumb';
             thumb.style.background = t.bg;
 
-            
             this._renderTemplateRealPreview(thumb, t);
 
             const label = document.createElement('div');
@@ -7505,7 +6786,7 @@ class SlidesApp {
             card.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.selectTemplate(realIdx);
-                
+
                 this._closePortal();
             });
             grid.appendChild(card);
@@ -7513,18 +6794,16 @@ class SlidesApp {
         menu.appendChild(grid);
     }
 
-    
     selectTemplate(idx) {
         this._activeTemplateIdx = idx;
         const template = SlidesApp.TEMPLATES[idx];
         if (!template) return;
-        
+
         this.applyTemplate(template, template.variants[0]);
-        
+
         this.renderTemplates();
     }
 
-    
     applyTemplate(template, variant) {
         if (!this.pres) return;
         const slide = this.pres.slides[this.slideIdx];
@@ -7533,17 +6812,13 @@ class SlidesApp {
         const v = variant || template.variants[0];
         const isGradient = v.isGradient || /^\s*(linear|radial|conic)-gradient\(/i.test(String(v.bg || ''));
 
-        
         slide.background = { type: isGradient ? 'gradient' : 'color', value: v.bg };
 
-        
-        
         slide.elements = template.elements.map(el => {
             const newEl = {
                 id: uid(),
                 type: el.type,
-                
-                
+
                 x: Math.round(el.x * 9.6),
                 y: Math.round(el.y * 5.4),
                 w: Math.round(el.w * 9.6),
@@ -7557,10 +6832,10 @@ class SlidesApp {
             }
             if (el.type === 'shape') {
                 newEl.shape = el.shape || 'rect';
-                
+
                 const fillVal = el.fill;
                 if (fillVal && fillVal !== 'none' && !fillVal.startsWith('rgba')) {
-                    
+
                     if (fillVal === template.accent) {
                         newEl.fill = v.accent;
                     } else {
@@ -7582,7 +6857,6 @@ class SlidesApp {
         this.showToast(`Template "${template.name}" with variant "${v.name}" applied.`);
     }
 
-    
     insertTemplateSlide() {
         if (!this.pres) return;
         const template = SlidesApp.TEMPLATES[this._activeTemplateIdx];
@@ -7630,7 +6904,7 @@ class SlidesApp {
             }),
             transitions: [],
         };
-        
+
         const insertIdx = this.slideIdx + 1;
         this.pres.slides.splice(insertIdx, 0, newSlide);
         this.slideIdx = insertIdx;
@@ -7641,7 +6915,6 @@ class SlidesApp {
         this.showToast(`New slide from template "${template.name}" inserted.`);
     }
 
-    
     previewTemplate() {
         const template = SlidesApp.TEMPLATES[this._activeTemplateIdx];
         if (!template) {
@@ -7651,7 +6924,6 @@ class SlidesApp {
         const v = template.variants[0];
         const isGradient = v.isGradient || /^\s*(linear|radial|conic)-gradient\(/i.test(String(v.bg || ''));
 
-        
         const overlay = document.createElement('div');
         overlay.className = 'template-preview-overlay';
         overlay.addEventListener('click', () => overlay.remove());
@@ -7660,12 +6932,10 @@ class SlidesApp {
         modal.className = 'template-preview-modal';
         modal.addEventListener('click', e => e.stopPropagation());
 
-        
         const previewBox = document.createElement('div');
         previewBox.className = 'template-preview-box';
         previewBox.style.background = v.bg;
 
-        
         template.elements.forEach(el => {
             const div = document.createElement('div');
             div.style.position = 'absolute';
@@ -7765,18 +7035,16 @@ class SlidesApp {
     renderThemeGallery() {
         const menu = document.getElementById('themeGalleryMenu');
         if (!menu) return;
-        
+
         const header = document.createElement('div');
         header.className = 'theme-gallery-header';
         header.textContent = 'All Themes';
         menu.appendChild(header);
-        
+
         const grid = document.createElement('div');
         grid.className = 'theme-gallery-grid';
         SlidesApp.THEMES.forEach((t, i) => {
-            
-            
-            
+
             const card = document.createElement('button');
             card.className = 'theme-gallery-card';
             card.dataset.idx = String(i);
@@ -7815,14 +7083,14 @@ class SlidesApp {
             card.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.applyTheme(SlidesApp.THEMES[i]);
-                
+
                 const row = document.getElementById('themeThumbnailRow');
                 if (row) {
                     row.querySelectorAll('.theme-thumb').forEach(x => x.classList.remove('active'));
                     const match = row.querySelector(`.theme-thumb[data-idx="${i}"]`);
                     if (match) match.classList.add('active');
                 }
-                
+
                 this._closePortal();
             });
             grid.appendChild(card);
@@ -7832,15 +7100,15 @@ class SlidesApp {
 
     applyTheme(theme) {
         if (!this.pres) return;
-        
+
         const isGradient = theme.isGradient || /^\s*(linear|radial|conic)-gradient\(/i.test(String(theme.bg || ''));
         this.pres.slides.forEach(s => {
             if (!s.background) s.background = { type: 'color', value: '#ffffff' };
             s.background = { type: isGradient ? 'gradient' : 'color', value: theme.bg };
-            
+
             const titleEl = s.elements.find(e => e.type === 'text');
             if (titleEl) titleEl.color = theme.title;
-            
+
             const shapeEl = s.elements.find(e => e.type === 'shape');
             if (shapeEl) shapeEl.fill = theme.sub;
         });
@@ -7891,7 +7159,7 @@ class SlidesApp {
     }
 
     openDesigner() {
-        
+
         const layouts = [
             { name: 'Title Slide',          desc: 'Centered title + subtitle',        icon: 'title' },
             { name: 'Title and Content',     desc: 'Title on top, body below',         icon: 'title-content' },
@@ -7907,22 +7175,18 @@ class SlidesApp {
         const grid = document.getElementById('designerLayoutGrid');
         if (!modal || !grid) return;
 
-        
         const closeDesigner = () => {
             modal.classList.add('closing');
             setTimeout(() => { modal.classList.remove('show'); modal.classList.remove('closing'); }, 230);
         };
 
-        
         modal.addEventListener('click', (e) => {
             if (e.target === modal) closeDesigner();
         });
 
-        
         const closeBtn = document.getElementById('designerModalCloseBtn');
         if (closeBtn) closeBtn.addEventListener('click', closeDesigner);
 
-        
         grid.innerHTML = '';
         layouts.forEach((layout) => {
             const card = document.createElement('button');
@@ -7952,14 +7216,11 @@ class SlidesApp {
             grid.appendChild(card);
         });
 
-        
         modal.classList.add('show');
     }
 
-    
     _renderLayoutPreviewIcon(container, iconType) {
-        
-        
+
         const c = container;
         c.style.position = 'relative';
         c.style.background = '#ffffff';
@@ -8014,22 +7275,6 @@ class SlidesApp {
         }
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     previewAnimations() {
         const slide = this.pres?.slides?.[this.slideIdx];
         if (!slide || !slide.animations || slide.animations.length === 0) {
@@ -8041,15 +7286,11 @@ class SlidesApp {
             : document.getElementById('slideCanvas');
         if (!container) return;
 
-        
-        
-        
         if (this._animPreviewTimers) {
             this._animPreviewTimers.forEach(t => clearTimeout(t));
         }
         this._animPreviewTimers = [];
-        
-        
+
         container.querySelectorAll('[class*="anim-playing-"]').forEach(el => {
             Array.from(el.classList).forEach(c => {
                 if (c.startsWith('anim-playing-')) el.classList.remove(c);
@@ -8060,64 +7301,48 @@ class SlidesApp {
 
         this.showToast('Previewing animations…');
 
-        
-        
-        let cursor = 0; 
-        let lastEndTime = 0; 
+        let cursor = 0;
+        let lastEndTime = 0;
         slide.animations.forEach((anim, i) => {
             const dur = Number.isFinite(anim.duration) ? anim.duration : 0.5;
             const delay = Number.isFinite(anim.delay) ? anim.delay : 0;
             const start = anim.start || 'click';
 
-            
             let startMs;
             if (start === 'with' && i > 0) {
-                
+
                 startMs = cursor;
             } else if (start === 'after' && i > 0) {
-                
+
                 startMs = lastEndTime;
             } else {
-                
-                
-                
+
                 startMs = i === 0 ? 0 : lastEndTime + 150;
             }
 
             const endMs = startMs + delay * 1000 + dur * 1000;
             lastEndTime = endMs;
-            
-            
-            
+
             if (start !== 'with') {
                 cursor = endMs;
             }
 
-            
             const applyTimer = setTimeout(() => {
-                
-                
-                
+
                 const target = anim.elementId
                     ? (document.getElementById(`el-${anim.elementId}`) ||
                        container.querySelector(`[data-id="${anim.elementId}"]`))
                     : null;
                 if (!target) return;
-                
-                
-                
-                
-                
+
                 target.style.setProperty('--anim-duration', `${dur}s`);
                 target.style.setProperty('--anim-delay', `0s`);
-                
-                
+
                 void target.offsetWidth;
                 target.classList.add(`anim-playing-${anim.type}`);
             }, startMs + delay * 1000);
             this._animPreviewTimers.push(applyTimer);
 
-            
             const cleanupTimer = setTimeout(() => {
                 const target = anim.elementId
                     ? (document.getElementById(`el-${anim.elementId}`) ||
@@ -8136,21 +7361,18 @@ class SlidesApp {
     moveAnimation(delta) {
         const slide = this.pres?.slides?.[this.slideIdx];
         if (!slide || !slide.animations || slide.animations.length === 0) return;
-        
-        
+
         let animIdx = -1;
         if (this.selectedId) {
             animIdx = slide.animations.findIndex(a => a.elementId === this.selectedId);
         }
         if (animIdx < 0) {
-            
-            
-            
+
             animIdx = slide.animations.length - 1;
         }
         const target = animIdx + delta;
         if (target < 0 || target >= slide.animations.length) return;
-        
+
         [slide.animations[animIdx], slide.animations[target]] = [slide.animations[target], slide.animations[animIdx]];
         this.scheduleSave();
         this.renderAnimationPane();
@@ -8158,7 +7380,6 @@ class SlidesApp {
         this.showToast(delta < 0 ? 'Moved earlier.' : 'Moved later.');
     }
 
-    
     openImmersiveReader() {
         const slide = this.pres?.slides?.[this.slideIdx];
         if (!slide) return;
@@ -8205,7 +7426,6 @@ class SlidesApp {
         document.addEventListener('keydown', escHandler);
     }
 
-    
     async loadIconLibrary() {
         try {
             const r = await fetch('/assets/data/icons.emeraldcore');
@@ -8214,15 +7434,14 @@ class SlidesApp {
             const data = JSON.parse(stripComments(text));
             window.ICON_DB  = data.icons;
             window.ICON_CATS = data.categories;
-            console.log(`Icon library loaded: ${data.icons.length} icons, ${data.categories.length} categories`);
+
         } catch (err) {
-            console.error('Failed to load icons.emeraldcore:', err);
+
             window.ICON_DB  = [];
             window.ICON_CATS = ['All'];
         }
     }
 
-    
     openIconPicker() {
         if (!window.ICON_DB || !window.ICON_DB.length) {
             const reason = window.ICON_DB && window.ICON_DB.length === 0
@@ -8269,7 +7488,6 @@ class SlidesApp {
         overlay.querySelector('.modal-close-btn').addEventListener('click', close);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
-        
         let currentCat = 'All';
         let currentSearch = '';
         let filtered = allIcons;
@@ -8318,12 +7536,10 @@ class SlidesApp {
             }
             renderedCount = end;
 
-            
             const countLabel = overlay.querySelector('.icon-picker-count');
             countLabel.textContent = `${filtered.length} icons available`;
         }
 
-        
         const scrollContainer = overlay.querySelector('#iconGridScroll');
         scrollContainer.addEventListener('scroll', () => {
             const threshold = 60;
@@ -8334,7 +7550,6 @@ class SlidesApp {
             }
         });
 
-        
         const searchInput = overlay.querySelector('#iconSearchInput');
         let searchTimer = null;
         searchInput.addEventListener('input', () => {
@@ -8346,7 +7561,6 @@ class SlidesApp {
         });
         searchInput.focus();
 
-        
         overlay.querySelectorAll('.icon-cat-btn').forEach(btn => {
             btn.addEventListener('click', (ev) => {
                 ev.stopPropagation();
@@ -8357,10 +7571,8 @@ class SlidesApp {
             });
         });
 
-        
         filterIcons();
     }
-
 
     openLinkModal() {
         const el = this.selectedId ? this.getElement(this.selectedId) : null;
@@ -8429,8 +7641,7 @@ class SlidesApp {
         if (!this.pres || !this._canEditShared()) return;
         const slide = this.pres.slides[this.slideIdx];
         const el = this.selectedId ? this.getElement(this.selectedId) : null;
-        
-        
+
         const cx = el ? el.x + el.w + 10 : 970;
         const cy = el ? el.y : 10;
 
@@ -8448,8 +7659,6 @@ class SlidesApp {
         });
     }
 
-    
-    
     _openCommentComposer({ title, saveLabel, placeholder, onSubmit }) {
         if (!this._canEditShared()) return;
         document.querySelector('.comment-popup')?.remove();
@@ -8492,7 +7701,6 @@ class SlidesApp {
         });
     }
 
-    
     _openReplyComposer(comment, ci) {
         this._openCommentComposer({
             title: 'Reply',
@@ -8511,7 +7719,7 @@ class SlidesApp {
     }
 
     showCommentPopup(comment, ci, pinEl) {
-        
+
         document.querySelector('.comment-popup')?.remove();
 
         const popup = document.createElement('div');
@@ -8540,7 +7748,7 @@ class SlidesApp {
         html += '<button class="comment-delete-btn">Delete</button>';
         html += '</div>';
         popup.innerHTML = html;
-        
+
         document.body.appendChild(popup);
         this._positionCommentPopup(pinEl, popup);
 
@@ -8566,8 +7774,6 @@ class SlidesApp {
         });
     }
 
-    
-    
     _positionCommentPopup(pinEl, popupEl) {
         let anchor = pinEl;
         if (!anchor) {
@@ -8591,31 +7797,29 @@ class SlidesApp {
         const toolbar = document.getElementById('symbolToolbar');
         const symBtn = document.getElementById('insertSymbolBtn');
         if (!toolbar) return;
-        
+
         if (toolbar.classList.contains('visible')) {
             toolbar.classList.remove('visible');
             if (symBtn) symBtn.classList.remove('active');
             return;
         }
-        
+
         document.getElementById('drawToolbar')?.classList.remove('visible');
         toolbar.classList.add('visible');
         if (symBtn) symBtn.classList.add('active');
 
-        
         toolbar.querySelectorAll('.sym-bar-btn').forEach(btn => {
-            
+
             const newBtn = btn.cloneNode(true);
             btn.parentNode.replaceChild(newBtn, btn);
             newBtn.addEventListener('click', () => {
                 const sym = newBtn.dataset.s;
 
-                
                 if (this.editingId) {
                     const domEl = document.getElementById(`el-${this.editingId}`);
                     const content = domEl?.querySelector('.text-content');
                     if (content) {
-                        
+
                         content.focus();
                         const sel = window.getSelection();
                         if (sel.rangeCount > 0) {
@@ -8623,16 +7827,16 @@ class SlidesApp {
                             range.deleteContents();
                             const textNode = document.createTextNode(sym);
                             range.insertNode(textNode);
-                            
+
                             range.setStartAfter(textNode);
                             range.setEndAfter(textNode);
                             sel.removeAllRanges();
                             sel.addRange(range);
                         } else {
-                            
+
                             content.textContent += sym;
                         }
-                        
+
                         const el = this.getElement(this.editingId);
                         if (el) {
                             el.html = content.innerHTML;
@@ -8643,12 +7847,11 @@ class SlidesApp {
                     }
                 }
 
-                
                 if (this.selectedId) {
                     const el = this.getElement(this.selectedId);
                     if (el && el.type === 'text') {
                         this.enterTextEditing(el.id);
-                        
+
                         setTimeout(() => {
                             const domEl = document.getElementById(`el-${el.id}`);
                             const content = domEl?.querySelector('.text-content');
@@ -8676,7 +7879,6 @@ class SlidesApp {
                     }
                 }
 
-                
                 const newEl = makeTextEl(380, 220, 80, 80);
                 newEl.html = sym;
                 newEl.fontSize = 48;
@@ -8686,7 +7888,6 @@ class SlidesApp {
             });
         });
 
-        
         document.getElementById('symbolDoneBtn')?.addEventListener('click', () => {
             toolbar.classList.remove('visible');
             document.getElementById('insertSymbolBtn')?.classList.remove('active');
@@ -8703,9 +7904,7 @@ class SlidesApp {
     }
 
     renderRulers() {
-        
-        
-        
+
         const top = document.getElementById('rulerTop');
         const left = document.getElementById('rulerLeft');
         if (!top || !left) return;
@@ -8714,17 +7913,13 @@ class SlidesApp {
         if (!editor || !canvas) return;
         const editorRect = editor.getBoundingClientRect();
         const canvasRect = canvas.getBoundingClientRect();
-        
+
         const offsetX = canvasRect.left - editorRect.left;
         const offsetY = canvasRect.top - editorRect.top;
         const scale = this.scale || 1;
-        const visW = canvasRect.width;  
-        const visH = canvasRect.height; 
+        const visW = canvasRect.width;
+        const visH = canvasRect.height;
 
-        
-        
-        
-        
         let minorStep, majorStep;
         if (scale < 0.4)      { minorStep = 100; majorStep = 200; }
         else if (scale < 0.8) { minorStep = 50;  majorStep = 100; }
@@ -8732,12 +7927,10 @@ class SlidesApp {
         else if (scale < 3.0) { minorStep = 10;  majorStep = 50;  }
         else                  { minorStep = 5;   majorStep = 25;  }
 
-        
-        
         let topHtml = '';
         for (let x = 0; x <= 960; x += minorStep) {
             const px = offsetX + x * scale;
-            
+
             if (px < -2 || px > editorRect.width + 2) continue;
             const isMajor = (x % majorStep === 0);
             const isMid = !isMajor && (majorStep % (minorStep * 2) === 0) && (x % (minorStep * 2) === 0);
@@ -8748,7 +7941,7 @@ class SlidesApp {
             }
         }
         top.innerHTML = topHtml;
-        
+
         let leftHtml = '';
         for (let y = 0; y <= 540; y += minorStep) {
             const px = offsetY + y * scale;
@@ -8764,11 +7957,6 @@ class SlidesApp {
         left.innerHTML = leftHtml;
     }
 
-    
-    
-    
-    
-    
     _rulerRafPending = false;
     _rulerObserver = null;
     _scheduleRulerRender() {
@@ -8788,13 +7976,10 @@ class SlidesApp {
             this._scheduleRulerRender();
         });
         this._rulerObserver.observe(editor);
-        
-        
-        
+
         const wrapper = document.getElementById('slideCanvasWrapper');
         if (wrapper) this._rulerObserver.observe(wrapper);
-        
-        
+
         const watch = (el) => {
             if (!el) return;
             el.addEventListener('transitionend', () => this._scheduleRulerRender());
@@ -8821,11 +8006,10 @@ class SlidesApp {
         document.getElementById('sidebarToggle')?.addEventListener('click', () => {
             const sidebar = document.getElementById('slidesSidebar');
             if (!sidebar) return;
-            
-            
+
             if (window.innerWidth <= 1023) {
                 sidebar.classList.toggle('mobile-open');
-                
+
                 let backdrop = document.querySelector('.sidebar-backdrop');
                 if (!backdrop) {
                     backdrop = document.createElement('div');
@@ -8843,8 +8027,7 @@ class SlidesApp {
                 }
             } else {
                 sidebar.classList.toggle('collapsed');
-                
-                
+
                 this._scheduleRulerRender();
                 setTimeout(() => this._scheduleRulerRender(), 260);
                 setTimeout(() => this._scheduleRulerRender(), 460);
@@ -8852,7 +8035,6 @@ class SlidesApp {
         });
     }
 
-    
     updateRibbonState() {
         const el = this.selectedId ? this.getElement(this.selectedId) : null;
         const isText  = el?.type === 'text';
@@ -8871,33 +8053,28 @@ class SlidesApp {
             });
         };
 
-        
         const tfg = document.getElementById('textFormatGroup');
         if (tfg) {
             setRibbonGroupEnabled(tfg, isText || isTable);
         }
 
-        
         const pg = document.getElementById('paragraphGroup');
         if (pg) {
             setRibbonGroupEnabled(pg, isText || isTable);
         }
 
-        
-        
-        
         const shapeTab = document.getElementById('shapeFormatTab');
         if (shapeTab) {
             const wasHidden = shapeTab.hasAttribute('hidden');
             if (isShape) {
                 shapeTab.removeAttribute('hidden');
-                
+
                 if (wasHidden && this._activeTab !== 'shape-format') {
                     this._previousTab = this._activeTab;
                     shapeTab.click();
                 }
             } else {
-                
+
                 if (this._activeTab === 'shape-format') {
                     const restoreBtn = document.querySelector(`.ribbon-tab[data-tab="${this._ribbonRestoreTab()}"]`);
                     restoreBtn?.click();
@@ -8911,14 +8088,14 @@ class SlidesApp {
             const wasHidden = imageTab.hasAttribute('hidden');
             if (isImg) {
                 imageTab.removeAttribute('hidden');
-                
+
                 if (wasHidden && this._activeTab !== 'image-format') {
                     this._previousTab = this._activeTab;
                     imageTab.click();
                 }
                 this._syncImageFormatControls(el);
             } else {
-                
+
                 if (this._activeTab === 'image-format') {
                     const restoreBtn = document.querySelector(`.ribbon-tab[data-tab="${this._ribbonRestoreTab()}"]`);
                     restoreBtn?.click();
@@ -8932,14 +8109,14 @@ class SlidesApp {
             const wasHidden = tableTab.hasAttribute('hidden');
             if (isTable) {
                 tableTab.removeAttribute('hidden');
-                
+
                 if (wasHidden && this._activeTab !== 'table-design') {
                     this._previousTab = this._activeTab;
                     tableTab.click();
                 }
                 this._syncTableDesignControls(el);
             } else {
-                
+
                 if (this._activeTab === 'table-design') {
                     const restoreBtn = document.querySelector(`.ribbon-tab[data-tab="${this._ribbonRestoreTab()}"]`);
                     restoreBtn?.click();
@@ -8948,58 +8125,51 @@ class SlidesApp {
             }
         }
 
-        
         const ag = document.getElementById('arrangeGroup');
         if (ag) {
             setRibbonGroupEnabled(ag, hasEl);
         }
 
-        
         const bgGroup = document.getElementById('backgroundGroup');
         if (bgGroup) {
             setRibbonGroupEnabled(bgGroup, !!this.currentSlide);
         }
 
-        
         const expGroup = document.getElementById('exportGroup');
         if (expGroup) {
             setRibbonGroupEnabled(expGroup, !!this.pres);
         }
 
-        
         if (isText) {
             document.getElementById('boldBtn')?.classList.toggle('active', el.bold);
             document.getElementById('italicBtn')?.classList.toggle('active', el.italic);
             document.getElementById('underlineBtn')?.classList.toggle('active', el.underline);
 
-            
             const align = el.textAlign || 'left';
             document.getElementById('alignLeftBtn')?.classList.toggle('active', align === 'left');
             document.getElementById('alignCenterBtn')?.classList.toggle('active', align === 'center');
             document.getElementById('alignRightBtn')?.classList.toggle('active', align === 'right');
 
-            
-            
             let effectiveListType = el.listType || '';
             const contentEl = document.getElementById(`el-${el.id}`)?.querySelector('.text-content');
             if (contentEl) {
-                
+
                 const hasRealOl = this._hasRealList(contentEl, 'ol');
                 const hasRealUl = this._hasRealList(contentEl, 'ul');
                 if (hasRealOl) effectiveListType = 'ol';
                 else if (hasRealUl) effectiveListType = 'ul';
                 else effectiveListType = '';
-                
+
                 el.listType = effectiveListType;
             }
-            
+
             const ffDd = document.getElementById('fontFamilyDropdown');
             const ffVal = ffDd?.querySelector('.dropdown-value');
             if (ffVal) {
                 const ff = (this.editingId && this._selectionComputed('fontFamily')) || el.fontFamily || 'DM Sans';
                 ffVal.textContent = this._fontLabelFor(ffDd, ff);
             }
-            
+
             const fsVal = document.getElementById('fontSizeDropdown')?.querySelector('.dropdown-value');
             if (fsVal) {
                 let fs = el.fontSize || 24;
@@ -9009,7 +8179,7 @@ class SlidesApp {
                 }
                 fsVal.textContent = fs;
             }
-            
+
             const textTint = this.editingId ? this._selectionTint('color') : (el.color || '');
             const highlightTint = this.editingId ? this._selectionTint('backgroundColor') : (el.highlight || '');
             this._syncColorDropdown(document.getElementById('fontColorDropdown'), textTint);
@@ -9079,7 +8249,7 @@ class SlidesApp {
                     fillSwatch.style.border = '1px solid rgba(0,0,0,0.15)';
                 }
             }
-            
+
             const strokeSwatch = document.getElementById('strokeColorSwatch');
             if (strokeSwatch) {
                 if (el.stroke === 'none' || !el.stroke) {
@@ -9090,7 +8260,7 @@ class SlidesApp {
                     strokeSwatch.style.border = '2px solid ' + el.stroke;
                 }
             }
-            
+
             const swLabel = document.getElementById('strokeWidthLabel');
             if (swLabel) {
                 const w = el.strokeWidth || 2;
@@ -9115,13 +8285,10 @@ class SlidesApp {
         }
     }
 
-
-    
-
     openFileModal() {
         const modal = document.getElementById('fileModal');
         if (!modal || !this.pres) return;
-        
+
         const nameInput = document.getElementById('fileModalNameInput');
         if (nameInput) nameInput.value = this.pres.title || 'Untitled Presentation';
         modal.classList.add('show');
@@ -9130,7 +8297,7 @@ class SlidesApp {
     closeFileModal() {
         const modal = document.getElementById('fileModal');
         if (!modal) return;
-        
+
         const nameInput = document.getElementById('fileModalNameInput');
         if (nameInput && this.pres && this._canEditShared()) {
             const newTitle = nameInput.value.trim() || 'Untitled Presentation';
@@ -9143,7 +8310,7 @@ class SlidesApp {
         }
         modal.classList.add('closing');
         setTimeout(() => { modal.classList.remove('show'); modal.classList.remove('closing'); }, 250);
-        
+
         this._switchTab('home');
     }
 
@@ -9152,16 +8319,14 @@ class SlidesApp {
         const slides = this.pres.slides;
         if (!slides || slides.length === 0) { this.showToast('No slides to export.'); return; }
 
-        
         const svgStrings = slides.map((slide, i) => {
             const w = 960, h = 540;
             let svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
 
-            
             const bg = slide.bg || '#ffffff';
             if (bg.includes('gradient')) {
                 svgContent += `<defs><linearGradient id="slideBg${i}" x1="0%" y1="0%" x2="100%" y2="100%">`;
-                
+
                 const colors = bg.match(/#[0-9a-fA-F]{6}/g) || ['#667eea', '#764ba2'];
                 colors.forEach((c, ci) => {
                     svgContent += `<stop offset="${ci * 100 / Math.max(colors.length - 1, 1)}%" style="stop-color:${c}"/>`;
@@ -9172,7 +8337,6 @@ class SlidesApp {
                 svgContent += `<rect width="${w}" height="${h}" fill="${bg}"/>`;
             }
 
-            
             (slide.elements || []).forEach(el => {
                 if (el.type === 'text' && el.html) {
                     const fontSize = el.fontSize || 24;
@@ -9184,7 +8348,7 @@ class SlidesApp {
                 } else if (el.type === 'shape' && el.svg) {
                     svgContent += `<g transform="translate(${el.x},${el.y})"><svg width="${el.w}" height="${el.h}" viewBox="0 0 ${el.w} ${el.h}">${el.svg}</svg></g>`;
                 } else if (el.type === 'shape') {
-                    
+
                     const shapeFill = el.fill || '#e5e7eb';
                     const shapeStroke = el.stroke || 'none';
                     const shapeStrokeW = el.strokeWidth || 0;
@@ -9207,7 +8371,6 @@ class SlidesApp {
             return { name: `slide_${i + 1}.svg`, content: svgContent };
         });
 
-        
         svgStrings.forEach(s => {
             const blob = new Blob([s.content], { type: 'image/svg+xml' });
             const url = URL.createObjectURL(blob);
@@ -9220,7 +8383,6 @@ class SlidesApp {
         try { window.EmeraldHistory.action('Exported presentation as SVG'); } catch (_) {}
     }
 
-    
     confirmDeletePresentation(id) {
         if (this._isSharedGuest()) {
             this.showToast('Only the owner can delete this presentation.');
@@ -9243,14 +8405,13 @@ class SlidesApp {
     confirmDelete() {
         if (!this._deleteTarget) { this.closeDeleteModal(); return; }
         const target = this._deleteTarget;
-        
+
         const modal = document.getElementById('deleteModal');
         if (modal) { modal.classList.add('closing'); setTimeout(() => { modal.classList.remove('show'); modal.classList.remove('closing'); }, 230); }
         this._deleteTarget = null;
         setTimeout(() => { if (target.type === 'pres') this.deletePresentation(target.id); }, 250);
     }
 
-    
     openBgPicker() {
         if (!this.currentSlide) return;
         this._pendingBgValue = this.currentSlide.background.value;
@@ -9278,7 +8439,6 @@ class SlidesApp {
         this.closeBgPicker();
     }
 
-    
     _resetPresentationUI() {
         if (this.isPresenting) {
             try { this.endPresentation(); } catch (_) {}
@@ -9464,7 +8624,7 @@ class SlidesApp {
             if (eh) eh.style.display = 'none';
             if (ec) ec.style.display = 'none';
             if (es) es.style.display = 'none';
-            
+
             if (pn) pn.classList.remove('visible');
 
             this._closePortal(false);
@@ -9483,8 +8643,7 @@ class SlidesApp {
                 ec.style.overflow = 'hidden';
                 ec.style.minHeight = '0';
             }
-            
-            
+
             if (es) es.style.display = 'flex';
 
             this._syncTableToolbar();
@@ -9502,12 +8661,6 @@ class SlidesApp {
         const noContainer = document.getElementById('noPresContainer');
         if (!container) return;
 
-        
-        
-        
-        
-        
-        
         const myToken = (this._welcomeRenderToken = (this._welcomeRenderToken || 0) + 1);
         this._welcomeCollabSignature = this._ecSlidesCollabSignature();
 
@@ -9516,9 +8669,7 @@ class SlidesApp {
         if (this.presentations.length === 0 && !guestEntry) {
             container.innerHTML = '';
             container.removeAttribute('aria-busy');
-            // Hide the empty grid: it is a flex child with flex:1, so
-            // leaving it visible pushes the empty-state illustration to
-            // the bottom of the page (Docs/Sheets already hide theirs).
+
             container.style.display = 'none';
             if (noContainer) noContainer.style.display = 'flex';
             return;
@@ -9527,26 +8678,19 @@ class SlidesApp {
         container.style.display = '';
         if (noContainer) noContainer.style.display = 'none';
 
-        // A collaborator's shared presentation comes from the collab
-        // client's live/membership record, not the local index. Keep it
-        // first; local cards fill the remaining slots.
         const snapshot = [];
         if (guestEntry) snapshot.push(guestEntry);
         const localSlots = Math.max(0, 12 - snapshot.length);
         snapshot.push(...this.presentations.slice(0, localSlots));
 
-        
-        
         Promise.all(snapshot.map(async (meta) => {
             if (meta._isCollabDoc) return { meta, presData: null };
             const presData = await this.loadPresData(meta.id);
             return { meta, presData };
         })).then(results => {
-            
-            
+
             if (myToken !== this._welcomeRenderToken) return;
 
-            
             const frag = document.createDocumentFragment();
             for (const { meta, presData } of results) {
                 const card = document.createElement('div');
@@ -9576,8 +8720,6 @@ class SlidesApp {
                     thumb.appendChild(placeholder);
                 }
 
-                
-
                 const info = document.createElement('div');
                 info.className = 'presentation-card-info';
                 info.innerHTML = `
@@ -9599,7 +8741,7 @@ class SlidesApp {
                 metaEl.appendChild(document.createTextNode(metaText));
 
                 card.appendChild(thumb);
-                
+
                 card.appendChild(info);
                 card.addEventListener('click', () => {
                     if (meta._isCollabDoc) this._openSharedPresEntry(meta);
@@ -9608,15 +8750,11 @@ class SlidesApp {
                 frag.appendChild(card);
             }
 
-            
-            
-            
-            
             container.innerHTML = '';
             container.appendChild(frag);
             container.removeAttribute('aria-busy');
         }).catch(err => {
-            console.warn('renderWelcomeCards failed:', err);
+
             container.removeAttribute('aria-busy');
         });
     }
@@ -9630,11 +8768,6 @@ class SlidesApp {
         const overlay = document.getElementById('presentOverlay');
         if (!overlay) return;
 
-        
-        
-        
-        
-        
         const firstSlide = this.pres.slides[this.presentIdx];
         const firstBg = firstSlide?.background;
         if (firstBg) {
@@ -9648,17 +8781,6 @@ class SlidesApp {
         this.renderPresentSlide();
         this.updatePresentCounter();
 
-        
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
         document.addEventListener('keydown', this._presentKeyHandler);
 
         this._presentPrevClick = () => this.presentPrev();
@@ -9668,22 +8790,16 @@ class SlidesApp {
         document.getElementById('presentNextBtn')?.addEventListener('click', this._presentNextClick);
         document.getElementById('presentExitBtn')?.addEventListener('click', this._presentExitClick);
 
-        
-        
-        
-        
-        
         this._presentSlideClick = (e) => this._handlePresentSlideClick(e);
         document.getElementById('presentSlide')?.addEventListener('click', this._presentSlideClick);
 
         this._presentFullscreenHandler = () => {
-            
-            
+
             if (!this.isPresenting) return;
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
 
             if (!fsEl) {
-                
+
                 this.endPresentation();
                 return;
             }
@@ -9697,28 +8813,12 @@ class SlidesApp {
         try { document.documentElement.requestFullscreen?.(); } catch (_) {}
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     _handlePresentSlideClick(e) {
         if (!this.isPresenting) return;
 
         const slide = document.getElementById('presentSlide');
         if (!slide) return;
 
-        
-        
         let node = e.target;
         while (node && node !== slide) {
             if (node.nodeType !== 1) { node = node.parentNode; continue; }
@@ -9726,7 +8826,7 @@ class SlidesApp {
             if (tag === 'BUTTON' || tag === 'INPUT' ||
                 tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'A' ||
                 tag === 'VIDEO' || tag === 'AUDIO') {
-                return; 
+                return;
             }
             if (typeof node.matches === 'function' && node.matches(
                 '[contenteditable="true"], [contenteditable=""], ' +
@@ -9737,38 +8837,17 @@ class SlidesApp {
                 '.vid-controls, .vid-controls *, ' +
                 '.aud-controls, .aud-controls *'
             )) {
-                return; 
+                return;
             }
-            
-            
-            
-            
-            
-            
+
             if (tag === 'DIV' && node.style && node.style.cursor === 'pointer') {
                 return;
             }
             node = node.parentNode;
         }
 
-        
-        
-        
-        
-        
         if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
         const slideData = this.pres?.slides?.[this.presentIdx];
         const onClickEnabled = slideData?.transition?.onClick !== false;
         if (!onClickEnabled) return;
@@ -9780,19 +8859,12 @@ class SlidesApp {
         this._collapseExpandedVideo();
         this.isPresenting = false;
         this._syncTableToolbar();
-        
-        
-        
-        
-        
+
         this._clearPresentAutoTimer();
         const overlay = document.getElementById('presentOverlay');
         if (overlay) overlay.style.display = 'none';
         document.removeEventListener('keydown', this._presentKeyHandler);
-        
-        
-        
-        
+
         if (this._presentPrevClick)  document.getElementById('presentPrevBtn')?.removeEventListener('click', this._presentPrevClick);
         if (this._presentNextClick)  document.getElementById('presentNextBtn')?.removeEventListener('click', this._presentNextClick);
         if (this._presentExitClick)  document.getElementById('presentExitBtn')?.removeEventListener('click', this._presentExitClick);
@@ -9824,31 +8896,26 @@ class SlidesApp {
 
     _presentKeyHandler = (e) => {
         if (!this.isPresenting) return;
-        
-        
-        
+
         if (e.repeat) {
-            
-            
+
             if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' ||
                 e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
                 e.preventDefault();
             }
             return;
         }
-        
-        
+
         if (e.key === 'Escape') {
             e.preventDefault();
             if (this._expandedVideoPlayer) {
                 this._collapseExpandedVideo();
                 return;
             }
-            
+
             return;
         }
-        
-        
+
         if (e.key === 'F11') {
             e.preventDefault();
             if (this._expandedVideoPlayer) {
@@ -9864,9 +8931,7 @@ class SlidesApp {
 
     presentNext() {
         if (this.presentIdx >= this.pres.slides.length - 1) return;
-        
-        
-        
+
         this._clearPresentAutoTimer();
         this.presentIdx++;
         this.renderPresentSlide('right');
@@ -9875,8 +8940,7 @@ class SlidesApp {
 
     presentPrev() {
         if (this.presentIdx <= 0) return;
-        
-        
+
         this._clearPresentAutoTimer();
         this.presentIdx--;
         this.renderPresentSlide('left');
@@ -9891,44 +8955,28 @@ class SlidesApp {
         const slide = this.pres.slides[this.presentIdx];
         if (!slide) return;
 
-        
         const vw = window.innerWidth, vh = window.innerHeight;
         const scaleX = vw / 960, scaleY = vh / 540;
         const pScale = Math.min(scaleX, scaleY);
 
-        
         container.style.setProperty('--present-scale', pScale);
         container.style.transform = `scale(var(--present-scale, ${pScale}))`;
         container.style.width = '960px';
         container.style.height = '540px';
 
-        
         const bg = slide.background;
         container.style.background = bg.type !== 'image' ? bg.value : '#fff';
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
         const overlay = document.getElementById('presentOverlay');
         if (overlay) {
             if (bg.type === 'color' || bg.type === 'gradient') {
                 overlay.style.background = bg.value;
             } else {
-                
-                
+
                 overlay.style.background = '#ffffff';
             }
         }
 
-        
         container.innerHTML = '';
         const sorted = [...slide.elements].sort((a, b) => (a.z || 1) - (b.z || 1));
         sorted.forEach(el => {
@@ -9990,7 +9038,7 @@ class SlidesApp {
                 }
                 d.appendChild(img);
             } else if (el.type === 'video') {
-                
+
                 d.style.overflow = 'hidden';
                 const player = document.createElement('div');
                 player.className = 'slide-video-player paused';
@@ -10050,7 +9098,7 @@ class SlidesApp {
                 d.appendChild(player);
                 this._wireVideoPlayer(player, vid, { bigPlay, playBtn, timeEl, progWrap, progBar, bufferBar, volBtn, volSlider, fsBtn });
             } else if (el.type === 'audio') {
-                
+
                 d.style.overflow = 'hidden';
                 const player = document.createElement('div');
                 player.className = 'slide-audio-player';
@@ -10104,7 +9152,7 @@ class SlidesApp {
                 d.appendChild(player);
                 this._wireAudioPlayer(player, aud, { playBtn, timeEl, progWrap, progBar, volBtn, volSlider });
             }
-            
+
             if (el.link) {
                 d.style.cursor = 'pointer';
                 d.addEventListener('click', (e) => {
@@ -10115,12 +9163,6 @@ class SlidesApp {
             container.appendChild(d);
         });
 
-        
-
-        
-        
-        
-        
         if (slide.drawingData) {
             const drawImg = document.createElement('img');
             drawImg.src = safeMediaUrl(slide.drawingData, 'image');
@@ -10129,28 +9171,13 @@ class SlidesApp {
             container.appendChild(drawImg);
         }
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
         const trType = slide.transition?.type || null;
         const trDur = slide.transition?.duration || 0.7;
         container.style.setProperty('--tr-duration', trDur + 's');
 
         if (trType && trType !== 'none') {
             if (trType === 'morph') {
-                
-                
-                
+
                 let prevIdx;
                 if (direction === 'left')  prevIdx = this.presentIdx + 1;
                 else if (direction === 'right') prevIdx = this.presentIdx - 1;
@@ -10158,10 +9185,7 @@ class SlidesApp {
                 const prevSlide = this.pres.slides[prevIdx];
                 this._applyMorphTransition(container, slide, prevSlide, trDur);
             } else {
-                
-                
-                
-                
+
                 this._runTransitionClass(container, `tr-${trType}-in`, trDur);
             }
         } else if (direction) {
@@ -10170,30 +9194,9 @@ class SlidesApp {
             this._runTransitionClass(container, 'fade-in', 0.45);
         }
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
         this._schedulePresentAutoTimer();
     }
 
-    
-    
-    
     _schedulePresentAutoTimer() {
         this._clearPresentAutoTimer();
         if (!this.isPresenting || !this.pres) return;
@@ -10201,28 +9204,19 @@ class SlidesApp {
         if (!slide?.transition?.autoAfter) return;
         if (this.presentIdx >= this.pres.slides.length - 1) return;
         const sec = Number.isFinite(slide.transition.afterSec) ? slide.transition.afterSec : 5;
-        
+
         const clamped = Math.min(600, Math.max(1, sec));
-        
-        
-        
-        
-        
-        
+
         const trDur = Number.isFinite(slide.transition?.duration) ? slide.transition.duration : 0.7;
         const delayMs = Math.ceil((clamped + trDur) * 1000);
         this._presentAutoTimer = setTimeout(() => {
             this._presentAutoTimer = null;
-            
-            
+
             if (!this.isPresenting) return;
             this.presentNext();
         }, delayMs);
     }
 
-    
-    
-    
     _clearPresentAutoTimer() {
         if (this._presentAutoTimer) {
             clearTimeout(this._presentAutoTimer);
@@ -10235,1688 +9229,24 @@ class SlidesApp {
         if (el && this.pres) el.textContent = `${this.presentIdx + 1} / ${this.pres.slides.length}`;
     }
 
-    
-    async exportPPTX(returnBlob) {
-        if (!this.pres) return;
-        if (typeof PptxGenJS === 'undefined') {
-            this.showToast('⚠ PptxGenJS library not loaded. Check your internet connection.', 5000); return;
-        }
-        this.showToast('Generating PPTX…', 10000);
-        try {
-            const pptx = new PptxGenJS();
-            pptx.layout = 'LAYOUT_16x9';
-
-            for (const slide of this.pres.slides) {
-                const s = pptx.addSlide();
-
-                
-                const bg = slide.background;
-                if (bg.type === 'color') {
-                    s.background = { color: bg.value.replace('#', '') };
-                } else {
-                    s.background = { color: 'FFFFFF' };
-                }
-
-                const sorted = [...slide.elements].sort((a, b) => (a.z || 1) - (b.z || 1));
-                for (const el of sorted) {
-                    const x = el.x / 960 * 10;
-                    const y = el.y / 540 * 5.625;
-                    const w = el.w / 960 * 10;
-                    const h = el.h / 540 * 5.625;
-                    const rot = el.r || 0;
-
-                    if (el.type === 'text') {
-                        const txt = htmlToText(el.html || '') || ' ';
-                        s.addText(txt, {
-                            x, y, w, h,
-                            rotate: rot,
-                            fontSize: Math.round((el.fontSize || 24) * 0.75),
-                            fontFace: el.fontFamily || 'Arial',
-                            color: (el.color || '#000000').replace('#', ''),
-                            align: el.textAlign || 'left',
-                            bold: el.bold || false,
-                            italic: el.italic || false,
-                            underline: el.underline ? { style: 'sng' } : false,
-                            wrap: true,
-                        });
-                    } else if (el.type === 'shape') {
-                        const shapeMap = {
-                            
-                            rect: pptx.ShapeType.rect,
-                            rounded: pptx.ShapeType.roundRect,
-                            
-                            ellipse: pptx.ShapeType.ellipse,
-                            triangle: pptx.ShapeType.triangle,
-                            rightTriangle: pptx.ShapeType.rightTriangle,
-                            diamond: pptx.ShapeType.diamond,
-                            pentagon: pptx.ShapeType.pentagon,
-                            hexagon: pptx.ShapeType.hexagon,
-                            octagon: pptx.ShapeType.octagon,
-                            parallelogram: pptx.ShapeType.parallelogram,
-                            trapezoid: pptx.ShapeType.trapezoid,
-                            cross: pptx.ShapeType.cross,
-                            donut: pptx.ShapeType.donut,
-                            teardrop: pptx.ShapeType.teardrop,
-                            heart: pptx.ShapeType.heart,
-                            lightning: pptx.ShapeType.lightningBolt,
-                            sun: pptx.ShapeType.sun,
-                            moon: pptx.ShapeType.moon,
-                            cloud: pptx.ShapeType.cloud,
-                            noSymbol: pptx.ShapeType.noSymbol,
-                            smile: pptx.ShapeType.smile,
-                            cube: pptx.ShapeType.cube,
-                            can: pptx.ShapeType.can,
-                            wave: pptx.ShapeType.wave,
-                            blockArc: pptx.ShapeType.blockArc,
-                            pie: pptx.ShapeType.pie,
-                            scroll: pptx.ShapeType.scroll,
-                            plaque: pptx.ShapeType.plaque,
-                            chamfer: pptx.ShapeType.chamfer,
-                            foldCorner: pptx.ShapeType.foldCorner,
-                            
-                            star: pptx.ShapeType.star5,
-                            star4: pptx.ShapeType.star4,
-                            star6: pptx.ShapeType.star6,
-                            star8: pptx.ShapeType.star8,
-                            star10: pptx.ShapeType.star10,
-                            star12: pptx.ShapeType.star12,
-                            star16: pptx.ShapeType.star16,
-                            star24: pptx.ShapeType.star24,
-                            star32: pptx.ShapeType.star32,
-                            seal1: pptx.ShapeType.seal1,
-                            seal2: pptx.ShapeType.seal2,
-                            
-                            arrow: pptx.ShapeType.rightArrow,
-                            arrowLeft: pptx.ShapeType.leftArrow,
-                            arrowUp: pptx.ShapeType.upArrow,
-                            arrowDown: pptx.ShapeType.downArrow,
-                            arrowLR: pptx.ShapeType.leftRightArrow,
-                            arrowUD: pptx.ShapeType.upDownArrow,
-                            arrowQuad: pptx.ShapeType.quadArrow,
-                            arrowNotched: pptx.ShapeType.notchedRightArrow,
-                            arrowChevron: pptx.ShapeType.chevron,
-                            arrowBent: pptx.ShapeType.bentArrow,
-                            arrowUturn: pptx.ShapeType.uturnArrow,
-                            arrowStriped: pptx.ShapeType.stripedRightArrow,
-                            arrowPentagon: pptx.ShapeType.pentagonArrow,
-                            arrowCalloutR: pptx.ShapeType.rightArrowCallout,
-                            arrowCalloutL: pptx.ShapeType.leftArrowCallout,
-                            arrowCalloutU: pptx.ShapeType.upArrowCallout,
-                            arrowCalloutD: pptx.ShapeType.downArrowCallout,
-                            arrowCircular: pptx.ShapeType.circularArrow,
-                            
-                            calloutRect: pptx.ShapeType.rectCallout,
-                            calloutRound: pptx.ShapeType.roundRectCallout,
-                            calloutEllipse: pptx.ShapeType.ellipseCallout,
-                            calloutCloud: pptx.ShapeType.cloudCallout,
-                            
-                            fcProcess: pptx.ShapeType.flowchartProcess,
-                            fcDecision: pptx.ShapeType.flowchartDecision,
-                            fcData: pptx.ShapeType.flowchartData,
-                            fcDocument: pptx.ShapeType.flowchartDocument,
-                            fcTerminator: pptx.ShapeType.flowchartTerminator,
-                            fcPreparation: pptx.ShapeType.flowchartPreparation,
-                            fcConnector: pptx.ShapeType.flowchartConnector,
-                            fcDelay: pptx.ShapeType.flowchartDelay,
-                            fcDisplay: pptx.ShapeType.flowchartDisplay,
-                            fcManualOp: pptx.ShapeType.flowchartManualOperation,
-                            
-                            line: pptx.ShapeType.line,
-                            lineArrow: pptx.ShapeType.lineWithArrow,
-                            lineDouble: pptx.ShapeType.lineWithDoubleArrow,
-                            lineElbow: pptx.ShapeType.elbowConnector,
-                            lineCurve: pptx.ShapeType.curvedConnector,
-                            
-                            bracketL: pptx.ShapeType.leftBracket,
-                            bracketR: pptx.ShapeType.rightBracket,
-                            braceL: pptx.ShapeType.leftBrace,
-                            braceR: pptx.ShapeType.rightBrace,
-                            frameRect: pptx.ShapeType.frame,
-                        };
-                        const pptxShape = shapeMap[el.shape] || pptx.ShapeType.rect;
-                        const fillColor = (el.fill && el.fill !== 'none') ? el.fill.replace('#', '') : null;
-                        const strokeColor = (el.stroke && el.stroke !== 'none') ? el.stroke.replace('#', '') : null;
-                        try {
-                            s.addShape(pptxShape, {
-                                x, y, w, h, rotate: rot,
-                                fill: fillColor ? { color: fillColor } : { type: 'none' },
-                                line: strokeColor ? { color: strokeColor, width: el.strokeWidth || 2 } : { type: 'none' },
-                            });
-                        } catch (_) {
-                            s.addShape(pptx.ShapeType.rect, {
-                                x, y, w, h,
-                                fill: fillColor ? { color: fillColor } : { type: 'none' },
-                            });
-                        }
-                    } else if (el.type === 'table') {
-                        const preset = slideTablePreset(el.style);
-                        const tableRows = (el.rows || []).map((row, ri) => (row || []).map((cell, ci) => {
-                            const isHeader = !!el.headerRow && ri === 0;
-                            let fill = cell.fill || '';
-                            if (!fill && isHeader) fill = preset.headerFill || '';
-                            if (!fill && el.bandedRows && preset.bandFill) {
-                                const bodyIdx = ri - (el.headerRow ? 1 : 0);
-                                if (bodyIdx >= 0 && bodyIdx % 2 === 1) fill = preset.bandFill;
-                            }
-                            const opts = {
-                                bold: isHeader,
-                                align: cell.align || (isHeader ? 'center' : 'left'),
-                                valign: cell.valign || 'middle',
-                            };
-                            if (fill) opts.fill = { color: fill.replace('#', '') };
-                            const ink = cell.color || (isHeader && preset.headerInk ? preset.headerInk : (el.color || '#1f2937'));
-                            if (ink) opts.color = ink.replace('#', '');
-                            return { text: htmlToText(cell.html || '') || ' ', options: opts };
-                        }));
-                        try {
-                            s.addTable(tableRows, {
-                                x, y, w, h,
-                                ...((Array.isArray(el.colWidths) && el.colWidths.length && tableRows[0] && el.colWidths.length === tableRows[0].length)
-                                    ? { colW: el.colWidths.map((f) => Math.max(0.05, Number(f) * w)) }
-                                    : {}),
-                                fontFace: el.fontFamily || 'Arial',
-                                fontSize: Math.max(6, Math.round((Number(el.fontSize) || 16) * 0.75)),
-                                border: el.borders === 'none'
-                                    ? { type: 'none' }
-                                    : { type: 'solid', color: (el.borderColor || preset.border || '#d0d5dd').replace('#', ''), pt: Math.max(1, Number(el.borderWidth) || 1) },
-                                autoPage: false,
-                            });
-                        } catch (e) {
-                            console.warn('PPTX table export failed:', e);
-                        }
-                    } else if (el.type === 'image') {
-                        s.addImage({ data: el.src, x, y, w, h, rotate: rot });
-                    }
-                }
-            }
-
-            if (returnBlob) return await pptx.write({ outputType: 'blob' });
-            await pptx.writeFile({ fileName: `${this.pres.title || 'presentation'}.pptx` });
-            this.showToast('✓ PPTX exported!');
-            try { window.EmeraldHistory.action('Exported presentation as PPTX'); } catch (_) {}
-        } catch (err) {
-            console.error('PPTX export error:', err);
-            this.showToast('Export failed: ' + err.message, 5000);
-        }
-    }
-
-    
-    async exportPDF() {
-        if (!this.pres) return;
-
-        const hasJsPDF = typeof window.jspdf !== 'undefined' || typeof window.jsPDF !== 'undefined';
-        const hasH2C   = typeof html2canvas !== 'undefined';
-
-        if (!hasJsPDF || !hasH2C) {
-            this.showToast('⚠ PDF libraries not loaded. Check your internet connection.', 5000); return;
-        }
-
-        this.showToast('Generating PDF… (this may take a moment)', 15000);
-        try {
-            const jsPDF = window.jspdf?.jsPDF || window.jsPDF;
-            const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [297, 167.25] });
-
-            const origIdx = this.slideIdx;
-
-            for (let i = 0; i < this.pres.slides.length; i++) {
-                if (i > 0) pdf.addPage();
-                this.slideIdx = i;
-                this.renderCanvas();
-                await new Promise(r => setTimeout(r, 120));
-
-                const canvas = document.getElementById('slideCanvas');
-                const imgData = await html2canvas(canvas, {
-                    scale: 2,
-                    useCORS: true,
-                    backgroundColor: this.pres.slides[i].background?.value || '#ffffff',
-                    logging: false,
-                });
-                const dataUrl = imgData.toDataURL('image/jpeg', 0.92);
-                pdf.addImage(dataUrl, 'JPEG', 0, 0, 297, 167.25);
-            }
-
-            this.slideIdx = origIdx;
-            this.renderCanvas();
-            pdf.save(`${this.pres.title || 'presentation'}.pdf`);
-            this.showToast('✓ PDF exported!');
-            try { window.EmeraldHistory.action('Exported presentation as PDF'); } catch (_) {}
-        } catch (err) {
-            console.error('PDF export error:', err);
-            this.showToast('PDF export failed: ' + err.message, 5000);
-        }
-    }
-
-
-    
-    
-    
-    
-    async importPPTX(file) {
-        this.showToast('Importing PPTX…', 10000);
-        try {
-            const zip = openZipBuffer(await file.arrayBuffer());
-            if (!zip.files || Object.keys(zip.files).length === 0) throw new Error('Invalid or empty PPTX');
-            const pres = makePresentation(file.name.replace(/\.(pptx|ppt)$/i, ''));
-            pres.slides = [];
-
-            let srcW = 914400 * 10, srcH = 914400 * 5.625;
-            let slidePaths = [];
-            try {
-                const presXmlStr = await zip.file('ppt/presentation.xml').async('string');
-                const presDoc = new DOMParser().parseFromString(presXmlStr, 'application/xml');
-                const sldSz = presDoc.getElementsByTagNameNS('*', 'sldSz')[0];
-                if (sldSz) {
-                    const cx = parseInt(sldSz.getAttribute('cx') || '0', 10);
-                    const cy = parseInt(sldSz.getAttribute('cy') || '0', 10);
-                    if (cx > 0 && cy > 0) { srcW = cx; srcH = cy; }
-                }
-                const relsStr = await zip.file('ppt/_rels/presentation.xml.rels').async('string');
-                const relsDoc = new DOMParser().parseFromString(relsStr, 'application/xml');
-                const sldIds = presDoc.getElementsByTagNameNS('*', 'sldId');
-                for (let i = 0; i < sldIds.length; i++) {
-                    const rid = sldIds[i].getAttribute('r:id') || sldIds[i].getAttribute('id');
-                    let target = null;
-                    const rels = relsDoc.getElementsByTagName('Relationship');
-                    for (let j = 0; j < rels.length; j++) {
-                        if (rels[j].getAttribute('Id') === rid) { target = rels[j].getAttribute('Target'); break; }
-                    }
-                    if (!target) continue;
-                    let p = target;
-                    if (p.startsWith('/')) p = p.slice(1);
-                    else if (p.startsWith('slides/')) p = 'ppt/' + p;
-                    else if (!p.startsWith('ppt/')) p = 'ppt/' + p;
-                    const parts = p.split('/');
-                    const resolved = [];
-                    for (const part of parts) { if (part === '..') resolved.pop(); else if (part !== '.' && part !== '') resolved.push(part); }
-                    slidePaths.push(resolved.join('/'));
-                }
-            } catch (e) {}
-            if (slidePaths.length === 0) {
-                slidePaths = Object.keys(zip.files)
-                    .filter(n => /ppt\/slides\/slide\d+\.xml$/.test(n))
-                    .sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
-            }
-
-            let themeColors = {};
-            let themeFonts = { major: 'Calibri', minor: 'Calibri' };
-            let themeFills = [];
-            let themeLines = [];
-            let themeEffects = [];
-            try {
-                const themeStr = await zip.file('ppt/theme/theme1.xml').async('string');
-                const themeDoc = new DOMParser().parseFromString(themeStr, 'application/xml');
-                const clrScheme = themeDoc.getElementsByTagNameNS('*', 'clrScheme')[0];
-                if (clrScheme) {
-                    for (const node of Array.from(clrScheme.children)) {
-                        const name = node.localName;
-                        const srgb = node.getElementsByTagNameNS('*', 'srgbClr')[0];
-                        const sys = node.getElementsByTagNameNS('*', 'sysClr')[0];
-                        let hex = srgb ? srgb.getAttribute('val') : (sys ? sys.getAttribute('lastClr') : null);
-                        if (hex) themeColors[name] = '#' + hex;
-                    }
-                }
-                const fontScheme = themeDoc.getElementsByTagNameNS('*', 'fontScheme')[0];
-                if (fontScheme) {
-                    const major = fontScheme.getElementsByTagNameNS('*', 'majorFont')[0];
-                    const minor = fontScheme.getElementsByTagNameNS('*', 'minorFont')[0];
-                    const majorLatin = major ? major.getElementsByTagNameNS('*', 'latin')[0] : null;
-                    const minorLatin = minor ? minor.getElementsByTagNameNS('*', 'latin')[0] : null;
-                    if (majorLatin && majorLatin.getAttribute('typeface')) themeFonts.major = majorLatin.getAttribute('typeface');
-                    if (minorLatin && minorLatin.getAttribute('typeface')) themeFonts.minor = minorLatin.getAttribute('typeface');
-                }
-                const fmtScheme = themeDoc.getElementsByTagNameNS('*', 'fmtScheme')[0];
-                if (fmtScheme) {
-                    const fillLst = fmtScheme.getElementsByTagNameNS('*', 'fillStyleLst')[0];
-                    const lnLst = fmtScheme.getElementsByTagNameNS('*', 'lnStyleLst')[0];
-                    const effLst = fmtScheme.getElementsByTagNameNS('*', 'effectStyleLst')[0];
-                    if (fillLst) themeFills = Array.from(fillLst.children);
-                    if (lnLst) themeLines = Array.from(lnLst.children);
-                    if (effLst) themeEffects = Array.from(effLst.children);
-                }
-            } catch (e) {}
-
-            function resolveFontName(tf) {
-                if (!tf) return null;
-                if (tf === '+mj-lt' || tf === '+mj-ea' || tf === '+mj-cs') return themeFonts.major;
-                if (tf === '+mn-lt' || tf === '+mn-ea' || tf === '+mn-cs') return themeFonts.minor;
-                return tf;
-            }
-
-            const PRST_COLORS = {
-                black: '000000', white: 'FFFFFF', red: 'FF0000', green: '00B050', blue: '0070C0',
-                yellow: 'FFFF00', orange: 'FFA500', purple: '800080', gray: '808080', grey: '808080',
-                silver: 'C0C0C0', maroon: '800000', navy: '000080', teal: '008080', lime: '00FF00',
-                aqua: '00FFFF', fuchsia: 'FF00FF', olive: '808000',
-            };
-
-            function applyColorTransforms(hex, node) {
-                if (!hex || !node || !node.children) return hex;
-                let r = parseInt(hex.slice(1, 3), 16);
-                let g = parseInt(hex.slice(3, 5), 16);
-                let b = parseInt(hex.slice(5, 7), 16);
-                for (const mod of Array.from(node.children)) {
-                    const val = parseInt(mod.getAttribute('val') || '0', 10);
-                    if (!isFinite(val)) continue;
-                    if (mod.localName === 'tint') {
-                        const f = val / 100000;
-                        r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f;
-                    } else if (mod.localName === 'shade') {
-                        const f = 1 - (val / 100000);
-                        r *= f; g *= f; b *= f;
-                    } else if (mod.localName === 'lumMod') {
-                        const f = val / 100000;
-                        r *= f; g *= f; b *= f;
-                    } else if (mod.localName === 'lumOff') {
-                        const f = val / 100000;
-                        r += 255 * f; g += 255 * f; b += 255 * f;
-                    }
-                }
-                const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
-                const alphaNode = Array.from(node.children).find((m) => m.localName === 'alpha');
-                if (alphaNode) {
-                    const a = parseInt(alphaNode.getAttribute('val') || '100000', 10) / 100000;
-                    if (a < 1) return `rgba(${clamp(r)},${clamp(g)},${clamp(b)},${Math.round(a * 100) / 100})`;
-                }
-                return '#' + [r, g, b].map(v => clamp(v).toString(16).padStart(2, '0')).join('');
-            }
-
-            function resolveColor(el, refColorEl) {
-                if (!el) return null;
-                const srgb = el.getElementsByTagNameNS('*', 'srgbClr')[0];
-                if (srgb) {
-                    const v = srgb.getAttribute('val');
-                    return v ? applyColorTransforms('#' + v, srgb) : null;
-                }
-                const scheme = el.getElementsByTagNameNS('*', 'schemeClr')[0];
-                if (scheme) {
-                    const val = scheme.getAttribute('val') || '';
-                    const map = { bg1:'lt1', bg2:'lt2', tx1:'dk1', tx2:'dk2', accent1:'accent1', accent2:'accent2', accent3:'accent3', accent4:'accent4', accent5:'accent5', accent6:'accent6' };
-                    let base = null;
-                    if (val === 'phClr') {
-                        base = refColorEl ? resolveColor(refColorEl) : themeColors.dk1;
-                    } else {
-                        const key = map[val] || val;
-                        base = themeColors[key] || null;
-                    }
-                    return base ? applyColorTransforms(base, scheme) : null;
-                }
-                const sys = el.getElementsByTagNameNS('*', 'sysClr')[0];
-                if (sys) {
-                    const lc = sys.getAttribute('lastClr');
-                    return lc ? applyColorTransforms('#' + lc, sys) : null;
-                }
-                const prst = el.getElementsByTagNameNS('*', 'prstClr')[0];
-                if (prst) {
-                    const v = PRST_COLORS[(prst.getAttribute('val') || '').toLowerCase()];
-                    return v ? applyColorTransforms('#' + v, prst) : null;
-                }
-                return null;
-            }
-
-            function resolveFillNode(fillNode, refColorEl) {
-                if (!fillNode) return null;
-                if (fillNode.localName === 'solidFill') return resolveColor(fillNode, refColorEl);
-                if (fillNode.localName === 'gradFill') {
-                    const stops = fillNode.getElementsByTagNameNS('*', 'gs');
-                    for (const stop of Array.from(stops)) {
-                        const c = resolveColor(stop, refColorEl);
-                        if (c) return c;
-                    }
-                    return null;
-                }
-                if (fillNode.localName === 'pattFill') {
-                    return resolveColor(fillNode.getElementsByTagNameNS('*', 'fgClr')[0] || fillNode, refColorEl);
-                }
-                return null;
-            }
-
-            function resolveThemeFill(styleEl) {
-                if (!styleEl) return null;
-                const fillRef = styleEl.getElementsByTagNameNS('*', 'fillRef')[0];
-                if (!fillRef) return null;
-                const idx = parseInt(fillRef.getAttribute('idx') || '0', 10);
-                if (!(idx > 0) || !themeFills[idx - 1]) return null;
-                return resolveFillNode(themeFills[idx - 1], fillRef);
-            }
-
-            function resolveThemeLine(styleEl) {
-                if (!styleEl) return null;
-                const lnRef = styleEl.getElementsByTagNameNS('*', 'lnRef')[0];
-                if (!lnRef) return null;
-                const idx = parseInt(lnRef.getAttribute('idx') || '0', 10);
-                const proto = idx > 0 ? themeLines[idx - 1] : null;
-                if (!proto) return null;
-                const width = parseInt(proto.getAttribute('w') || '0', 10) / 914400 * 96 * scale;
-                if (proto.getElementsByTagNameNS('*', 'noFill').length) return { color: null, width: 0 };
-                const fillNode = Array.from(proto.children).find(c => c.localName === 'solidFill' || c.localName === 'gradFill');
-                const color = resolveFillNode(fillNode, lnRef);
-                return color ? { color, width } : null;
-            }
-
-            function resolveThemeEffect(styleEl) {
-                if (!styleEl) return null;
-                const effectRef = styleEl.getElementsByTagNameNS('*', 'effectRef')[0];
-                if (!effectRef) return null;
-                const idx = parseInt(effectRef.getAttribute('idx') || '0', 10);
-                const proto = idx > 0 ? themeEffects[idx - 1] : null;
-                if (!proto) return null;
-                return proto.getElementsByTagNameNS('*', 'outerShdw')[0] || null;
-            }
-            function imageMimeType(path) {
-                const ext = (path.split('.').pop() || '').toLowerCase();
-                if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
-                if (ext === 'gif') return 'image/gif';
-                if (ext === 'svg') return 'image/svg+xml';
-                if (ext === 'webp') return 'image/webp';
-                if (ext === 'bmp') return 'image/bmp';
-                return 'image/png';
-            }
-
-            const SLIDE_W = 960, SLIDE_H = 540;
-            const srcPxW = srcW / 914400 * 96;
-            const srcPxH = srcH / 914400 * 96;
-            const scale = Math.min(SLIDE_W / srcPxW, SLIDE_H / srcPxH);
-            const offX = (SLIDE_W - srcPxW * scale) / 2;
-            const offY = (SLIDE_H - srcPxH * scale) / 2;
-            function emuToX(emu) { return Math.round(emu / 914400 * 96 * scale + offX); }
-            function emuToY(emu) { return Math.round(emu / 914400 * 96 * scale + offY); }
-            function emuToW(emu) { return Math.max(1, Math.round(emu / 914400 * 96 * scale)); }
-            function emuToH(emu) { return Math.max(1, Math.round(emu / 914400 * 96 * scale)); }
-
-            const SHAPE_MAP = {
-                rect:'rect', roundRect:'rounded', ellipse:'ellipse', oval:'ellipse', triangle:'triangle',
-                rtTriangle:'rightTriangle', rightTriangle:'rightTriangle', diamond:'diamond', pentagon:'pentagon',
-                hexagon:'hexagon', heptagon:'heptagon', octagon:'octagon', decagon:'decagon', dodecagon:'dodecagon',
-                parallelogram:'parallelogram', trapezoid:'trapezoid', chevron:'arrowChevron', plus:'plus', cross:'cross',
-                heart:'heart', cloud:'cloud', moon:'moon', sun:'sun', donut:'donut', noSmoking:'noSymbol',
-                star4:'star4', star5:'star', star6:'star6', star8:'star8', star10:'star10', star12:'star12',
-                star16:'star16', star24:'star24', star32:'star32', lightningBolt:'lightning', teardrop:'teardrop',
-                arrow:'arrow', rightArrow:'arrow', leftArrow:'arrowLeft', upArrow:'arrowUp', downArrow:'arrowDown',
-                leftRightArrow:'arrowLR', upDownArrow:'arrowUD', bentArrow:'arrowBent', uturnArrow:'arrowUturn',
-                circularArrow:'arrowCircular', notchedRightArrow:'arrowNotched', stripedRightArrow:'arrowStriped',
-                homePlate:'pentagonArrow', chevron:'chevron', plaque:'plaque', can:'can', cube:'cube',
-                bevel:'rect', foldedCorner:'foldCorner', smileyFace:'smile', heart:'heart',
-                arc:'arc', blockArc:'blockArc', pie:'pie', chord:'chord'
-            };
-
-            const xmlDocCache = new Map();
-            async function loadXmlCached(path) {
-                if (!path) return null;
-                if (xmlDocCache.has(path)) return xmlDocCache.get(path);
-                let doc = null;
-                try {
-                    const entry = zip.file(path);
-                    if (entry) doc = new DOMParser().parseFromString(await entry.async('string'), 'application/xml');
-                } catch (e) {}
-                xmlDocCache.set(path, doc);
-                return doc;
-            }
-
-            function resolveTargetPath(target, baseDir) {
-                if (!target) return null;
-                let p = target;
-                if (p.startsWith('/')) p = p.slice(1);
-                else if (p.startsWith('slides/') || p.startsWith('slideLayouts/') || p.startsWith('slideMasters/') || p.startsWith('media/')) {
-                    if (!p.startsWith('ppt/')) p = 'ppt/' + p;
-                } else if (!p.startsWith('ppt/')) {
-                    p = baseDir + '/' + p;
-                }
-                const parts = p.split('/');
-                const resolved = [];
-                for (const part of parts) { if (part === '..') resolved.pop(); else if (part !== '.' && part !== '') resolved.push(part); }
-                return resolved.join('/');
-            }
-
-            function findRelByType(relsDoc, suffix) {
-                if (!relsDoc) return null;
-                const rels = relsDoc.getElementsByTagName('Relationship');
-                for (let j = 0; j < rels.length; j++) {
-                    if ((rels[j].getAttribute('Type') || '').endsWith(suffix)) return rels[j];
-                }
-                return null;
-            }
-
-            function parseCustomGeometry(custGeom, flipH, flipV) {
-                if (!custGeom) return '';
-                const paths = custGeom.getElementsByTagNameNS('*', 'path');
-                const subpaths = [];
-                const round = (v) => Math.round(v * 1000) / 1000;
-                for (const path of Array.from(paths)) {
-                    const pw = parseFloat(path.getAttribute('w') || '0');
-                    const ph = parseFloat(path.getAttribute('h') || '0');
-                    if (!(pw > 0) || !(ph > 0)) continue;
-                    const nx = (v) => { const n = (parseFloat(v) || 0) / pw * 100; return flipH ? 100 - n : n; };
-                    const ny = (v) => { const n = (parseFloat(v) || 0) / ph * 100; return flipV ? 100 - n : n; };
-                    const pt = (p) => `${round(nx(p.getAttribute('x')))} ${round(ny(p.getAttribute('y')))}`;
-                    const cmds = [];
-                    for (const child of Array.from(path.children)) {
-                        const pts = Array.from(child.getElementsByTagNameNS('*', 'pt'));
-                        if (child.localName === 'moveTo' && pts[0]) {
-                            cmds.push('M' + pt(pts[0]));
-                        } else if (child.localName === 'lnTo') {
-                            for (const p of pts) cmds.push('L' + pt(p));
-                        } else if (child.localName === 'cubicBezTo' && pts.length >= 3) {
-                            cmds.push('C' + pts.map(pt).join(' '));
-                        } else if (child.localName === 'quadBezTo' && pts.length >= 2) {
-                            cmds.push('Q' + pts.map(pt).join(' '));
-                        } else if (child.localName === 'arcTo' && pts[0]) {
-                            cmds.push('L' + pt(pts[0]));
-                        } else if (child.localName === 'close') {
-                            cmds.push('Z');
-                        }
-                    }
-                    if (cmds.length) subpaths.push(cmds.join(' '));
-                }
-                return subpaths.join(' ');
-            }
-
-let slideIndex = 0;
-            for (const slidePath of slidePaths) {
-                slideIndex++;
-                this.showToast(`Importing PPTX… slide ${slideIndex} of ${slidePaths.length}`);
-                const slideXmlStr = await zip.file(slidePath).async('string');
-                const slideDoc = new DOMParser().parseFromString(slideXmlStr, 'application/xml');
-                const sldRoot = slideDoc.getElementsByTagNameNS('*', 'sld')[0] || slideDoc.documentElement;
-                
-                if (sldRoot && sldRoot.getAttribute('show') === '0') { continue; }
-                const slide = makeSlide();
-
-                
-                try {
-                    async function bgFromDoc(doc, relsDoc, basePath) {
-                        const bgRef = doc.getElementsByTagNameNS('*', 'bgRef')[0];
-                        const bgPr = doc.getElementsByTagNameNS('*', 'bgPr')[0];
-                        if (!bgPr && !bgRef) return null;
-                        if (bgRef && !bgPr) {
-                            const c = resolveColor(bgRef);
-                            if (c) return { type: 'color', value: c };
-                        }
-                        if (!bgPr) return null;
-                        const solidFill = Array.from(bgPr.children).find(c => c.localName === 'solidFill');
-                        const blipFill = Array.from(bgPr.children).find(c => c.localName === 'blipFill');
-                        if (solidFill) {
-                            const c = resolveColor(solidFill);
-                            if (c) return { type: 'color', value: c };
-                        }
-                        if (blipFill) {
-                            const blip = blipFill.getElementsByTagNameNS('*', 'blip')[0];
-                            const rid = blip ? (blip.getAttribute('r:embed') || blip.getAttribute('r:id')) : null;
-                            if (rid && relsDoc) {
-                                let target = null;
-                                const rels = relsDoc.getElementsByTagName('Relationship');
-                                for (let j = 0; j < rels.length; j++) {
-                                    if (rels[j].getAttribute('Id') === rid) { target = rels[j].getAttribute('Target'); break; }
-                                }
-                                if (target) {
-                                    let p = target;
-                                    if (p.startsWith('/')) p = p.slice(1);
-                                    else if (p.startsWith('slides/') || p.startsWith('slideLayouts/') || p.startsWith('slideMasters/')) p = 'ppt/' + p;
-                                    else if (!p.startsWith('ppt/')) p = basePath + '/' + p;
-                                    const parts = p.split('/'); const resolved = [];
-                                    for (const part of parts) { if (part === '..') resolved.pop(); else if (part !== '.' && part !== '') resolved.push(part); }
-                                    const imgPath = resolved.join('/');
-                                    const entry = zip.file(imgPath);
-                                    if (entry) {
-                                        const b64 = await entry.async('base64');
-                                        const dataUrl = 'data:' + imageMimeType(imgPath) + ';base64,' + b64;
-                                        return { type: 'image', value: dataUrl };
-                                    }
-                                }
-                            }
-                        }
-                        return null;
-                    }
-
-                    const slideRelsPath = slidePath.replace('slides/', 'slides/_rels/') + '.rels';
-                    const slideRelsStr = await zip.file(slideRelsPath).async('string');
-                    const slideRelsDoc = new DOMParser().parseFromString(slideRelsStr, 'application/xml');
-                    let bg = await bgFromDoc(slideDoc, slideRelsDoc, 'ppt/slides');
-                    if (!bg) {
-                        const layoutRel = Array.from(slideRelsDoc.getElementsByTagName('Relationship')).find(r => (r.getAttribute('Type') || '').endsWith('/slideLayout'));
-                        if (layoutRel) {
-                            const layoutTarget = layoutRel.getAttribute('Target');
-                            let layoutPath = layoutTarget;
-                            if (layoutPath.startsWith('/')) layoutPath = layoutPath.slice(1);
-                            else if (!layoutPath.startsWith('ppt/')) layoutPath = 'ppt/slides/' + layoutPath;
-                            const parts = layoutPath.split('/'); const resolved = [];
-                            for (const part of parts) { if (part === '..') resolved.pop(); else if (part !== '.' && part !== '') resolved.push(part); }
-                            layoutPath = resolved.join('/');
-                            const layoutXml = await zip.file(layoutPath).async('string');
-                            const layoutDoc = new DOMParser().parseFromString(layoutXml, 'application/xml');
-                            const layoutRelsPath = layoutPath.replace('slideLayouts/', 'slideLayouts/_rels/') + '.rels';
-                            let layoutRelsDoc = null;
-                            try {
-                                const lrs = await zip.file(layoutRelsPath).async('string');
-                                layoutRelsDoc = new DOMParser().parseFromString(lrs, 'application/xml');
-                            } catch (e) {}
-                            bg = await bgFromDoc(layoutDoc, layoutRelsDoc, 'ppt/slideLayouts');
-                            if (!bg) {
-                                const masterRel = layoutRelsDoc ? Array.from(layoutRelsDoc.getElementsByTagName('Relationship')).find(r => (r.getAttribute('Type') || '').endsWith('/slideMaster')) : null;
-                                if (masterRel) {
-                                    const masterTarget = masterRel.getAttribute('Target');
-                                    let masterPath = masterTarget;
-                                    if (masterPath.startsWith('/')) masterPath = masterPath.slice(1);
-                                    else if (!masterPath.startsWith('ppt/')) masterPath = 'ppt/slideLayouts/' + masterTarget;
-                                    const parts2 = masterPath.split('/'); const resolved2 = [];
-                                    for (const part of parts2) { if (part === '..') resolved2.pop(); else if (part !== '.' && part !== '') resolved2.push(part); }
-                                    masterPath = resolved2.join('/');
-                                    const masterXml = await zip.file(masterPath).async('string');
-                                    const masterDoc = new DOMParser().parseFromString(masterXml, 'application/xml');
-                                    const masterRelsPath = masterPath.replace('slideMasters/', 'slideMasters/_rels/') + '.rels';
-                                    let masterRelsDoc = null;
-                                    try {
-                                        const mrs = await zip.file(masterRelsPath).async('string');
-                                        masterRelsDoc = new DOMParser().parseFromString(mrs, 'application/xml');
-                                    } catch (e) {}
-                                    bg = await bgFromDoc(masterDoc, masterRelsDoc, 'ppt/slideMasters');
-                                }
-                            }
-                        }
-                    }
-                    if (bg) slide.background = bg;
-                } catch (e) {}
-
-                const spTree = slideDoc.getElementsByTagNameNS('*', 'spTree')[0];
-                if (!spTree) { pres.slides.push(slide); continue; }
-
-                const relsPath = slidePath.replace('slides/', 'slides/_rels/') + '.rels';
-                let relsDoc = null;
-                try {
-                    const relsStr = await zip.file(relsPath).async('string');
-                    relsDoc = new DOMParser().parseFromString(relsStr, 'application/xml');
-                } catch (e) {}
-
-                let layoutDoc = null, layoutRelsDoc = null, masterDoc = null;
-                try {
-                    const layoutRel = findRelByType(relsDoc, '/slideLayout');
-                    const layoutPath = layoutRel ? resolveTargetPath(layoutRel.getAttribute('Target'), 'ppt/slides') : null;
-                    layoutDoc = await loadXmlCached(layoutPath);
-                    layoutRelsDoc = await loadXmlCached(layoutPath ? layoutPath.replace('slideLayouts/', 'slideLayouts/_rels/') + '.rels' : null);
-                    const masterRel = findRelByType(layoutRelsDoc, '/slideMaster');
-                    const masterPath = masterRel ? resolveTargetPath(masterRel.getAttribute('Target'), 'ppt/slideLayouts') : null;
-                    masterDoc = await loadXmlCached(masterPath);
-                } catch (e) {}
-
-                function directChild(node, name) {
-                    if (!node) return null;
-                    return Array.from(node.children).find(c => c.localName === name) || null;
-                }
-
-                function buildPlaceholderMap(doc) {
-                    const map = new Map();
-                    const tree = doc ? doc.getElementsByTagNameNS('*', 'spTree')[0] : null;
-                    if (!tree) return map;
-                    for (const sp of Array.from(tree.children)) {
-                        if (sp.localName !== 'sp') continue;
-                        const ph = sp.getElementsByTagNameNS('*', 'ph')[0];
-                        if (!ph) continue;
-                        const xfrm = sp.getElementsByTagNameNS('*', 'xfrm')[0];
-                        const entry = {
-                            sp,
-                            type: ph.getAttribute('type') || '',
-                            idx: ph.getAttribute('idx') || '',
-                            off: xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null,
-                            ext: xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null,
-                        };
-                        map.set(`${entry.type}|${entry.idx}`, entry);
-                        if (!map.has(`${entry.type}|`)) map.set(`${entry.type}|`, entry);
-                        if (entry.idx && !map.has(`|${entry.idx}`)) map.set(`|${entry.idx}`, entry);
-                    }
-                    return map;
-                }
-
-                function lookupPlaceholder(map, type, idx) {
-                    if (!map) return null;
-                    return map.get(`${type}|${idx}`) || map.get(`${type}|`) || (idx ? map.get(`|${idx}`) : null) || null;
-                }
-
-                // Layout placeholders often omit xfrm entirely and rely on the
-                // master, so merge positions from layout then master per axis.
-                function placeholderXfrm(type, idx) {
-                    const out = { off: null, ext: null };
-                    for (const src of [lookupPlaceholder(layoutPhMap, type, idx), lookupPlaceholder(masterPhMap, type, idx)]) {
-                        if (!src) continue;
-                        if (!out.off && src.off) out.off = src.off;
-                        if (!out.ext && src.ext) out.ext = src.ext;
-                    }
-                    return out;
-                }
-
-                const layoutPhMap = buildPlaceholderMap(layoutDoc);
-                const masterPhMap = buildPlaceholderMap(masterDoc);
-
-                function styleKindForPh(type) {
-                    if (type === 'title' || type === 'ctrTitle') return 'titleStyle';
-                    if (type === 'subTitle' || type === 'body' || type === 'obj' || !type) return 'bodyStyle';
-                    return 'otherStyle';
-                }
-
-                function levelOnePPr(node) {
-                    if (!node) return null;
-                    const lst = directChild(node, 'lstStyle') || node;
-                    return directChild(lst, 'lvl1pPr') || lst.getElementsByTagNameNS('*', 'lvl1pPr')[0] || null;
-                }
-
-                function collectTextDefaults(pPr) {
-                    const d = {
-                        align: null, sizePx: null, bold: null, italic: null, color: null,
-                        font: null, lineHeight: null, bullet: null, bulletSpecified: false, marL: null, indent: null,
-                    };
-                    if (!pPr) return d;
-                    const algn = pPr.getAttribute('algn');
-                    if (algn) d.align = algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : (algn.startsWith('just') ? 'justify' : 'left');
-                    const marL = pPr.getAttribute('marL');
-                    if (marL !== null && marL !== '') d.marL = parseInt(marL, 10) / 914400 * 96 * scale;
-                    const indent = pPr.getAttribute('indent');
-                    if (indent !== null && indent !== '') d.indent = parseInt(indent, 10) / 914400 * 96 * scale;
-
-                    const lnSpc = directChild(pPr, 'lnSpc');
-                    if (lnSpc) {
-                        const pct = lnSpc.getElementsByTagNameNS('*', 'spcPct')[0];
-                        const pts = lnSpc.getElementsByTagNameNS('*', 'spcPts')[0];
-                        if (pct) d.lineHeight = parseInt(pct.getAttribute('val') || '100000', 10) / 100000;
-                        else if (pts) d.lineHeight = (parseInt(pts.getAttribute('val') || '0', 10) / 100) * (96 / 72) * scale / 12;
-                    }
-
-                    const def = directChild(pPr, 'defRPr');
-                    if (def) {
-                        const sz = def.getAttribute('sz');
-                        if (sz) d.sizePx = (parseInt(sz, 10) / 100) * (96 / 72) * scale;
-                        if (def.getAttribute('b') === '1') d.bold = true;
-                        else if (def.getAttribute('b') === '0') d.bold = false;
-                        if (def.getAttribute('i') === '1') d.italic = true;
-                        else if (def.getAttribute('i') === '0') d.italic = false;
-                        const fill = directChild(def, 'solidFill');
-                        const c = resolveColor(fill);
-                        if (c) d.color = c;
-                        const latin = directChild(def, 'latin');
-                        if (latin) {
-                            const f = resolveFontName(latin.getAttribute('typeface'));
-                            if (f) d.font = f;
-                        }
-                    }
-
-                    const buNone = directChild(pPr, 'buNone');
-                    const buChar = directChild(pPr, 'buChar');
-                    const buAutoNum = directChild(pPr, 'buAutoNum');
-                    if (buNone) { d.bullet = null; d.bulletSpecified = true; }
-                    else if (buChar) { d.bullet = (buChar.getAttribute('char') || '•') + '\u00a0'; d.bulletSpecified = true; }
-                    else if (buAutoNum) { d.bullet = '•\u00a0'; d.bulletSpecified = true; }
-                    return d;
-                }
-
-                function mergeTextDefaults() {
-                    const out = collectTextDefaults(null);
-                    for (const d of arguments) {
-                        if (!d) continue;
-                        for (const key of Object.keys(d)) {
-                            if (key === 'bullet' || key === 'bulletSpecified') continue;
-                            if (d[key] !== null && d[key] !== undefined) out[key] = d[key];
-                        }
-                        if (d.bulletSpecified) { out.bullet = d.bullet; out.bulletSpecified = true; }
-                        else if (d.bullet !== null) { out.bullet = d.bullet; }
-                    }
-                    return out;
-                }
-
-                function textDefaultsFor(spNode) {
-                    const ph = spNode.getElementsByTagNameNS('*', 'ph')[0];
-                    const type = ph ? (ph.getAttribute('type') || '') : '';
-                    const idx = ph ? (ph.getAttribute('idx') || '') : '';
-                    const kind = ph ? styleKindForPh(type) : 'otherStyle';
-                    const txStyles = masterDoc ? masterDoc.getElementsByTagNameNS('*', 'txStyles')[0] : null;
-                    const masterStyle = txStyles ? directChild(txStyles, kind) : null;
-                    const masterPPr = masterStyle ? masterStyle.getElementsByTagNameNS('*', 'lvl1pPr')[0] : null;
-                    const masterPh = lookupPlaceholder(masterPhMap, type, idx);
-                    const layoutPh = lookupPlaceholder(layoutPhMap, type, idx);
-                    const masterPhPPr = masterPh ? levelOnePPr(masterPh.sp.getElementsByTagNameNS('*', 'txBody')[0]) : null;
-                    const layoutPPr = layoutPh ? levelOnePPr(layoutPh.sp.getElementsByTagNameNS('*', 'txBody')[0]) : null;
-                    const slideTx = spNode.getElementsByTagNameNS('*', 'txBody')[0];
-                    const slidePPr = slideTx ? levelOnePPr(directChild(slideTx, 'lstStyle')) : null;
-                    return mergeTextDefaults(
-                        collectTextDefaults(masterPPr),
-                        collectTextDefaults(masterPhPPr),
-                        collectTextDefaults(layoutPPr),
-                        collectTextDefaults(slidePPr)
-                    );
-                }
-
-                function bodyPropsFor(spNode) {
-                    const ph = spNode.getElementsByTagNameNS('*', 'ph')[0];
-                    const type = ph ? (ph.getAttribute('type') || '') : '';
-                    const idx = ph ? (ph.getAttribute('idx') || '') : '';
-                    const masterPh = lookupPlaceholder(masterPhMap, type, idx);
-                    const layoutPh = lookupPlaceholder(layoutPhMap, type, idx);
-                    const sources = [
-                        directChild(spNode, 'txBody'),
-                        layoutPh ? layoutPh.sp.getElementsByTagNameNS('*', 'txBody')[0] : null,
-                        masterPh ? masterPh.sp.getElementsByTagNameNS('*', 'txBody')[0] : null,
-                    ];
-                    const result = { anchor: null, lIns: null, tIns: null, rIns: null, bIns: null };
-                    for (const tx of sources) {
-                        const bp = tx ? directChild(tx, 'bodyPr') : null;
-                        if (!bp) continue;
-                        for (const key of Object.keys(result)) {
-                            if (result[key] === null && bp.hasAttribute(key)) result[key] = bp.getAttribute(key);
-                        }
-                    }
-                    return result;
-                }
-
-                function collectDecorShapes(doc) {
-                    const tree = doc ? doc.getElementsByTagNameNS('*', 'spTree')[0] : null;
-                    if (!tree) return [];
-                    const out = [];
-                    for (const child of Array.from(tree.children)) {
-                        if (!['sp', 'grpSp', 'cxnSp'].includes(child.localName)) continue;
-                        if (child.getElementsByTagNameNS('*', 'ph').length) continue;
-                        out.push(child.cloneNode(true));
-                    }
-                    return out;
-                }
-
-                function findRelTarget(rid) {
-                    if (!relsDoc || !rid) return null;
-                    const rels = relsDoc.getElementsByTagName('Relationship');
-                    for (let j = 0; j < rels.length; j++) {
-                        if (rels[j].getAttribute('Id') === rid) return rels[j].getAttribute('Target');
-                    }
-                    return null;
-                }
-                function resolveZipPath(target, base) {
-                    if (!target) return null;
-                    let p = target;
-                    if (p.startsWith('/')) p = p.slice(1);
-                    else if (p.startsWith('slides/')) p = 'ppt/' + p;
-                    else if (!p.startsWith('ppt/') && !p.startsWith('media/')) p = base + '/' + p;
-                    const parts = p.split('/');
-                    const resolved = [];
-                    for (const part of parts) { if (part === '..') resolved.pop(); else if (part !== '.' && part !== '') resolved.push(part); }
-                    return resolved.join('/');
-                }
-
-                let zCounter = 1;
-
-                async function chartToDataUrl(rid, w, h) {
-                    const target = (function (id) {
-                        if (!relsDoc || !id) return null;
-                        const rels = relsDoc.getElementsByTagName('Relationship');
-                        for (let j = 0; j < rels.length; j++) {
-                            if (rels[j].getAttribute('Id') === id) return rels[j].getAttribute('Target');
-                        }
-                        return null;
-                    })(rid);
-                    function resolvePath(t, base) {
-                        if (!t) return null;
-                        let p = t;
-                        if (p.startsWith('/')) p = p.slice(1);
-                        else if (p.startsWith('slides/')) p = 'ppt/' + p;
-                        else if (!p.startsWith('ppt/') && !p.startsWith('media/')) p = base + '/' + p;
-                        const parts = p.split('/');
-                        const res = [];
-                        for (const part of parts) { if (part === '..') res.pop(); else if (part !== '.' && part !== '') res.push(part); }
-                        return res.join('/');
-                    }
-                    const chartPath = resolvePath(target, 'ppt/slides');
-                    const entry = chartPath ? zip.file(chartPath) : null;
-                    if (!entry) return null;
-                    const xml = await entry.async('string');
-                    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-                    const plotArea = doc.getElementsByTagNameNS('*', 'plotArea')[0];
-                    if (!plotArea) return null;
-                    const barChart = plotArea.getElementsByTagNameNS('*', 'barChart')[0];
-                    const lineChart = plotArea.getElementsByTagNameNS('*', 'lineChart')[0];
-                    const pieChart = plotArea.getElementsByTagNameNS('*', 'pieChart')[0] || plotArea.getElementsByTagNameNS('*', 'doughnutChart')[0];
-                    const parent = barChart || lineChart || pieChart;
-                    if (!parent) return null;
-                    function getCategories(p) {
-                        const cat = p.getElementsByTagNameNS('*', 'cat')[0];
-                        if (!cat) return [];
-                        const cache = cat.getElementsByTagNameNS('*', 'strCache')[0] || cat.getElementsByTagNameNS('*', 'numCache')[0];
-                        if (!cache) return [];
-                        const pts = Array.from(cache.getElementsByTagNameNS('*', 'pt'));
-                        let max = -1;
-                        const indexed = pts.map((pt, i) => {
-                            const idx = /^\d+$/.test(pt.getAttribute('idx') || '') ? parseInt(pt.getAttribute('idx'), 10) : i;
-                            if (idx > max) max = idx;
-                            return { idx, v: pt.getElementsByTagNameNS('*', 'v')[0]?.textContent || '' };
-                        });
-                        const result = new Array(max + 1);
-                        for (const it of indexed) result[it.idx] = it.v;
-                        return result.filter(v => v !== undefined);
-                    }
-                    function getSeries(p) {
-                        return Array.from(p.getElementsByTagNameNS('*', 'ser')).map(ser => {
-                            const name = ser.getElementsByTagNameNS('*', 'tx')[0]?.getElementsByTagNameNS('*', 'v')[0]?.textContent || 'Series';
-                            const valNode = ser.getElementsByTagNameNS('*', 'val')[0];
-                            const numCache = valNode ? valNode.getElementsByTagNameNS('*', 'numCache')[0] : null;
-                            const pts = numCache ? Array.from(numCache.getElementsByTagNameNS('*', 'pt')) : [];
-                            let vmax = -1;
-                            const vindexed = pts.map((pt, i) => {
-                                const idx = /^\d+$/.test(pt.getAttribute('idx') || '') ? parseInt(pt.getAttribute('idx'), 10) : i;
-                                if (idx > vmax) vmax = idx;
-                                return { idx, v: Number(pt.getElementsByTagNameNS('*', 'v')[0]?.textContent || 0) };
-                            });
-                            const vresult = new Array(vmax + 1);
-                            for (const it of vindexed) vresult[it.idx] = it.v;
-                            const values = vresult.map(v => (v === undefined ? 0 : v));
-                            const spPr = ser.getElementsByTagNameNS('*', 'spPr')[0];
-                            const solidFill = spPr ? spPr.getElementsByTagNameNS('*', 'solidFill')[0] : null;
-                            const color = solidFill ? resolveColor(solidFill) : null;
-                            return { name, values, color };
-                        });
-                    }
-                    const categories = getCategories(parent);
-                    const series = getSeries(parent);
-                    const title = doc.getElementsByTagNameNS('*', 'title')[0]?.textContent?.trim() || '';
-                    let type = 'column';
-                    if (barChart) {
-                        const barDir = barChart.getElementsByTagNameNS('*', 'barDir')[0]?.getAttribute('val');
-                        type = barDir === 'bar' ? 'bar' : 'column';
-                    } else if (lineChart) type = 'line';
-                    else if (pieChart) type = 'pie';
-                    const palette = ['#4f46e5', '#06b6d4', '#f59e0b', '#ef4444', '#10b981', '#8b5cf6'];
-                    series.forEach((s, i) => { if (!s.color) s.color = palette[i % palette.length]; });
-
-                    const canvas = document.createElement('canvas');
-                    const sc = 2;
-                    canvas.width = Math.max(100, w * sc);
-                    canvas.height = Math.max(100, h * sc);
-                    const ctx = canvas.getContext('2d');
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    const pad = 20 * sc;
-                    if (type === 'pie') {
-                        const vals = series[0]?.values || [];
-                        const total = vals.reduce((a, b) => a + b, 0) || 1;
-                        const cx = canvas.width / 2, cy = canvas.height / 2;
-                        const r = Math.min(cx, cy) - pad;
-                        let start = -Math.PI / 2;
-                        vals.forEach((v, i) => {
-                            const ang = (v / total) * Math.PI * 2;
-                            ctx.beginPath();
-                            ctx.moveTo(cx, cy);
-                            ctx.arc(cx, cy, r, start, start + ang);
-                            ctx.closePath();
-                            ctx.fillStyle = palette[i % palette.length];
-                            ctx.fill();
-                            start += ang;
-                        });
-                        if (title) { ctx.fillStyle = '#111'; ctx.font = `${14 * sc}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(title, cx, pad); }
-                    } else if (type === 'line') {
-                        const nCat = categories.length || (series[0]?.values.length || 0);
-                        const maxVal = Math.max(1, ...series.flatMap(s => s.values));
-                        const plotW = canvas.width - pad * 2;
-                        const plotH = canvas.height - pad * 2 - 20 * sc;
-                        const x0 = pad, y0 = pad + 10 * sc;
-                        ctx.strokeStyle = '#9ca3af'; ctx.lineWidth = 1 * sc;
-                        ctx.beginPath(); ctx.moveTo(x0, y0 + plotH); ctx.lineTo(x0 + plotW, y0 + plotH); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y0 + plotH); ctx.stroke();
-                        series.forEach((s) => {
-                            ctx.strokeStyle = s.color; ctx.lineWidth = 2 * sc;
-                            ctx.beginPath();
-                            s.values.forEach((v, i) => {
-                                const x = x0 + (i / Math.max(1, nCat - 1)) * plotW;
-                                const y = y0 + plotH - (v / maxVal) * plotH;
-                                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-                            });
-                            ctx.stroke();
-                        });
-                        if (title) { ctx.fillStyle = '#111'; ctx.font = `${14 * sc}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(title, canvas.width / 2, pad); }
-                    } else {
-                        const nCat = categories.length || (series[0]?.values.length || 0);
-                        const nSer = series.length || 1;
-                        const maxVal = Math.max(1, ...series.flatMap(s => s.values));
-                        const plotW = canvas.width - pad * 2;
-                        const plotH = canvas.height - pad * 2 - 20 * sc;
-                        const x0 = pad, y0 = pad + 10 * sc;
-                        ctx.strokeStyle = '#9ca3af'; ctx.lineWidth = 1 * sc;
-                        ctx.beginPath(); ctx.moveTo(x0, y0 + plotH); ctx.lineTo(x0 + plotW, y0 + plotH); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y0 + plotH); ctx.stroke();
-                        const groupW = plotW / Math.max(1, nCat);
-                        const barW = groupW / (nSer + 1);
-                        for (let ci = 0; ci < nCat; ci++) {
-                            series.forEach((s, si) => {
-                                const v = s.values[ci] || 0;
-                                const bh = (v / maxVal) * plotH;
-                                const bx = x0 + ci * groupW + si * barW + barW * 0.1;
-                                const by = y0 + plotH - bh;
-                                ctx.fillStyle = s.color;
-                                ctx.fillRect(bx, by, barW * 0.8, bh);
-                            });
-                        }
-                        if (title) { ctx.fillStyle = '#111'; ctx.font = `${14 * sc}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(title, canvas.width / 2, pad); }
-                    }
-                    return canvas.toDataURL('image/png');
-                }
-
-                async function processContainer(container, transform) {
-                    const children = Array.from(container.children);
-                    for (const node of children) {
-                        const local = node.localName;
-                        if (local === 'grpSp') {
-                            const grpSpPr = node.getElementsByTagNameNS('*', 'grpSpPr')[0] || node.getElementsByTagNameNS('*', 'spPr')[0];
-                            const xfrm = grpSpPr ? grpSpPr.getElementsByTagNameNS('*', 'xfrm')[0] : null;
-                            const off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
-                            const ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
-                            const chOff = xfrm ? xfrm.getElementsByTagNameNS('*', 'chOff')[0] : null;
-                            const chExt = xfrm ? xfrm.getElementsByTagNameNS('*', 'chExt')[0] : null;
-                            const groupRot = xfrm ? (parseInt(xfrm.getAttribute('rot') || '0', 10) / 60000) : 0;
-                            const groupOffX = off ? parseInt(off.getAttribute('x') || '0', 10) : 0;
-                            const groupOffY = off ? parseInt(off.getAttribute('y') || '0', 10) : 0;
-                            const groupExtX = ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 1;
-                            const groupExtY = ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 1;
-                            const chOffX = chOff ? parseInt(chOff.getAttribute('x') || '0', 10) : 0;
-                            const chOffY = chOff ? parseInt(chOff.getAttribute('y') || '0', 10) : 0;
-                            const chExtX = chExt ? parseInt(chExt.getAttribute('cx') || '0', 10) : groupExtX;
-                            const chExtY = chExt ? parseInt(chExt.getAttribute('cy') || '0', 10) : groupExtY;
-                            const sx = chExtX ? groupExtX / chExtX : 1;
-                            const sy = chExtY ? groupExtY / chExtY : 1;
-                            const childTransform = (o) => transform({
-                                x: groupOffX + (o.x - chOffX) * sx,
-                                y: groupOffY + (o.y - chOffY) * sy,
-                                cx: o.cx * sx,
-                                cy: o.cy * sy,
-                                rot: o.rot + groupRot
-                            });
-                            await processContainer(node, childTransform);
-                            return;
-                        }
-                        if (local === 'sp') {
-                        const txBody = node.getElementsByTagNameNS('*', 'txBody')[0];
-                        const spPr = node.getElementsByTagNameNS('*', 'spPr')[0];
-                        const xfrm = spPr ? spPr.getElementsByTagNameNS('*', 'xfrm')[0] : null;
-                        let off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
-                        let ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
-                        const ph = node.getElementsByTagNameNS('*', 'ph')[0];
-                        if (ph && (!off || !ext)) {
-                            const src = placeholderXfrm(ph.getAttribute('type') || '', ph.getAttribute('idx') || '');
-                            if (!off) off = src.off;
-                            if (!ext) ext = src.ext;
-                        }
-                        const rot = xfrm ? (parseInt(xfrm.getAttribute('rot') || '0', 10) / 60000) : 0;
-                        const flipH = xfrm ? xfrm.getAttribute('flipH') === '1' : false;
-                        const flipV = xfrm ? xfrm.getAttribute('flipV') === '1' : false;
-
-                        const g0 = transform({ x: off ? parseInt(off.getAttribute('x') || '0', 10) : 0, y: off ? parseInt(off.getAttribute('y') || '0', 10) : 0, cx: ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 0, cy: ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 0, rot: rot });
-
-                        const prstGeom = spPr ? spPr.getElementsByTagNameNS('*', 'prstGeom')[0] : null;
-                        const custGeom = spPr ? spPr.getElementsByTagNameNS('*', 'custGeom')[0] : null;
-                        const styleEl = node.getElementsByTagNameNS('*', 'style')[0];
-                        const fillChild = spPr ? Array.from(spPr.children).find(c => ['noFill', 'solidFill', 'gradFill', 'pattFill', 'blipFill', 'grpFill'].includes(c.localName)) : null;
-                        const ln = spPr ? Array.from(spPr.children).find(c => c.localName === 'ln') : null;
-                        const lineChild = ln ? Array.from(ln.children).find(c => ['noFill', 'solidFill', 'gradFill', 'pattFill'].includes(c.localName)) : null;
-
-                        let fillColor = null;
-                        if (fillChild) {
-                            if (fillChild.localName !== 'noFill') fillColor = resolveFillNode(fillChild);
-                        } else {
-                            fillColor = resolveThemeFill(styleEl);
-                        }
-
-                        let strokeColor = null;
-                        let strokeW = 0;
-                        if (ln) {
-                            if (lineChild && lineChild.localName !== 'noFill') {
-                                strokeColor = resolveFillNode(lineChild);
-                                strokeW = parseInt(ln.getAttribute('w') || '0', 10) / 914400 * 96 * scale;
-                            }
-                        } else {
-                            const themeLine = resolveThemeLine(styleEl);
-                            if (themeLine) { strokeColor = themeLine.color; strokeW = themeLine.width; }
-                        }
-
-                        if (off && ext && (prstGeom || custGeom)) {
-                            const x = emuToX(g0.x);
-                            const y = emuToY(g0.y);
-                            const w = emuToW(g0.cx);
-                            const h = emuToH(g0.cy);
-                            const prst = prstGeom ? (prstGeom.getAttribute('prst') || 'rect') : 'rect';
-                            const customPath = custGeom ? parseCustomGeometry(custGeom, flipH, flipV) : '';
-                            const shapeType = customPath ? 'custom' : (prstGeom ? (SHAPE_MAP[prst] || 'rect') : 'rect');
-                            const el = makeShapeEl(shapeType, x, y, w, h);
-                            if (customPath) el.svgPath = customPath;
-                            if (prst === 'roundRect' && prstGeom) {
-                                const gd = prstGeom.getElementsByTagNameNS('*', 'gd')[0];
-                                const fmla = gd ? gd.getAttribute('fmla') : null;
-                                const m = fmla ? fmla.match(/val\s+(\d+)/) : null;
-                                if (m) el.cornerRadius = parseInt(m[1], 10) / 1000;
-                            }
-                            el.fill = fillColor || 'none';
-                            el.stroke = strokeColor || 'none';
-                            el.strokeWidth = strokeW > 0 ? Math.max(1, Math.round(strokeW)) : (strokeColor ? 2 : 0);
-                            if (strokeColor && strokeW <= 0) el.strokeWidth = 2;
-                            el.z = zCounter++;
-                            el.r = g0.rot;
-
-                            const explicitEffectLst = spPr ? Array.from(spPr.children).find(c => c.localName === 'effectLst') : null;
-                            const outerShdw = explicitEffectLst
-                                ? explicitEffectLst.getElementsByTagNameNS('*', 'outerShdw')[0]
-                                : resolveThemeEffect(styleEl);
-                            if (outerShdw) {
-                                const blur = parseInt(outerShdw.getAttribute('blurRad') || '0', 10) / 914400 * 96 * scale;
-                                const dist = parseInt(outerShdw.getAttribute('dist') || '0', 10) / 914400 * 96 * scale;
-                                const dir = (parseInt(outerShdw.getAttribute('dir') || '0', 10) / 60000) * Math.PI / 180;
-                                const sx = Math.round(Math.cos(dir) * dist);
-                                const sy = Math.round(Math.sin(dir) * dist);
-                                const shdClr = resolveColor(outerShdw.getElementsByTagNameNS('*', 'srgbClr')[0]?.parentElement || outerShdw) || '#000000';
-                                el.shadow = { blur: Math.max(0, Math.round(blur)), x: sx, y: sy, color: shdClr, opacity: 0.4 };
-                            }
-                            if (fillColor || strokeColor) slide.elements.push(el);
-                        }
-
-                        if (txBody) {
-                            const hasText = Array.from(txBody.getElementsByTagNameNS('*', 't')).some(t => (t.textContent || '').trim() !== '');
-                            if (hasText) {
-                            const paragraphs = txBody.getElementsByTagNameNS('*', 'p');
-                            const defaults = textDefaultsFor(node);
-                            let html = '';
-                            let baseFontSize = defaults.sizePx || 24;
-                            let baseFontFamily = defaults.font || themeFonts.minor || 'Calibri';
-                            let baseBold = defaults.bold === true;
-                            let baseItalic = defaults.italic === true;
-                            let baseColor = defaults.color || '#1a1a1a';
-                            let baseAlign = defaults.align || 'left';
-                            const bp = bodyPropsFor(node);
-                            let vAlign = 'top';
-                            if (bp.anchor === 'ctr' || bp.anchor === 'c') vAlign = 'center';
-                            else if (bp.anchor === 'b') vAlign = 'bottom';
-
-                            for (const p of Array.from(paragraphs)) {
-                                const pPr = directChild(p, 'pPr');
-                                const paraDefaults = mergeTextDefaults(defaults, collectTextDefaults(pPr));
-                                const pAlign = paraDefaults.align || 'left';
-                                const bullet = paraDefaults.bullet || '';
-                                const indentPx = paraDefaults.marL || 0;
-                                const firstIndent = paraDefaults.indent || 0;
-                                const lineHeight = paraDefaults.lineHeight || 1.1;
-                                if (html === '') {
-                                    baseAlign = pAlign;
-                                    if (paraDefaults.sizePx) baseFontSize = paraDefaults.sizePx;
-                                    if (paraDefaults.color) baseColor = paraDefaults.color;
-                                    if (paraDefaults.font) baseFontFamily = paraDefaults.font;
-                                    if (paraDefaults.bold !== null) baseBold = paraDefaults.bold;
-                                    if (paraDefaults.italic !== null) baseItalic = paraDefaults.italic;
-                                }
-
-                                // Paragraph-level defRPr (common for slide bodies) must
-                                // style runs that carry no explicit rPr of their own.
-                                let paraStyle = '';
-                                if (paraDefaults.sizePx) paraStyle += `font-size:${Math.round(paraDefaults.sizePx * 100) / 100}px;`;
-                                if (paraDefaults.bold === true) paraStyle += 'font-weight:700;';
-                                if (paraDefaults.italic === true) paraStyle += 'font-style:italic;';
-                                if (paraDefaults.color) paraStyle += `color:${paraDefaults.color};`;
-                                if (paraDefaults.font) paraStyle += `font-family:${fontStack(paraDefaults.font)};`;
-
-                                const runs = p.getElementsByTagNameNS('*', 'r');
-                                let runHtml = '';
-                                for (const r of Array.from(runs)) {
-                                    const rPr = r.getElementsByTagNameNS('*', 'rPr')[0];
-                                    let style = paraStyle;
-                                    if (rPr) {
-                                        const sz = rPr.getAttribute('sz');
-                                        if (sz) {
-                                            const px = (parseInt(sz, 10) / 100) * (96 / 72) * scale;
-                                            style += `font-size:${Math.round(px * 100) / 100}px;`;
-                                            if (html === '' && runHtml === '') baseFontSize = px;
-                                        }
-                                        if (rPr.getAttribute('b') === '1') { style += 'font-weight:700;'; if (html === '' && runHtml === '') baseBold = true; }
-                                        else if (rPr.getAttribute('b') === '0' && html === '' && runHtml === '') baseBold = false;
-                                        if (rPr.getAttribute('i') === '1') { style += 'font-style:italic;'; if (html === '' && runHtml === '') baseItalic = true; }
-                                        else if (rPr.getAttribute('i') === '0' && html === '' && runHtml === '') baseItalic = false;
-                                        if (rPr.getAttribute('u') && rPr.getAttribute('u') !== 'none') style += 'text-decoration:underline;';
-                                        const rf = rPr.getElementsByTagNameNS('*', 'solidFill')[0];
-                                        const rc = resolveColor(rf);
-                                        if (rc) { style += `color:${rc};`; if (html === '' && runHtml === '') baseColor = rc; }
-                                        const latin = rPr.getElementsByTagNameNS('*', 'latin')[0];
-                                        if (latin) {
-                                            const tf = resolveFontName(latin.getAttribute('typeface'));
-                                            if (tf) { style += `font-family:${fontStack(tf)};`; if (html === '' && runHtml === '') baseFontFamily = tf; }
-                                        }
-                                        const hl = rPr.getElementsByTagNameNS('*', 'highlight')[0];
-                                        const hc = resolveColor(hl);
-                                        if (hc) style += `background-color:${hc};`;
-                                    }
-                                    const t = r.getElementsByTagNameNS('*', 't')[0];
-                                    const text = t ? t.textContent : '';
-                                    let content = `<span style="${style}">${escapeHtml(text)}</span>`;
-                                    
-                                    const hlink = rPr ? rPr.getElementsByTagNameNS('*', 'hlinkClick')[0] : null;
-                                    const rid = hlink ? (hlink.getAttribute('r:id') || hlink.getAttribute('r:embed')) : null;
-                                    if (rid && relsDoc) {
-                                        const rels = relsDoc.getElementsByTagName('Relationship');
-                                        for (let j = 0; j < rels.length; j++) {
-                                            if (rels[j].getAttribute('Id') === rid) {
-                                                const target = rels[j].getAttribute('Target');
-                                                if (target) content = `<a href="${escapeAttr(target)}" target="_blank" style="${style}">${escapeHtml(text)}</a>`;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    runHtml += content;
-                                }
-                                let indentStyle = '';
-                                if (indentPx > 0 || firstIndent !== 0) {
-                                    indentStyle = `padding-left:${Math.max(0, Math.round(indentPx))}px;`;
-                                    if (firstIndent !== 0) indentStyle += `text-indent:${Math.round(firstIndent)}px;`;
-                                }
-                                const bulletWidth = Math.max(8, Math.round(indentPx || 18));
-                                const bulletHtml = bullet ? `<span style="display:inline-block;width:${bulletWidth}px;">${escapeHtml(bullet)}</span>` : '';
-                                html += `<p style="text-align:${pAlign};margin:0;line-height:${lineHeight};${indentStyle}">${bulletHtml}${runHtml || '<br>'}</p>`;
-                            }
-                            if (off && ext) {
-                                const x = emuToX(g0.x) - 10;
-                                const y = emuToY(g0.y) - 8;
-                                const w = Math.max(10, emuToW(g0.cx) + 20);
-                                const h = Math.max(10, emuToH(g0.cy) + 16);
-                                const el = makeTextEl(x, y, w, h);
-                                let finalHtml = html || '<p></p>';
-                                if (vAlign === 'center') finalHtml = '<div style="display:flex;flex-direction:column;justify-content:center;height:100%;margin:0;">' + finalHtml + '</div>';
-                                else if (vAlign === 'bottom') finalHtml = '<div style="display:flex;flex-direction:column;justify-content:flex-end;height:100%;margin:0;">' + finalHtml + '</div>';
-                                el.html = finalHtml;
-                                el.fontSize = clamp(Math.round(baseFontSize), 8, 200);
-                                el.bold = baseBold;
-                                el.italic = baseItalic;
-                                el.color = baseColor;
-                                el.fontFamily = baseFontFamily;
-                                el.textAlign = baseAlign;
-                                el.r = g0.rot;
-                                el.z = zCounter++;
-                                slide.elements.push(el);
-                            }
-                            }
-                        }
-                    } else if (local === 'pic' || local === 'contentPart') {
-                        const picNode = local === 'pic' ? node : node.getElementsByTagNameNS('*', 'pic')[0];
-                        if (!picNode) {  } else {
-                        const blip = picNode.getElementsByTagNameNS('*', 'blip')[0];
-                        const rid = blip ? (blip.getAttribute('r:embed') || blip.getAttribute('r:id')) : null;
-                        const spPr = picNode.getElementsByTagNameNS('*', 'spPr')[0];
-                        const xfrm = spPr ? spPr.getElementsByTagNameNS('*', 'xfrm')[0] : null;
-                        const off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
-                        const ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
-                        const rot = xfrm ? (parseInt(xfrm.getAttribute('rot') || '0', 10) / 60000) : 0;
-                        const g0 = transform({ x: off ? parseInt(off.getAttribute('x') || '0', 10) : 0, y: off ? parseInt(off.getAttribute('y') || '0', 10) : 0, cx: ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 0, cy: ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 0, rot: rot });
-                        if (off && ext) {
-                            const target = (function (id) {
-                                if (!relsDoc || !id) return null;
-                                const rels = relsDoc.getElementsByTagName('Relationship');
-                                for (let j = 0; j < rels.length; j++) {
-                                    if (rels[j].getAttribute('Id') === id) return rels[j].getAttribute('Target');
-                                }
-                                return null;
-                            })(rid);
-                            const imgPath = resolveZipPath(target, 'ppt/slides');
-                            const entry = imgPath ? zip.file(imgPath) : null;
-                            if (entry) {
-                                const ext = (imgPath.split('.').pop() || '').toLowerCase();
-                                const isVideo = ['mp4','mov','avi','wmv','webm','m4v'].includes(ext);
-                                const isAudio = ['mp3','wav','m4a','aac','ogg'].includes(ext);
-                                if (isVideo || isAudio) {
-                                    const mime = isVideo ? 'video/mp4' : 'audio/mpeg';
-                                    const b64 = await entry.async('base64');
-                                    const src = 'data:' + mime + ';base64,' + b64;
-                                    const el = isVideo
-                                        ? { id: uid(), type: 'video', x: emuToX(g0.x), y: emuToY(g0.y), w: emuToW(g0.cx), h: emuToH(g0.cy), r: g0.rot, z: zCounter++, src, poster: '', opacity: 1 }
-                                        : { id: uid(), type: 'audio', x: emuToX(g0.x), y: emuToY(g0.y), w: Math.max(120, emuToW(g0.cx)), h: 60, r: g0.rot, z: zCounter++, src, opacity: 1 };
-                                    slide.elements.push(el);
-                                } else {
-                                    const b64 = await entry.async('base64');
-                                    const src = 'data:' + imageMimeType(imgPath) + ';base64,' + b64;
-                                    const el = makeImageEl(src, emuToX(g0.x), emuToY(g0.y), emuToW(g0.cx), emuToH(g0.cy));
-                                    el.r = g0.rot;
-                                    el.z = zCounter++;
-                                    const blipFill = picNode.getElementsByTagNameNS('*', 'blipFill')[0];
-                                    const sr = blipFill ? blipFill.getElementsByTagNameNS('*', 'srcRect')[0] : null;
-                                    if (sr) {
-                                        const l = parseInt(sr.getAttribute('l') || '0', 10) / 100000;
-                                        const t = parseInt(sr.getAttribute('t') || '0', 10) / 100000;
-                                        const r = parseInt(sr.getAttribute('r') || '0', 10) / 100000;
-                                        const b = parseInt(sr.getAttribute('b') || '0', 10) / 100000;
-                                        el.crop = { l, t, r, b };
-                                    }
-                                    slide.elements.push(el);
-                                }
-                            }
-                        }
-                        }
-                    } else if (local === 'cxnSp') {
-                        const spPr = node.getElementsByTagNameNS('*', 'spPr')[0];
-                        const xfrm = spPr ? spPr.getElementsByTagNameNS('*', 'xfrm')[0] : null;
-                        const off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
-                        const ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
-                        const rot = xfrm ? (parseInt(xfrm.getAttribute('rot') || '0', 10) / 60000) : 0;
-                        const g0 = transform({ x: off ? parseInt(off.getAttribute('x') || '0', 10) : 0, y: off ? parseInt(off.getAttribute('y') || '0', 10) : 0, cx: ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 0, cy: ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 0, rot: rot });
-                        if (off && ext) {
-                            const x = emuToX(g0.x);
-                            const y = emuToY(g0.y);
-                            const w = Math.max(1, emuToW(g0.cx));
-                            const h = Math.max(1, emuToH(g0.cy));
-                            const ln = spPr ? spPr.getElementsByTagNameNS('*', 'ln')[0] : null;
-                            const lineFill = ln ? ln.getElementsByTagNameNS('*', 'solidFill')[0] : null;
-                            const strokeColor = resolveColor(lineFill) || '#1a1a1a';
-                            const strokeW = ln ? (parseInt(ln.getAttribute('w') || '0', 10) / 914400 * 96 * scale) : 2;
-                            const el = makeShapeEl('rect', x, y, w, h);
-                            el.fill = 'none';
-                            el.stroke = strokeColor;
-                            el.strokeWidth = Math.max(1, Math.round(strokeW || 2));
-                            el.r = g0.rot;
-                            el.z = zCounter++;
-                            slide.elements.push(el);
-                        }
-                    } else if (local === 'graphicFrame') {
-                        const xfrm = node.getElementsByTagNameNS('*', 'xfrm')[0];
-                        const off = xfrm ? xfrm.getElementsByTagNameNS('*', 'off')[0] : null;
-                        const ext = xfrm ? xfrm.getElementsByTagNameNS('*', 'ext')[0] : null;
-                        const g0 = transform({ x: off ? parseInt(off.getAttribute('x') || '0', 10) : 0, y: off ? parseInt(off.getAttribute('y') || '0', 10) : 0, cx: ext ? parseInt(ext.getAttribute('cx') || '0', 10) : 0, cy: ext ? parseInt(ext.getAttribute('cy') || '0', 10) : 0, rot: 0 });
-                        const tbl = node.getElementsByTagNameNS('*', 'tbl')[0];
-                        if (tbl && off && ext) {
-                            const tblPr = tbl.getElementsByTagNameNS('*', 'tblPr')[0];
-                            const firstRowAttr = tblPr ? tblPr.getAttribute('firstRow') : null;
-                            const bandRowAttr = tblPr ? tblPr.getAttribute('bandRow') : null;
-                            const gridCols = Array.from(tbl.getElementsByTagNameNS('*', 'gridCol'))
-                                .map((g) => parseInt(g.getAttribute('w') || '0', 10))
-                                .filter((w) => w > 0);
-                            const directSolidFill = (node) => node ? (Array.from(node.children).find((c) => c.localName === 'solidFill') || null) : null;
-                            const importedRows = [];
-                            let importedFontPx = 0;
-                            let bodyFontPx = 0;
-                            let importedRowHEmu = 0;
-                            const trs = tbl.getElementsByTagNameNS('*', 'tr');
-                            let rowIdx = 0;
-                            for (const tr of Array.from(trs)) {
-                                importedRowHEmu += parseInt(tr.getAttribute('h') || '0', 10) || 0;
-                                const tcs = tr.getElementsByTagNameNS('*', 'tc');
-                                const row = [];
-                                for (const tc of Array.from(tcs)) {
-                                    const txBody = tc.getElementsByTagNameNS('*', 'txBody')[0];
-                                    let cellHtml = '';
-                                    let cellColor = '';
-                                    let cellAlign = '';
-                                    if (txBody) {
-                                        const paragraphs = Array.from(txBody.getElementsByTagNameNS('*', 'p')).map((p) => {
-                                            const pPr = p.getElementsByTagNameNS('*', 'pPr')[0];
-                                            const algn = pPr ? String(pPr.getAttribute('algn') || '') : '';
-                                            if (!cellAlign && algn) {
-                                                if (algn === 'ctr') cellAlign = 'center';
-                                                else if (algn === 'r') cellAlign = 'right';
-                                                else if (algn === 'just') cellAlign = 'justify';
-                                            }
-                                            const rs = p.getElementsByTagNameNS('*', 'r');
-                                            return Array.from(rs).map((r) => {
-                                                const t = r.getElementsByTagNameNS('*', 't')[0];
-                                                let html = escapeHtml(t ? t.textContent : '');
-                                                const rPr = r.getElementsByTagNameNS('*', 'rPr')[0];
-                                                if (rPr) {
-                                                    if (rPr.getAttribute('b') === '1') html = `<b>${html}</b>`;
-                                                    if (rPr.getAttribute('i') === '1') html = `<i>${html}</i>`;
-                                                    if (rPr.getAttribute('u') && rPr.getAttribute('u') !== 'none') html = `<u>${html}</u>`;
-                                                    const sz = parseInt(rPr.getAttribute('sz') || '0', 10);
-                                                    if (sz > 0) {
-                                                        const px = clamp(Math.round((sz / 100) * (96 / 72) * scale), 8, 96);
-                                                        if (!importedFontPx) importedFontPx = px;
-                                                        if (rowIdx > 0 && !bodyFontPx) bodyFontPx = px;
-                                                    }
-                                                    if (!cellColor) {
-                                                        const rc = resolveColor(directSolidFill(rPr));
-                                                        if (rc) cellColor = rc;
-                                                    }
-                                                }
-                                                return html;
-                                            }).join('');
-                                        });
-                                        cellHtml = paragraphs.filter((p, i) => p || i < paragraphs.length - 1).join('<br>');
-                                    }
-                                    const tcPr = tc.getElementsByTagNameNS('*', 'tcPr')[0];
-                                    const fill = resolveColor(directSolidFill(tcPr)) || '';
-                                    const cell = makeTableCell(cellHtml);
-                                    cell.fill = fill && fill.toLowerCase() !== '#ffffff' ? fill : '';
-                                    if (cellColor) cell.color = cellColor;
-                                    if (cellAlign) cell.align = cellAlign;
-                                    if (!cell.color && cell.fill && /^#[0-9a-f]{6}$/i.test(cell.fill)) {
-                                        const r8 = parseInt(cell.fill.slice(1, 3), 16), g8 = parseInt(cell.fill.slice(3, 5), 16), b8 = parseInt(cell.fill.slice(5, 7), 16);
-                                        const lum = (0.299 * r8 + 0.587 * g8 + 0.114 * b8) / 255;
-                                        if (lum < 0.55) cell.color = '#ffffff';
-                                    }
-                                    row.push(cell);
-                                }
-                                importedRows.push(row);
-                                rowIdx++;
-                            }
-                            if (importedRows.length) {
-                                const maxCols = Math.max(1, importedRows.reduce((m, r) => Math.max(m, r.length), 1));
-                                importedRows.forEach((r) => {
-                                    while (r.length < maxCols) r.push(makeTableCell(''));
-                                });
-                                const frameW = emuToW(g0.cx);
-                                const frameH = emuToH(g0.cy);
-                                const needH = importedRowHEmu > 0 ? Math.round(emuToH(importedRowHEmu) * 1.1) : 0;
-                                const el = makeTableEl(importedRows.length, maxCols, emuToX(g0.x), emuToY(g0.y), frameW, Math.max(frameH, needH));
-                                el.rows = importedRows;
-                                el.style = 'plain';
-                                el.headerRow = firstRowAttr === '0' ? false : true;
-                                el.bandedRows = bandRowAttr === '1';
-                                el.fontSize = bodyFontPx || importedFontPx || 14;
-                                el.cellPad = 4;
-                                if (gridCols.length === maxCols) {
-                                    const sumW = gridCols.reduce((a, b) => a + b, 0);
-                                    if (sumW > 0) el.colWidths = gridCols.map((w) => w / sumW);
-                                }
-                                el.z = zCounter++;
-                                slide.elements.push(el);
-                            }
-                        } else if (off && ext && node.getElementsByTagNameNS('*', 'chart').length) {
-                            const chartEl = node.getElementsByTagNameNS('*', 'chart')[0];
-                            const rid = chartEl ? (chartEl.getAttribute('r:id') || chartEl.getAttribute('r:embed')) : null;
-                            const dataUrl = await chartToDataUrl(rid, emuToW(g0.cx), emuToH(g0.cy));
-                            if (dataUrl) {
-                                const el = makeImageEl(dataUrl, emuToX(g0.x), emuToY(g0.y), emuToW(g0.cx), emuToH(g0.cy));
-                                el.z = zCounter++;
-                                slide.elements.push(el);
-                            } else {
-                                const el = makeShapeEl('rect', emuToX(g0.x), emuToY(g0.y), emuToW(g0.cx), emuToH(g0.cy));
-                                el.fill = '#f3f4f6';
-                                el.stroke = '#9ca3af';
-                                el.strokeWidth = 2;
-                                el.z = zCounter++;
-                                slide.elements.push(el);
-                                const tel = makeTextEl(emuToX(g0.x) + 10, emuToY(g0.y) + 10, Math.max(10, emuToW(g0.cx) - 20), Math.max(10, emuToH(g0.cy) - 20));
-                                tel.html = '<p>Chart</p>';
-                                tel.fontSize = clamp(18, 8, 200);
-                                tel.z = zCounter++;
-                                slide.elements.push(tel);
-                            }
-                        }
-                    }
-                }
-                }
-                try {
-                    const decorNodes = [...collectDecorShapes(masterDoc), ...collectDecorShapes(layoutDoc)];
-                    if (decorNodes.length) {
-                        const decorTree = document.createElementNS('http://schemas.openxmlformats.org/presentationml/2006/main', 'p:spTree');
-                        for (const n of decorNodes) decorTree.appendChild(n);
-                        await processContainer(decorTree, (o) => ({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, rot: o.rot }));
-                    }
-                } catch (e) {}
-                await processContainer(spTree, (o) => ({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, rot: o.rot }));
-
-                
-                try {
-                    const tr = slideDoc.getElementsByTagNameNS('*', 'transition')[0];
-                    if (tr) {
-                        const child = Array.from(tr.children)[0];
-                        const name = child ? child.localName : '';
-                        const map = {
-                            fade: 'fade', push: 'push', wipe: 'wipe', split: 'split',
-                            cover: 'cover', pull: 'uncover', uncover: 'uncover', cut: 'cut',
-                            blinds: 'blinds', checker: 'checkerboard', checkerboard: 'checkerboard',
-                            circle: 'shape', comb: 'comb', dissolve: 'dissolve',
-                            newsflash: 'newsflash', plus: 'shape', randomBar: 'random-bars',
-                            strips: 'random-bars', wedge: 'shape', wheel: 'rotate',
-                            zoom: 'zoom', morph: 'morph', blinds: 'blinds',
-                            random: 'random-bars'
-                        };
-                        const type = map[name.toLowerCase()] || 'fade';
-                        const durAttr = tr.getAttribute('dur');
-                        const dur = durAttr ? parseInt(durAttr, 10) / 1000 : 0.7;
-                        slide.transition = { type, duration: dur > 0 ? dur : 0.7, onClick: true };
-                    }
-                } catch (e) {}
-
-                if (slide.elements.length === 0) {
-                    const placeholder = makeTextEl(60, 60, 840, 60);
-                    placeholder.html = `<p>Slide ${pres.slides.length + 1}</p>`;
-                    placeholder.fontSize = 32;
-                    slide.elements.push(placeholder);
-                }
-
-                
-                try {
-                    const notesRel = Array.from(relsDoc ? relsDoc.getElementsByTagName('Relationship') : []).find(r => (r.getAttribute('Type') || '').endsWith('/notesSlide'));
-                    let notesPath = notesRel ? notesRel.getAttribute('Target') : null;
-                    if (notesPath) {
-                        notesPath = resolveZipPath(notesPath, 'ppt/slides');
-                        const notesXml = await zip.file(notesPath).async('string');
-                        const notesDoc = new DOMParser().parseFromString(notesXml, 'application/xml');
-                        const txBodies = notesDoc.getElementsByTagNameNS('*', 'txBody');
-                        let notesText = '';
-                        for (const tb of Array.from(txBodies)) {
-                            const ps = tb.getElementsByTagNameNS('*', 'p');
-                            const lines = Array.from(ps).map(p => {
-                                const rs = p.getElementsByTagNameNS('*', 'r');
-                                return Array.from(rs).map(r => r.getElementsByTagNameNS('*', 't')[0]?.textContent || '').join('');
-                            });
-                            const joined = lines.join('\n').trim();
-                            if (joined) notesText += (notesText ? '\n' : '') + joined;
-                        }
-                        if (notesText) slide.notes = notesText;
-                    }
-                } catch (e) {}
-
-                pres.slides.push(slide);
-            }
-
-            if (pres.slides.length === 0) pres.slides = [makeSlide()];
-
-            this.presentations.unshift({ id: pres.id, title: pres.title, updatedAt: pres.updatedAt, slideCount: pres.slides.length });
-            await this.saveIndex();
-            await this.savePresData(pres);
-            await this.openPresentation(pres.id, false);
-            this.showToast(`Imported ${pres.slides.length} slides from PPTX.`);
-            try { window.EmeraldHistory.action('Imported presentation from PPTX'); } catch (_) {}
-        } catch (err) {
-            console.error('PPTX import error:', err);
-            this.showToast('Import failed: ' + (err && err.message ? err.message : err), 5000);
-        }
-    }
-
-
-    
-    
-    async importPDF(file) {
-        const pdfjsLib = window.pdfjsLib;
-        if (!pdfjsLib) {
-            this.showToast('PDF library not loaded. Import unavailable.', 5000);
-            return;
-        }
-        
-        if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc =
-                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        }
-
-        this.showToast('Importing PDF…', 10000);
-        try {
-            const arrayBuffer = await file.arrayBuffer();
-            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-            const numPages = pdf.numPages;
-
-            const pres = makePresentation(file.name.replace(/\.pdf$/i, ''));
-            pres.slides = [];
-
-            const SCALE = 2;
-            const SLIDE_W = 960;
-            const SLIDE_H = 540;
-
-            for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-                const page = await pdf.getPage(pageNum);
-                const viewport = page.getViewport({ scale: SCALE });
-
-                const canvas = document.createElement('canvas');
-                canvas.width = viewport.width;
-                canvas.height = viewport.height;
-                const ctx = canvas.getContext('2d');
-
-                await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-                const dataUrl = canvas.toDataURL('image/png');
-
-                
-                const pageAspect = viewport.width / viewport.height;
-                const slideAspect = SLIDE_W / SLIDE_H;
-                let elW, elH;
-                if (pageAspect > slideAspect) {
-                    elW = SLIDE_W;
-                    elH = SLIDE_W / pageAspect;
-                } else {
-                    elH = SLIDE_H;
-                    elW = SLIDE_H * pageAspect;
-                }
-                const elX = (SLIDE_W - elW) / 2;
-                const elY = (SLIDE_H - elH) / 2;
-
-                const slide = makeSlide();
-                const el = {
-                    id: uid(),
-                    type: 'image',
-                    x: Math.round(elX),
-                    y: Math.round(elY),
-                    w: Math.round(elW),
-                    h: Math.round(elH),
-                    r: 0,
-                    z: 1,
-                    opacity: 1,
-                    src: dataUrl,
-                    crop: null
-                };
-                slide.elements.push(el);
-                pres.slides.push(slide);
-            }
-
-            if (pres.slides.length === 0) pres.slides = [makeSlide()];
-
-            this.presentations.unshift({ id: pres.id, title: pres.title, updatedAt: pres.updatedAt, slideCount: pres.slides.length });
-            await this.saveIndex();
-            await this.savePresData(pres);
-            await this.openPresentation(pres.id, false);
-            this.showToast(`Imported ${pres.slides.length} pages from PDF.`);
-            try { window.EmeraldHistory.action('Imported presentation from PDF'); } catch (_) {}
-        } catch (err) {
-            console.error('PDF import error:', err);
-            this.showToast('PDF import failed: ' + err.message, 5000);
-        }
-    }
 }
-
 
 SlidesApp.memoryStorageFallback = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
     window.slidesApp = new SlidesApp();
-    
-    
+
     if (window.EmeraldIDBStorage && window.EmeraldIDBStorage.subscribe) {
         window.EmeraldIDBStorage.subscribe(({ key }) => {
             const app = window.slidesApp;
             if (!app || !key) return;
             if (key === 'emerald.drive.trash' || (typeof key === 'string' && key.startsWith('emerald.drive.flags.slides:'))) {
-                // Trashed/restored from Drive (maybe another tab):
-                // reclassify the index so welcome cards match.
+
                 app.loadIndex().then(() => app.renderWelcomeCards()).catch(() => {});
                 return;
             }
             if (key === app.PRES_INDEX_KEY) {
-                // The index can arrive from the background sync after the
-                // app already painted its local (possibly empty) state.
+
                 Promise.resolve(app.ready).then(() => app.loadIndex()).then(() => {
                     if (!app.pres || !app.pres.id) app.renderWelcomeCards();
                 }).catch(() => {});
@@ -11930,7 +9260,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-/* EmeraldSuite live collaboration (Slides adapter). */
 (function () {
     'use strict';
     if (!window.EmeraldCollab) return;
@@ -12011,8 +9340,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 var p = app.pres; if (!p || !state) return;
                 applying = true;
                 var titleEl = document.getElementById('presentationTitle');
-                // Keep the title the local user is actively typing: applying a
-                // remote title there would overwrite their in-progress text.
+
                 if (!(titleEl && document.activeElement === titleEl)) p.title = state.title || 'Untitled Presentation';
                 Object.keys(p).forEach(function (k) { if (['id', 'title', 'slides', 'updatedAt'].indexOf(k) === -1 && !(k in (state.meta || {}))) delete p[k]; });
                 Object.keys(state.meta || {}).forEach(function (k) { p[k] = JSON.parse(JSON.stringify(state.meta[k])); });
@@ -12030,11 +9358,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         var es = spec.elements && spec.elements[eid]; if (!es) return;
                         var el = oldEls[eid] || {};
                         if (eid === editing) {
-                            // Text being typed locally stays under the local caret; other fields still merge.
+
                             var skip = { html: true, rows: spec.elements[eid] && 'rows' in spec.elements[eid] ? true : false };
                             syncObject(el, es, skip);
                         } else if (eid === drag) {
-                            // Geometry belongs to the local gesture until the pointer is released.
+
                             var skipGeo = { x: true, y: true, w: true, h: true, rotation: true };
                             syncObject(el, es, skipGeo);
                         } else syncObject(el, es, null);
@@ -12066,7 +9394,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     app.renderCanvas();
                     syncRemoteSelections(ecPresenceUsers);
                     if (list && listScroll) { try { list.scrollTop = listScroll; } catch (_) {} }
-                } catch (e) { console.warn('[Collab slides] render', e); }
+                } catch (e) {  }
             }
             function rebuildPres(state, presId) {
                 var p = { id: presId || ('shared_' + Date.now()), title: state.title || 'Untitled Presentation', updatedAt: Date.now(), slides: [] };
@@ -12088,9 +9416,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!state) return;
                 meta = meta || {};
                 var preserveView = !!(meta.reconnect || meta.roleChanged || meta.ownerFinal);
-                // Reconnecting mid-edit or mid-drag: merge into the existing
-                // model in place and keep the live DOM/caret/gesture untouched
-                // until it ends.
+
                 if (preserveView && !meta.ownerFinal && app.pres && app.pres.id && (app.editingId || app.drag)) {
                     if (Object.prototype.hasOwnProperty.call(meta, 'isOwner')) app._ecGuest = !meta.isOwner;
                     applyStateToModel(state);
@@ -12246,9 +9572,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (canvas) {
                             var cr = canvas.getBoundingClientRect();
                             if (cr.width > 0 && cr.height > 0) {
-                                // Normalize against the sender's rendered slide so
-                                // every collaborator maps the pointer to the same
-                                // spot on their own scaled/positioned canvas.
+
                                 data.mouse = {
                                     nx: Math.round(((ecPointer.x - cr.left) / cr.width) * 100000) / 100000,
                                     ny: Math.round(((ecPointer.y - cr.top) / cr.height) * 100000) / 100000
@@ -12274,7 +9598,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             kind: 'pointer'
                         };
                     }
-                    // Compatibility with older clients that sent raw viewport coords.
+
                     if (p.mouse && typeof p.mouse.x === 'number' && typeof p.mouse.y === 'number') {
                         return { x: p.mouse.x, y: p.mouse.y, kind: 'pointer' };
                     }
@@ -12350,9 +9674,7 @@ document.addEventListener('DOMContentLoaded', () => {
             function syncWelcomeCollab() {
                 try { app.syncSlidesWelcomeCollabState(); } catch (_) {}
             }
-            // Keep the welcome cards/live dots in step with durable collab
-            // records and rooms active in other tabs. Live entries expire
-            // after a short TTL, so re-check without repainting needlessly.
+
             window.addEventListener('storage', function (e) {
                 var key = e && e.key;
                 if (!key || (key.indexOf('emerald.collab.live.slides.') !== 0 &&
@@ -12363,7 +9685,7 @@ document.addEventListener('DOMContentLoaded', () => {
             window.addEventListener('emerald-auth-changed', syncWelcomeCollab);
             setInterval(syncWelcomeCollab, 5000);
             syncWelcomeCollab();
-        }).catch(function (e) { console.warn('[Collab slides] boot', e); });
+        }).catch(function (e) {  });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

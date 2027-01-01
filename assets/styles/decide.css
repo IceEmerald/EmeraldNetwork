@@ -43,7 +43,6 @@
     --dc-shadow-panel: 0 6px 18px rgba(20, 28, 38, 0.06), 0 1px 3px rgba(20, 28, 38, 0.04);
     --dc-shadow-node: 0 5px 16px rgba(20, 28, 38, 0.07), 0 1px 3px rgba(20, 28, 38, 0.04);
 }
-
 * {
     box-sizing: border-box;
     margin: 0;
@@ -124,10 +123,6 @@ img {
     background-image: radial-gradient(circle, rgb(204 204 204 / 95%) 1.2px, transparent 1.2px);
     background-size: 22px 22px;
 }
-
-/* ------------------------------------------------------------------ */
-/* Top bar                                                             */
-/* ------------------------------------------------------------------ */
 
 .dc-topbar {
     position: fixed;
@@ -331,10 +326,6 @@ img {
     flex-shrink: 0;
 }
 
-/* ------------------------------------------------------------------ */
-/* Shell and side panels                                               */
-/* ------------------------------------------------------------------ */
-
 .dc-shell {
     position: relative;
     flex: 1 1 auto;
@@ -349,10 +340,6 @@ img {
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* While the saved flow loads, the UI chrome stays visible (like
-   Flowchart) but the real Input node does not: only the canvas skeleton
-   shows until decide.js adds .is-ready after the first render.
-   visibility (not display) keeps layout intact so the node stays measurable. */
 .decide-app:not(.is-ready) .dc-node--input {
     visibility: hidden;
 }
@@ -480,7 +467,7 @@ img {
     padding: 7px 8px;
     border: 1px solid var(--dc-border);
     border-radius: 8px;
-    background: #fff;
+    background: var(--background);
     min-width: 0;
 }
 
@@ -534,8 +521,6 @@ img {
     color: #c92a2a;
     background: rgba(201, 42, 42, 0.08);
 }
-
-/* Add node */
 
 .dc-add-grid {
     display: grid;
@@ -626,10 +611,6 @@ img {
     font-weight: 600;
     color: var(--dc-text);
 }
-
-/* ------------------------------------------------------------------ */
-/* Canvas                                                              */
-/* ------------------------------------------------------------------ */
 
 .dc-canvas {
     position: absolute;
@@ -763,10 +744,6 @@ img {
     position: static;
 }
 
-/* ------------------------------------------------------------------ */
-/* Flow nodes                                                          */
-/* ------------------------------------------------------------------ */
-
 .dc-node {
     position: absolute;
     z-index: 2;
@@ -791,7 +768,7 @@ img {
     width: 14px;
     height: 14px;
     border-radius: 999px;
-    background: #fff;
+    background: var(--background);
     border: 2px solid rgba(35, 154, 77, 0.55);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
     cursor: crosshair;
@@ -950,8 +927,6 @@ img {
     flex: none;
 }
 
-/* Criteria previews */
-
 .dc-criteria {
     display: flex;
     flex-wrap: wrap;
@@ -1001,8 +976,6 @@ img {
     white-space: nowrap;
 }
 
-/* Result inside node */
-
 .dc-node-result {
     margin: 13px 0 0;
     padding: 12px 0 0;
@@ -1011,8 +984,6 @@ img {
     animation-delay: var(--delay, 0ms);
 }
 
-/* Re-renders caused by typing/interacting must not replay the entry animation
-   or the meter/stack fills. Only a fresh scoring run animates (see JS). */
 .dc-node-result.is-static,
 .dc-node-result.is-static .dc-meter > span,
 .dc-node-result.is-static .dc-score-fill {
@@ -1130,7 +1101,7 @@ img {
     white-space: nowrap;
 }
 
-.dc-confidence.is-high { color: #197138; background: rgba(35, 154, 77, 0.1); }
+.dc-confidence.is-high { color: var(--dc-accent-hover); background: rgba(35, 154, 77, 0.1); }
 .dc-confidence.is-mid { color: #9a6a09; background: rgba(180, 134, 8, 0.11); }
 .dc-confidence.is-low { color: #b02a3b; background: rgba(201, 59, 83, 0.1); }
 
@@ -1219,12 +1190,10 @@ img {
     height: 5px;
     margin-top: 6px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--background);
     border: 1.5px solid rgba(201, 122, 58, 0.5);
     box-sizing: border-box;
 }
-
-/* Result dot used in inspector lists */
 
 .dc-summary-dot {
     width: 6px;
@@ -1233,10 +1202,6 @@ img {
     border-radius: 50%;
     background: var(--node-color, var(--dc-accent));
 }
-
-/* ------------------------------------------------------------------ */
-/* Inspector                                                           */
-/* ------------------------------------------------------------------ */
 
 .dc-inspector-empty {
     display: flex;
@@ -1314,7 +1279,7 @@ img {
     width: 100%;
     border: 1px solid var(--dc-border);
     border-radius: var(--dc-radius-xs);
-    background: #fff;
+    background: var(--background);
     color: var(--dc-text);
     font-size: 12px;
     transition: border-color 0.15s var(--dc-ease), box-shadow 0.15s var(--dc-ease);
@@ -1334,7 +1299,6 @@ img {
     max-height: 240px;
 }
 
-/* The shared-input box can grow, but never past this height. */
 .dc-textarea[data-bind="input"] {
     max-height: min(300px, 40vh);
 }
@@ -1465,8 +1429,6 @@ img {
     color: var(--dc-text-dim);
 }
 
-/* Media warning */
-
 .dc-request-warning {
     display: flex;
     align-items: flex-start;
@@ -1485,10 +1447,6 @@ img {
     flex: none;
     margin-top: 1px;
 }
-
-/* ------------------------------------------------------------------ */
-/* Toast                                                               */
-/* ------------------------------------------------------------------ */
 
 .fc-toast {
     position: fixed;
@@ -1525,10 +1483,6 @@ img {
     margin-right: 7px;
     opacity: 0.8;
 }
-
-/* ------------------------------------------------------------------ */
-/* Context menu                                                        */
-/* ------------------------------------------------------------------ */
 
 .dc-context-menu {
     position: fixed;
@@ -1596,10 +1550,6 @@ img {
     background: rgba(217, 48, 37, 0.06);
 }
 
-/* ------------------------------------------------------------------ */
-/* Responsive                                                          */
-/* ------------------------------------------------------------------ */
-
 @media (max-width: 1320px) {
     .dc-left {
         width: 230px;
@@ -1609,10 +1559,6 @@ img {
         width: 310px;
     }
 }
-
-/* No stacked layout below this: like Flowchart, the side panels stay
-   pinned left/right at every desktop width, and <=768px is handled by
-   the desktop-only gate in decide.html. */
 
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -1624,9 +1570,7 @@ img {
         scroll-behavior: auto !important;
     }
 }
-/* ------------------------------------------------------------------ */
-/* Confirm modal (EmeraldSuite shared modal design)                    */
-/* ------------------------------------------------------------------ */
+
 .dc-modal-overlay {
     position: fixed;
     inset: 0;
@@ -1682,14 +1626,14 @@ img {
     align-items: center;
     justify-content: center;
     margin: 0 auto 12px;
-    color: #fff;
+    color: var(--background);
     flex-shrink: 0;
 }
 
 .dc-modal-icon svg {
     width: 22px;
     height: 22px;
-    color: #fff;
+    color: var(--background);
 }
 
 .dc-modal-title {
@@ -1746,7 +1690,7 @@ img {
 
 .dc-modal-btn.is-primary {
     background: var(--dc-accent);
-    color: #fff;
+    color: var(--background);
     border: 1px solid var(--dc-accent-border);
 }
 
@@ -1756,7 +1700,7 @@ img {
 
 .dc-modal-btn.is-danger {
     background: #ee5a52;
-    color: #fff;
+    color: var(--background);
     border: 1px solid rgba(238, 90, 82, 0.3);
 }
 
@@ -1764,3 +1708,166 @@ img {
     background: #e53935;
     box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
 }
+
+.loading-placeholder {
+  --loading-base: #eef0f2;
+  --loading-highlight: #fafbfc;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.loading-line,
+.loading-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--loading-base);
+}
+
+.loading-line::after,
+.loading-thumb::after {
+  position: absolute;
+  inset: 0 auto 0 -60%;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, var(--loading-highlight), transparent);
+  content: "";
+  animation: loading-shimmer 1.55s linear infinite;
+}
+
+.loading-line {
+  width: 86%;
+  height: 10px;
+  margin: 10px 0;
+  border-radius: 6px;
+}
+
+.loading-line.wide { width: 100%; }
+.loading-line.short { width: 55%; }
+
+.loading-thumb {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+
+.loading-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(30, 41, 59, 0.08);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.loading-card .loading-thumb {
+  width: 100%;
+  height: clamp(70px, 10vw, 126px);
+  margin-bottom: 15px;
+  border-radius: 8px;
+}
+
+.loading-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 66px;
+  padding: 12px 16px;
+  border: 1px solid rgba(30, 41, 59, 0.07);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.loading-row .loading-line { margin: 0; }
+.loading-row .loading-line.short { margin-left: auto; }
+.loading-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.loading-row-main .loading-line.wide { width: min(260px, 100%); }
+.loading-row-main .loading-line.short { width: min(140px, 60%); margin-left: 0; }
+
+.loading-list-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 68px;
+  margin: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(30, 41, 59, 0.06);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.loading-list-item .loading-line { height: 8px; margin: 4px 0; }
+
+.loading-chat-row {
+  min-height: 32px;
+  padding: 8px 12px;
+}
+
+body:not(.light-mode) .loading-chat-row {
+  --loading-base: #303236;
+  --loading-highlight: #494c51;
+}
+
+.loading-chat-row .loading-line {
+  height: 9px;
+  margin: 0;
+  opacity: 0.75;
+}
+
+.loading-flow-node {
+  position: absolute;
+  top: 42%;
+  left: calc(50% - 110px);
+  width: 220px;
+  padding: 16px 20px;
+  border: 1px solid rgba(30, 41, 59, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 16px rgba(30, 41, 59, 0.05);
+}
+
+.loading-flow-node + .loading-flow-node {
+  top: calc(42% + 94px);
+  left: calc(50% + 42px);
+}
+
+@keyframes loading-shimmer {
+  from { transform: translateX(0); }
+  to { transform: translateX(380%); }
+}
+
+@media (max-width: 700px) {
+  .loading-row { gap: 10px; }
+  .loading-row > .loading-line.short { display: none; }
+  .loading-card { padding: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-line::after, .loading-thumb::after { animation-duration: 3s; }
+}
+#mobile-block { display: none; }
+      .dc-mobile #mobile-block { display: flex !important; }
+      .dc-mobile .decide-app { display: none !important; }
+      @media (max-width: 768px) {
+        #mobile-block { display: flex !important; }
+        .decide-app { display: none !important; }
+      }
+
+.decide-app .dc-node--input{visibility:visible !important}
+* { border-color: revert; }
+body { transition-property: revert; }
+div { opacity: revert; transform: revert; }
+div.dc-port.dc-port--out { background-color: rgba(0, 0, 0, 0); }
+.i1 {position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:var(--dc-bg,#F2F2F4);color:var(--dc-text,#2c3e50);font-family:var(--dc-sans,'DM Sans',system-ui,sans-serif);text-align:center;padding:24px;}
+.i2 {display:inline-flex;align-items:center;gap:11px;padding:8px 20px 8px 14px;background:var(--dc-surface,rgba(255,255,255,.96));border:1px solid var(--dc-border,rgba(0,0,0,.08));border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);height:55px;box-sizing:border-box;}
+.i3 {width:32px;height:32px;border-radius:7px;object-fit:cover;display:block;flex-shrink:0;}
+.i4 {font-size:15px;font-weight:700;color:var(--dc-text,#2c3e50);letter-spacing:-.01em;white-space:nowrap;line-height:1;}
+.i5 {background:var(--dc-surface-strong,rgba(255,255,255,.98));border:1px solid var(--dc-border,rgba(0,0,0,.08));border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04),0 0 0 1px rgba(255,255,255,.5) inset;padding:28px 24px;max-width:360px;width:100%;box-sizing:border-box;animation:dc-brand-enter .4s var(--dc-ease,cubic-bezier(.16,1,.3,1)) both;}
+.i6 {font-size:20px;font-weight:700;color:var(--dc-text-strong,#1a1a1a);letter-spacing:-.01em;}
+.i7 {font-size:14px;color:var(--dc-text-muted,rgba(44,62,80,.5));margin-top:8px;line-height:1.5;}

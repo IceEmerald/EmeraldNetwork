@@ -1,5 +1,3 @@
-
-
 body.wiki-page {
 
     --w-bg-soft: #f6f7f8;
@@ -14,7 +12,7 @@ body.wiki-page {
     --w-line: #e4e6e8;
     --w-line-strong: #d0d4d7;
 
-    --w-brand: #239a4d;
+    --w-brand: var(--accent);
     --w-brand-soft: rgba(35, 154, 77, 0.1);
     --w-brand-ink: #157a38;
 
@@ -28,11 +26,11 @@ body.wiki-page {
     --w-code-bg: #f2f3f5;
     --w-code-text: #1f2933;
 
-    --w-search-bg: #ffffff;
-    --w-search-focus-bg: #ffffff;
+    --w-search-bg: var(--background);
+    --w-search-focus-bg: var(--background);
     --w-search-border: #d3d3d3;
     --w-search-shadow: 0 4px 6px -1px rgb(221 221 221 / 50%);
-    --w-kbd-bg: #ffffff;
+    --w-kbd-bg: var(--background);
     --w-kbd-border: #edebe9;
     --w-ink-1: #201f1e;
     --w-ink-2: #605e5c;
@@ -63,9 +61,9 @@ body.wiki-page {
 html[data-wiki-theme="dark"] body.wiki-page {
     color-scheme: dark;
 
-    --w-bg-soft: #1a1a1a;
+    --w-bg-soft: var(--primary);
     --w-bg-sunken: #151515;
-    --w-surface: #1a1a1a;
+    --w-surface: var(--primary);
     --w-surface-2: #2b2b2b;
 
     --w-text: #f0f0f0;
@@ -75,7 +73,7 @@ html[data-wiki-theme="dark"] body.wiki-page {
     --w-line: #313131;
     --w-line-strong: #3f3f3f;
 
-    --w-brand: #239a4d;
+    --w-brand: var(--accent);
     --w-brand-soft: rgba(35, 154, 77, 0.16);
     --w-brand-ink: #4ec27f;
 
@@ -111,7 +109,6 @@ html[data-wiki-theme="dark"] body.wiki-page {
     --w-shadow-3: 0 18px 40px -18px rgba(0, 0, 0, .8);
 }
 
-
 body.wiki-page {
     color-scheme: light;
     background: var(--w-bg-soft);
@@ -123,7 +120,7 @@ html[data-wiki-theme="dark"] .wiki-block {
 }
 
 html[data-wiki-theme="dark"] ::-webkit-scrollbar-track {
-    background: #1a1a1a;
+    background: var(--primary);
 }
 
 .wiki-root {
@@ -384,7 +381,7 @@ html[data-wiki-theme="dark"] .su-top::after {
 }
 
 html[data-wiki-theme="dark"] .wiki-toc::-webkit-scrollbar-track {
-    background: #1a1a1a;
+    background: var(--primary);
 }
 
 .wiki-nav {
@@ -1405,7 +1402,7 @@ a.wiki-crumb:hover {
     background: var(--w-surface-2);
 }
 
-.wiki-shelf:nth-child(1) { --w-app: #239a4d; }
+.wiki-shelf:nth-child(1) { --w-app: var(--accent); }
 .wiki-shelf:nth-child(2) { --w-app: #0891b2; }
 .wiki-shelf:nth-child(3) { --w-app: #5865f2; }
 .wiki-shelf:nth-child(4) { --w-app: #7c3aed; }
@@ -1580,7 +1577,7 @@ html[data-wiki-theme="dark"] body.wiki-page .footer-bottom p {
 }
 
 html[data-wiki-theme="dark"] body.wiki-page .footer-brand-name {
-    color: #ffffff;
+    color: var(--background);
 }
 
 html[data-wiki-theme="dark"] body.wiki-page .social-icon-button-footer {
@@ -1591,7 +1588,7 @@ html[data-wiki-theme="dark"] body.wiki-page .social-icon-button-footer {
 
 html[data-wiki-theme="dark"] body.wiki-page .social-icon-button-footer:hover {
     background: var(--w-brand);
-    color: #ffffff;
+    color: var(--background);
 }
 
 html[data-wiki-theme="dark"] body.wiki-page .footer-links a:hover {
@@ -1731,11 +1728,6 @@ html[data-wiki-theme="dark"] body.wiki-page .footer-splitter {
     }
 }
 
-/* ==========================================================================
-   Design system page
-   Scoped to .ds-page so the rest of the wiki is untouched.
-   ========================================================================== */
-
 .ds-page {
     --ds-emerald-500: #2AD155;
     --ds-teal-500: #37BEC5;
@@ -1744,7 +1736,7 @@ html[data-wiki-theme="dark"] body.wiki-page .footer-splitter {
     --ds-emerald-050: #D4F6DD;
     --ds-teal-050: #D7F2F3;
     --ds-color-ink: #0B1F16;
-    --ds-dark-base: #1A1A1A;
+    --ds-dark-base: var(--primary);
 
     --ds-surface-canvas: var(--w-surface);
     --ds-surface-raised: var(--w-surface-2);
@@ -1817,23 +1809,11 @@ html[data-wiki-theme="dark"] .ds-page {
 .ds-page .ds-font-heading { font-family: var(--ds-font-heading); }
 .ds-page .ds-font-body { font-family: var(--ds-font-body); }
 
-
-
-
-
-
-
-
-
 .ds-page .ds-caption {
     font-size: 0.78rem;
     line-height: 1.55;
     color: var(--ds-text-muted);
 }
-
-
-/* Shared layout ----------------------------------------------------------- */
-
 
 .ds-page .ds-row {
     display: flex;
@@ -1842,13 +1822,6 @@ html[data-wiki-theme="dark"] .ds-page {
 }
 
 .ds-page .ds-row--wrap { flex-wrap: wrap; }
-
-
-
-
-
-
-/* Logo -------------------------------------------------------------------- */
 
 .ds-page .ds-logo-grid {
     display: grid;
@@ -1934,8 +1907,6 @@ html[data-wiki-theme="dark"] .ds-page {
 .ds-page .ds-wordmark--diagram { font-size: 32px; }
 .ds-page .ds-wordmark--tight { font-size: 13px; letter-spacing: -0.05em; }
 
-/* Clear space diagram ------------------------------------------------------ */
-
 .ds-page .ds-safe-scroll {
     margin: 0 0 1.1rem;
     overflow-x: auto;
@@ -1968,8 +1939,6 @@ html[data-wiki-theme="dark"] .ds-page {
     align-items: center;
     gap: 26px;
 }
-
-/* Correct use / misuse ----------------------------------------------------- */
 
 .ds-page .ds-use-grid {
     display: grid;
@@ -2036,9 +2005,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 
 .ds-page .ds-use--grayscale img { filter: grayscale(1); }
 
-.ds-page .ds-use--dark { background: #1A1A1A; }
-
-/* Minimum size ------------------------------------------------------------- */
+.ds-page .ds-use--dark { background: var(--primary); }
 
 .ds-page .ds-minsize {
     display: flex;
@@ -2076,9 +2043,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
     line-height: 1.5;
     color: var(--ds-text-secondary);
 }
-
-
-/* Color -------------------------------------------------------------------- */
 
 .ds-page .ds-palette {
     display: grid;
@@ -2149,8 +2113,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
     line-height: 1.5;
 }
 
-/* Swatches ----------------------------------------------------------------- */
-
 .ds-page .ds-swatch-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -2164,8 +2126,8 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
     border-radius: var(--ds-radius-lg);
 }
 
-.ds-page .ds-swatch-board--light { background: #FFFFFF; color: #1F2933; }
-.ds-page .ds-swatch-board--dark { background: #1A1A1A; color: #F0F0F0; border-color: #333333; }
+.ds-page .ds-swatch-board--light { background: var(--background); color: #1F2933; }
+.ds-page .ds-swatch-board--dark { background: var(--primary); color: #F0F0F0; border-color: #333333; }
 
 .ds-page .ds-swatch-board__head {
     display: flex;
@@ -2212,9 +2174,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 
 .ds-page .ds-swatch-board--light .ds-swatch { color: #0B1F16; }
 .ds-page .ds-swatch-board--dark .ds-swatch:nth-child(1) { color: #0B1F16; }
-.ds-page .ds-swatch-board--dark .ds-swatch:nth-child(n+2) { color: #FFFFFF; }
-
-/* Gradients --------------------------------------------------------------- */
+.ds-page .ds-swatch-board--dark .ds-swatch:nth-child(n+2) { color: var(--background); }
 
 .ds-page .ds-gradients {
     display: grid;
@@ -2245,11 +2205,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 }
 
 .ds-page .ds-gradient .wiki-copy { margin-bottom: 0; }
-
-
-
-
-/* Typography --------------------------------------------------------------- */
 
 .ds-page .ds-font-grid {
     display: grid;
@@ -2336,22 +2291,8 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
     color: var(--ds-text-secondary);
 }
 
-/* Tables ---- */
-
 .ds-page .ds-table td,
 .ds-page .ds-table th { white-space: normal; }
-
-
-
-
-
-
-
-
-
-
-
-/* Components --------------------------------------------------------------- */
 
 .ds-page .ds-component {
     display: grid;
@@ -2378,8 +2319,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 .ds-page .ds-component__preview--stack { flex-direction: column; flex-wrap: nowrap; }
 .ds-page .ds-component__preview--cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 
-/* Buttons ------------------------------------------------------------------ */
-
 .ds-page .ds-btn {
     display: inline-flex;
     align-items: center;
@@ -2399,19 +2338,17 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 
 .ds-page .ds-btn svg { flex: none; }
 
-/* Site primary (.button in style.css): pill, accent fill, darker hover. */
 .ds-page .ds-btn--primary {
     min-height: 44px;
     padding: 12px 24px;
     border-radius: 999px;
-    color: #FFFFFF;
-    background: #239A4D;
+    color: var(--background);
+    background: var(--accent);
 }
 
 .ds-page .ds-btn--primary:hover,
 .ds-page .ds-btn--primary.is-hover { background: #197138; }
 
-/* Site outline (.button-outline): transparent, input-strength border, fills on hover. */
 .ds-page .ds-btn--secondary {
     min-height: 44px;
     padding: 12px 24px;
@@ -2423,19 +2360,18 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 
 .ds-page .ds-btn--secondary:hover,
 .ds-page .ds-btn--secondary.is-hover {
-    color: #FFFFFF;
-    background: #239A4D;
-    border-color: #239A4D;
+    color: var(--background);
+    background: var(--accent);
+    border-color: var(--accent);
 }
 
-/* EmeraldSuite toolbar (.btn-new). */
 .ds-page .ds-btn--new {
     min-height: 36px;
     padding: 8px 16px;
     border-radius: 10px;
-    border-color: #239A4D;
-    color: #FFFFFF;
-    background: #239A4D;
+    border-color: var(--accent);
+    color: var(--background);
+    background: var(--accent);
     font-size: 13px;
     font-weight: 700;
     box-shadow: 0 4px 12px rgba(35, 154, 77, 0.3);
@@ -2450,12 +2386,11 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 
 .ds-page .ds-btn--new:active { transform: translateY(0); }
 
-/* EmeraldSuite dialog buttons (.btn, .btn-primary, .btn-ghost, .btn-danger). */
 .ds-page .ds-btn--dialog {
     min-width: 100px;
     padding: 10px 24px;
-    color: #FFFFFF;
-    background: #239A4D;
+    color: var(--background);
+    background: var(--accent);
     border-color: rgba(35, 154, 77, 0.3);
 }
 
@@ -2478,7 +2413,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 .ds-page .ds-btn--danger {
     min-width: 100px;
     padding: 10px 24px;
-    color: #FFFFFF;
+    color: var(--background);
     background: #EE5A52;
     border-color: rgba(238, 90, 82, 0.3);
 }
@@ -2488,7 +2423,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
     box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
 }
 
-/* EmeraldSuite icon button (.icon-btn). */
 .ds-page .ds-btn--icon {
     width: 36px;
     height: 36px;
@@ -2501,8 +2435,8 @@ html[data-wiki-theme="dark"] .ds-page .ds-misuse--contrast { background: #24452D
 }
 
 .ds-page .ds-btn--icon:hover {
-    color: #239A4D;
-    background: #FFFFFF;
+    color: var(--accent);
+    background: var(--background);
     border-color: rgba(35, 154, 77, 0.3);
 }
 
@@ -2532,8 +2466,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     transform: none;
 }
 
-/* Inputs ------------------------------------------------------------------- */
-
 .ds-page .ds-field {
     display: grid;
     gap: 6px;
@@ -2548,7 +2480,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     color: var(--ds-text-primary);
 }
 
-/* Rename dialog text field (.modal-input in emeraldsuite.css). */
 .ds-page .ds-input {
     width: 100%;
     padding: 10px 12px;
@@ -2567,11 +2498,10 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
 
 .ds-page .ds-input:focus,
 .ds-page .ds-input.is-focus {
-    border-color: #239A4D;
+    border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(35, 154, 77, 0.1);
 }
 
-/* EmeraldSuite header search (.su-search). */
 .ds-page .ds-search {
     display: flex;
     align-items: center;
@@ -2580,7 +2510,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     max-width: 520px;
     padding: 7px 12px;
     color: #605E5C;
-    background: #FFFFFF;
+    background: var(--background);
     border: 1px solid #D3D3D3;
     border-radius: 8px;
     box-shadow: 0 4px 6px -1px rgb(221 221 221 / 50%);
@@ -2613,7 +2543,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     font-size: 11px;
     line-height: 1.6;
     color: #8A8886;
-    background: #FFFFFF;
+    background: var(--background);
     border: 1px solid #EDEBE9;
     border-radius: 4px;
 }
@@ -2629,7 +2559,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     font-size: 15px;
     line-height: 1;
     color: #8A8886;
-    background: #FFFFFF;
+    background: var(--background);
     border: 1px solid #EDEBE9;
     border-radius: 50%;
     cursor: pointer;
@@ -2638,14 +2568,13 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
 .ds-page .ds-search-clear:hover { color: #201F1E; }
 
 .ds-page .ds-search-clear:focus-visible {
-    outline: 2px solid #239A4D;
+    outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
 
 .ds-page .ds-search input:not(:placeholder-shown) ~ kbd { display: none; }
 .ds-page .ds-search input:not(:placeholder-shown) ~ .ds-search-clear { display: flex; }
 
-/* EmeraldSuite sort select button (.sort-dd-btn). */
 .ds-page .ds-select-btn {
     display: inline-flex;
     align-items: center;
@@ -2683,8 +2612,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     outline-offset: 2px;
 }
 
-/* Badges ------------------------------------------------------------------- */
-
 .ds-page .ds-badge {
     display: inline-flex;
     align-items: center;
@@ -2713,15 +2640,13 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
 .ds-page .ds-badge--outage .ds-badge__dot { background: #DC2626; }
 .ds-page .ds-badge--ongoing { color: #A16207; background: #FEF9C3; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.55rem; }
 .ds-page .ds-badge--temp { color: rgb(80, 200, 120); background: rgba(80, 200, 120, 0.1); border: 1px solid rgba(80, 200, 120, 0.2); font-size: 0.72rem; font-weight: 600; padding: 2px 10px; border-radius: 20px; }
-.ds-page .ds-badge--live { color: #FFFFFF; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px); font-size: 0.68rem; padding: 3px 8px; }
+.ds-page .ds-badge--live { color: var(--background); background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px); font-size: 0.68rem; padding: 3px 8px; }
 .ds-page .ds-badge--live .ds-badge__dot { width: 6px; height: 6px; background: rgb(239, 68, 68); animation: ds-live-pulse 1.6s ease-in-out infinite; }
 
 @keyframes ds-live-pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
 }
-
-/* Cards -------------------------------------------------------------------- */
 
 .ds-page .ds-card {
     display: block;
@@ -2790,8 +2715,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     color: var(--ds-text-primary);
 }
 
-/* Toast -------------------------------------------------------------------- */
-
 .ds-page .ds-toast {
     display: inline-flex;
     align-items: center;
@@ -2812,11 +2735,8 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
 
 .ds-page .ds-toast svg { flex: none; opacity: 0.85; }
 
-/* Navigation --------------------------------------------------------------- */
-
 .ds-page .ds-ribbon { width: 100%; }
 
-/* Ribbon tabs with sliding indicator (Slides .ribbon-tab-indicator). */
 .ds-page .ds-tabs {
     position: relative;
     display: flex;
@@ -2866,7 +2786,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
 .ds-page .ds-tab:not([aria-selected="true"]):hover::after { opacity: 1; transform: scaleX(1); }
 
 .ds-page .ds-tab[aria-selected="true"] {
-    color: #239A4D;
+    color: var(--accent);
     font-weight: 600;
 }
 
@@ -2882,7 +2802,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-btn.is-focus { outline-color: #6FE393;
     width: 0;
     height: 3px;
     border-radius: 5px;
-    background: #239A4D;
+    background: var(--accent);
     opacity: 0;
     pointer-events: none;
     transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), width 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
@@ -2913,7 +2833,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-tab-indicator { background: #6FE393; }
     width: 100%;
 }
 
-/* EmeraldSuite icon rail (.su-rail). */
 .ds-page .ds-rail {
     flex: none;
     width: 68px;
@@ -2948,7 +2867,7 @@ html[data-wiki-theme="dark"] .ds-page .ds-tab-indicator { background: #6FE393; }
     background: var(--ds-surface-sunken);
 }
 
-.ds-page .ds-rail__item.is-active { color: #239A4D; }
+.ds-page .ds-rail__item.is-active { color: var(--accent); }
 
 .ds-page .ds-rail__item.is-active::before {
     content: "";
@@ -2958,10 +2877,9 @@ html[data-wiki-theme="dark"] .ds-page .ds-tab-indicator { background: #6FE393; }
     bottom: 10px;
     width: 4px;
     border-radius: 4px;
-    background: #239A4D;
+    background: var(--accent);
 }
 
-/* EmeraldSuite filter pills (.filter-bar / .filter-btn). */
 .ds-page .ds-filterbar {
     display: inline-flex;
     flex-wrap: nowrap;
@@ -3008,8 +2926,8 @@ html[data-wiki-theme="dark"] .ds-page .ds-filterbar {
 html[data-wiki-theme="dark"] .ds-page .ds-filter-btn:hover { background: rgba(255, 255, 255, 0.08); }
 
 .ds-page .ds-filter-btn.is-active {
-    color: #239A4D;
-    background: #FFFFFF;
+    color: var(--accent);
+    background: var(--background);
     box-shadow: rgba(0, 0, 0, 0.08) 0 1px 2px, rgba(35, 154, 77, 0.15) 0 0 0 1px;
 }
 
@@ -3031,28 +2949,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-filter-btn.is-active { color: #15803D;
     border: 1px solid var(--ds-border-subtle);
     border-radius: var(--ds-radius-full);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 .ds-page .ds-table {
     width: 100%;
@@ -3081,8 +2977,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-filter-btn.is-active { color: #15803D;
 .ds-page .ds-table tr:last-child td { border-bottom: 0; }
 .ds-page .ds-table td { color: var(--ds-text-secondary); }
 .ds-page .ds-table td:first-child { font-weight: 600; color: var(--ds-text-primary); }
-
-/* Handoff ------------------------------------------------------------------ */
 
 .ds-page .ds-handoff {
     display: grid;
@@ -3136,8 +3030,6 @@ html[data-wiki-theme="dark"] .ds-page .ds-filter-btn.is-active { color: #15803D;
 .ds-page .ds-decision .wiki-checks { margin-bottom: 0; }
 .ds-page .ds-decision .wiki-checks li { font-size: 0.78rem; line-height: 1.45; }
 
-/* Responsive --------------------------------------------------------------- */
-
 @media (max-width: 640px) {
     .ds-page .ds-swatch-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ds-page .ds-gradient__meta { align-items: flex-start; flex-direction: column; }
@@ -3149,3 +3041,41 @@ html[data-wiki-theme="dark"] .ds-page .ds-filter-btn.is-active { color: #15803D;
     .ds-page .ds-safe-scroll { overflow: visible; }
     .ds-page .ds-safe { min-width: 0; }
 }
+.i1 {--w-app:var(--accent);}
+.i2 {--w-app:#0f766e;}
+.i3 {--w-app:#157a38;}
+.i4 {width:64px;height:64px;}
+.i5 {width:40px;height:40px;}
+.i6 {width:32px;height:32px;}
+.i7 {width:24px;height:24px;}
+.i8 {--ds-chip:#2AD155;}
+.i9 {--ds-chip:#37BEC5;}
+.i10 {--ds-swatch:#55DA77;}
+.i11 {--ds-swatch:#7FE399;}
+.i12 {--ds-swatch:#AAEDBB;}
+.i13 {--ds-swatch:#D4F6DD;}
+.i14 {--ds-swatch:#27AC49;}
+.i15 {--ds-swatch:#24883D;}
+.i16 {--ds-swatch:#206332;}
+.i17 {--ds-swatch:#1D3F26;}
+.i18 {--ds-swatch:#5FCBD1;}
+.i19 {--ds-swatch:#87D8DC;}
+.i20 {--ds-swatch:#AFE5E8;}
+.i21 {--ds-swatch:#D7F2F3;}
+.i22 {--ds-swatch:#319DA3;}
+.i23 {--ds-swatch:#2B7C81;}
+.i24 {--ds-swatch:#265C5E;}
+.i25 {--ds-swatch:#203B3C;}
+.i26 {background:linear-gradient(90deg,#37BEC5 0%,#2AD155 100%);}
+.i27 {background:linear-gradient(90deg,#2AD155 0%,#37BEC5 100%);}
+.i28 {--w-app:#a21caf;}
+.i29 {--w-app:#0891b2;}
+.i30 {--w-app:#f97316;}
+.i31 {--w-app:#217346;}
+.i32 {--w-app:#7c3aed;}
+.i33 {--w-app:#2563eb;}
+.i34 {--w-app:#0b7285;}
+.i35 {--w-app:#5865f2;}
+.i36 {grid-column:1/-1;margin-top:1.4rem;}
+.i37 {--w-app:#55a630;}
+.i38 {--w-app:#475569;}

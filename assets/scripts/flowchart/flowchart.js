@@ -1,5 +1,3 @@
-
-
 const State = {
   shapes: new Map(),
   selectedId: null,
@@ -128,7 +126,7 @@ function persistState() {
   try {
     writeSplitState(serializeState());
   } catch (err) {
-    console.warn('[FlowCode] Failed to persist flowchart state:', err);
+
   }
 }
 
@@ -179,7 +177,7 @@ const DIALOG_INFO = {
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 function uid() { return 's' + (State.nextId++); }
-function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+
 function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -511,8 +509,7 @@ function getPortSide(shape, port) {
 }
 
 function getPortPos(shape, port) {
-  // Measure the rendered shape so connectors land exactly on the white
-  // handles, instead of using the nominal palette size.
+
   const el = document.querySelector('.shape[data-id="' + shape.id + '"]');
   const fallback = getShapeSize(shape);
   const w = (el && el.offsetWidth) || fallback.w;
@@ -867,7 +864,6 @@ function isBranchingShape(shape) {
   return !!shape && ['decision', 'loop', 'for', 'do'].includes(shape.type);
 }
 
-// The port a shape can still accept a new outgoing connection on.
 function freePortFor(shape) {
   if (!shape || ANNOTATION_TYPES.includes(shape.type)) return null;
   if (shape.type === 'terminal') {
@@ -883,7 +879,6 @@ function freePortFor(shape) {
   return shape.next ? null : 'next';
 }
 
-// Prefer the current selection, otherwise append to the end of the flow.
 function findAutoSource() {
   const selected = State.selectedId ? getShape(State.selectedId) : null;
   if (selected) {
@@ -920,7 +915,6 @@ function overlapsAnyShape(box, pad, exceptId) {
   return hit;
 }
 
-// Slide down the column (then across) until the new shape has room.
 function findFreeSpot(box, exceptId) {
   const pad = 18;
   const step = box.h + AUTO_GAP;
@@ -978,7 +972,6 @@ function addShapeAutoConnected(type) {
     if (source.port === 'next') source.shape.next = shape.id;
     else source.shape.alt = shape.id;
 
-    // A terminal appended to the end of a flow is an End, not another Start.
     if (type === 'terminal') {
       shape.data.text = 'End';
       shape.text = getDisplayText(shape);
@@ -988,9 +981,6 @@ function addShapeAutoConnected(type) {
   State.selectedId = shape.id;
   renderAll();
 
-  // Re-measure after rendering: real text can make a shape wider than its
-  // nominal palette size. Align its centre with the connector landing point,
-  // and slide it down if the wider box now collides with something.
   const actual = shapeBox(shape);
   let targetX = shape.x;
   if (source) {
@@ -2904,17 +2894,6 @@ function showAbout() {
   o.addEventListener('click', (e) => { if (e.target === o) o.remove(); });
 }
 
-function isMobileFlowchartDevice() {
-  try {
-    if (window.__FC_MOBILE__) return true;
-    var ua = navigator.userAgent || navigator.vendor || '';
-    if (/android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua)) return true;
-    if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
-    if (window.innerWidth <= 768) return true;
-  } catch (e) {}
-  return false;
-}
-
 async function init() {
   if (isMobileFlowchartDevice()) return;
   if (window.EmeraldAuth?.ready) await window.EmeraldAuth.ready();
@@ -2922,7 +2901,7 @@ async function init() {
   try {
     loaded = await loadPersistedState();
   } catch (err) {
-    console.warn('[FlowCode] Failed to load persisted state:', err);
+
   }
   _persistenceReady = true;
 

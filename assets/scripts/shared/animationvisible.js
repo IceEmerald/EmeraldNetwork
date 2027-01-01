@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function isTextEl(el)      { return ALL_TEXT_TAGS.has(el.tagName); }
   function isBlockChildEl(el){ return BLOCK_CHILD_TAGS.has(el.tagName); }
-  function isGradient(el)    { return el.style.webkitTextFillColor === 'transparent'; }
+  function isGradient(el)    { var fill = getComputedStyle(el).webkitTextFillColor; return fill === 'transparent' || fill === 'rgba(0, 0, 0, 0)'; }
   function hasChildEls(el)   { return Array.from(el.childNodes).some(n => n.nodeType === 1); }
 
   function splitWords(el, baseDelay) {
@@ -275,7 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
             history.pushState(null, null, href);
           }
         } catch (err) {
-          console.error('Smooth scroll error:', href, err);
+
         }
       }
     });

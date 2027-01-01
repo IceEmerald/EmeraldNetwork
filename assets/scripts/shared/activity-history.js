@@ -1,5 +1,3 @@
-
-
 (function () {
     'use strict';
 
@@ -353,7 +351,7 @@
             }
             return true;
         }).catch(function (error) {
-            console.warn('Failed to sync activity history:', error);
+
             return false;
         }).finally(function () {
             flushPromise = null;

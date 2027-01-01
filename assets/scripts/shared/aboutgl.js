@@ -1,6 +1,3 @@
-
-// Set by the scroll handler below; consumed at the top of draw() so the
-// globe box is resized before the canvas is measured in the same frame.
 var globeBoxUpdate = null, globePendingUpdate = false;
 
 (function () {
@@ -10,12 +7,10 @@ var globeBoxUpdate = null, globePendingUpdate = false;
     var dpr = window.devicePixelRatio || 1;
     var BREAKPOINT = 720;
 
-    
     var angle = -80;
     var tilt = 18;
     var cx, cy, r;
 
-    
     var isDragging = false;
     var lastPointerX = 0;
     var lastPointerY = 0;
@@ -36,9 +31,9 @@ var globeBoxUpdate = null, globePendingUpdate = false;
 
     var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) autoRotate = false;
-    // Per-frame rotation trig, refreshed once per draw() (see projectXYZ).
+
     var fCA = 1, fSA = 0, fCT = 1, fST = 0;
-    var dataVersion = 0; // bumped when real earth data arrives (idle-skip key)
+    var dataVersion = 0; 
 
     var landCountries = null;
     var DATA_URLS = [
@@ -87,19 +82,12 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         return countries.length ? countries : null;
     }
 
-    // Unit-sphere XYZ for a lat/lon, computed once at load. Per frame the
-    // globe is a pure rotation of these points (projectXYZ): no per-point
-    // trig, algebraically identical to the old project().
     function toXYZ(lat, lon) {
         var latR = lat * Math.PI / 180, lonR = lon * Math.PI / 180;
         var c = Math.cos(latR);
         return [c * Math.sin(lonR), Math.sin(latR), c * Math.cos(lonR)];
     }
 
-    // Convert [lat,lon] rings to Float32Array(stride 5: x,y,z,lat,lon) and
-    // precompute a conservative bounding-cap test per ring: if the cap
-    // centre is rotated far enough behind the globe (plus margin), every
-    // point is on the back side and the ring can be skipped entirely.
     function convertCountries(countries) {
         var out = [];
         for (var c = 0; c < countries.length; c++) {
@@ -134,8 +122,7 @@ var globeBoxUpdate = null, globePendingUpdate = false;
                     }
                     var rho = Math.acos(Math.max(-1, Math.min(1, minDot)));
                     var maxEdge = Math.acos(Math.max(-1, Math.min(1, minEdgeDot)));
-                    // Only cull compact rings with short edges; +3deg margin
-                    // covers limb edge-point interpolation.
+
                     cull = rho < 1.31 && maxEdge < 0.44;
                     ns = -Math.sin(rho + 0.052);
                 }
@@ -165,8 +152,7 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
         tryNext();
     }
-    // Fetch the 756KB dataset only when the globe is (nearly) on screen;
-    // the built-in legacy continents render until it arrives, as before.
+
     if ('IntersectionObserver' in window) {
         var dataObs = new IntersectionObserver(function (entries) {
             if (entries[0].isIntersecting) { dataObs.disconnect(); loadEarthData(); }
@@ -176,7 +162,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         loadEarthData();
     }
 
-    
     var continents = [
         [[71, -157], [72, -152], [72, -146], [72, -140], [71, -134], [70, -128], [70, -122], [69, -115], [68, -108], [67, -102], [66, -96], [65, -90], [64, -85], [62, -79], [60, -74], [58, -68], [56, -63], [54, -58], [52, -56], [50, -57], [48, -59], [46, -62], [44, -65], [43, -68], [42, -70], [41, -72], [40, -74], [38, -76], [37, -76], [35, -77], [34, -78], [32, -80], [31, -81], [30, -81], [29, -82], [28, -83], [27, -82], [26, -82], [25, -81], [25, -83], [26, -85], [27, -86], [28, -88], [29, -90], [29, -92], [28, -94], [27, -95], [26, -97], [24, -98], [22, -98], [20, -97], [19, -96], [18, -95], [17, -93], [16, -91], [15, -89], [15, -87], [16, -88], [16, -91], [17, -95], [18, -98], [19, -101], [20, -104], [22, -107], [24, -110], [26, -112], [28, -114], [30, -116], [32, -117], [34, -119], [36, -121], [38, -123], [40, -124], [42, -124], [44, -125], [47, -125], [49, -127], [51, -130], [53, -133], [55, -136], [57, -139], [59, -143], [60, -147], [62, -150], [63, -154], [64, -158], [65, -162], [66, -165], [68, -166], [70, -164], [71, -160], [71, -157]],
         [[12, -72], [11, -69], [10, -66], [9, -63], [8, -60], [7, -57], [6, -54], [5, -52], [4, -50], [2, -48], [0, -46], [-1, -44], [-3, -41], [-5, -38], [-7, -35], [-9, -35], [-11, -37], [-13, -39], [-15, -40], [-17, -41], [-19, -42], [-21, -43], [-23, -45], [-25, -47], [-27, -49], [-29, -51], [-31, -53], [-33, -55], [-35, -57], [-37, -59], [-39, -61], [-41, -63], [-43, -64], [-45, -66], [-47, -67], [-49, -68], [-51, -69], [-53, -69], [-54, -68], [-55, -66], [-54, -64], [-53, -66], [-52, -69], [-50, -72], [-48, -74], [-46, -75], [-44, -74], [-42, -73], [-40, -72], [-38, -71], [-36, -70], [-34, -70], [-32, -70], [-30, -70], [-28, -69], [-26, -69], [-24, -70], [-22, -71], [-20, -72], [-18, -73], [-16, -75], [-14, -76], [-12, -77], [-10, -78], [-8, -79], [-6, -80], [-4, -80], [-2, -79], [0, -78], [2, -78], [4, -77], [6, -76], [8, -75], [10, -74], [12, -72]],
@@ -231,7 +216,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
     });
     var legacyCountries = convertCountries(continents.map(function (ring) { return { rings: [ring] }; }));
 
-    // Grid lines as precomputed XYZ (stride 3) instead of per-frame trig.
     var gridLatLines = [], gridLonLines = [], equatorLine = [];
     (function buildGridLines() {
         function mkLine(pts) {
@@ -258,8 +242,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         equatorLine = mkLine(pts);
     })();
 
-    // Rotate a precomputed unit XYZ by (-angle about Y, then tilt about X).
-    // fCA/fSA/fCT/fST are set once per frame in draw().
     function projectXYZ(x, y, z) {
         var xr = x * fCA - z * fSA;
         var zr = x * fSA + z * fCA;
@@ -280,7 +262,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         return project(lat1 + t * (lat2 - lat1), lon1 + t * (lon2 - lon1));
     }
 
-    
     function traceSmoothPath(pts) {
         if (pts.length < 2) return;
         if (pts.length === 2) { ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); return; }
@@ -292,7 +273,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
     }
 
-    
     function drawGrid() {
         ctx.strokeStyle = 'rgba(60,120,110,0.07)'; ctx.lineWidth = 0.5;
         var lines = gridLatLines.concat(gridLonLines);
@@ -330,9 +310,8 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
     }
 
-    
     function keepPt(cur, p) {
-        
+
         if (!cur.length) return true;
         var q = cur[cur.length - 1];
         var dx = p.x - q.x, dy = p.y - q.y;
@@ -365,9 +344,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         return segs;
     }
 
-    // Project every ring once, build one Path2D for fill and one for
-    // stroke, then paint all fills and all strokes (same order/styles as
-    // the previous fill-then-stroke passes, half the projection work).
     function drawCountries(list, fillStyle, strokeStyle, lineW) {
         var fills = [], strokes = [];
         for (var c = 0; c < list.length; c++) {
@@ -413,7 +389,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
     }
 
-    
     function getPointerPos(e) {
         if (e.touches && e.touches.length) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
         return { x: e.clientX, y: e.clientY };
@@ -443,7 +418,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
 
     function preventCtx(e) { e.preventDefault(); }
 
-    
     var touchAttached = false;
 
     function attachTouch() {
@@ -464,12 +438,10 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         touchAttached = false;
     }
 
-    
     function applyMode() {
         var wasMobile = isMobile;
         isMobile = window.innerWidth < BREAKPOINT;
 
-        
         if (wasMobile !== isMobile) {
             isDragging = false; velX = 0; velY = 0;
             if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
@@ -487,25 +459,18 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
     }
 
-    
     canvas.addEventListener('mousedown', onPointerDown);
     window.addEventListener('mousemove', onPointerMove);
     window.addEventListener('mouseup', onPointerUp);
 
-    
     applyMode();
     window.addEventListener('resize', applyMode, { passive: true });
 
-    
     var rafId = null;
     var onScreen = true;
 
-    // Parent size is measured in draw() (clean-layout reads are cheap);
-    // canvas style is only written when the size actually changes.
     var lastPw = 0, lastPh = 0, lastSig = null;
 
-    // All gradients depend only on canvas size, never on angle: build once
-    // per size instead of ~9 createRadialGradient calls per frame.
     var gradCache = null, gradKey = '';
     function getGradients(w, h) {
         var key = w + 'x' + h + '@' + dpr;
@@ -574,8 +539,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
         if (autoRotate) angle += AUTO_SPEED;
 
-        // Static globe (reduced motion / drag settled): nothing changed
-        // since the last painted frame, skip repainting it.
         var sig = angle + '|' + tilt + '|' + w + '|' + h + '|' + dpr + '|' + dataVersion;
         if (sig === lastSig) { rafId = requestAnimationFrame(draw); return; }
         lastSig = sig;
@@ -626,8 +589,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
     }
 
-    
-
     if ('IntersectionObserver' in window) {
         new IntersectionObserver(function (entries) {
             onScreen = entries[0].isIntersecting;
@@ -642,7 +603,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
     start();
 })();
 
-
 (function () {
     var section = document.getElementById('globe-section');
     var box = document.getElementById('globe-box');
@@ -655,7 +615,7 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         var canvas = box.querySelector('canvas');
 
         if (vw < BREAKPOINT) {
-            
+
             var size = Math.min(vw - 32, 400);
             box.style.width = size + 'px';
             box.style.height = size + 'px';
@@ -664,7 +624,7 @@ var globeBoxUpdate = null, globePendingUpdate = false;
             box.style.borderRadius = '16px';
             box.style.overflow = 'hidden';
         } else {
-            
+
             var rect = section.getBoundingClientRect();
             var scroll = -rect.top;
             var progress = Math.max(0, Math.min(1, scroll / vh));
@@ -685,7 +645,6 @@ var globeBoxUpdate = null, globePendingUpdate = false;
             box.style.overflow = '';
         }
 
-        
         if (canvas) {
             canvas.style.width = '100%';
             canvas.style.height = '100%';
@@ -693,15 +652,12 @@ var globeBoxUpdate = null, globePendingUpdate = false;
         }
     }
 
-    // Scroll/resize only flag the update; draw() runs it before measuring
-    // the canvas (once per frame max, no layout thrash per scroll event).
     globeBoxUpdate = update;
     function onScroll() { globePendingUpdate = true; }
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
     update();
 })();
-
 
 (function () {
     var navbar = document.querySelector('.navbar');

@@ -1,17 +1,17 @@
-const CACHE_NAME = "emeraldcore.emeraldnetwork.serviceWorker.v4.26.19.11";
+const CACHE_NAME = "emeraldcore.emeraldnetwork.serviceWorker.v5";
 const OFFLINE_URL = "./offline.html";
 
 const ASSETS_TO_CACHE = [
   "./offline.html",
-  "./assets/styles/style.css",
-  "./assets/images/nointernet.webp",
-  "./assets/images/favicon.webp",
-  "./assets/images/favicon.ico",
-  "./assets/scripts/animationvisible.js",
-  "./assets/scripts/scrollice.js",
-  "./assets/scripts/rightclick.js",
-  "./assets/scripts/dropdown.js",
-  "./assets/scripts/offline.js"
+  "./assets/styles/styles.css?v=1",
+  "./assets/images/ui/nointernet.webp",
+  "./assets/images/ui/favicon.webp",
+  "./assets/images/ui/favicon.ico",
+  "./assets/scripts/shared/animationvisible.js",
+  "./assets/scripts/shared/scrollice.js",
+  "./assets/scripts/shared/rightclick.js",
+  "./assets/scripts/shared/dropdown.js",
+  "./assets/scripts/shared/offline.js"
 ];
 
 const CACHED_PATHS = new Set(

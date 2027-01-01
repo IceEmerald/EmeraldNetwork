@@ -1,5 +1,3 @@
-
-
 (function () {
   'use strict';
 
@@ -109,9 +107,6 @@
     return !!(table && table.style && table.style.position === 'absolute');
   }
 
-  // A table can be "placed" (taken out of normal flow) in two ways:
-  // absolutely positioned (legacy drops), or floated left/right — the
-  // latter is what makes surrounding text wrap around it, Word-style.
   function isFloatStyled(table) {
     return !!(table && table.style && (table.style.float === 'left' || table.style.float === 'right'));
   }
@@ -523,10 +518,6 @@
     this._setHover(null);
   };
 
-  // Object-drag mode (Word/Google Docs style): from pointerdown until
-  // pointerup, text selection is suppressed everywhere and the caret is
-  // left untouched, so dragging a table can never sweep a text selection
-  // across the document.
   Kit.prototype._setDragUi = function (on, cursor) {
     if (on) {
       if (!document.body.classList.contains('emtk-dragging')) {
@@ -571,9 +562,6 @@
     } catch (err) {}
   };
 
-  // Put a table back in normal flow: undo the absolute "floating" styles
-  // _detach() applied (or a legacy persisted float), keeping its explicit
-  // width / fixed layout from ensureFixed().
   Kit.prototype._clearFloatStyles = function (t) {
     var prev = t.__emtkPrev || {};
     t.style.position = prev.position || '';
@@ -584,13 +572,11 @@
     t.style.zIndex = prev.zIndex || '';
     t.style.maxWidth = prev.maxWidth || '';
     delete t.__emtkPrev;
-    // A floating table records which page it belongs to so pagination can
-    // put it back on that page after a reload (see Docs rehome step).
+
     t.removeAttribute('data-float-page');
     t.removeAttribute('data-float-index');
   };
 
-  // Record the index of the page a floating table currently sits on.
   Kit.prototype._markFloatPage = function (t) {
     var page = t.closest && t.closest('.page');
     var idx = -1;
@@ -604,8 +590,6 @@
     else t.removeAttribute('data-float-page');
   };
 
-  // Viewport rect -> coordinates in a containing block (layout px,
-  // accounting for wrapper zoom and scroll), as used for left/top.
   Kit.prototype._rectToCbCoords = function (cb, rect, zoom) {
     var cr = cb.getBoundingClientRect();
     return {
@@ -614,8 +598,6 @@
     };
   };
 
-  // The .page under a viewport point (the dragged ghost is
-  // pointer-events:none, so hit testing sees the paper underneath).
   Kit.prototype._pageAtPoint = function (x, y) {
     var els = document.elementsFromPoint(x, y) || [];
     for (var i = 0; i < els.length; i++) {
@@ -628,9 +610,6 @@
     return null;
   };
 
-  // Reserve the table's in-flow footprint while it is dragged as a ghost.
-  // Without this, position:absolute takes the table out of flow and the
-  // text below jumps up and merges with the text above it.
   Kit.prototype._makePlaceholder = function (t) {
     var ph = document.createElement('div');
     ph.className = 'emtk-placeholder';
@@ -638,20 +617,12 @@
     ph.setAttribute('contenteditable', 'false');
     var cs = window.getComputedStyle(t);
     ph.style.height = px(Math.max(0, t.offsetHeight));
-    // Carry the table's own vertical margins so neighbours collapse
-    // around the hole exactly as they did around the table.
+
     ph.style.marginTop = px(parseFloat(cs.marginTop) || 0);
     ph.style.marginBottom = px(parseFloat(cs.marginBottom) || 0);
     return ph;
   };
 
-  // Insertion slot (before/after a flow block) for a pointer position, in
-  // whichever page's content the pointer is over — tables can be dropped
-  // into the flow on any page. Returns null when the pointer is over empty
-  // paper (margins, below the last block, ...), which means "float the
-  // table at the drop position" instead. The dragged table itself never
-  // participates: it is the ghost, and the placeholder only marks where it
-  // came from.
   Kit.prototype._slotForPoint = function (table, placeholder, x, y) {
     function excluded(el) { return el === table || el === placeholder; }
 
@@ -674,7 +645,6 @@
       if (!content) return null;
     }
 
-    // Strict: the point is on a block in this content.
     if (host && content.contains(host)) {
       var el = host;
       while (el && el !== content && el.parentElement !== content) el = el.parentElement;
@@ -692,10 +662,6 @@
       }
     }
 
-    // Fallback for small gaps (e.g. the placeholder pushed the target
-    // block down by its own height, so the point lands between blocks):
-    // nearest block, but only within a small distance — anything further
-    // is empty paper, which means float instead of inline.
     var best = null, bestDist = Infinity, bestBefore = true;
     var kids = content.children;
     for (var i = 0; i < kids.length; i++) {
@@ -720,9 +686,7 @@
   Kit.prototype._updateDropSlot = function (e) {
     var d = this.drag, t = this.table;
     if (!d || !d.moved || !t) return;
-    // Judge the drop by where the ghost visually is (its centre), not by
-    // the pointer pixel: the placeholder has shifted the text below the
-    // origin, so the block under the pointer may no longer be under it.
+
     var r = t.getBoundingClientRect();
     d.slot = this._slotForPoint(t, d.placeholder || null, r.left + r.width / 2, r.top + r.height / 2);
   };
@@ -883,13 +847,6 @@
     };
   };
 
-  // Turn the table into a floated table (Word-style text wrap) at its
-  // current visual position: insert it in the flow at the block nearest
-  // its top, float it left/right by which half its centre is on, then use
-  // margins to shift it the rest of the way to the exact spot. Following
-  // line boxes then wrap around it instead of running underneath it.
-  // The insertion index and page are recorded so a reload can put it back
-  // among the same blocks on the same page (Docs rehome step).
   Kit.prototype._placeFloat = function (t) {
     var content = t.closest && t.closest('.page-content');
     if (!content) return false;
@@ -921,10 +878,7 @@
     var zoomY = (cr.height / Math.max(1, content.clientHeight)) || 1;
     var side = (ghost.left + ghost.width / 2) < (cr.left + cr.width / 2) ? 'left' : 'right';
     t.style.float = side;
-    // Relative + z-index (no visual offset) lifts the float above
-    // positioned siblings such as a PDF page's opaque background image,
-    // which would otherwise paint over a floated table moved out of the
-    // PDF holder into the page flow and make it look invisible.
+
     t.style.position = 'relative';
     t.style.left = '';
     t.style.top = '';
@@ -941,7 +895,7 @@
     var mLeft = 0, mRight = 0;
     if (side === 'left') mLeft = (ghost.left - fr.left) / zoomX;
     else mRight = (fr.right - ghost.right) / zoomX;
-    // Word-like wrap distances on the text side and below.
+
     if (side === 'left') mRight = 8; else mLeft = 8;
 
     var predTop = fr.top + mTop * zoomY;
@@ -1006,8 +960,7 @@
       wasFloating: isPlaced(t),
       placeholder: null,
       slot: null,
-      // Where the table lives right now, so a cancelled drag can put it
-      // back even if the ghost was reparented to another page mid-drag.
+
       origParent: t ? t.parentNode : null,
       origNext: t ? t.nextSibling : null,
       origFloatPage: t ? t.getAttribute('data-float-page') : null,
@@ -1025,8 +978,7 @@
       };
     }
     this.drag = d;
-    // Suppress text selection from the first pixel of the drag, not only
-    // once the move threshold is crossed (see _setDragUi).
+
     this._setDragUi(true, 'grabbing');
     this._hookWindow(
       this._onGrabMove.bind(this),
@@ -1046,17 +998,7 @@
       d.moved = true;
 
       if (!isFloating(t)) {
-        // Hold the table's place in the flow while the ghost moves, so
-        // the text below does not jump up and merge with the text above.
-        // Order matters: measure the placeholder and detach (which reads
-        // the table's rect as the ghost's base position) BEFORE inserting
-        // the placeholder — inserting it first would push the table down
-        // by the placeholder's height and offset the whole drag by that
-        // much, making the ghost trail far below the pointer and snap
-        // back up on drop. All of this is synchronous, so the text below
-        // never repaints into the vacated space.
-        // A floated table occupies no flow height, so it needs no
-        // placeholder; an inline table does (see above).
+
         var ph = isFloatStyled(t) ? null : this._makePlaceholder(t);
         var info = this._detach(t);
         if (ph && t.parentNode) {
@@ -1077,18 +1019,13 @@
         d.w = t.offsetWidth;
         d.h = t.offsetHeight;
       }
-      // The real table now follows the pointer as a ghost (see
-      // .emtk-ghost in tablekit.css); pointer-events are off so hit
-      // testing for the drop slot sees the text underneath it.
+
       t.classList.add('emtk-ghost');
     }
 
     var dx = (e.clientX - d.startX) / d.zoom;
     var dy = (e.clientY - d.startY) / d.zoom;
 
-    // Cross-page drags: once the pointer is over another page, move the
-    // ghost into that page's content (keeping its exact viewport spot) so
-    // it can be dropped — floating or in-flow — on any page.
     var targetPage = this._pageAtPoint(e.clientX, e.clientY);
     var curPage = t.closest && t.closest('.page');
     if (targetPage && curPage && targetPage !== curPage) {
@@ -1163,15 +1100,6 @@
     }
   };
 
-  // Drop rules (Word + Google Docs combined):
-  // - A table that started the drag floating stays floating wherever it
-  //   is dropped; surrounding text wraps around it.
-  // - An inline table dropped on text lands inline at that slot, on
-  //   whichever page it is (Google Docs behaviour).
-  // - An inline table dropped on empty paper floats there, Word-style,
-  //   with text wrapping around it.
-  // Double-clicking the move handle (or Table Design > Position) returns
-  // a floating table to the flow.
   Kit.prototype._finishGrabMove = function (d, t) {
     this._unhookWindow();
     this.drag = null;
@@ -1188,8 +1116,7 @@
       this._clearFloatStyles(t);
       slot.container.insertBefore(t, slot.before ? slot.ref : slot.ref.nextSibling);
     } else if (!this._placeFloat(t)) {
-      // Not inside a page content (exotic nesting): keep the absolute
-      // ghost position rather than losing the table's place.
+
       if (!isFloating(t)) this._detach(t);
       this._markFloatPage(t);
     }
@@ -1208,8 +1135,6 @@
     this._emit('move');
   };
 
-  // Cancel (pointercancel / Escape mid-drag): put the table exactly back
-  // where it was and restore the selection the drag interrupted.
   Kit.prototype._cancelGrab = function () {
     var d = this.drag, t = this.table;
     if (!d || d.mode !== 'grab') return false;
@@ -1234,7 +1159,7 @@
       t.style.zIndex = s.zIndex;
       t.style.maxWidth = s.maxWidth;
       delete t.__emtkPrev;
-      // The ghost may have been reparented to another page mid-drag.
+
       if (d.origParent && t.parentNode !== d.origParent) {
         if (d.origNext && d.origNext.parentNode === d.origParent) {
           d.origParent.insertBefore(t, d.origNext);
@@ -1257,8 +1182,7 @@
   Kit.prototype._unfloat = function (t) {
     if (!t || !isPlaced(t)) return false;
     this._clearFloatStyles(t);
-    // Prev may have captured an already-floated state (saved by a later
-    // drag's detach); returning to flow must clear placement outright.
+
     t.style.float = '';
     t.style.position = '';
     t.style.zIndex = '';
@@ -1271,10 +1195,6 @@
     return true;
   };
 
-  // Toggle a table between floating (Word-style, text wraps around it,
-  // draggable anywhere on its page) and in-flow. Floating at the current
-  // spot first; the user then drags it wherever they want. Returns true
-  // if state changed.
   Kit.prototype.toggleFloat = function () {
     var t = this.engagedTable() || this.table;
     if (!t || !t.isConnected || !this._editable(t)) return false;
@@ -1298,8 +1218,7 @@
     this._wMove = onMove;
     this._wUp = onUp;
     this._wCancel = onCancel || onUp;
-    // Non-passive so drags can preventDefault (stop native text
-    // selection / scrolling from taking over the drag).
+
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', this._wCancel);

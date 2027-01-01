@@ -7,221 +7,28 @@
     <meta name="description" content="Explore EmeraldNetwork products including EmeraldEssentials, EmeraldBot, EmeraldSuite, and more.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
-    <link rel="stylesheet" href="/assets/styles/style.css">
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
-    <link rel="icon" href="/assets/images/favicon.ico" sizes="any">
-</head>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;0,900;1,500&amp;family=Inter:wght@700&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+    <link rel="stylesheet" href="/assets/styles/about.css?v=1">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
+    <link rel="icon" href="/assets/images/ui/favicon.ico" sizes="any">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/about.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldNetwork | About Us">
+    <meta property="og:description" content="Explore EmeraldNetwork products including EmeraldEssentials, EmeraldBot, EmeraldSuite, and more.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/about.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/ice.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldNetwork | About Us">
+    <meta name="twitter:description" content="Explore EmeraldNetwork products including EmeraldEssentials, EmeraldBot, EmeraldSuite, and more.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/ice.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 <body>
-    <style>
-        .abt-hero {
-            min-height: 45vh;
-            display: flex;
-            align-items: flex-end;
-            background: #fff;
-        }
-        .abt-hero-inner {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 4rem;
-            align-items: flex-end;
-            width: 100%;
-            max-width: 1100px;
-            margin: 0 auto;
-            padding: 0 1.5rem;
-        }
-        .abt-hero-h1 {
-            background: linear-gradient(0deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26));
-            -webkit-background-clip: text;
-            background-clip: text;
-            -webkit-text-fill-color: transparent;
-            color: transparent;
-            font-size: clamp(2.6rem, 5.5vw, 5.2rem);
-            font-weight: 800;
-            letter-spacing: -0.04em;
-            line-height: 1.03;
-            margin: 0;
-        }
-        .abt-hero-right { padding-bottom: 0.4rem; }
-        .abt-hero-right p {
-            color: var(--muted-foreground);
-            max-width: 380px;
-            margin-bottom: 2rem;
-            font-size: 1.125rem;
-            line-height: 1.7;
-        }
-        @media (min-width: 768px) {
-            .abt-hero-right p { font-size: 1.25rem; }
-        }
-        .abt-hero-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--accent);
-            text-decoration: none;
-            letter-spacing: 0.01em;
-            transition: gap 0.2s ease;
-        }
-        .abt-hero-link:hover { gap: 0.85rem; }
-        .abt-hero-link svg { width: 16px; height: 16px; }
-        @media (max-width: 760px) {
-            .abt-hero { min-height: 60vh; padding-bottom: 4rem; align-items: flex-start; padding-top: 4rem; }
-            .abt-hero-inner { grid-template-columns: 1fr; gap: 2rem; }
-            .abt-hero-right p { max-width: 100%; }
-        }
-        .abt-globe-section { position: relative; height: 225vh; background: #fff; }
-        .abt-globe-sticky {
-            position: sticky; top: 0; height: 100vh;
-            display: flex; align-items: center; justify-content: center; overflow: hidden;
-        }
-        .abt-globe-box {
-            position: relative;
-            width: min(760px, calc(100vw - 3rem));
-            height: 520px;
-            border-radius: 20px;
-            overflow: hidden;
-            background: #f4f9f5;
-            will-change: width, height, border-radius;
-        }
-        .abt-globe-canvas {
-            position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-            cursor: grab;
-            -webkit-user-select: none;
-            user-select: none;
-            touch-action: none;
-        }
-        .abt-globe-canvas:active { cursor: grabbing; }
-        .abt-globe-overlay {
-            position: absolute; inset: 0;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            z-index: 2; pointer-events: none;
-        }
-        .abt-globe-est {
-            font-size: 0.72rem; font-weight: 700; letter-spacing: 0.18em;
-            text-transform: uppercase; color: var(--accent); margin-bottom: 0.9rem; opacity: 0.85;
-        }
-        .abt-globe-title {
-            font-size: clamp(2rem, 4.5vw, 3.6rem); font-weight: 800;
-            letter-spacing: -0.03em; color: #1a1a1a; text-align: center;
-            line-height: 1.1; -webkit-text-fill-color: initial; margin: 0;
-            max-width: 520px; padding: 0 1.5rem;
-        }
-        .abt-globe-sub {
-            color: #555; margin-top: 1rem; text-align: center; padding: 0 1.5rem;
-            font-size: 1.125rem; line-height: 1.7;
-        }
-        @media (min-width: 768px) { .abt-globe-sub { font-size: 1.25rem; } }
-        @media (max-width: 760px) {
-            .abt-globe-section { height: auto; }
-            .abt-globe-sticky { position: relative; height: auto; padding: 3rem 0; }
-            .abt-globe-box { width: calc(100vw - 2rem); height: 360px; }
-        }
-        .navbar.nav-at-top {
-            background-color: transparent !important; background-image: none !important;
-            border-bottom: 0 !important; border-bottom-color: transparent !important;
-            box-shadow: none !important; backdrop-filter: none !important;
-            -webkit-backdrop-filter: none !important; height: 6rem !important;
-        }
-        .navbar {
-            transition: background-color .25s ease, border-bottom .25s ease,
-                box-shadow .25s ease, backdrop-filter .25s ease, height .25s ease;
-        }
-
-        .abt-story-inner {
-            max-width: 900px;
-            margin: 0 auto;
-            padding: 0 1.5rem;
-        }
-        .abt-entry {
-            display: grid;
-            grid-template-columns: 80px 1fr;
-            gap: 3rem;
-            padding: 3rem 0;
-            border-top: 1px solid rgba(0,0,0,0.07);
-        }
-        .abt-entry:last-child { border-bottom: 1px solid rgba(0,0,0,0.07); }
-        .abt-entry-year {
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: var(--accent);
-            padding-top: 0.3rem;
-        }
-        .abt-entry-body h3 {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: #1a1a1a;
-            letter-spacing: -0.02em;
-            margin-bottom: 0.6rem;
-            -webkit-text-fill-color: initial;
-        }
-        .abt-entry-body p {
-            font-size: 1rem;
-            color: #555;
-            line-height: 1.75;
-            max-width: 520px;
-            text-align: left;
-        }
-
-        @media (max-width: 560px) {
-            .abt-entry {
-                grid-template-columns: 1fr;
-                gap: 0.5rem;
-            }
-        }
-
-        .abt-mission-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 1.25rem;
-            margin-top: 3.5rem;
-        }
-        .abt-mission-box {
-            background: #fff;
-            border: 1px solid rgba(0,0,0,0.06);
-            border-radius: 16px;
-            padding: 1.75rem 1.5rem;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
-            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-        }
-        .abt-mission-box:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 16px 32px rgba(0,0,0,0.1);
-            border-color: rgba(35,154,77,0.35);
-        }
-        .abt-mission-icon {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            background: rgba(35,154,77,0.1);
-            color: var(--accent);
-            margin-bottom: 1.25rem;
-        }
-        .abt-mission-icon svg { width: 24px; height: 24px; }
-        .abt-mission-box h3 {
-            font-size: 1.125rem;
-            font-weight: 700;
-            color: #1a1a1a;
-            letter-spacing: -0.02em;
-            margin-bottom: 0.5rem;
-            -webkit-text-fill-color: initial;
-        }
-        .abt-mission-box p {
-            font-size: 0.95rem;
-            color: #555;
-            line-height: 1.7;
-            margin: 0;
-        }
-    </style>
     <header class="navbar sticky-top apps">
         <div class="navcontainer nav-container">
             <a href="/" class="logo">
-                <img href="/" src="/assets/images/favicon.webp" width="30" height="30" viewbox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-primary"><rect width="25" height="19" x="2" y="7" rx="2" ry="2"><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16">
+                <img href="/" src="/assets/images/ui/favicon.webp" width="30" height="30" viewbox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-primary" fetchpriority="high" alt=""><rect width="25" height="19" x="2" y="7" rx="2" ry="2"><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16">
                 <span href="/" class="logo-text">EmeraldNetwork</span>
             </path></rect></a>
             <nav class="nav-links">
@@ -231,7 +38,7 @@
             </nav>
         </div>
     </header>
-    <div id="custom-context-menu" class="rightclick-menu" style="display: none;">
+    <div id="custom-context-menu" class="rightclick-menu i1">
         <div class="context-section">
             <span class="context-title">🔧 Tools</span>
             <a onclick="copyTextContent()">Copy Text</a>
@@ -243,12 +50,12 @@
     <main>
         <section class="abt-hero" id="hero">
             <div class="abt-hero-inner">
-                <h1 class="abt-hero-h1 animate-on-scroll" style="-webkit-text-fill-color: transparent; opacity: 0; transform: translateY(20px); filter: blur(5px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;">
+                <h1 class="abt-hero-h1 animate-on-scroll i68">
                     Building digital infrastructure for&nbsp;everyone.
                 </h1>
                 <div class="abt-hero-right animate-on-scroll">
                     <p>EmeraldNetwork is a technology ecosystem built on the belief that great software should be accessible, reliable, and human.</p>
-                    <a href="#story" rel="noopener noreferrer" class="aboutice-link button button-outline" style="opacity: 0; transform: translateY(20px); filter: blur(5px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;">
+                    <a href="#story" rel="noopener noreferrer" class="aboutice-link button button-outline i3">
                         Our Story
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -261,8 +68,8 @@
 
         <section class="abt-globe-section" id="globe-section">
             <div class="abt-globe-sticky">
-                <div class="abt-globe-box" id="globe-box" style="width: 404px; height: 935px; border-radius: 0px;">
-                    <canvas class="abt-globe-canvas" id="globe-canvas" width="364" height="841" style="cursor: grab;"></canvas>
+                <div class="abt-globe-box i4" id="globe-box">
+                    <canvas class="abt-globe-canvas i5" id="globe-canvas" width="364" height="841"></canvas>
                     <div class="abt-globe-overlay">
                         <span class="abt-globe-est">Est. 2020</span>
                         <h2 class="abt-globe-title">A network built to last.</h2>
@@ -272,14 +79,14 @@
             </div>
         </section>
 
-        <section id="story" class="section" style="padding-bottom: 2px !important; padding-top: 10rem !important;">
+        <section id="story" class="section i67">
             <div class="container">
                 <div class="section-header">
-                    <h2 class="animate-on-scroll" style="background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; opacity: 0; transform: translateY(20px); filter: blur(5px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;">Who we are</h2>
+                    <h2 class="animate-on-scroll i69">Who we are</h2>
                 </div>
             </div>
         </section>
-        <section class="abt-story" id="story">
+        <section class="abt-story" id="abt-story">
             <div class="abt-story-inner">
                 <div class="abt-entry animate-on-scroll">
                     <span class="abt-entry-year">2020</span>
@@ -338,13 +145,13 @@
                 </div>
             </div>
         </section>
-        <div style="margin-bottom: 10rem;"></div>
+        <div class="i7"></div>
 
-        <section id="mission" class="section animate-on-scroll" style="background-color: #f8f8f8;">
+        <section id="mission" class="section animate-on-scroll i70">
             <div class="container">
-                <div class="section-header" style="margin-top: 3rem;">
-                    <h2 class="animate-on-scroll" style="background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; opacity: 1; transform: translateY(0px); filter: blur(0px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;">What we believe</h2>
-                    <p><span class="anim-word visible" style="transition-delay: 0.025s;">Technology</span> <span class="anim-word visible" style="transition-delay: 0.050s;">works</span> <span class="anim-word visible" style="transition-delay: 0.075s;">best</span> <span class="anim-word visible" style="transition-delay: 0.100s;">when</span> <span class="anim-word visible" style="transition-delay: 0.125s;">it</span> <span class="anim-word visible" style="transition-delay: 0.150s;">stays</span> <span class="anim-word visible" style="transition-delay: 0.175s;">out</span> <span class="anim-word visible" style="transition-delay: 0.200s;">of</span> <span class="anim-word visible" style="transition-delay: 0.225s;">the</span> <span class="anim-word visible" style="transition-delay: 0.250s;">way.</span> <span class="anim-word visible" style="transition-delay: 0.275s;">We</span> <span class="anim-word visible" style="transition-delay: 0.300s;">build</span> <span class="anim-word visible" style="transition-delay: 0.325s;">tools</span> <span class="anim-word visible" style="transition-delay: 0.350s;">that</span> <span class="anim-word visible" style="transition-delay: 0.375s;">are</span> <span class="anim-word visible" style="transition-delay: 0.400s;">accessible,</span> <span class="anim-word visible" style="transition-delay: 0.425s;">reliable,</span> <span class="anim-word visible" style="transition-delay: 0.450s;">and</span> <span class="anim-word visible" style="transition-delay: 0.475s;">genuinely</span> <span class="anim-word visible" style="transition-delay: 0.500s;">useful,</span> <span class="anim-word visible" style="transition-delay: 0.525s;">so</span> <span class="anim-word visible" style="transition-delay: 0.550s;">they</span> <span class="anim-word visible" style="transition-delay: 0.575s;">earn</span> <span class="anim-word visible" style="transition-delay: 0.600s;">a</span> <span class="anim-word visible" style="transition-delay: 0.625s;">place</span> <span class="anim-word visible" style="transition-delay: 0.650s;">in</span> <span class="anim-word visible" style="transition-delay: 0.675s;">your</span> <span class="anim-word visible" style="transition-delay: 0.700s;">daily</span> <span class="anim-word visible" style="transition-delay: 0.725s;">routine</span> <span class="anim-word visible" style="transition-delay: 0.750s;">instead</span> <span class="anim-word visible" style="transition-delay: 0.775s;">of</span> <span class="anim-word visible" style="transition-delay: 0.800s;">competing</span> <span class="anim-word visible" style="transition-delay: 0.825s;">for</span> <span class="anim-word visible" style="transition-delay: 0.850s;">your</span> <span class="anim-word visible" style="transition-delay: 0.875s;">attention.</span></p>
+                <div class="section-header i9">
+                    <h2 class="animate-on-scroll i10">What we believe</h2>
+                    <p><span class="anim-word visible i11">Technology</span> <span class="anim-word visible i12">works</span> <span class="anim-word visible i13">best</span> <span class="anim-word visible i14">when</span> <span class="anim-word visible i15">it</span> <span class="anim-word visible i16">stays</span> <span class="anim-word visible i17">out</span> <span class="anim-word visible i18">of</span> <span class="anim-word visible i19">the</span> <span class="anim-word visible i20">way.</span> <span class="anim-word visible i21">We</span> <span class="anim-word visible i22">build</span> <span class="anim-word visible i23">tools</span> <span class="anim-word visible i24">that</span> <span class="anim-word visible i25">are</span> <span class="anim-word visible i26">accessible,</span> <span class="anim-word visible i27">reliable,</span> <span class="anim-word visible i28">and</span> <span class="anim-word visible i29">genuinely</span> <span class="anim-word visible i30">useful,</span> <span class="anim-word visible i31">so</span> <span class="anim-word visible i32">they</span> <span class="anim-word visible i33">earn</span> <span class="anim-word visible i34">a</span> <span class="anim-word visible i35">place</span> <span class="anim-word visible i36">in</span> <span class="anim-word visible i37">your</span> <span class="anim-word visible i38">daily</span> <span class="anim-word visible i39">routine</span> <span class="anim-word visible i40">instead</span> <span class="anim-word visible i41">of</span> <span class="anim-word visible i42">competing</span> <span class="anim-word visible i43">for</span> <span class="anim-word visible i44">your</span> <span class="anim-word visible i45">attention.</span></p>
                     <div class="abt-mission-grid animate-on-scroll">
                         <div class="abt-mission-box">
                             <span class="abt-mission-icon">
@@ -379,24 +186,24 @@
             </div>
         </section>
 
-        <section id="founder" class="section animate-on-scroll" style="opacity: 1; transform: translateY(0px); filter: blur(0px); transition: opacity 0.5s ease-out 0.025s, transform 0.5s ease-out, filter 0.5s ease-out; will-change: opacity, transform, filter;">
-            <div class="container about-container" style="display: flex; align-items: center; justify-content: space-between; gap: 2rem; flex-direction: row-reverse;">
-                <div class="animate-on-scroll about-content" style="flex: 1;">
-                    <h2 style="background: linear-gradient(90deg, rgb(26, 26, 26), rgb(90, 90, 90), rgb(26, 26, 26)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; opacity: 1; transform: translateY(0px); filter: blur(0px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;">About IceEmerald</h2>
-                    <p><span class="anim-word visible" style="transition-delay: 0.025s;">IceEmerald</span> <span class="anim-word visible" style="transition-delay: 0.05s;">is</span> <span class="anim-word visible" style="transition-delay: 0.075s;">a</span> <span class="anim-word visible" style="transition-delay: 0.1s;">curious</span> <span class="anim-word visible" style="transition-delay: 0.125s;">catboy,</span> <span class="anim-word visible" style="transition-delay: 0.15s;">programmer,</span> <span class="anim-word visible" style="transition-delay: 0.175s;">and</span> <span class="anim-word visible" style="transition-delay: 0.2s;">the</span> <span class="anim-word visible" style="transition-delay: 0.225s;">founder</span> <span class="anim-word visible" style="transition-delay: 0.25s;">of</span> <span class="anim-word visible" style="transition-delay: 0.275s;">EmeraldNetwork.</span> <span class="anim-word visible" style="transition-delay: 0.3s;">Whether</span> <span class="anim-word visible" style="transition-delay: 0.325s;">it's</span> <span class="anim-word visible" style="transition-delay: 0.35s;">writing</span> <span class="anim-word visible" style="transition-delay: 0.375s;">code</span> <span class="anim-word visible" style="transition-delay: 0.4s;">late</span> <span class="anim-word visible" style="transition-delay: 0.425s;">at</span> <span class="anim-word visible" style="transition-delay: 0.45s;">night,</span> <span class="anim-word visible" style="transition-delay: 0.475s;">designing</span> <span class="anim-word visible" style="transition-delay: 0.5s;">new</span> <span class="anim-word visible" style="transition-delay: 0.525s;">experiences,</span> <span class="anim-word visible" style="transition-delay: 0.55s;">or</span> <span class="anim-word visible" style="transition-delay: 0.575s;">exploring</span> <span class="anim-word visible" style="transition-delay: 0.6s;">emerging</span> <span class="anim-word visible" style="transition-delay: 0.625s;">technologies,</span> <span class="anim-word visible" style="transition-delay: 0.65s;">he's</span> <span class="anim-word visible" style="transition-delay: 0.675s;">always</span> <span class="anim-word visible" style="transition-delay: 0.7s;">chasing</span> <span class="anim-word visible" style="transition-delay: 0.725s;">the</span> <span class="anim-word visible" style="transition-delay: 0.75s;">next</span> <span class="anim-word visible" style="transition-delay: 0.775s;">idea</span> <span class="anim-word visible" style="transition-delay: 0.8s;">worth</span> <span class="anim-word visible" style="transition-delay: 0.825s;">building.</span></p>
+        <section id="founder" class="section animate-on-scroll i71">
+            <div class="container about-container i47">
+                <div class="animate-on-scroll about-content i72">
+                    <h2 class="i10">About IceEmerald</h2>
+                    <p><span class="anim-word visible i11">IceEmerald</span> <span class="anim-word visible i49">is</span> <span class="anim-word visible i13">a</span> <span class="anim-word visible i50">curious</span> <span class="anim-word visible i15">catboy,</span> <span class="anim-word visible i51">programmer,</span> <span class="anim-word visible i17">and</span> <span class="anim-word visible i52">the</span> <span class="anim-word visible i19">founder</span> <span class="anim-word visible i53">of</span> <span class="anim-word visible i21">EmeraldNetwork.</span> <span class="anim-word visible i54">Whether</span> <span class="anim-word visible i23">it's</span> <span class="anim-word visible i55">writing</span> <span class="anim-word visible i25">code</span> <span class="anim-word visible i56">late</span> <span class="anim-word visible i27">at</span> <span class="anim-word visible i57">night,</span> <span class="anim-word visible i29">designing</span> <span class="anim-word visible i58">new</span> <span class="anim-word visible i31">experiences,</span> <span class="anim-word visible i59">or</span> <span class="anim-word visible i33">exploring</span> <span class="anim-word visible i60">emerging</span> <span class="anim-word visible i35">technologies,</span> <span class="anim-word visible i61">he's</span> <span class="anim-word visible i37">always</span> <span class="anim-word visible i62">chasing</span> <span class="anim-word visible i39">the</span> <span class="anim-word visible i63">next</span> <span class="anim-word visible i41">idea</span> <span class="anim-word visible i64">worth</span> <span class="anim-word visible i43">building.</span></p>
                 </div>
                 <div class="animate-on-scroll show-desktop-only about-image-container">
-                    <img class="show-desktop-only hover-zoom" src="/assets/images/ice.webp" style="max-width: 400px; height: auto; opacity: 0; transform: translateY(20px); filter: blur(5px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;">
+                    <img class="show-desktop-only hover-zoom i65" src="/assets/images/content/ice.webp" width="1236" height="1135" loading="lazy" decoding="async" alt="Ice">
                 </div>
             </div>
         </section>
-        <div style="margin-bottom: 3rem;"></div>
+        <div class="i66"></div>
 
     </main>
     <footer class="footer">
         <div class="container footer-container">
             <div class="footer-brand">
-                <img src="/assets/images/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo">
+                <img src="/assets/images/ui/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo" width="490" height="490" loading="lazy" decoding="async">
                 <div>
                     <p class="footer-brand-name">EmeraldNetwork</p>
                     <p class="footer-brand-tagline">Shaping the future of connection, intelligence, and digital possibility.</p>
@@ -418,18 +225,18 @@
         <div class="footer-bottom">
             <p>© <span id="current-year">2026</span> EmeraldNetwork · IceEmerald</p>
             <div class="footer-links">
-                <a href="terms">Terms of Use</a>
-                <a href="privacy">Privacy Policy</a>
-                <a href="status">System status</a>
+                <a href="terms.html">Terms of Use</a>
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="status.html">System status</a>
             </div>
         </div>
     </footer>
-    <script src="/assets/scripts/animationvisible.js"></script>
-    <script src="/assets/scripts/scrollice.js"></script>
-    <script src="/assets/scripts/dropdown.js"></script>
-    <script src="/assets/scripts/rightclick.js"></script>
-    <script src="/assets/scripts/footer-year.js"></script>
-    <script src="/assets/scripts/aboutgl.js?v=3"></script>
+    <script src="/assets/scripts/shared/animationvisible.js"></script>
+    <script src="/assets/scripts/shared/scrollice.js"></script>
+    <script src="/assets/scripts/shared/dropdown.js"></script>
+    <script src="/assets/scripts/shared/rightclick.js"></script>
+    <script src="/assets/scripts/shared/footer-year.js"></script>
+    <script src="/assets/scripts/shared/aboutgl.js?v=3"></script>
 
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
 </body></html>

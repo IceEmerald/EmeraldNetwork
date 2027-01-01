@@ -217,6 +217,6 @@ fetch('/assets/data/status.emeraldcore')
         renderIncidents(data.incidents);
     })
     .catch(function (err) {
-        console.error('Failed to load status.emeraldcore:', err);
+
         document.getElementById('overall-status').textContent = 'Status Unavailable';
     });

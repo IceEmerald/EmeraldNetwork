@@ -7,10 +7,7 @@
         'emerald.auth.session',
         'emerald.auth.return_url'
     ]);
-    // Bump this when the storage layout changes and every browser must
-    // drop its old local copy once. The old design wrote the whole app
-    // into one localStorage/IndexedDB blob; that data is not valid under
-    // the server-synced layout, so it is wiped before the first read.
+
     const STORAGE_LAYOUT_VERSION = '2';
     const STORAGE_LAYOUT_KEY = 'emerald.storage.layout';
     const cache = new Map();
@@ -56,10 +53,6 @@
         return !GLOBAL_KEYS.has(key);
     }
 
-    // The auth session never uses localStorage: it lives in IndexedDB
-    // (persistent mode) or in sessionStorage owned by auth-client.js
-    // (ephemeral mode). This layer must never fall back to (or hydrate
-    // from) a localStorage copy, and session reads here are cache-only.
     function isSessionKey(key) {
         return key === 'emerald.auth.session';
     }
@@ -97,7 +90,7 @@
             };
             request.onsuccess = function () { resolve(request.result); };
             request.onerror = function () { reject(request.error); };
-            request.onblocked = function () { console.warn('IndexedDB upgrade blocked for EmeraldCore storage.'); };
+            request.onblocked = function () {  };
         });
     }
 
@@ -140,13 +133,13 @@
             }
         }
         subscribers.forEach(function (callback) {
-            try { callback(publicChange); } catch (error) { console.warn('Storage subscriber failed:', error); }
+            try { callback(publicChange); } catch (error) {  }
         });
     }
 
     function notifyLocal(change) {
         localSubscribers.forEach(function (callback) {
-            try { callback(change); } catch (error) { console.warn('Local storage subscriber failed:', error); }
+            try { callback(change); } catch (error) {  }
         });
     }
 
@@ -247,7 +240,7 @@
         readyPromise.then(function () {
             if (db) return putRaw(metaKey, raw);
         }).catch(function (error) {
-            console.warn('Failed to save sync metadata:', error);
+
         });
     }
 
@@ -293,16 +286,11 @@
         }
     }
 
-    // Synchronous part of the one-time wipe: removes every leftover
-    // localStorage key from the old all-local layout immediately, before
-    // any app script can read it back. The IndexedDB store is cleared
-    // asynchronously below (it needs the database connection).
     function purgeLegacyLocalStorage() {
         try {
             Object.keys(localStorage).forEach(function (key) {
                 if (key === STORAGE_LAYOUT_KEY) return;
-                // Keep the device identity so the server's device list does
-                // not gain a duplicate entry after the wipe.
+
                 if (key === 'emerald.device.id') return;
                 if (!isLegacyLocalKey(key)) return;
                 try { localStorage.removeItem(key); } catch (_) {}
@@ -310,10 +298,6 @@
         } catch (_) {}
     }
 
-    // Sheets used to keep a second, app-private IndexedDB database. That
-    // database is gone now: workbooks live in the shared store above like
-    // every other Suite app. Drop the old database so it can never shadow
-    // or resurrect stale workbooks.
     const LEGACY_SHEETS_DB = 'emeraldcore.storage.suite.sheets';
 
     function deleteLegacySheetsDatabase() {
@@ -323,7 +307,7 @@
                 var request = indexedDB.deleteDatabase(LEGACY_SHEETS_DB);
                 request.onsuccess = function () { resolve(true); };
                 request.onerror = function () { resolve(false); };
-                // Another tab still holds it open; the next load retries.
+
                 request.onblocked = function () { resolve(false); };
             } catch (_) {
                 resolve(false);
@@ -331,9 +315,6 @@
         });
     }
 
-    // One-time local wipe: clears the old IndexedDB copy and marks the
-    // layout as current so a re-login starts from a clean slate and never
-    // re-uploads ghost data to the server.
     async function resetLegacyStorageIfNeeded() {
         if (storageLayoutCurrent()) return;
         if (db) {
@@ -347,7 +328,7 @@
                 });
             } catch (_) {}
         }
-        // Remove the old app-private Sheets database entirely.
+
         await deleteLegacySheetsDatabase();
         cache.clear();
         try { localStorage.setItem(STORAGE_LAYOUT_KEY, STORAGE_LAYOUT_VERSION); } catch (_) {}
@@ -359,13 +340,12 @@
         .then(async function (database) {
             db = database;
             await resetLegacyStorageIfNeeded();
-            // Also remove the old Sheets database for users whose layout
-            // wipe already ran before the shared-storage migration.
+
             await deleteLegacySheetsDatabase();
             return loadCache();
         })
         .catch(function (error) {
-            console.warn('IndexedDB unavailable. Account data will not persist after this page closes.', error);
+
             db = null;
         })
         .finally(function () { ready = true; });
@@ -408,9 +388,7 @@
         if (!raw && allowLegacy && shouldScopeKey(key)) {
             raw = readCache(key) || readLocalRaw(key);
         }
-        // Lazy sync content: auth-client registers a fetcher that pulls
-        // deferred large keys on demand. Callers that must not trigger a
-        // network fetch (bulk hydration paths) pass { noFetch: true }.
+
         if (missingKeyFetcher && options.noFetch !== true) {
             try {
                 var fetchedSyncKey = await missingKeyFetcher(String(key));
@@ -437,11 +415,11 @@
             try { await putRaw(qualifiedKey, raw); }
             catch (error) {
                 cache.delete(qualifiedKey);
-                console.warn('IndexedDB write failed; data was not persisted:', qualifiedKey, error);
+
                 throw error;
             }
         } else {
-            console.warn('IndexedDB is unavailable; data is only available until this page closes:', key);
+
         }
         if (shouldScopeKey(key)) {
             try { localStorage.removeItem(key); } catch (_) {}
@@ -465,9 +443,6 @@
         }
         notifyLocal({ key: qualifiedKey, type: 'set' });
 
-        // Memory-only writes (ephemeral sessions) stay in this tab's
-        // cache: no IndexedDB write and no broadcast, so other tabs
-        // never refresh this key from an IDB copy that must not exist.
         if (options.memoryOnly) return;
 
         readyPromise.then(function () {
@@ -476,7 +451,7 @@
                 broadcast({ key: qualifiedKey, type: 'set' });
             });
         }).catch(function (error) {
-            console.warn('Failed to write IndexedDB value:', qualifiedKey, error);
+
         });
     }
 
@@ -513,7 +488,7 @@
             try { await putRaw(qualifiedKey, raw); }
             catch (error) {
                 cache.delete(qualifiedKey);
-                console.warn('IndexedDB raw write failed; data was not persisted:', qualifiedKey, error);
+
                 throw error;
             }
         }
@@ -545,7 +520,7 @@
                 broadcast({ key: qualifiedKey, type: options.type || 'set' });
             });
         }).catch(function (error) {
-            console.warn('Failed to write IndexedDB raw value:', qualifiedKey, error);
+
         });
     }
 
@@ -645,7 +620,7 @@
             if (deletedAt >= updatedAt) {
                 var currentValue = await getJSON(key, scope);
                 if (currentValue !== null) {
-                    // deleteRaw notifies subscribers itself for import deletes.
+
                     await deleteRaw(key, scope, { preserveSyncMeta: true, type: 'import' });
                 }
             }
@@ -669,7 +644,7 @@
             var message = event.data || {};
             if (!message.key || message.source === tabId) return;
             refreshKey(message.key).then(function () { notify(message); }).catch(function (error) {
-                console.warn('Failed to refresh IndexedDB cache:', error);
+
             });
         };
     }

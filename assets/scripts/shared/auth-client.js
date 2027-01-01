@@ -8,9 +8,6 @@
         pendingContent: '__emerald_pending_content_v1__'
     };
 
-    // Large per-item content keys are pulled lazily: indexes and small
-    // items sync immediately, big contents download only when an app
-    // actually opens them (see fetchSyncKeyNow + the storage hook).
     var DEFERRED_CONTENT_MIN_SIZE = 65536;
     var DEFERRED_CONTENT_PREFIXES = [
         'emerald.drive.files.',
@@ -32,24 +29,18 @@
 
     var HISTORY_KEY = 'emerald.activity.history.v1';
     var HISTORY_MAX_ENTRIES = 400;
-    // Idle remote-check interval. Local changes sync immediately
-    // (event-driven, see requestSyncFromLocalChange); this timer is only
-    // the "did another device change anything?" check, and the server
-    // answers it from a 1-row version check when nothing changed.
+
     var SYNC_POLL_MS = 60000;
     var SYNC_DEBOUNCE_MS = 300;
     var SYNC_MAX_BACKOFF_MS = 60000;
     var SYNC_REQUEST_TIMEOUT_MS = 15000;
     var SYNC_LOCK_TIMEOUT_MS = 12000;
     var SYNC_BATCH_MAX_BYTES = 4 * 1024 * 1024;
-    // Keep key-list GETs below common proxy/request-line limits. Cloudflare
-    // may reject an oversized OPTIONS preflight before the auth worker can
-    // attach CORS headers, which otherwise looks like a CORS configuration
-    // failure in the browser console.
+
     var SYNC_MAX_GET_URL_CHARS = 6000;
-    // The auth worker caps a `keys` read at 200 entries.
+
     var SYNC_MAX_KEYS_PER_REQUEST = 200;
-    var SYNC_SINGLE_KEY_MAX_BYTES = Math.floor(7.5 * 1024 * 1024);
+    var SYNC_SINGLE_KEY_MAX_BYTES = 5 * 1024 * 1024;
     var SYNC_SLICE_CHARS = 262144;
 
     var autoSyncTimer = null;
@@ -81,17 +72,6 @@
     var lastDeviceRegistryHash = '';
     var initializationPromise = null;
     var resettingAccountData = false;
-
-    function secureRandomInt(maxExclusive) {
-        var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
-        var values = new Uint32Array(1);
-        var x;
-        do {
-            crypto.getRandomValues(values);
-            x = values[0];
-        } while (x >= max);
-        return x % maxExclusive;
-    }
 
     function syncBackoffDelay() {
         if (!syncFailureCount) return SYNC_DEBOUNCE_MS;
@@ -131,11 +111,9 @@
         } catch (_) {}
     }
 
-
     function requestSyncFromLocalChange(options) {
         if (resettingAccountData) return;
-        // A fresh external change breaks any immediate-rerun streak;
-        // reruns triggered by sync itself (internalRerun) must not.
+
         if (!options || !options.internalRerun) immediateSyncStreak = 0;
         syncPendingLocal = true;
         if (storageSyncTimer) {
@@ -183,13 +161,6 @@
         }, syncBackoffDelay());
     }
 
-    // Idle polling: a fixed 60s remote check per visible tab. Local
-    // changes are pushed immediately by requestSyncFromLocalChange, so
-    // the poll never needs to run fast — and a completed round never
-    // shortens the next interval. (The previous adaptive version reset
-    // to 15s whenever a round reported "changed", which the hash/index
-    // re-checks below did on every round, pinning tabs at 15s forever.)
-    // Hidden tabs don't poll (visibilitychange syncs once on return).
     function scheduleAutoSyncPoll(delayOverrideMs) {
         if (!autoSyncRunning) return;
         if (autoSyncTimer) clearTimeout(autoSyncTimer);
@@ -210,9 +181,7 @@
                 scheduleAutoSyncPoll();
                 return;
             }
-            // Respect failure/degraded backoff: without this the poll
-            // would override the exponential retry delay and hammer the
-            // manifest/keys endpoints whenever a key keeps failing.
+
             if (syncFailureCount > 0 && lastSyncAttemptAt > 0) {
                 var remaining = syncBackoffDelay() - (Date.now() - lastSyncAttemptAt);
                 if (remaining > 0) {
@@ -249,14 +218,6 @@
                 if (document.visibilityState === 'visible') requestSyncFromLocalChange();
             });
 
-            // Writes made BY a sync round in flight must not retrigger
-            // sync: the history flush at round start is captured in the
-            // round's sync-meta snapshot, index merges are pushed in the
-            // same round, and pulls/imports are already filtered above.
-            // App writes during a round are still picked up: the round
-            // re-reads sync meta at the end (pendingLocalChanges) and the
-            // next poll covers anything else. Without this guard, sync's
-            // own writes re-arm it forever at ~1 round/second.
             if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.subscribe === 'function') {
                 window.EmeraldIDBStorage.subscribe(function (change) {
                     if (performingSync) return;
@@ -330,9 +291,7 @@
                 } catch (_) {}
                 return snapshot;
             } catch (error) {
-                // Count failures so the poll backs off (see
-                // startRealtimeDeviceSync): while the worker is down every
-                // tab polling every 5s only keeps it down.
+
                 realtimeDeviceFailures = Math.min(realtimeDeviceFailures + 1, 6);
                 if (error && error.status === 403 && error.code === 'DEVICE_SIGNED_OUT') {
                     await clearSession();
@@ -356,12 +315,6 @@
         }
     }
 
-    // The device registry rides along with normal sync rounds (its keys
-    // are fetched when their manifest stamps move, and every sync checks
-    // server-side sign-out), and pollDeviceRegistry is still called on
-    // login/logout/'online'. A separate 60s device timer — plus
-    // focus/visibility triggers firing on every tab switch — only
-    // duplicated those reads, so there is no standalone device poll.
     function startRealtimeDeviceSync() {
         realtimeDeviceSyncRunning = true;
     }
@@ -402,19 +355,6 @@
         return window.EmeraldIDBStorage.ready();
     }
 
-    function getDeviceId() {
-        var id = null;
-        try { id = localStorage.getItem('emerald.device.id'); } catch (_) {}
-        if (!id) {
-            var bytes = new Uint8Array(16);
-            try { if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes); } catch (_) {}
-            id = 'dev-' + Array.prototype.map.call(bytes, function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
-            if (id === 'dev-' + '00'.repeat(16)) id = 'dev-' + Date.now().toString(36);
-            try { localStorage.setItem('emerald.device.id', id); } catch (_) {}
-        }
-        return id;
-    }
-
     function getCurrentDeviceInfo() {
         return {
             id: getDeviceId(),
@@ -426,12 +366,6 @@
         };
     }
 
-    // Sessions live in IndexedDB (persistent / Remember me) or in
-    // sessionStorage (ephemeral: unchecked Remember me). localStorage
-    // is never used for the session. Ephemeral sessions are also seeded
-    // into the IndexedDB in-memory cache only (memoryOnly), so account
-    // scoping in idb-storage.js keeps working in this tab without any
-    // persistent copy being written.
     function isValidSession(session) {
         return !!(session && session.user && session.token);
     }
@@ -491,16 +425,13 @@
             return ephemeral;
         }
 
-        // Both copies exist (crash mid-switch, or the memory-only cache
-        // seeded from this tab's ephemeral session). Newest wins.
         var ephemeralUpdatedAt = Number(ephemeral.updatedAt) || 0;
         var storedUpdatedAt = Number(stored.updatedAt) || 0;
         var sameSession = ephemeral.token === stored.token;
 
         if (ephemeralUpdatedAt >= storedUpdatedAt) {
             if (!sameSession) {
-                // Self-heal: an ephemeral login must never leave a
-                // persistent copy behind in IndexedDB.
+
                 try {
                     if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.delete === 'function') {
                         await window.EmeraldIDBStorage.delete(STORAGE_KEYS.session);
@@ -511,10 +442,6 @@
             return ephemeral;
         }
 
-        // Persistent copy is newer: drop the stale ephemeral one so it
-        // cannot resurrect later if the persistent copy is removed.
-        // (This branch only runs when the ephemeral copy is strictly
-        // older, so it is always safe to remove here.)
         removeEphemeralSession();
         return stored;
     }
@@ -527,11 +454,6 @@
         } catch (_) {}
     }
 
-    // options.persistent defaults to true (only explicit false is
-    // ephemeral), which keeps exported-API callers and Google
-    // callbacks persistent by default. Write the new store first,
-    // then clear the opposite one, so a crash mid-switch can leave
-    // both copies but getSession() tiebreaks by updatedAt.
     async function setSession(session, options) {
         await waitForStorage();
 
@@ -544,9 +466,7 @@
                     await window.EmeraldIDBStorage.delete(STORAGE_KEYS.session);
                 }
             } catch (_) {}
-            // If sessionStorage was unavailable, this memory-only seed
-            // is the fallback: the session lives until navigation and
-            // is never silently persisted to IndexedDB.
+
             seedSessionCache(session);
         } else {
             if (window.EmeraldIDBStorage && typeof window.EmeraldIDBStorage.setJSON === 'function') {
@@ -658,10 +578,6 @@
         var session = await getSession();
         if (!session || !session.token) throw new Error('Sign in again to delete account data.');
 
-        // Preserve the current persistence mode across the token refresh:
-        // ephemeral when this tab's sessionStorage session is the current
-        // one (or the token claim says remember:false, covering the
-        // memory-only fallback). Absent claim => persistent.
         var ephemeralSession = readEphemeralSession();
         var tokenPayload = decodeJwtPayload(session.token);
         var preservePersistent = !(
@@ -756,8 +672,7 @@
         try {
             response = await fetch(fetchUrl, Object.assign({}, requestOptions, {
                 credentials: 'include',
-                // Sync responses carry ETags; never let the HTTP cache
-                // answer a manifest/snapshot request with a stale copy.
+
                 cache: 'no-store',
                 headers: headers,
                 signal: controller ? controller.signal : requestOptions.signal
@@ -795,10 +710,7 @@
             requestError.status = response.status;
             requestError.code = data && data.code ? data.code : null;
             if (response.status === 503 && !data) {
-                // A non-JSON 503 means the response never came from the
-                // worker itself (e.g. Cloudflare rejected the invocation):
-                // retrying with backoff is right, claiming a CORS/config
-                // problem is not.
+
                 requestError.message = 'The sync service is unavailable right now. Your data is safe on this device and will retry automatically.';
                 requestError.code = 'SERVICE_UNAVAILABLE';
             }
@@ -811,23 +723,6 @@
         }
 
         return data;
-    }
-
-    function sanitizeRedirectTarget(value, fallback) {
-        if (!value || typeof value !== 'string') return fallback;
-
-        var trimmed = value.trim();
-        if (!trimmed || trimmed === '#' || trimmed.startsWith('//')) return fallback;
-        if (/^javascript:/i.test(trimmed) || /^data:/i.test(trimmed)) return fallback;
-
-        try {
-            var parsed = new URL(trimmed, window.location.origin);
-            if (parsed.origin !== window.location.origin) return fallback;
-            return parsed.href || fallback;
-        } catch (_) {
-            if (trimmed.startsWith('/')) return window.location.origin + trimmed;
-            return fallback;
-        }
     }
 
     function isAccountUrl(value) {
@@ -1192,10 +1087,7 @@
 
         return syncInFlight.then(function (result) {
             if (result && result.degraded) {
-                // Partial failure (some keys isolated): retry with the
-                // same exponential backoff as hard failures instead of
-                // looping immediately. Immediate retries here previously
-                // hammered manifest/keys endpoints in a tight loop.
+
                 syncFailureCount = Math.min(syncFailureCount + 1, 8);
                 syncPendingLocal = true;
                 scheduleSyncRetry();
@@ -1220,11 +1112,7 @@
             syncInFlight = null;
             if (syncRequestedAgain) {
                 syncRequestedAgain = false;
-                // Safety net against self-retriggering rounds: at most 2
-                // consecutive immediate reruns, then stop and let the
-                // next scheduled poll / retry pick the changes up. A
-                // round that keeps asking to rerun itself forever (its
-                // own writes re-arming it) must never spin at ~1/sec.
+
                 if (immediateSyncStreak < 2) {
                     immediateSyncStreak++;
                     requestSyncFromLocalChange({ internalRerun: true });
@@ -1309,10 +1197,6 @@
         }
     }
 
-    // Raw/dirty-key sync: never parses the whole local database. It compares
-    // per-key sync stamps (local meta vs server manifest), then reads,
-    // uploads, downloads, or imports only the keys that actually changed.
-    // Returns null if the server does not speak the manifest protocol.
     async function performSyncRaw(session) {
         var storage = window.EmeraldIDBStorage;
         var email = session.user && session.user.email ? session.user.email : '';
@@ -1429,19 +1313,12 @@
                 else pullKeys.push(key);
                 return;
             }
-            // Hash checks only on a fresh manifest: on a reused (304)
-            // manifest the stamps already match by definition, and
-            // re-hashing + refetching mismatches every round is what
-            // kept idle rounds reporting "changed" forever.
+
             if (!manifestReused && entry.hash && Number(entry.size) <= 1024 * 1024) hashCheckKeys.push(key);
         });
 
         var remoteRawByKey = {};
-        // Per-key failure isolation: one bad/oversized key (a slice read
-        // that fails server-side, a rejected batch) must degrade this sync
-        // and retry next round, not abort every other key's pull/push.
-        // Network/auth failures (no HTTP status, or 401/403-auth/404)
-        // still abort the whole sync via handleAuthSyncError.
+
         var syncDegraded = false;
         var syncChanged = false;
         function isFatalSyncError(error) {
@@ -1557,9 +1434,7 @@
                 try { localValue = JSON.parse(localRaw); } catch (_) {}
                 try { remoteValue = JSON.parse(remoteRaw); } catch (_) {}
                 if (snapshotValueUpdatedAt(localValue) > snapshotValueUpdatedAt(remoteValue)) {
-                    // Content differs but stamps are equal: bump our stamp
-                    // so the push wins server-side instead of looping
-                    // (fetch -> push -> rejected as tie -> fetch ...) forever.
+
                     var hashBumpStamp = Date.now();
                     try {
                         var hashMeta = await storage.getSyncMeta();
@@ -1598,9 +1473,7 @@
         }
 
         try {
-            // Empty-index protection: a fresh device may persist an empty
-            // index before its first pull finishes. Never let that overwrite
-            // a non-empty remote index unless every remote item is deleted.
+
             for (var emptyIndexPos = 0; emptyIndexPos < Object.keys(INDEX_CONTENT_PREFIXES).length; emptyIndexPos++) {
                 var emptyIndexKey = Object.keys(INDEX_CONTENT_PREFIXES)[emptyIndexPos];
                 if (!manifest[emptyIndexKey] || pushKeys.indexOf(emptyIndexKey) === -1) continue;
@@ -1621,17 +1494,11 @@
                 }
             }
 
-            // Union merge for modest indexes present on both sides: keep
-            // local records, append remote-only records that are not
-            // tombstoned on either side, and drop locally-present records
-            // whose content was deleted remotely.
             var indexInspectKeys = [];
             Object.keys(INDEX_CONTENT_PREFIXES).forEach(function (indexKey) {
                 if (!manifest[indexKey]) return;
                 if (Number(manifest[indexKey].size) > 4 * 1024 * 1024) return;
-                // Skip indexes that are neither dirty nor missing locally.
-                // (The previous `!localKeySet` check was inverted: it made
-                // every idle round refetch and re-push every index.)
+
                 if (pushKeys.indexOf(indexKey) === -1 && pullKeys.indexOf(indexKey) === -1 && localKeySet[indexKey]) return;
                 indexInspectKeys.push(indexKey);
             });
@@ -1651,8 +1518,7 @@
                     try { localIndex = JSON.parse(localIndexRaw); } catch (_) {}
                     if (!Array.isArray(localIndex)) continue;
                     var inspectPrefix = INDEX_CONTENT_PREFIXES[inspectKey];
-                    // Re-read the stamps here: a delete/rename/trash may have
-                    // happened while this sync was fetching the remote index.
+
                     var mergeMeta = startMeta;
                     try { mergeMeta = await storage.getSyncMeta() || startMeta; } catch (_) {}
                     function mergeUpd(key) { return Number(mergeMeta.updated && mergeMeta.updated[key]) || 0; }
@@ -1664,10 +1530,7 @@
                         if (del > 0 && del > (entry ? Number(entry.updated) || 0 : 0)) return true;
                         return !!(entry && Number(entry.deleted) > 0 && Number(entry.deleted) >= Number(entry.updated) && Number(entry.deleted) > mergeUpd(contentKey));
                     };
-                    // Drive file locations live in `emerald.drive.flags`,
-                    // not in the file index. Strip any stale `folder` field
-                    // while merging so one device's old index cannot revert
-                    // another device's move.
+
                     var indexRecordForMerge = inspectKey === 'emerald.drive.files'
                         ? function (rec) {
                             if (!rec || typeof rec !== 'object') return rec;
@@ -1678,14 +1541,10 @@
                             return copy;
                         }
                         : function (rec) { return rec; };
-                    // Pick the newer record for duplicates instead of always
-                    // keeping the local one. Without this, a rename, star or
-                    // trash from another device is silently reverted by a
-                    // device that still holds the old record.
+
                     function indexRecordStamp(rec) {
                         if (!rec || typeof rec !== 'object') return 0;
-                        // Some apps store ISO strings (Notes) and others store
-                        // epoch numbers, so parse both before comparing.
+
                         function stampOf(value) {
                             if (typeof value === 'number' && isFinite(value)) return value;
                             if (typeof value === 'string' && value) {
@@ -1708,8 +1567,7 @@
                             mergedOrder.push(id);
                             return;
                         }
-                        // Keep fields that only exist on one side, but let the
-                        // newer record win for fields both sides carry.
+
                         if (indexRecordStamp(candidate) > indexRecordStamp(existing)) {
                             mergedById.set(id, Object.assign({}, existing, candidate));
                         } else {
@@ -1724,11 +1582,7 @@
                         if (!rec || !rec.id || inspectItemGone(rec.id)) return;
                         mergeIndexRecord(rec);
                     });
-                    // The merge above started from the index snapshot read
-                    // before the remote fetch. A delete/move/rename may have
-                    // landed since then, so re-read the local index and the
-                    // sync stamps before writing: a freshly deleted record
-                    // must win over the stale copy this round started with.
+
                     var latestLocalRaw = null;
                     try { latestLocalRaw = await storage.getRaw(inspectKey); } catch (_) {}
                     var finalLocal = localIndex;
@@ -1744,7 +1598,7 @@
                             });
                         }
                     }
-                    // Drop records tombstoned by the freshest stamps too.
+
                     mergedOrder = mergedOrder.filter(function (id) {
                         var rec = mergedById.get(id);
                         return rec && !inspectItemGone(id);
@@ -1755,9 +1609,7 @@
                         continue;
                     }
                     if (JSON.stringify(mergedIndex) !== JSON.stringify(finalLocal)) {
-                        // Raw import write: unlike setJSON it notifies app
-                        // subscribers, so a list/index changed by this
-                        // background sync refreshes the already-painted UI.
+
                         await storage.setRaw(inspectKey, JSON.stringify(mergedIndex), { type: 'import' });
                         startMeta.updated[inspectKey] = Date.now();
                         delete startMeta.deleted[inspectKey];
@@ -1784,13 +1636,6 @@
             throw error;
         }
 
-        // In-flight guard: a local write made after startMeta was captured
-        // (e.g. the user saves new settings/a profile picture while this
-        // round is still fetching) must never be overwritten by this
-        // round's pull decision. Keys whose local stamp moved since the
-        // snapshot are taken out of the pull lists and queued for upload
-        // instead, with their fresh stamps replacing the stale startMeta
-        // stamps so the upload carries the winning stamp.
         try {
             var freshMetaNow = await storage.getSyncMeta();
             if (freshMetaNow && typeof freshMetaNow === 'object') {
@@ -1827,7 +1672,6 @@
             }
         } catch (_) {}
 
-        // Apply pulls first so they survive any later upload failure.
         try {
             for (var deleteIndex = 0; deleteIndex < pullDeleteKeys.length; deleteIndex++) {
                 await storage.delete(pullDeleteKeys[deleteIndex], null, { preserveSyncMeta: true, type: 'import' });
@@ -1848,7 +1692,6 @@
 
         var emitSnapshot = {};
 
-        // Activity history: small, merged as a union (handled parsed).
         var pushEntries = [];
         try {
             var historyEntry = manifest[HISTORY_KEY] || null;
@@ -1892,10 +1735,6 @@
                 }
             }
 
-            // Device registry: server-authoritative lists, merged locally.
-            // Only fetched when their manifest stamps moved (or on a fresh
-            // manifest with no local copy), so settled syncs stay a single
-            // conditional manifest poll.
             var localDevices = null;
             try { localDevices = await storage.getJSON('emerald.account.devices'); } catch (_) {}
             var localSignout = null;
@@ -1937,14 +1776,10 @@
                 emitSnapshot['emerald.account.devices'] = localDevices;
             }
         } catch (error) {
-            // History/device-registry fetch failures degrade this round
-            // (both are re-fetched next sync) instead of aborting pulls
-            // and pushes that already succeeded.
+
             await noteIsolatableError(error);
         }
 
-        // Build upload entries from dirty local keys (raw text, no parsing
-        // unless the value is small enough for a snapshot batch).
         for (var pushIndex = 0; pushIndex < pushKeys.length; pushIndex++) {
             var pushKey = pushKeys[pushIndex];
             var pU = localUpd(pushKey);
@@ -2014,6 +1849,7 @@
 
         async function uploadRawChunks(entry) {
             var text = entry.rawText;
+            if (new TextEncoder().encode(text).length > SYNC_SINGLE_KEY_MAX_BYTES) { var tooLarge = new Error('Sync key exceeds the 5 MiB limit.'); tooLarge.code = 'SYNC_KEY_TOO_LARGE'; throw tooLarge; }
             var stamp = entry.stampU || entry.stampD || Date.now();
             var total = Math.max(1, Math.ceil(text.length / SYNC_SLICE_CHARS));
             var hash = '';
@@ -2117,9 +1953,7 @@
                 try {
                     await pushEntriesWithSplit(batches[batchIndex]);
                 } catch (error) {
-                    // One rejected batch must not block the remaining
-                    // batches/singles; its keys keep their local stamps
-                    // in finalMeta and retry next round.
+
                     await noteIsolatableError(error);
                 }
             }
@@ -2140,8 +1974,6 @@
             if (remoteRawByKey[key] == null && pushState.applied.indexOf(key) === -1) failedPullKeys[key] = true;
         });
 
-        // Persist the lazy-content registry: deferred keys awaiting
-        // on-demand fetch, minus anything pulled/deleted/gone this round.
         try {
             var pendingRegistry = await storage.getJSON(STORAGE_KEYS.pendingContent, undefined, { noFetch: true });
             if (!pendingRegistry || typeof pendingRegistry !== 'object') pendingRegistry = {};
@@ -2177,9 +2009,7 @@
             var upd = Math.max(mU, Number(endMeta.updated[key]) || 0);
             var del = Math.max(mD, Number(endMeta.deleted[key]) || 0);
             if (failedPullKeys[key]) {
-                // This key's remote value never arrived: keep the local
-                // stamp so the next sync pulls it again instead of
-                // believing local == server.
+
                 upd = Number(endMeta.updated[key]) || 0;
                 del = Number(endMeta.deleted[key]) || 0;
             }
@@ -2189,12 +2019,7 @@
             }
             if (key === HISTORY_KEY) {
                 del = mD;
-                // Adopt the server stamp unless history was actually
-                // pushed this round (or the round degraded, in which
-                // case keep the local stamp for the backoff retry).
-                // Keeping a stale local stamp here made
-                // pendingLocalChanges true forever -> immediate rerun
-                // loop with nothing to push.
+
                 if (pushState.appliedStampU[key] > 0) upd = Math.max(mU, pushState.appliedStampU[key]);
                 else if (!syncDegraded) upd = mU;
                 if (del > 0 && del >= upd) finalMeta.deleted[key] = del;
@@ -2210,9 +2035,7 @@
         var pendingLocalChanges = false;
         Object.keys(finalMeta.updated).forEach(function (key) {
             if (key === 'emerald.account.devices' || key === 'emerald.account.signout_requests' || key === 'emerald.account.revoked_devices' || key === HISTORY_KEY) return;
-            // Only counts if this round did not already push this stamp:
-            // a stale push-response manifest must not report "pending"
-            // for keys whose upload was just applied.
+
             if (finalMeta.updated[key] > (Number(finalManifest[key] && finalManifest[key].updated) || 0)
                 && finalMeta.updated[key] > (Number(pushState.appliedStampU[key]) || 0)) pendingLocalChanges = true;
         });
@@ -2221,9 +2044,7 @@
             if (finalMeta.deleted[key] > (Number(finalManifest[key] && finalManifest[key].deleted) || 0)
                 && finalMeta.deleted[key] > (Number(pushState.appliedStampD[key]) || 0)) pendingLocalChanges = true;
         });
-        // Degraded rounds (isolated key failures) must NOT set
-        // syncRequestedAgain: that retries immediately in a tight loop.
-        // syncCurrentData schedules them with exponential backoff instead.
+
         if (pendingLocalChanges && !syncDegraded) syncRequestedAgain = true;
 
         hasSyncedThisSession = true;
@@ -2240,10 +2061,7 @@
         emitSyncComplete(emitSnapshot);
         return { ok: true, snapshot: emitSnapshot, pendingLocalChanges: pendingLocalChanges, degraded: syncDegraded, changed: syncChanged || pushState.applied.length > 0, tooLargeKeys: [] };
     }
-    // Fetch one deferred (lazy) content key now and store it locally.
-    // Returns true when the local value is present and current afterwards.
-    // Safe to call via the storage layer on every missing/stale read: it
-    // no-ops for keys that are not in the pending registry.
+
     function fetchSyncKeyNow(key) {
         if (!key || typeof key !== 'string') return Promise.resolve(false);
         if (syncKeyInFlight[key]) return syncKeyInFlight[key];
@@ -2446,9 +2264,6 @@
         try { window.EmeraldIDBStorage.setMissingKeyFetcher(fetchSyncKeyNow); } catch (_) {}
     }
 
-    // True when this device already holds synced account data. Existing
-    // devices can paint from IndexedDB immediately; a brand-new device has
-    // nothing local to show yet.
     async function hasLocalAccountData() {
         try {
             var storage = window.EmeraldIDBStorage;
@@ -2464,10 +2279,6 @@
         return false;
     }
 
-    // A URL that points at one specific synced item (Drive file, Docs
-    // document, note, presentation, chat) must not open before the sync
-    // that may bring that item has settled. Plain app loads do not need
-    // this wait: they render local data and refresh from sync events.
     function hasDeepLinkTarget() {
         try {
             var params = new URLSearchParams(window.location.search);
@@ -2488,16 +2299,11 @@
             var session = await getSession();
             if (session && session.user && session.token) {
                 startAutoSync();
-                // Local-first boot: apps read their cached data as soon as
-                // this promise resolves. Blocking `ready()` on a network
-                // sync kept every Suite app on its skeleton until the round
-                // finished (up to 5s, longer on slow connections).
+
                 if (await hasLocalAccountData() && !hasDeepLinkTarget()) {
                     syncCurrentData().catch(function () {});
                 } else {
-                    // First load on this device, or a link to one specific
-                    // synced item: wait for the initial pull (with a cap so
-                    // a slow/unreachable backend cannot block forever).
+
                     await new Promise(function (resolve) {
                         var timeout = setTimeout(resolve, 5000);
                         syncCurrentData().catch(function () {}).finally(function () {

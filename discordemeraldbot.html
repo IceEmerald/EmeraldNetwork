@@ -10,31 +10,41 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/style.css" />
-    <link rel="stylesheet" href="/assets/styles/discordemeraldbot.css" />
-    <link rel="stylesheet" href="/assets/styles/discordcmd-cards.css" />
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
-    <link rel="icon" href="/assets/images/favicon.ico" sizes="any">
-</head>
-<body style="background-color: #1a1a1a;">
-        <header style="background-color: rgba(32, 32, 32, 0.4); border-bottom: 1px solid #313131 !important;" class="navbar sticky-top">
+<link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="/assets/styles/discordemeraldbot.css?v=1">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
+    <link rel="icon" href="/assets/images/ui/favicon.ico" sizes="any">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/discordemeraldbot.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldNetwork | Discord Bot">
+    <meta property="og:description" content="EmeraldBot Discord. A powerful and versatile bot designed to enhance your Discord server experience with a wide range of features and functionalities.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/discordemeraldbot.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/discordemeraldbot/advmod.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldNetwork | Discord Bot">
+    <meta name="twitter:description" content="EmeraldBot Discord. A powerful and versatile bot designed to enhance your Discord server experience with a wide range of features and functionalities.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/discordemeraldbot/advmod.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
+<body class="i1">
+        <header class="navbar sticky-top i162">
             <div class="navcontainer nav-container">
                 <a href="/" class="logo">
-                    <img href="/" src="/assets/images/favicon.webp" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-primary"><rect width="25" height="19" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></img>
-                    <span href="/" style="color: #f0f0f0" class="logo-text">EmeraldNetwork</span>
+                    <img href="/" src="/assets/images/ui/favicon.webp" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-primary" fetchpriority="high" alt=""><rect width="25" height="19" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></img>
+                    <span href="/" class="logo-text i2">EmeraldNetwork</span>
                 </a>
                         <nav class="nav-links">
-                          <a style="color: #f0f0f0" href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot">Invite</a>
-                            <a style="color: #f0f0f0" href="#commands">Commands</a>
+                          <a class="i2" href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot">Invite</a>
+                            <a class="i2" href="#commands">Commands</a>
                             <div class="dropdownsvg">
-                         <a style="color: #f0f0f0" href="#support">Support</a>
+                         <a class="i2" href="#support">Support</a>
                             </div>
                         </nav>
             </div>
         </header>
                         <div id="custom-context-menu" class="rightclick-menu">
                             <div class="context-section">
-                              <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;display:inline-block"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
+                              <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="i3"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
                               <a onclick="copyTextContent()">Copy Text</a>
                               <a onclick="copyPageLink()">Copy Page Link</a>
                               <a onclick="showElementInfo()">Show Element Info</a>
@@ -43,18 +53,18 @@
                           <div id="custom-toast" class="custom-toast"></div>
         <main>
             <section id="about" class="section about-section">
-                <div class="container hero-container" style="position: relative; z-index: 2;">
+                <div class="container hero-container i4">
                     <div class="animate-on-scroll hero-content">
-                      <div style="margin-bottom: 1rem"></div>
-                        <h1 style="background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">EmeraldBot</h1>
-                      <p style="color: #D2D2D2;">
+                      <div class="i5"></div>
+                        <h1 class="i6">EmeraldBot</h1>
+                      <p class="i7">
                           Your ultimate all-in-one Discord bot, featuring one of the best moderation systems, high-quality music playback, and a host of unique, powerful features designed to elevate your server experience.
                       </p>
                         <div>
-                            <a href="#benefits" class="button" style="margin-right: 15px;">
+                            <a href="#benefits" class="button i8">
                                 Get Started
                             </a>
-                            <a style="color: #FFFFFF;" href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot" rel="noopener noreferrer" class="aboutice-link button button-outline">
+                            <a href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot" rel="noopener noreferrer" class="aboutice-link button button-outline i9">
                                 Invite
                                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <line x1="5" y1="12" x2="19" y2="12"/>
@@ -64,309 +74,283 @@
                         </div>
                     </div>
                     <div class="animate-on-scroll hero-image-container">
-                      <img class="show-desktop-only hover-zoom hover-img" src="/assets/images/favicon.webp" style="max-width: 300px; height: auto;">
+                      <img class="show-desktop-only hover-zoom hover-img i10" src="/assets/images/ui/favicon.webp" width="490" height="490" loading="lazy" decoding="async" alt="">
                     </div>
                   </div>
-                <div style="margin-bottom: 3rem"></div>
+                <div class="i11"></div>
             </section>
-            <div class="animate-on-scroll" style="text-align: center; justify-content: center; align-items: center; overflow-x: hidden;">
+            <div class="animate-on-scroll i163">
                 <img
-                    class="hover-img"
-                    src="assets/images/discordemeraldnetwork.webp"
-                    style="width: 80%; min-width: 700px; height: auto;"
-                >
+                    class="hover-img i13"
+                    src="assets/images/content/discordemeraldnetwork.webp"
+                    width="3840" height="2160" loading="lazy" decoding="async" alt="Discordemeraldnetwork">
             </div>
-            <div style="margin-bottom: 5rem;"></div>
-            <section id="benefits" style="background-color: #252525" class="section about-section">
-              <div style="margin-bottom: 5rem;"></div>
-              <h2 class="animate-on-scroll" style="
-                background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192));
-                -webkit-background-clip: text;
-                -webkit-text-fill-color: transparent;
-                background-clip: text;
-                text-align: center;
-                width: 100%;
-                display: block;
-                margin: 0 auto;
-              ">
+            <div class="i14"></div>
+            <section id="benefits" class="section about-section i15">
+              <div class="i14"></div>
+              <h2 class="animate-on-scroll i164">
                 Why EmeraldBot?
               </h2>
-              <div style="margin-bottom: 5rem;"></div>
-              <div class="container about-container" style="display: flex; align-items: stretch; justify-content: space-between; gap: 2rem; flex-direction: row-reverse;">
-                <div class="animate-on-scroll about-content" style="flex: 1;">
-                  <div style="margin-top: 5rem;"></div>
-                  <h2 style="background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Advanced Moderation</h2>
-                  <p style="color: #D2D2D2;">Keep your server safe with powerful tools like banned word management, voice locks, chat locks, and automatic role assignments. EmeraldBot puts you in full control of your community.</p>
+              <div class="i14"></div>
+              <div class="container about-container i17">
+                <div class="animate-on-scroll about-content i165">
+                  <div class="i19"></div>
+                  <h2 class="i6">Advanced Moderation</h2>
+                  <p class="i7">Keep your server safe with powerful tools like banned word management, voice locks, chat locks, and automatic role assignments. EmeraldBot puts you in full control of your community.</p>
                 </div>
-                <div class="animate-on-scroll about-image-container" style="overflow: hidden;">
-                  <img class="hover-zoom" src="/assets/images/discordemeraldbot/advmod.webp" style="max-width: 400px; height: auto;">
+                <div class="animate-on-scroll about-image-container i166">
+                  <img class="hover-zoom i21" src="/assets/images/content/discordemeraldbot/advmod.webp" width="2025" height="2025" loading="lazy" decoding="async" alt="Advmod">
                 </div>
               </div>
             </section>
-            <section id="about" style="background-color: #252525" class="section about-section">
-              <div class="container about-container" style="display: flex; align-items: center; justify-content: space-between; gap: 8rem;">
-                <div class="animate-on-scroll about-image-container" style="overflow: visible; flex-shrink: 0; max-width: 400px;">
-                  <img class="hover-zoom" src="/assets/images/discordemeraldbot/utility.webp" style="width: 100%; height: auto;">
+            <section id="about-2" class="section about-section i15">
+              <div class="container about-container i22">
+                <div class="animate-on-scroll about-image-container i167">
+                  <img class="hover-zoom i24" src="/assets/images/content/discordemeraldbot/utility.webp" width="2025" height="2025" loading="lazy" decoding="async" alt="Utility">
                 </div>
                 <div class="animate-on-scroll about-content">
-                  <h2 style="background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Smart Utilities</h2>
-                  <p style="color: #D2D2D2;">From AFK status to birthday reminders and even a calculator, EmeraldBot helps your members stay organized, informed, and connected—effortlessly.</p>
+                  <h2 class="i6">Smart Utilities</h2>
+                  <p class="i7">From AFK status to birthday reminders and even a calculator, EmeraldBot helps your members stay organized, informed, and connected—effortlessly.</p>
                 </div>
               </div>
             </section>
-            <section id="benefits" style="background-color: #252525" class="section about-section">
-              <div class="container about-container" style="display: flex; align-items: stretch; justify-content: space-between; gap: 2rem; flex-direction: row-reverse;">
-                <div class="animate-on-scroll about-content" style="flex: 1;">
-                  <div style="margin-top: 5rem;"></div>
-                  <h2 style="background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Informative & Insightful</h2>
-                  <p style="color: #D2D2D2;">Whether you're checking user info, server stats, or latency, EmeraldBot provides rich information with simple commands like e!userinfo, e!serverinfo, and more.</p>
+            <section id="benefits-2" class="section about-section i15">
+              <div class="container about-container i17">
+                <div class="animate-on-scroll about-content i165">
+                  <div class="i19"></div>
+                  <h2 class="i6">Informative & Insightful</h2>
+                  <p class="i7">Whether you're checking user info, server stats, or latency, EmeraldBot provides rich information with simple commands like e!userinfo, e!serverinfo, and more.</p>
                 </div>
-                <div class="animate-on-scroll about-image-container" style="overflow: hidden;">
-                  <img class="hover-zoom" src="/assets/images/discordemeraldbot/info.webp" style="max-width: 400px; height: auto;">
+                <div class="animate-on-scroll about-image-container i166">
+                  <img class="hover-zoom i21" src="/assets/images/content/discordemeraldbot/info.webp" width="2025" height="2025" loading="lazy" decoding="async" alt="Info">
                 </div>
               </div>
             </section>
-            <section id="about" style="background-color: #252525" class="section about-section">
-              <div class="container about-container" style="display: flex; align-items: center; justify-content: space-between; gap: 8rem;">
-                <div class="animate-on-scroll about-image-container" style="overflow: visible; flex-shrink: 0; max-width: 400px;">
-                  <img class="hover-zoom" src="/assets/images/discordemeraldbot/fun.webp" style="width: 100%; height: auto;">
+            <sectioid="about-3"t" class="section about-section i15">
+              <div class="container about-container i22">
+                <div class="animate-on-scroll about-image-container i167">
+                  <img class="hover-zoom i24" src="/assets/images/content/discordemeraldbot/fun.webp" width="2025" height="2025" loading="lazy" decoding="async" alt="Fun">
                 </div>
                 <div class="animate-on-scroll about-content">
-                  <h2 style="background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Engaging & Fun</h2>
-                  <p style="color: #D2D2D2;">Lighten up the atmosphere with mini-games like rock-paper-scissors, dice rolls, and music player. EmeraldBot adds personality and playfulness to any server.</p>
+                  <h2 class="i6">Engaging & Fun</h2>
+                  <p class="i7">Lighten up the atmosphere with mini-games like rock-paper-scissors, dice rolls, and music player. EmeraldBot adds personality and playfulness to any server.</p>
                 </div>
               </div>
             </section>
             <section id="commands" class="section">
                 <div class="container">
-                    <div class="animate-on-scroll section-header" style="margin-top: 3rem;">
-                        <h2 class="animate-on-scroll" style="
-                              background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192));
-                              -webkit-background-clip: text;
-                              -webkit-text-fill-color: transparent;
-                              background-clip: text;
-                              text-align: center;
-                              width: 100%;
-                              display: block;
-                            ">
+                    <div class="animate-on-scroll section-header i168">
+                        <h2 class="animate-on-scroll i169">
                               Commands
                             </h2>
-                        <p style="color: #D2D2D2">Explore EmeraldBot's full command list. Whether you're moderating, managing, or just having fun, there's a command for every purpose.</p>
-                        <div style="margin-bottom: 5rem;"></div>
+                        <p class="i7">Explore EmeraldBot's full command list. Whether you're moderating, managing, or just having fun, there's a command for every purpose.</p>
+                        <div class="i14"></div>
                         <div class="cmd-grid">
                             <div class="cmd-slot animate-on-scroll hover-zoom">
-                                <a class="cmd-card" href="discordemeraldbotcmds#utility" aria-label="Utility Commands">
+                                <a class="cmd-card" href="discordemeraldbotcmds.html#utility" aria-label="Utility Commands">
                                     <div class="cmd-scene">
-                                        <span class="cmd-tab" style="left:8.6cqw">Home</span>
-                                        <span class="cmd-tab cmd-tab--active" style="left:29.8cqw">Utility</span>
-                                        <span class="cmd-tab" style="left:51.3cqw">Information</span>
-                                        <span class="cmd-tab cmd-tab--fade-r" style="left:84.3cqw">Moder</span>
-                                        <span class="cmd-tabline" style="left:28.4cqw"></span>
-                                        <div class="cmd-panelbg" style="left:3.5cqw;top:18.4cqw;width:65.3cqw;height:39.3cqw;background:rgba(81,81,81,0.5)"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:8.2cqw;top:22.5cqw">
-                                        <span class="cmd-botname" style="left:17.2cqw;top:24.2cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:37.2cqw;top:23.8cqw;width:13.1cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#4a4a4a;left:9.3cqw;top:33.4cqw;width:52.8cqw;height:18.8cqw">
+                                        <span class="cmd-tab i27">Home</span>
+                                        <span class="cmd-tab cmd-tab--active i28">Utility</span>
+                                        <span class="cmd-tab i29">Information</span>
+                                        <span class="cmd-tab cmd-tab--fade-r i30">Moder</span>
+                                        <span class="cmd-tabline i31"></span>
+                                        <div class="cmd-panelbg i32"></div>
+                                        <img class="cmd-logo i33" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i34">EmeraldBot</span>
+                                        <span class="cmd-appbadge i35"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i36">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#34df00;width:0.8cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.3cqw;top:3.5cqw"><svg class="cmd-embicon" style="width:2.4cqw;height:2.4cqw" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#b8e62e"/><rect x="6" y="10" width="3.4" height="9" fill="#31450a"/><rect x="10.8" y="6" width="3.4" height="13" fill="#31450a"/><rect x="15.6" y="13" width="3.4" height="6" fill="#31450a"/></svg><span>|</span>Poll</p>
-                                                <p class="cmd-embbody" style="left:3.3cqw;top:8.4cqw">EmeraldNetwork is the best!</p>
-                                                <p class="cmd-embmeta" style="left:3.3cqw;top:13.9cqw">Requested by: iceemerald | Use 👍 or 👎 to vote.</p>
+                                                <span class="cmd-embed-bar i37"></span>
+                                                <p class="cmd-embtitle i38"><svg class="cmd-embicon i39" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#b8e62e"/><rect x="6" y="10" width="3.4" height="9" fill="#31450a"/><rect x="10.8" y="6" width="3.4" height="13" fill="#31450a"/><rect x="15.6" y="13" width="3.4" height="6" fill="#31450a"/></svg><span>|</span>Poll</p>
+                                                <p class="cmd-embbody i40">EmeraldNetwork is the best!</p>
+                                                <p class="cmd-embmeta i41">Requested by: iceemerald | Use 👍 or 👎 to vote.</p>
                                             </div>
                                         </div>
-                                        <div class="cmd-pill" style="left:3.5cqw;top:59.5cqw;width:18.9cqw"><span style="left:3.5cqw;top:1.9cqw;font-size:2.6cqw">👍</span><span style="left:9.5cqw;top:1.8cqw">1227</span></div>
-                                        <div class="cmd-pill" style="left:24.2cqw;top:59.5cqw;width:18.9cqw"><span style="left:3.7cqw;top:2.2cqw;font-size:2.43cqw">👎</span><span style="left:10.4cqw;top:1.8cqw">69</span></div>
-                                        <div class="cmd-pill" style="left:44.9cqw;top:59.5cqw;width:6.8cqw"></div>
-                                        <div class="cmd-panelbg cmd-panelbg--blur" style="left:30.3cqw;top:34.6cqw;width:65.3cqw;height:41.2cqw;background:rgba(115,115,115,0.5)"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:34.6cqw;top:38cqw">
-                                        <span class="cmd-botname" style="left:43.6cqw;top:39.7cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:63.7cqw;top:39.3cqw;width:13.1cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#5f5f5f;left:36.1cqw;top:48.2cqw;width:52.8cqw;height:22.2cqw">
+                                        <div class="cmd-pill i42"><span class="i43">👍</span><span class="i44">1227</span></div>
+                                        <div class="cmd-pill i45"><span class="i46">👎</span><span class="i47">69</span></div>
+                                        <div class="cmd-pill i48"></div>
+                                        <div class="cmd-panelbg cmd-panelbg--blur i49"></div>
+                                        <img class="cmd-logo i50" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i51">EmeraldBot</span>
+                                        <span class="cmd-appbadge i52"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i53">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#34df00;width:0.8cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.3cqw;top:2.6cqw"><svg class="cmd-embicon" style="width:2.1cqw;height:2.1cqw" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="3" fill="#e5534b"/><rect x="7" y="5" width="10" height="4" rx="1" fill="#fff" opacity="0.85"/><circle cx="8" cy="12.5" r="1.3" fill="#fff"/><circle cx="12" cy="12.5" r="1.3" fill="#fff"/><circle cx="16" cy="12.5" r="1.3" fill="#fff"/><circle cx="8" cy="16.5" r="1.3" fill="#fff"/><circle cx="12" cy="16.5" r="1.3" fill="#fff"/><circle cx="16" cy="16.5" r="1.3" fill="#fff"/></svg><span>|</span>Calculator</p>
-                                                <p class="cmd-embbody" style="left:3.3cqw;top:7.8cqw">Expression: 60 + 40</p>
-                                                <p class="cmd-embbody" style="left:3.3cqw;top:11.4cqw">Result: 100</p>
-                                                <p class="cmd-embmeta" style="left:3.3cqw;top:17.3cqw">Requested by: iceemerald</p>
+                                                <span class="cmd-embed-bar i37"></span>
+                                                <p class="cmd-embtitle i54"><svg class="cmd-embicon i55" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="3" fill="#e5534b"/><rect x="7" y="5" width="10" height="4" rx="1" fill="#fff" opacity="0.85"/><circle cx="8" cy="12.5" r="1.3" fill="#fff"/><circle cx="12" cy="12.5" r="1.3" fill="#fff"/><circle cx="16" cy="12.5" r="1.3" fill="#fff"/><circle cx="8" cy="16.5" r="1.3" fill="#fff"/><circle cx="12" cy="16.5" r="1.3" fill="#fff"/><circle cx="16" cy="16.5" r="1.3" fill="#fff"/></svg><span>|</span>Calculator</p>
+                                                <p class="cmd-embbody i56">Expression: 60 + 40</p>
+                                                <p class="cmd-embbody i57">Result: 100</p>
+                                                <p class="cmd-embmeta i58">Requested by: iceemerald</p>
                                             </div>
                                         </div>
                                         <h3 class="cmd-title">Utility Commands</h3>
-                                        <p class="cmd-subtitle" style="left:20.8cqw;width:58.5cqw">Helpful tools for daily use<br>and server interaction</p>
+                                        <p class="cmd-subtitle i59">Helpful tools for daily use<br>and server interaction</p>
                                     </div>
                                 </a>
                             </div>
                             <div class="cmd-slot animate-on-scroll hover-zoom">
-                                <a class="cmd-card" href="discordemeraldbotcmds#info" aria-label="Information Commands">
+                                <a class="cmd-card" href="discordemeraldbotcmds.html#info" aria-label="Information Commands">
                                     <div class="cmd-scene">
-                                        <span class="cmd-tab cmd-tab--fade-l" style="left:2.6cqw">Utility</span>
-                                        <span class="cmd-tab cmd-tab--active" style="left:24.1cqw">Information</span>
-                                        <span class="cmd-tab" style="left:57.1cqw">Moderation</span>
-                                        <span class="cmd-tab cmd-tab--fade-r" style="left:88.7cqw">Fun</span>
-                                        <span class="cmd-tabline" style="left:28.5cqw"></span>
-                                        <div class="cmd-panelbg" style="left:43.5cqw;top:29.9cqw;width:49.7cqw;height:30.4cqw;background:#3f3f3f"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:46.7cqw;top:32.7cqw">
-                                        <span class="cmd-botname" style="left:55.7cqw;top:34.4cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:75.9cqw;top:34cqw;width:13.2cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#3f3f3f;left:46.7cqw;top:43cqw;width:42.3cqw;height:13.8cqw">
+                                        <span class="cmd-tab cmd-tab--fade-l i60">Utility</span>
+                                        <span class="cmd-tab cmd-tab--active i61">Information</span>
+                                        <span class="cmd-tab i62">Moderation</span>
+                                        <span class="cmd-tab cmd-tab--fade-r i63">Fun</span>
+                                        <span class="cmd-tabline i64"></span>
+                                        <div class="cmd-panelbg i65"></div>
+                                        <img class="cmd-logo i66" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i67">EmeraldBot</span>
+                                        <span class="cmd-appbadge i68"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i69">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#dfcd00;width:0.9cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.3cqw;top:2.9cqw"><svg class="cmd-embicon" style="width:2.6cqw;height:2.6cqw" viewBox="0 0 24 24" fill="none" stroke="#3aa7c9" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.5 7h15M4.5 17h15"/></svg><span>|</span>Bot Ping: 80ms</p>
-                                                <p class="cmd-embmeta" style="left:3.9cqw;top:8.6cqw">Requested by: iceemerald</p>
+                                                <span class="cmd-embed-bar i70"></span>
+                                                <p class="cmd-embtitle i71"><svg class="cmd-embicon i72" viewBox="0 0 24 24" fill="none" stroke="#3aa7c9" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.5 7h15M4.5 17h15"/></svg><span>|</span>Bot Ping: 80ms</p>
+                                                <p class="cmd-embmeta i73">Requested by: iceemerald</p>
                                             </div>
                                         </div>
-                                        <div class="cmd-panelbg" style="left:6.9cqw;top:18.4cqw;width:54.9cqw;height:57.5cqw;background:#565656"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:10.4cqw;top:21cqw">
-                                        <span class="cmd-botname" style="left:19.4cqw;top:22.7cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:39.6cqw;top:22.3cqw;width:13.2cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#565656;left:10.7cqw;top:30.5cqw;width:46.3cqw;height:42.2cqw">
+                                        <div class="cmd-panelbg i74"></div>
+                                        <img class="cmd-logo i75" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i76">EmeraldBot</span>
+                                        <span class="cmd-appbadge i77"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i78">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#00df29;width:1cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.8cqw;top:2.8cqw"><svg class="cmd-embicon" style="width:2.8cqw;height:2.8cqw" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.5" fill="#5b9cf0"/><path d="M12 13c-5 0-8.5 2.8-9.5 7h19c-1-4.2-4.5-7-9.5-7z" fill="#5b9cf0"/></svg><span>|</span>Here is iceemerald’s avatar</p>
-                                                <img src="/assets/images/avatar.webp" alt="" style="left:4.4cqw;top:8.7cqw;width:30.7cqw;height:30.7cqw;border-radius:0.82cqw;object-fit:cover">
+                                                <span class="cmd-embed-bar i79"></span>
+                                                <p class="cmd-embtitle i80"><svg class="cmd-embicon i81" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.5" fill="#5b9cf0"/><path d="M12 13c-5 0-8.5 2.8-9.5 7h19c-1-4.2-4.5-7-9.5-7z" fill="#5b9cf0"/></svg><span>|</span>Here is iceemerald’s avatar</p>
+                                                <img src="/assets/images/ui/avatar.webp" alt="" class="i82" width="2048" height="2048" loading="lazy" decoding="async">
                                             </div>
                                         </div>
                                         <h3 class="cmd-title">Information Commands</h3>
-                                        <p class="cmd-subtitle" style="left:20.8cqw;width:58.5cqw">Fetch info about users,<br>roles, servers, and the bot</p>
+                                        <p class="cmd-subtitle i59">Fetch info about users,<br>roles, servers, and the bot</p>
                                     </div>
                                 </a>
                             </div>
                             <div class="cmd-slot animate-on-scroll hover-zoom">
-                                <a class="cmd-card" href="discordemeraldbotcmds#moderation" aria-label="Moderation Commands">
+                                <a class="cmd-card" href="discordemeraldbotcmds.html#moderation" aria-label="Moderation Commands">
                                     <div class="cmd-scene">
-                                        <span class="cmd-tab cmd-tab--fade-l3" style="left:-2cqw">Utility</span>
-                                        <span class="cmd-tab" style="left:19.5cqw">Information</span>
-                                        <span class="cmd-tab cmd-tab--active" style="left:52.4cqw">Moderation</span>
-                                        <span class="cmd-tab cmd-tab--fade-r2" style="left:85.3cqw">Fun</span>
-                                        <span class="cmd-tabline" style="left:56.7cqw"></span>
-                                        <div class="cmd-panelbg cmd-panelbg--mod" style="left:8.9cqw;top:19.6cqw;width:59.6cqw;height:36.3cqw;background:linear-gradient(90deg,rgba(137,0,0,0.5),rgba(115,115,115,0))"></div>
-                                        <img class="cmd-ptordav" src="/assets/images/ptord-avatar.webp" alt="" style="left:12cqw;top:22cqw">
-                                        <span class="cmd-username" style="left:19.5cqw;top:22.9cqw">pTord</span>
-                                        <span class="cmd-today" style="left:30.4cqw;top:23.6cqw">Today at 10.13 PM</span>
-                                        <span class="cmd-blurword" style="left:19.5cqw;top:27.7cqw" aria-hidden="true">qir3aetwj</span>
-                                        <span class="cmd-deleted" style="left:12cqw;top:35.3cqw">This message was deleted by EmeraldBot.</span>
-                                        <div class="cmd-panelbg cmd-panelbg--mod" style="left:12cqw;top:39.5cqw;width:79.1cqw;height:36.3cqw;background:linear-gradient(to bottom right,rgba(0,158,34,0.7),rgba(131,131,131,0.7))"></div>
-                                        <img class="cmd-logo cmd-logo--sm" src="/assets/images/favicon.webp" alt="" style="left:14.7cqw;top:41.9cqw">
-                                        <span class="cmd-botname cmd-botname--sm" style="left:22.4cqw;top:43.4cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge cmd-appbadge--sm" style="left:39.6cqw;top:43cqw;width:11.2cqw;height:4cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <span class="cmd-today" style="left:53.6cqw;top:44.1cqw">Today at 10.13 PM</span>
-                                        <div class="cmd-embed" style="--embin:linear-gradient(to bottom right,rgba(0,158,34,0.7),rgba(131,131,131,0.7));left:14.7cqw;top:50.7cqw;width:74.2cqw;height:22cqw;border-radius:1.27cqw">
-                                            <div class="cmd-embed-in" style="border-radius:0.82cqw">
-                                                <span class="cmd-embed-bar" style="background:#ff5252;width:1.1cqw;border-radius:1.27cqw"></span>
-                                                <p class="cmd-embbody cmd-embbody--sm" style="left:3.1cqw;top:1.8cqw">Hey!</p>
-                                                <span class="cmd-mention" style="left:3.1cqw;top:6cqw;width:10.4cqw;height:4.2cqw">@pTord</span>
-                                                <p class="cmd-embbody cmd-embbody--sm" style="left:14.1cqw;top:6.8cqw">Please do not use bad words on this server.</p>
-                                                <span class="cmd-footbar" style="left:3.1cqw;top:11.5cqw;height:8.3cqw"></span>
-                                                <p class="cmd-embfoot" style="left:5.4cqw;top:13.6cqw;width:63.8cqw">Use e!report to report words that should be censored or should<br>not be censored.</p>
+                                        <span class="cmd-tab cmd-tab--fade-l3 i83">Utility</span>
+                                        <span class="cmd-tab i84">Information</span>
+                                        <span class="cmd-tab cmd-tab--active i85">Moderation</span>
+                                        <span class="cmd-tab cmd-tab--fade-r2 i86">Fun</span>
+                                        <span class="cmd-tabline i87"></span>
+                                        <div class="cmd-panelbg cmd-panelbg--mod i88"></div>
+                                        <img class="cmd-ptordav i89" src="/assets/images/ui/ptord-avatar.webp" alt="" width="95" height="95" loading="lazy" decoding="async">
+                                        <span class="cmd-username i90">pTord</span>
+                                        <span class="cmd-today i91">Today at 10.13 PM</span>
+                                        <span class="cmd-blurword i92" aria-hidden="true">qir3aetwj</span>
+                                        <span class="cmd-deleted i93">This message was deleted by EmeraldBot.</span>
+                                        <div class="cmd-panelbg cmd-panelbg--mod i94"></div>
+                                        <img class="cmd-logo cmd-logo--sm i95" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname cmd-botname--sm i96">EmeraldBot</span>
+                                        <span class="cmd-appbadge cmd-appbadge--sm i97"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <span class="cmd-today i98">Today at 10.13 PM</span>
+                                        <div class="cmd-embed i99">
+                                            <div class="cmd-embed-in i100">
+                                                <span class="cmd-embed-bar i101"></span>
+                                                <p class="cmd-embbody cmd-embbody--sm i102">Hey!</p>
+                                                <span class="cmd-mention i103">@pTord</span>
+                                                <p class="cmd-embbody cmd-embbody--sm i104">Please do not use bad words on this server.</p>
+                                                <span class="cmd-footbar i105"></span>
+                                                <p class="cmd-embfoot i106">Use e!report to report words that should be censored or should<br>not be censored.</p>
                                             </div>
                                         </div>
                                         <h3 class="cmd-title">Moderation Commands</h3>
-                                        <p class="cmd-subtitle" style="left:16cqw;width:68cqw">Keep your server safe and<br>organized with admin tools</p>
+                                        <p class="cmd-subtitle i107">Keep your server safe and<br>organized with admin tools</p>
                                     </div>
                                 </a>
                             </div>
                             <div class="cmd-slot animate-on-scroll hover-zoom">
-                                <a class="cmd-card" href="discordemeraldbotcmds#fun" aria-label="Fun Commands">
+                                <a class="cmd-card" href="discordemeraldbotcmds.html#fun" aria-label="Fun Commands">
                                     <div class="cmd-scene">
-                                        <span class="cmd-tab" style="left:13.2cqw">Information</span>
-                                        <span class="cmd-tab" style="left:46.1cqw">Moderation</span>
-                                        <span class="cmd-tab cmd-tab--active" style="left:79cqw">Fun</span>
-                                        <span class="cmd-tabline" style="left:75.2cqw"></span>
-                                        <div class="cmd-panelbg cmd-panelbg--funback" style="left:27.6cqw;top:20.7cqw;width:65.5cqw;height:39.3cqw"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:32.5cqw;top:24.8cqw">
-                                        <span class="cmd-botname" style="left:41.4cqw;top:26.5cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:61.5cqw;top:26.1cqw;width:13.1cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#505050;left:32.7cqw;top:36.4cqw;width:37.6cqw;height:18.8cqw">
+                                        <span class="cmd-tab i108">Information</span>
+                                        <span class="cmd-tab i109">Moderation</span>
+                                        <span class="cmd-tab cmd-tab--active i110">Fun</span>
+                                        <span class="cmd-tabline i111"></span>
+                                        <div class="cmd-panelbg cmd-panelbg--funback i112"></div>
+                                        <img class="cmd-logo i113" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i114">EmeraldBot</span>
+                                        <span class="cmd-appbadge i115"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i116">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#34df00;width:0.9cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.3cqw;top:3.4cqw"><svg class="cmd-embicon" style="width:2.8cqw;height:2.8cqw" viewBox="0 0 24 24" fill="none" stroke="#dfe5ea" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="17" r="3.2"/><circle cx="6" cy="7" r="3.2"/><path d="M8.5 9.5 20 17M8.5 14.5 20 7"/></svg><span>|</span>Rock-Paper-Scissors</p>
-                                                <p class="cmd-embbody" style="left:3.3cqw;top:8.2cqw">Select your move:</p>
-                                                <p class="cmd-embmeta" style="left:3.3cqw;top:13.2cqw">Requested by: iceemerald</p>
+                                                <span class="cmd-embed-bar i117"></span>
+                                                <p class="cmd-embtitle i118"><svg class="cmd-embicon i81" viewBox="0 0 24 24" fill="none" stroke="#dfe5ea" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="17" r="3.2"/><circle cx="6" cy="7" r="3.2"/><path d="M8.5 9.5 20 17M8.5 14.5 20 7"/></svg><span>|</span>Rock-Paper-Scissors</p>
+                                                <p class="cmd-embbody i119">Select your move:</p>
+                                                <p class="cmd-embmeta i120">Requested by: iceemerald</p>
                                             </div>
                                         </div>
-                                        <span class="cmd-rpsbtn" style="left:72.1cqw;top:36.4cqw">Rock</span>
-                                        <span class="cmd-rpsbtn" style="left:72.1cqw;top:42.9cqw">Paper</span>
-                                        <span class="cmd-rpsbtn" style="left:72.1cqw;top:49.3cqw">Scissors</span>
-                                        <div class="cmd-panelbg cmd-panelbg--funfront" style="left:6.9cqw;top:32.5cqw;width:73.3cqw;height:42.9cqw"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:12.1cqw;top:36.8cqw">
-                                        <span class="cmd-botname" style="left:21.1cqw;top:38.5cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:41.2cqw;top:38cqw;width:13.1cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:linear-gradient(90deg,rgba(40,153,184,0.55),rgba(78,80,207,0.55));left:12cqw;top:48.1cqw;width:62.6cqw;height:18.8cqw">
+                                        <span class="cmd-rpsbtn i121">Rock</span>
+                                        <span class="cmd-rpsbtn i122">Paper</span>
+                                        <span class="cmd-rpsbtn i123">Scissors</span>
+                                        <div class="cmd-panelbg cmd-panelbg--funfront i124"></div>
+                                        <img class="cmd-logo i125" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i126">EmeraldBot</span>
+                                        <span class="cmd-appbadge i127"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i128">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#34df00;width:0.9cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.2cqw;top:3.5cqw"><svg class="cmd-embicon" style="width:2.8cqw;height:2.8cqw" viewBox="0 0 24 24" fill="none" stroke="#dfe5ea" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="17" r="3.2"/><circle cx="6" cy="7" r="3.2"/><path d="M8.5 9.5 20 17M8.5 14.5 20 7"/></svg><span>|</span>Rock-Paper-Scissors</p>
-                                                <p class="cmd-embbody" style="left:3.8cqw;top:8.7cqw;width:57.1cqw">User Choice: scissors. | Bot Choice: paper. Result: You win!</p>
+                                                <span class="cmd-embed-bar i117"></span>
+                                                <p class="cmd-embtitle i129"><svg class="cmd-embicon i81" viewBox="0 0 24 24" fill="none" stroke="#dfe5ea" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="17" r="3.2"/><circle cx="6" cy="7" r="3.2"/><path d="M8.5 9.5 20 17M8.5 14.5 20 7"/></svg><span>|</span>Rock-Paper-Scissors</p>
+                                                <p class="cmd-embbody i130">User Choice: scissors. | Bot Choice: paper. Result: You win!</p>
                                             </div>
                                         </div>
-                                        <span class="cmd-onlyyou" style="left:33.3cqw;top:69.7cqw">Only you can see this</span>
+                                        <span class="cmd-onlyyou i131">Only you can see this</span>
                                         <h3 class="cmd-title">Fun Commands</h3>
-                                        <p class="cmd-subtitle" style="left:20.8cqw;width:58.5cqw">Play simple games and<br>have fun with the bot</p>
+                                        <p class="cmd-subtitle i59">Play simple games and<br>have fun with the bot</p>
                                     </div>
                                 </a>
                             </div>
                             <div class="cmd-slot animate-on-scroll hover-zoom">
-                                <a class="cmd-card" href="discordemeraldbotcmds#music" aria-label="Music Commands">
+                                <a class="cmd-card" href="discordemeraldbotcmds.html#music" aria-label="Music Commands">
                                     <div class="cmd-scene">
-                                        <span class="cmd-tab cmd-tab--fade-l2" style="left:-1.7cqw">Information</span>
-                                        <span class="cmd-tab" style="left:29.2cqw">Moderation</span>
-                                        <span class="cmd-tab" style="left:60.1cqw">Fun</span>
-                                        <span class="cmd-tab cmd-tab--active" style="left:74.8cqw">Music</span>
-                                        <span class="cmd-tabline" style="left:74cqw"></span>
-                                        <div class="cmd-panelbg" style="left:10.2cqw;top:20.7cqw;width:79.6cqw;height:33.5cqw;background:rgba(72,72,72,0.5)"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:15.3cqw;top:24.7cqw">
-                                        <span class="cmd-botname" style="left:24.3cqw;top:26.4cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:44.4cqw;top:26cqw;width:13.1cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#464646;left:15.3cqw;top:35.1cqw;width:68.3cqw;height:14.3cqw">
+                                        <span class="cmd-tab cmd-tab--fade-l2 i132">Information</span>
+                                        <span class="cmd-tab i133">Moderation</span>
+                                        <span class="cmd-tab i134">Fun</span>
+                                        <span class="cmd-tab cmd-tab--active i135">Music</span>
+                                        <span class="cmd-tabline i136"></span>
+                                        <div class="cmd-panelbg i137"></div>
+                                        <img class="cmd-logo i138" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i139">EmeraldBot</span>
+                                        <span class="cmd-appbadge i140"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i141">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#dfcd00;width:1cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.5cqw;top:3.1cqw"><svg class="cmd-embicon" style="width:2.2cqw;height:2.2cqw" viewBox="0 0 24 24" fill="#45a8dd" aria-hidden="true"><path d="M9 18.5a3.5 3 0 1 1-2-3.16V5l12-2.5v11.8a3.5 3 0 1 1-2-3.16V7L9 8.7v9.8z"/></svg><span>|</span>Added ElyOtto - SugarCrash! to the queue.</p>
-                                                <p class="cmd-embmeta" style="left:3.4cqw;top:8.7cqw">Requested by: iceemerald</p>
+                                                <span class="cmd-embed-bar i142"></span>
+                                                <p class="cmd-embtitle i143"><svg class="cmd-embicon i144" viewBox="0 0 24 24" fill="#45a8dd" aria-hidden="true"><path d="M9 18.5a3.5 3 0 1 1-2-3.16V5l12-2.5v11.8a3.5 3 0 1 1-2-3.16V7L9 8.7v9.8z"/></svg><span>|</span>Added ElyOtto - SugarCrash! to the queue.</p>
+                                                <p class="cmd-embmeta i145">Requested by: iceemerald</p>
                                             </div>
                                         </div>
-                                        <div class="cmd-panelbg cmd-panelbg--blur" style="left:6.5cqw;top:40cqw;width:87.1cqw;height:33.5cqw;background:rgba(120,120,120,0.5)"></div>
-                                        <img class="cmd-logo" src="/assets/images/favicon.webp" alt="" style="left:11.6cqw;top:44.1cqw">
-                                        <span class="cmd-botname" style="left:20.6cqw;top:45.8cqw">EmeraldBot</span>
-                                        <span class="cmd-appbadge" style="left:40.7cqw;top:45.3cqw;width:13.1cqw;height:4.7cqw"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
-                                        <div class="cmd-embed" style="--embin:#5c5c5c;left:11.6cqw;top:54.4cqw;width:76.8cqw;height:14.3cqw">
+                                        <div class="cmd-panelbg cmd-panelbg--blur i146"></div>
+                                        <img class="cmd-logo i147" src="/assets/images/ui/favicon.webp" alt="" width="490" height="490" loading="lazy" decoding="async">
+                                        <span class="cmd-botname i148">EmeraldBot</span>
+                                        <span class="cmd-appbadge i149"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>APP</span>
+                                        <div class="cmd-embed i150">
                                             <div class="cmd-embed-in">
-                                                <span class="cmd-embed-bar" style="background:#34df00;width:1cqw"></span>
-                                                <p class="cmd-embtitle" style="left:3.3cqw;top:3.1cqw"><svg class="cmd-embicon" style="width:2.4cqw;height:2.4cqw" viewBox="0 0 24 24" fill="#45a8dd" aria-hidden="true"><path d="M9 18.5a3.5 3 0 1 1-2-3.16V5l12-2.5v11.8a3.5 3 0 1 1-2-3.16V7L9 8.7v9.8z"/></svg><span>|</span>Now playing Rick Astley - Never Gonna Give You Up</p>
-                                                <p class="cmd-embmeta" style="left:3.4cqw;top:8.7cqw">Requested by: iceemerald</p>
+                                                <span class="cmd-embed-bar i151"></span>
+                                                <p class="cmd-embtitle i152"><svg class="cmd-embicon i39" viewBox="0 0 24 24" fill="#45a8dd" aria-hidden="true"><path d="M9 18.5a3.5 3 0 1 1-2-3.16V5l12-2.5v11.8a3.5 3 0 1 1-2-3.16V7L9 8.7v9.8z"/></svg><span>|</span>Now playing Rick Astley - Never Gonna Give You Up</p>
+                                                <p class="cmd-embmeta i145">Requested by: iceemerald</p>
                                             </div>
                                         </div>
                                         <h3 class="cmd-title">Music Commands</h3>
-                                        <p class="cmd-subtitle" style="left:12.5cqw;width:75cqw">Bring life to your voice<br>channels with music playback</p>
+                                        <p class="cmd-subtitle i153">Bring life to your voice<br>channels with music playback</p>
                                     </div>
                                 </a>
                             </div>
                         </div>
-                        <div style="margin-bottom: 5rem;"></div>
+                        <div class="i14"></div>
                     </div>
                     <div class="animate-on-scroll">
-                        <div style="margin-bottom: 3rem;"></div>
-                        <div style="margin-bottom: 5rem;"></div>
+                        <div class="i11"></div>
+                        <div class="i14"></div>
                     </div>
                     </div>
                 </div>
             </section>
-            <section style="background-color:#252525;" id="support" class="section">
+            <section id="support" class="section i154">
                 <div class="container">
-                    <div class="animate-on-scroll section-header" style="margin-top: 3rem;">
-                        <h2 class="animate-on-scroll" style="
-                              background: linear-gradient(90deg, rgb(192, 192, 192), rgb(122, 122, 122), rgb(192, 192, 192));
-                              -webkit-background-clip: text;
-                              -webkit-text-fill-color: transparent;
-                              background-clip: text;
-                              text-align: center;
-                              width: 100%;
-                              display: block;
-                            ">
+                    <div class="animate-on-scroll section-header i168">
+                        <h2 class="animate-on-scroll i169">
                               Support
                             </h2>
-                        <p style="color: #D2D2D2">Have questions? Get support on the EmeraldNetwork Discord server!</p>
-                        <div style="margin-bottom: 2rem;"></div>
-                        <div style="align-items: center; justify-content: center; display: flex">
-                            <div class="animate-on-scroll hero-buttons" style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem;">
-                                <a style="color:white;" href="https://discord.gg/CQqZ34T8Jn" class="button button-outline">
+                        <p class="i7">Have questions? Get support on the EmeraldNetwork Discord server!</p>
+                        <div class="i155"></div>
+                        <div class="i156">
+                            <div class="animate-on-scroll hero-buttons i170">
+                                <a href="https://discord.gg/CQqZ34T8Jn" class="button button-outline i158">
                                     Join Discord Server!
                                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <line x1="5" y1="12" x2="19" y2="12"/>
@@ -377,34 +361,22 @@
                             </div>
                     </div>
                     <div class="animate-on-scroll">
-                        <div style="margin-bottom: 5rem;"></div>
+                        <div class="i14"></div>
                     </div>
                     </div>
                 </div>
             </section>
-            <section style="background-color: #7289da;
-                      background-repeat: no-repeat;
-                      background-position: center center;
-                      background-size: auto;
-                      background-attachment: local;"
-               class="section">
+            <section
+               class="section i159">
                 <div class="container">
-                    <div class="animate-on-scroll section-header" style="margin-top: 3rem;">
-                        <h3 class="animate-on-scroll" style="
-                              background: #FFFFFF;
-                              -webkit-background-clip: text;
-                              -webkit-text-fill-color: transparent;
-                              background-clip: text;
-                              text-align: center;
-                              width: 100%;
-                              display: block;
-                            ">
+                    <div class="animate-on-scroll section-header i168">
+                        <h3 class="animate-on-scroll i171">
                             Level up your Discord server with EmeraldBot
                         </h3>
-                        <div style="margin-bottom: 2rem;"></div>
-                        <div style="align-items: center; justify-content: center; display: flex">
-                            <div class="animate-on-scroll hero-buttons" style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem;">
-                                <a style="color:white;" href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot" class="button">
+                        <div class="i155"></div>
+                        <div class="i156">
+                            <div class="animate-on-scroll hero-buttons i170">
+                                <a href="https://discord.com/oauth2/authorize?client_id=1197553424724660254&permissions=275364670576&integration_type=0&scope=bot" class="button i158">
                                     Invite
                                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <line x1="5" y1="12" x2="19" y2="12"/>
@@ -415,7 +387,7 @@
                         </div>
                     </div>
                     <div class="animate-on-scroll">
-                        <div style="margin-bottom: 4rem;"></div>
+                        <div class="i161"></div>
                     </div>
                 </div>
             </section>
@@ -423,7 +395,7 @@
                         <footer class="footer footer--dark">
                             <div class="container footer-container">
                                 <div class="footer-brand">
-                                    <img src="/assets/images/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo">
+                                    <img src="/assets/images/ui/favicon.webp" alt="EmeraldNetwork logo" class="footer-logo" width="490" height="490" loading="lazy" decoding="async">
                                     <div>
                                         <p class="footer-brand-name">EmeraldNetwork</p>
                                         <p class="footer-brand-tagline">Shaping the future of connection, intelligence, and digital possibility.</p>
@@ -445,17 +417,17 @@
                             <div class="footer-bottom">
                                 <p>&copy; <span id="current-year"></span> EmeraldNetwork · IceEmerald</p>
                                 <div class="footer-links">
-                                    <a href="terms">Terms of Use</a>
-                                    <a href="privacy">Privacy Policy</a>
-                                    <a href="status">System status</a>
+                                    <a href="terms.html">Terms of Use</a>
+                                    <a href="privacy.html">Privacy Policy</a>
+                                    <a href="status.html">System status</a>
                                 </div>
                             </div>
                         </footer>
-    <script src="/assets/scripts/animationvisible.js"></script>
-    <script src="/assets/scripts/scrollice.js"></script>
-    <script src="/assets/scripts/dropdown.js"></script>
-    <script src="/assets/scripts/rightclick.js"></script>
-    <script src="/assets/scripts/footer-year.js"></script>
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
+    <script src="/assets/scripts/shared/animationvisible.js"></script>
+    <script src="/assets/scripts/shared/scrollice.js"></script>
+    <script src="/assets/scripts/shared/dropdown.js"></script>
+    <script src="/assets/scripts/shared/rightclick.js"></script>
+    <script src="/assets/scripts/shared/footer-year.js"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
 </body>
 </html>

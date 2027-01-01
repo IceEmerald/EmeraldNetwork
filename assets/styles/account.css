@@ -1,5 +1,3 @@
-
-
 :root {
     --ui-accent: #239a4d;
     --ui-accent-hover: #1f8a44;
@@ -25,7 +23,6 @@
     --shadow-card: 0 1px 2px rgba(16, 36, 24, 0.05),
         0 12px 32px -12px rgba(16, 36, 24, 0.18);
 }
-
 * {
     box-sizing: border-box;
 }
@@ -40,7 +37,7 @@ body {
 body {
     font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
     color: var(--text-body);
-    background: #ffffff;
+    background: var(--background);
     min-height: 100vh;
 }
 
@@ -158,7 +155,7 @@ body {
 .auth-visual .logo-text {
     font-size: 1.125rem;
     font-weight: 800;
-    color: #383838;
+    color: var(--foreground);
 
     margin-bottom: 0.2rem;
 }
@@ -418,7 +415,7 @@ body {
 }
 
 .btn.social-btn {
-    background: #ffffff;
+    background: var(--background);
     border-color: var(--border-input);
     color: var(--text-strong);
 }
@@ -495,7 +492,7 @@ body {
     font: inherit;
     font-size: 0.94rem;
     color: var(--text-strong);
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid var(--border-input);
     border-radius: var(--radius-md);
     padding: 12px 14px;
@@ -663,7 +660,7 @@ body {
     height: 16px;
     border: 1.5px solid #c6cfc9;
     border-radius: 4px;
-    background: #ffffff;
+    background: var(--background);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -673,7 +670,7 @@ body {
 }
 
 .remember-box svg {
-    color: #ffffff;
+    color: var(--background);
     opacity: 0;
     transform: scale(0.6);
     transition: opacity 0.16s ease, transform 0.16s ease;
@@ -732,7 +729,7 @@ body {
 }
 
 .btn.secondary {
-    background: #ffffff;
+    background: var(--background);
     border-color: var(--border-input);
     color: var(--text-strong);
 }
@@ -744,7 +741,7 @@ body {
 
 .btn.primary {
     background: var(--ui-accent);
-    color: #ffffff;
+    color: var(--background);
     box-shadow: 0 8px 20px -6px rgba(35, 150, 90, 0);
 }
 
@@ -883,7 +880,7 @@ body {
         align-items: center;
         gap: 0.75rem;
         margin-bottom: 0;
-        color: #383838;
+        color: var(--foreground);
         font-size: 1.125rem;
         font-weight: 800;
         text-decoration: none;
@@ -1002,7 +999,7 @@ body {
 
 .rightclick-menu a.ctx-danger,
 .rightclick-menu a.ctx-danger svg {
-    color: #d93025;
+    color: var(--danger);
 }
 
 .rightclick-menu a.ctx-danger:hover {
@@ -1108,7 +1105,7 @@ body {
     height: 34px;
     box-sizing: border-box;
     gap: 8px;
-    background: #ffffff;
+    background: var(--background);
     border-radius: 8px;
     box-shadow: none;
     border: 1px solid #d3d3d3;
@@ -1119,7 +1116,7 @@ body {
 }
 
 .dash-search:focus-within {
-    background: #ffffff;
+    background: var(--background);
     border-color: var(--ui-accent-border);
     box-shadow: 0 0 0 3px var(--ui-accent-soft);
 }
@@ -1176,7 +1173,7 @@ body {
     font-size: 15px;
     line-height: 1;
     color: #8a8886;
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid #edebe9;
     border-radius: 50%;
     cursor: pointer;
@@ -1195,7 +1192,7 @@ body {
     top: calc(100% + 6px);
     left: 0;
     right: 0;
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid #d3d3d3;
     border-radius: 8px;
     box-shadow: none;
@@ -1266,7 +1263,7 @@ body {
     font-family: inherit;
     font-size: 11px;
     line-height: 1.6;
-    background: #ffffff;
+    background: var(--background);
     opacity: 0;
     transition: opacity .15s ease;
 }
@@ -1366,7 +1363,6 @@ body {
     padding: 0 24px;
 }
 
-/* Mobile pill tab bar — hidden by default, shown on narrow screens */
 .dash-mobile-tabs {
     display: none;
 }
@@ -1517,7 +1513,7 @@ body {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--background);
     box-shadow: 0 1px 3px #0002;
     transition: transform 0.18s ease;
 }
@@ -1680,7 +1676,7 @@ body {
 }
 
 .dash-card {
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid rgba(0, 0, 0, 0.06);
     border-radius: 12px;
     padding: 22px 24px;
@@ -1710,7 +1706,7 @@ body {
 
 .dash-card.danger {
     border-color: rgba(217, 48, 37, 0.22);
-    background: linear-gradient(180deg, rgba(217, 48, 37, 0.02), #ffffff);
+    background: linear-gradient(180deg, rgba(217, 48, 37, 0.02), var(--background));
 }
 
 #section-data .dash-card h2 {
@@ -1755,7 +1751,7 @@ body {
     top: 0;
     z-index: 1;
     padding: 8px 0 5px;
-    background: #ffffff;
+    background: var(--background);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -2102,7 +2098,7 @@ body {
     font-size: 0.66rem;
     font-weight: 700;
     color: var(--ui-accent);
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid var(--ui-accent-border);
     border-radius: 999px;
     padding: 2px 8px;
@@ -2163,7 +2159,7 @@ body {
     margin: auto;
     width: 64%;
     height: 64%;
-    background: #ffffff;
+    background: var(--background);
     border-radius: 50%;
     border: 1px solid rgba(0, 0, 0, 0.05);
     display: flex;
@@ -2441,7 +2437,7 @@ body {
 .setup-row.done .setup-mark {
     border-color: var(--ui-accent);
     background: var(--ui-accent);
-    color: #ffffff;
+    color: var(--background);
     font-size: 0.7rem;
 }
 
@@ -2473,7 +2469,7 @@ body {
     text-align: left;
     border: 1px solid rgba(0, 0, 0, 0.06);
     border-radius: 12px;
-    background: #ffffff;
+    background: var(--background);
     box-shadow: 0 1px 2px rgba(16, 36, 24, 0.05);
     font: inherit;
     padding: 18px 20px;
@@ -2880,7 +2876,7 @@ body {
 
 .month-select.open .month-select-btn {
     border-color: var(--ui-accent);
-    background-color: #ffffff;
+    background-color: var(--background);
     box-shadow: 0 0 0 4px var(--ui-accent-ring);
 }
 
@@ -2889,7 +2885,7 @@ body {
     top: calc(100% + 6px);
     left: 0;
     right: 0;
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid var(--border-input);
     border-radius: 12px;
     padding: 6px;
@@ -2937,7 +2933,7 @@ body {
 .field select:focus {
     outline: none;
     border-color: var(--ui-accent);
-    background: #ffffff;
+    background: var(--background);
     box-shadow: 0 0 0 4px var(--ui-accent-ring);
 }
 
@@ -2988,7 +2984,7 @@ body {
 .btn.danger {
     background: var(--danger);
     border-color: transparent;
-    color: #fff;
+    color: var(--background);
     width: auto;
     min-width: 0;
     padding: 10px 18px;
@@ -3040,7 +3036,7 @@ body {
 .emerald-modal {
     width: 100%;
     max-width: 400px;
-    background: #ffffff;
+    background: var(--background);
     border-radius: 12px;
     box-shadow: var(--shadow-card), 0 20px 60px rgba(16, 36, 24, 0.3);
     overflow: hidden;
@@ -3062,11 +3058,11 @@ body {
     display: grid;
     place-items: center;
     background: var(--ui-accent);
-    color: #ffffff;
+    color: var(--background);
     margin-bottom: 12px;
 }
 .emerald-modal-icon svg { width: 24px; height: 24px; }
-.emerald-modal.danger .emerald-modal-icon { background: #ee5a52; color: #ffffff; }
+.emerald-modal.danger .emerald-modal-icon { background: #ee5a52; color: var(--background); }
 .emerald-modal-copy { min-width: 0; }
 .emerald-modal-title {
     margin: 0 0 8px;
@@ -3116,7 +3112,7 @@ body {
 .emerald-modal-btn:active { transform: translateY(1px); }
 .emerald-modal-btn.primary,
 .emerald-modal-btn.danger {
-    color: #ffffff;
+    color: var(--background);
     border-color: rgba(238, 90, 82, 0.3);
 }
 .emerald-modal-btn.primary { background: var(--ui-accent); border-color: transparent; }
@@ -3210,7 +3206,7 @@ body {
     margin-top: -7px;
     appearance: none;
     -webkit-appearance: none;
-    border: 2px solid #ffffff;
+    border: 2px solid var(--background);
     border-radius: 50%;
     background: #168347;
     box-shadow: 0 1px 5px rgba(19, 70, 39, 0.28), 0 0 0 1px rgba(22, 131, 71, 0.35);
@@ -3219,7 +3215,7 @@ body {
 .photo-crop-zoom-label input::-moz-range-thumb {
     width: 13px;
     height: 13px;
-    border: 2px solid #ffffff;
+    border: 2px solid var(--background);
     border-radius: 50%;
     background: #168347;
     box-shadow: 0 1px 5px rgba(19, 70, 39, 0.28), 0 0 0 1px rgba(22, 131, 71, 0.35);
@@ -3404,7 +3400,6 @@ body {
         font-size: 1.35rem;
     }
 
-    /* --- Mobile ribbon tab bar (EmeraldSuite style) --- */
     .dash-mobile-tabs {
         position: relative;
         display: block;
@@ -3460,7 +3455,6 @@ body {
         background: transparent;
     }
 
-    /* Sliding pill indicator (the only bottom marker) */
     .dash-tab-indicator {
         position: absolute;
         bottom: 0;
@@ -3482,13 +3476,11 @@ body {
         opacity: 1;
     }
 
-    /* Tab bar sits in normal flow; keep a small gap below it */
     .dash-layout {
         padding-top: 12px;
         margin-top: 0;
     }
 
-    /* Hide desktop sidebar nav on mobile since we use the tab bar */
     .dash-sidebar {
         display: none;
     }
@@ -3655,3 +3647,157 @@ body {
         gap: 8px;
     }
 }
+* { border-color: revert; }
+a { line-height: revert; }
+body { line-height: revert; overflow: revert; transition-property: revert; }
+div { line-height: revert; opacity: revert; }
+h1 { line-height: revert; }
+h3 { letter-spacing: revert; line-height: revert; }
+h4 { letter-spacing: revert; line-height: revert; }
+main { line-height: revert; }
+span { opacity: revert; transform: revert; transition-property: revert; }
+ul { line-height: revert; }
+#accountDashboard { line-height: revert; }
+#authFooter { line-height: revert; }
+#changePhotoBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#chatConnectionTitle { letter-spacing: normal; }
+#clearHistoryBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#confirmNewPassword { line-height: normal; }
+#currentPassword { line-height: normal; }
+#dashNav { line-height: revert; }
+#dashSearchResults { background-color: rgba(0, 0, 0, 0); }
+#deleteDataBtn { color: rgb(52, 73, 94); line-height: normal; }
+#exportDataBtn { color: rgb(52, 73, 94); line-height: normal; }
+#forgot-email { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#forgot-form { line-height: revert; }
+#forgotSubmit { color: rgb(52, 73, 94); line-height: normal; }
+#globe-canvas { line-height: revert; }
+#googleBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#googleProviderCard { background-color: rgba(0, 0, 0, 0); }
+#login-email { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#login-form { line-height: revert; opacity: revert; }
+#login-password { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#logoutBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#newPassword { line-height: normal; }
+#overviewAvatar { line-height: revert; }
+#overviewGreeting { line-height: normal; }
+#overviewName { line-height: normal; }
+#overviewProvider { line-height: normal; }
+#passwordCard { background-color: rgba(0, 0, 0, 0); }
+#passwordForm { line-height: revert; }
+#passwordMsg { line-height: normal; }
+#profileBirth { line-height: normal; }
+#profileBirthDay { line-height: normal; }
+#profileBirthMonthBtn { line-height: normal; }
+#profileBirthMonthLabel { line-height: normal; }
+#profileBirthMonthMenu { background-color: rgba(0, 0, 0, 0); }
+#profileBirthYear { line-height: normal; }
+#profileCity { line-height: normal; }
+#profileCountry { line-height: normal; }
+#profileForm { line-height: revert; }
+#profileGenderBtn { line-height: normal; }
+#profileGenderLabel { line-height: normal; }
+#profileGenderMenu { background-color: rgba(0, 0, 0, 0); }
+#profileName { line-height: normal; }
+#profilePhone { line-height: normal; }
+#profilePhoto { line-height: revert; }
+#profileRegion { line-height: normal; }
+#profileSavedMsg { line-height: normal; }
+#recoDoc { line-height: revert; }
+#recoGreen { line-height: revert; }
+#recoScreen { line-height: revert; }
+#recoStore { line-height: revert; }
+#register-confirm { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#register-email { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#register-form { line-height: revert; }
+#register-password { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#removePhotoBtn { line-height: normal; }
+#reset-confirm { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#reset-form { line-height: revert; }
+#reset-password { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#resetSubmit { color: rgb(52, 73, 94); line-height: normal; }
+#securityEmail { color: rgb(52, 73, 94); }
+#setupToggle { line-height: normal; }
+#signOutAllDevicesBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#suiteConnectionTitle { letter-spacing: normal; }
+#switchNote { line-height: normal; }
+.logo span.logo-text { color: rgb(0, 0, 238); }
+@media (max-width: 960px) { a.mobile-logo { color: rgb(52, 73, 94); } }
+@media (min-width: 961px) { a.mobile-logo { color: revert; } }
+aside.auth-visual { line-height: revert; }
+aside.dash-sidebar { line-height: revert; }
+body { background-color: rgba(0, 0, 0, 0); }
+button.btn.primary { color: rgb(52, 73, 94); line-height: normal; }
+button.btn.secondary.small { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+button.dash-nav-item { line-height: normal; }
+button.dash-nav-item.active { line-height: normal; }
+button.dash-search-clear { background-color: rgba(0, 0, 0, 0); }
+button.dash-tab-item { line-height: normal; }
+button.dash-tab-item.active { line-height: normal; }
+button.month-option { line-height: normal; }
+
+button.reco-card { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+circle { line-height: revert; }
+defs { line-height: revert; }
+div.dash-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.connection-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.history-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.personal-info-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.personal-photo-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.profile-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.setup-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.stat-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.stat-card.bento-devices { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.storage-overview { background-color: rgba(0, 0, 0, 0); }
+div.dash-card.storage-section-card { background-color: rgba(0, 0, 0, 0); }
+div.dash-search { background-color: rgba(0, 0, 0, 0); }
+div.storage-pie-center { background-color: rgba(0, 0, 0, 0); }
+ellipse { line-height: revert; }
+h2 { letter-spacing: normal; line-height: normal; }
+h2.dash-title { line-height: normal; }
+header.dash-header { line-height: revert; }
+header.panel-top { line-height: revert; }
+img { line-height: revert; }
+img.icon-primary { color: revert; line-height: revert; }
+label { line-height: revert; }
+label.connection-setting { line-height: revert; }
+label.remember { line-height: revert; }
+p { color: rgb(52, 73, 94); line-height: normal; }
+p.dash-sub { line-height: normal; }
+p.storage-total-value { color: rgb(52, 73, 94); }
+path { color: revert; line-height: revert; }
+rect { line-height: revert; }
+section.auth-panel { line-height: revert; }
+section.connection-group { line-height: revert; }
+span { line-height: normal; }
+span.card-heading-icon { line-height: normal; }
+span.connection-setting-copy { line-height: normal; }
+span.context-title { line-height: normal; }
+span.dash-nav-pill { line-height: normal; }
+span.dash-tab-indicator { line-height: normal; }
+.logo span.logo-text { font-size: 18px; font-weight: 800; line-height: normal; transition-property: all; }
+span.reco-arrow { line-height: normal; }
+span.reco-art.reco-art-data { line-height: normal; }
+span.reco-art.reco-art-devices { line-height: normal; }
+span.reco-art.reco-art-shield { line-height: normal; }
+span.reco-art.reco-art-storage { line-height: normal; }
+span.reco-icon { line-height: normal; }
+span.remember-box { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+span.setup-chev { line-height: normal; }
+span.stat-icon { line-height: normal; }
+span.switch-prefix { line-height: normal; }
+stop { line-height: revert; }
+strong { line-height: revert; }
+strong.pie-pct { line-height: revert; }
+svg { color: revert; line-height: revert; }
+@media (max-width: 767px) {
+  div.auth-inner { margin-bottom: 130.375px; margin-top: 130.375px; }
+}
+@media (min-width: 768px) {
+  div.auth-inner { margin-bottom: 160.047px; margin-top: 160.047px; }
+}
+button { padding-top: revert; padding-right: revert; padding-bottom: revert; padding-left: revert; }
+span.remember-box svg { color: rgb(52, 73, 94); }
+a.mobile-logo span.logo-text { font-size: inherit; font-weight: inherit; color: inherit; }
+.from-you { line-height: inherit; }
+#storageQuotaTotal { line-height: inherit; }

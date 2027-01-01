@@ -1,5 +1,3 @@
-
-
 function openZipBuffer(buf) {
   const u8 = new Uint8Array(buf);
   const dv = new DataView(buf);

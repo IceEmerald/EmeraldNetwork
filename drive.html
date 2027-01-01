@@ -10,24 +10,26 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles/style.css">
-    <link rel="stylesheet" href="/assets/styles/wiki.css?v=5">
-    <link rel="stylesheet" href="/assets/styles/drive.css?v=14">
-    <link rel="stylesheet" href="/assets/styles/drive-sky.css">
-    <link rel="stylesheet" href="/assets/styles/app-skeleton.css">
-    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.webp">
-    <link rel="icon" href="/assets/images/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="/assets/styles/drive.css?v=15">
+    <link rel="icon" type="image/x-icon" href="/assets/images/ui/favicon.webp">
+    <link rel="icon" href="/assets/images/ui/favicon.ico" sizes="any">
     <meta name="color-scheme" content="light dark">
-    <script>
-
-        (function () {
-            try {
-                var t = JSON.parse(localStorage.getItem('emeraldcore.wiki.theme'));
-                document.documentElement.setAttribute('data-wiki-theme', t === 'dark' ? 'dark' : 'light');
-            } catch (e) {  }
-        }());
-    </script>
-</head>
+    <script src="/assets/scripts/shared/dom.js"></script>
+    <script src="/assets/scripts/shared/by-id.js"></script>
+    <script src="/assets/scripts/shared/wiki-theme.js"></script>
+<link rel="canonical" href="https://emeraldnetwork.groups.id/drive.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldNetwork | Drive">
+    <meta property="og:description" content="EmeraldNetwork Drive — your files, folders and storage in one place.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/drive.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/suite-hub.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldNetwork | Drive">
+    <meta name="twitter:description" content="EmeraldNetwork Drive — your files, folders and storage in one place.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/suite-hub.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 
 <body class="wiki-page">
 
@@ -40,7 +42,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
         </button>
         <a href="/" class="logo" aria-label="EmeraldNetwork home">
-            <img src="/assets/images/favicon.webp" width="28" height="28" alt="">
+            <img src="/assets/images/ui/favicon.webp" width="28" height="28" alt="" fetchpriority="high">
         </a>
 
         <div class="su-search">
@@ -107,7 +109,7 @@
             <div class="sidebar-footer">
                 <div class="drive-storage">
                     <div class="drive-storage-title">Storage</div>
-                    <div class="drive-storage-bar"><span id="driveStorageBar" style="width:0%"></span></div>
+                    <div class="drive-storage-bar"><span id="driveStorageBar" class="i1"></span></div>
                     <span class="drive-storage-label" id="driveStorageLabel">Loading storage…</span>
                 </div>
             </div>
@@ -148,7 +150,7 @@
         <a onclick="copyTextContent()">Copy Text</a>
         <a onclick="copyPageLink()">Copy Page Link</a>
         <a onclick="showElementInfo()">Show Element Info</a>
-        <a href="#" role="menuitem" data-context-action="drive-paste" style="display:none">Paste</a>
+        <a href="#" role="menuitem" data-context-action="drive-paste" class="i2">Paste</a>
     </div>
 </div>
 <div id="custom-toast" class="custom-toast"></div>
@@ -173,7 +175,7 @@
             <div id="driveShareActive" hidden>
                 <label class="drive-modal-label drive-share-label" for="driveShareLink">Sharing link</label>
                 <input type="text" id="driveShareLink" readonly aria-label="Sharing link">
-                <p id="driveShareHint" style="display:none;font-size:13px;margin:8px 0 0;"></p>
+                <p id="driveShareHint" class="i3"></p>
                 <div id="driveSharePermBlock">
                     <div class="drive-modal-label drive-share-label">Permissions</div>
                     <div class="drive-share-seg" id="driveShareSeg" role="group" aria-label="Link access"><button type="button" data-perm="edit">Can edit</button><button type="button" data-perm="view">Can view</button></div>
@@ -191,18 +193,18 @@
     <div class="account-pop-top"><div class="account-brand" id="accountProvider"></div><button id="accountSignOut" type="button">Sign out</button></div>
     <div class="account-pop-user">
         <div class="account-pop-photo"><span id="accountPopInitial">E</span><img id="accountPopAvatar" src="" alt="" hidden></div>
-        <div class="account-pop-details"><h2 id="accountPopName">Emerald user</h2><p id="accountPopEmail" title=""></p><a href="/account">View account</a></div>
+        <div class="account-pop-details"><h2 id="accountPopName">Emerald user</h2><p id="accountPopEmail" title=""></p><a href="/account.html">View account</a></div>
     </div>
 </div>
 
-<script src="/assets/scripts/rightclick.js"></script>
-<script src="/assets/scripts/idb-storage.js?v=9"></script>
-<script src="/assets/scripts/auth-client.js?v=30"></script>
-<script src="/assets/scripts/auth-guard.js"></script>
+<script src="/assets/scripts/shared/rightclick.js"></script>
+<script src="/assets/scripts/shared/idb-storage.js?v=9"></script>
+<script src="/assets/scripts/shared/auth-client.js?v=30"></script>
+<script src="/assets/scripts/shared/auth-guard.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.3/dist/purify.min.js" integrity="sha384-osZDKVu4ipZP703HmPOhWdyBajcFyjX2Psjk//TG1Rc0AdwEtuToaylrmcK3LdAl" crossorigin="anonymous"></script>
-<script src="/assets/scripts/docxexport.js"></script>
-<script src="/assets/scripts/footer-year.js"></script>
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
-<script src="/assets/scripts/drive.js?v=28"></script>
+<script src="/assets/scripts/shared/docxexport.js"></script>
+<script src="/assets/scripts/shared/footer-year.js"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
+<script src="/assets/scripts/drive/drive.js?v=28"></script>
 </body>
 </html>

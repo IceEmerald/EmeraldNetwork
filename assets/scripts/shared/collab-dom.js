@@ -1,6 +1,3 @@
-/* Stable block helpers for contenteditable editors (Notes and Docs).
- * The editable DOM stays local. Blocks have stable ids; remote patches only
- * touch the blocks that changed, never the container around the caret. */
 (function () {
   'use strict';
   if (window.EmeraldCollabDom) return;
@@ -24,23 +21,7 @@
       if (!el.getAttribute('data-ec-block')) el.setAttribute('data-ec-block', newId());
     });
   }
-  function attrsOf(el) {
-    var out = [];
-    Array.prototype.forEach.call(el.attributes, function (a) {
-      if (a.name === 'data-ec-block' || a.name === 'contenteditable') return;
-      out.push([a.name, a.value]);
-    });
-    return out;
-  }
-  function applyAttrs(el, attrs) {
-    Array.prototype.slice.call(el.attributes).forEach(function (a) {
-      if (a.name !== 'data-ec-block' && a.name !== 'contenteditable') el.removeAttribute(a.name);
-    });
-    (attrs || []).forEach(function (pair) {
-      if (!pair || typeof pair[0] !== 'string' || pair[0] === 'data-ec-block' || pair[0] === 'contenteditable') return;
-      try { el.setAttribute(pair[0], pair[1]); } catch (_) {}
-    });
-  }
+
   function createBlock(spec, id, withId) {
     var tag = (spec && spec.tag) || 'p', el;
     try { el = document.createElement(tag); } catch (_) { el = document.createElement('p'); }
@@ -75,9 +56,7 @@
     });
     return set;
   }
-  /* Apply a full keyed state to the DOM, touching only changed blocks.
-   * opts.focusedBlock may be skipped by the caller (held); opts.skip ids are
-   * never modified. Returns true when the DOM was changed. */
+
   function apply(container, state, opts) {
     opts = opts || {};
     var skip = opts.skip || {};
@@ -88,7 +67,7 @@
     Array.prototype.forEach.call(container.children, function (el) {
       var id = el.getAttribute('data-ec-block'); if (id) existing[id] = el;
     });
-    // Remove deleted blocks (never a focused/skipped block).
+
     Object.keys(existing).forEach(function (id) {
       if (desiredOrder.indexOf(id) === -1 && !skip[id]) { existing[id].remove(); changed = true; }
     });
@@ -112,8 +91,7 @@
       }
       nodes.push(el);
     });
-    // Keep skipped blocks that another person deleted anchored where they
-    // currently sit, so applying a remote change never moves the local caret.
+
     var leftovers = [];
     Array.prototype.forEach.call(container.children, function (el) {
       var id = el.getAttribute('data-ec-block');
@@ -125,7 +103,7 @@
       var at = anchor ? nodes.indexOf(anchor) : -1;
       if (at === -1) nodes.push(el); else nodes.splice(at, 0, el);
     });
-    // Reorder without replacing nodes so a selection in an untouched block survives.
+
     var cursor = container.firstChild;
     nodes.forEach(function (el) {
       if (cursor === el) { cursor = cursor.nextSibling; return; }

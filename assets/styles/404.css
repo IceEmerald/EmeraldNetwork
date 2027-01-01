@@ -1,0 +1,8 @@
+.i1 {display: flex; justify-content: center; align-items: center; min-height: 100vh;}
+.i2 {transform: none; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: auto; text-align: center;}
+.i3 {margin-top: 0;}
+.i4 {max-width: 700px; height: auto; opacity: 0; transform: translateY(20px); filter: blur(5px); transition: opacity 0.45s ease-out, transform 0.45s ease-out, filter 0.45s ease-out, background-color 0.2s, color 0.2s, border-color 0.2s; will-change: opacity, transform, filter;}
+.i5 {color:#8D0000; text-align: center;}
+.i6 {text-align: center;}
+.i7 {margin-top: 5rem;}
+.i8 {vertical-align:-1px;display:inline-block;}

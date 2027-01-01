@@ -27,3 +27,4 @@
 .legal-section ul li, .legal-section ol li { margin-bottom: 0.4rem; font-size: 1.125rem; }
 .legal-section a { color: #10b981; text-decoration: none; }
 .legal-section a:hover { text-decoration: underline; }
+.i1 {vertical-align:-1px;display:inline-block;}

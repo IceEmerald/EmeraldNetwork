@@ -1,23 +1,17 @@
 (function () {
     'use strict';
 
-    /* ------------------------------------------------------------------ */
-    /* Constants                                                           */
-    /* ------------------------------------------------------------------ */
-
     const STORAGE_STATE = 'emerald.decide.state.v1';
-    // Attachments can be far larger than the localStorage quota, so they are
-    // persisted separately in IndexedDB (via assets/scripts/idb-storage.js).
+
     const MEDIA_STORAGE_KEY = 'emerald.decide.media.v1';
     const MEDIA_CONTENT_PREFIX = 'emerald.decide.media.v1.';
     let _decideMediaIds = new Set();
-    // Backend: EmeraldNetwork Decide worker (custom protocol; no client API key).
+
     const DECIDE_WORKER_URL = 'https://emeraldnetwork-decide.iceemerald.workers.dev';
     const DECIDE_REQ_FORMAT = 'emeraldnetwork.emeralddecide.request.v1';
     const DECIDE_RES_FORMAT = 'emeraldnetwork.emeralddecide.response.v1';
     const MAX_FILE_BYTES = 20 * 1024 * 1024;
-    // 32 MiB of binary attachments encodes to ~43 MB of base64 JSON, which
-    // keeps the Worker's buffered parse comfortably inside its memory limit.
+
     const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
     const MAX_QUESTIONS = 1000;
     const KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -62,21 +56,8 @@
         error: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
     };
 
-    /* ------------------------------------------------------------------ */
-    /* Small helpers                                                       */
-    /* ------------------------------------------------------------------ */
-
     const $ = (selector, root) => (root || document).querySelector(selector);
     const $$ = (selector, root) => Array.prototype.slice.call((root || document).querySelectorAll(selector));
-
-    function esc(value) {
-        return String(value == null ? '' : value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
 
     function uid(prefix) {
         const bytes = new Uint8Array(9);
@@ -92,10 +73,6 @@
         let hex = '';
         bytes.forEach(function (b) { hex += ('0' + b.toString(16)).slice(-2); });
         return (prefix || 'id') + '_' + hex;
-    }
-
-    function clamp(value, min, max) {
-        return Math.min(max, Math.max(min, value));
     }
 
     function round(value, places) {
@@ -251,14 +228,8 @@
                 try { localStorage.removeItem(STORAGE_STATE); } catch (_) {}
             } catch (_) {}
         }
-        // No localStorage fallback: sensitive app state is never written
-        // to clear-text web storage. If IndexedDB is unavailable the
-        // state simply lives in memory for this page session.
-    }
 
-    /* ------------------------------------------------------------------ */
-    /* Question factories                                                  */
-    /* ------------------------------------------------------------------ */
+    }
 
     function option(key, description) {
         return { id: uid('opt'), key: key, description: description };
@@ -338,10 +309,6 @@
         return candidate;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* State                                                               */
-    /* ------------------------------------------------------------------ */
-
     const state = {
         input: '',
         inputVisible: true,
@@ -356,8 +323,7 @@
 
     let dragInfo = null;
     let connectInfo = null;
-    // Result animations only play once, right after a fresh scoring run. Any
-    // later re-render (typing, selecting, dragging, etc.) must stay static.
+
     let animateResultsOnce = false;
 
     function applyLoadedState(parsed) {
@@ -432,8 +398,7 @@
     }
 
     function defaultInputPos() {
-        // Centre of the flow canvas. Only used for a fresh/default flow
-        // (no saved inputPos) or after Clear; a saved position always wins.
+
         const inner = $('#flowInner');
         const node = $('#inputNode');
         const w = inner ? inner.clientWidth : 980;
@@ -447,8 +412,7 @@
     }
 
     function defaultQuestionPos(index) {
-        // Two columns below the centred default input, clear of the
-        // floating library and properties panels.
+
         const cols = 2;
         const col = index % cols;
         const row = Math.floor(index / cols);
@@ -565,7 +529,7 @@
             _decideMediaIds = seen;
             storage.setJSONSync(MEDIA_STORAGE_KEY, index);
         } catch (error) {
-            /* attachments remain available for this session only */
+
         }
     }
 
@@ -605,12 +569,12 @@
             drawEdges();
             if (legacy) persistMedia();
         }).catch(function () {
-            /* media stays in-memory only */
+
         });
     }
 
     function resetDecideData() {
-        // Clear scored results/data only; keep the canvas and saved flow intact.
+
         state.results = null;
         state.lastError = '';
         renderCanvas();
@@ -689,10 +653,6 @@
             return question.key === key;
         }) || null;
     }
-
-    /* ------------------------------------------------------------------ */
-    /* Rendering: shell, canvas, inspector                                */
-    /* ------------------------------------------------------------------ */
 
     function renderAll() {
         renderCanvas();
@@ -1073,20 +1033,12 @@
         }
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Edges                                                               */
-    /* ------------------------------------------------------------------ */
-
     function drawEdges() {
         const svg = $('#edges');
         const inner = $('#flowInner');
         const inputNode = $('#inputNode');
         if (!svg || !inner || !inputNode) return;
 
-        // The SVG sits inside #flowInner, which is itself scaled by `zoom`.
-        // getBoundingClientRect() returns screen pixels (already scaled), so we
-        // must convert back to #flowInner's local coordinate space before drawing,
-        // otherwise the edges drift off the ports whenever zoom !== 1.
         const scale = zoom || 1;
         let width = Math.max(inner.clientWidth, inner.scrollWidth);
         let height = Math.max(inner.clientHeight, inner.scrollHeight);
@@ -1117,7 +1069,7 @@
         const active = state.running || hasResults;
 
         function curve(fromX, fromY, toX, toY) {
-            // Square/orthogonal connector (no smoothing).
+
             const midY = fromY + (toY - fromY) / 2;
             return 'M ' + fromX.toFixed(1) + ' ' + fromY.toFixed(1) +
                 ' L ' + fromX.toFixed(1) + ' ' + midY.toFixed(1) +
@@ -1157,10 +1109,6 @@
         svg.classList.toggle('is-done', hasResults && !state.running);
         svg.classList.toggle('is-dim', active && !state.running);
     }
-
-    /* ------------------------------------------------------------------ */
-    /* Request building                                                    */
-    /* ------------------------------------------------------------------ */
 
     function buildRequest() {
         const questions = connectedQuestions().map(function (question) {
@@ -1202,10 +1150,6 @@
             return question.connected !== false;
         });
     }
-
-    /* ------------------------------------------------------------------ */
-    /* Running decisions                                                   */
-    /* ------------------------------------------------------------------ */
 
     function sanitizeKey(raw) {
         return String(raw || '')
@@ -1258,8 +1202,6 @@
             return 'Connect at least one question to the input first.';
         }
 
-        // Validation errors only report via toast; they never move the
-        // current selection, so running Decide leaves your place untouched.
         for (let index = 0; index < active.length; index += 1) {
             const question = active[index];
             if (!question.instructions.trim()) {
@@ -1378,7 +1320,7 @@
         state.questions.forEach(function (question) {
             const raw = data.results[question.key];
             if (!raw || typeof raw !== 'object') return;
-            // Map custom protocol back to the shape the canvas renderer reads.
+
             const confidence = Number(raw.confidence);
             const hasConfidence = typeof raw.confidence === 'number' && Number.isFinite(confidence);
             if (raw.type === 'noul' && typeof raw.probabilityTrue === 'number') {
@@ -1433,10 +1375,6 @@
             total_tokens: total
         };
     }
-
-    /* ------------------------------------------------------------------ */
-    /* Flow editing                                                        */
-    /* ------------------------------------------------------------------ */
 
     function addQuestion(type, at, options) {
         if (type !== 'noul' && type !== 'choice' && type !== 'score') return;
@@ -1533,10 +1471,6 @@
         toast('Attachment removed');
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Attachments                                                         */
-    /* ------------------------------------------------------------------ */
-
     function inferMime(name, type) {
         if (type) return type;
         const extension = String(name || '').split('.').pop().toLowerCase();
@@ -1610,12 +1544,6 @@
         saveState();
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Events                                                              */
-    /* ------------------------------------------------------------------ */
-
-    /* Canvas panning: hold Space and drag, like EmeraldStudio Flowchart. */
-
     const pan = { x: 0, y: 0 };
     const panState = { space: false, drag: null, moved: false };
     let zoom = 1;
@@ -1630,7 +1558,7 @@
             app.style.backgroundPosition = pan.x + 'px ' + pan.y + 'px';
             app.style.backgroundSize = (22 * zoom) + 'px ' + (22 * zoom) + 'px';
         }
-        // Persist camera placement (debounced inside saveState).
+
         saveState();
     }
 
@@ -1754,8 +1682,7 @@
             const tag = (event.target.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target.isContentEditable) return;
             if (event.key === 'Escape') {
-                // Let the context-menu handler close an open menu without also
-                // changing the current selection.
+
                 const ctxMenu = $('#decideContextMenu');
                 if (ctxMenu && ctxMenu.classList.contains('is-open')) return;
                 if (connectInfo) { connectInfo = null; drawEdges(); }
@@ -1783,12 +1710,12 @@
         }, true);
 
         canvas.addEventListener('click', function (event) {
-            // Keep selection when clicking a node, its ports, or an edge
+
             if (event.target.closest('.dc-node')) return;
             if (event.target.closest('.dc-port')) return;
             if (event.target.closest('[data-edge-qid]')) return;
             if (state.selectedId === null) return;
-            // Click on empty canvas → clear selection
+
             state.selectedId = null;
             saveState();
             renderInspector();
@@ -1828,7 +1755,7 @@
                     event.preventDefault();
                     event.stopPropagation();
                 } else if (portType === 'in' && nodeId && nodeId !== 'input') {
-                    // clicking an input port connects it (simple toggle/connect)
+
                     const q = state.questions.find(function (item) { return item.id === nodeId; });
                     if (q) { q.connected = true; renderQuestions(); drawEdges(); saveState(); }
                     event.preventDefault();
@@ -2282,10 +2209,6 @@
         }
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Context menu                                                        */
-    /* ------------------------------------------------------------------ */
-
     function bindContextMenu() {
         const menu = $('#decideContextMenu');
         const canvas = $('#canvas');
@@ -2442,10 +2365,10 @@
         document.addEventListener('contextmenu', function (event) {
             const target = event.target;
             if (!target || !target.closest) return;
-            // Let the browser handle editable fields and its own menu.
+
             if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
             if (target.closest('#decideContextMenu')) return;
-            // Everything inside the editor is fair game, including the floating panels.
+
             if (!target.closest('#decideApp')) return;
 
             event.preventDefault();
@@ -2474,7 +2397,7 @@
 
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && menu.classList.contains('is-open')) {
-                // Stop other Escape handlers (selection reset) from also firing.
+
                 event.stopImmediatePropagation();
                 hideMenu();
             }
@@ -2485,10 +2408,6 @@
         document.addEventListener('scroll', hideMenu, true);
         canvas.addEventListener('wheel', hideMenu, { passive: true });
     }
-
-    /* ------------------------------------------------------------------ */
-    /* Init                                                                */
-    /* ------------------------------------------------------------------ */
 
     let _decideRemotePending = false;
     let _decideRefreshQueued = false;

@@ -1,5 +1,3 @@
-
-
 window.addEventListener('error', e => { (window.__errs = window.__errs || []).push('E: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
 window.addEventListener('unhandledrejection', e => { (window.__errs = window.__errs || []).push('R: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 (() => {
@@ -215,10 +213,7 @@ ICONS.bdNone = borderIcon('', 'none');
 function setIcon(elm, name) { if (elm) elm.innerHTML = icon(name); }
 
 const IO = (() => {
-  // Workbooks live in the shared Suite storage (one key per workbook:
-  // `emerald.sheets.workbook.<id>`) exactly like Notes, Docs and Slides.
-  // There is no separate local Sheets database; the shared store already
-  // caches locally in IndexedDB and syncs to the account.
+
   const SHARED_PREFIX = 'emerald.sheets.workbook.';
   const SHARED_RECENT_KEY = 'emerald.sheets.recent';
   const SHARED_INDEX_KEY = 'emerald.sheets.index';
@@ -246,8 +241,7 @@ const IO = (() => {
       return null;
     }
   }
-  // Lightweight workbook index ({id,title,updatedAt}[]) so workbook lists
-  // can show lazy (not yet downloaded) workbooks without fetching them.
+
   async function readSharedIndex() {
     const s = sharedStorage();
     if (!s || !s.getJSON) return [];
@@ -289,10 +283,7 @@ const IO = (() => {
     if (await sharedTombstoned(id)) return null;
     return loadSharedDoc(id);
   }
-  // Drive trash state for workbooks, as a map of bare id -> true. Legacy
-  // shared trash map is the base; per-file Drive flags
-  // (`emerald.drive.flags.sheets:<id>`) are authoritative (a restore
-  // writes trashed:false there, hiding stale map entries).
+
   async function driveTrashIds() {
     const out = Object.create(null);
     const s = sharedStorage();
@@ -322,10 +313,7 @@ const IO = (() => {
     }
     return out;
   }
-  // Move a workbook to Drive Trash (legacy map + per-file flag). The
-  // workbook record and its index entry stay untouched for Drive
-  // preview/restore. Returns false when sync storage is unavailable
-  // (callers then fall back to deleteDoc's permanent delete).
+
   async function trashDoc(id) {
     const s = sharedStorage();
     if (!s || !s.setJSON || !id) return false;
@@ -370,7 +358,7 @@ const IO = (() => {
         fetched.forEach(x => { if (x && x.doc) byId.set(x.id, x); });
       } catch (_) {}
     }
-    // Lazy workbooks: known from the index but not downloaded yet.
+
     const indexRecords = await readSharedIndex();
     indexRecords.forEach(rec => {
       if (!rec || !rec.id || byId.has(String(rec.id))) return;
@@ -383,7 +371,7 @@ const IO = (() => {
       if (trashIds[String(x.id)]) continue;
       if (await sharedTombstoned(x.id)) continue;
       result.push(x);
-      // Backfill the index for workbooks that predate it.
+
       if (x.doc && x.doc.data && Array.isArray(x.doc.data.sheets) && !indexIds.has(String(x.id))) {
         await updateSharedIndex(x.id, x.doc);
         indexIds.add(String(x.id));
@@ -2304,7 +2292,7 @@ function undo() {
   if (Edit.active) commitEditor(true);
   const entry = H.undo.pop();
   if (!entry) { toast('Nothing to undo', 'info'); return; }
-  try { entry.undo(); } catch (e) { console.error(e); }
+  try { entry.undo(); } catch (e) {  }
   H.redo.push(entry);
   updateUndoRedoUI();
   Persistence.markDirty();
@@ -2316,7 +2304,7 @@ function undo() {
 function redo() {
   const entry = H.redo.pop();
   if (!entry) { toast('Nothing to redo', 'info'); return; }
-  try { entry.redo(); } catch (e) { console.error(e); }
+  try { entry.redo(); } catch (e) {  }
   H.undo.push(entry);
   updateUndoRedoUI();
   Persistence.markDirty();
@@ -2659,7 +2647,7 @@ const Persistence = {
       WB.savedAt = nowTs();
       updateSaveStatus();
     } catch (e) {
-      console.error('Save failed', e);
+
       this.state = 'error';
       updateSaveStatus();
       toast('Could not save to browser storage: ' + e.message, 'error');
@@ -2789,7 +2777,7 @@ async function loadLastOrNew() {
     try {
       const doc = await IO.loadDoc(lastId);
       if (doc && doc.data) { deserializeWorkbook(Object.assign({ savedAt: doc.savedAt }, doc.data)); Persistence.setDocId(WB.id); return true; }
-    } catch (e) { console.warn('restore failed', e); }
+    } catch (e) {  }
   }
   deserializeWorkbook(newWorkbookData());
   WB._persist = false;
@@ -2920,7 +2908,7 @@ let paintQueued = false;
 function requestPaint() {
   if (paintQueued) return;
   paintQueued = true;
-  requestAnimationFrame(() => { paintQueued = false; try { paint(); } catch (e) { console.error('paint error', e); } });
+  requestAnimationFrame(() => { paintQueued = false; try { paint(); } catch (e) {  } });
 }
 function repaintAll() { requestPaint(); renderChartsLayer(); syncActiveCellStyle(); }
 
@@ -5515,7 +5503,7 @@ document.addEventListener('keydown', e => {
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement && document.activeElement.isContentEditable;
   if (document.querySelector('.modal-overlay')) return;
   const _fb = $('#findBar');
-  if (_fb && _fb.style.display !== 'none' && inInput && document.activeElement.closest('#findBar')) {
+  if (_fb && getComputedStyle(_fb).display !== 'none' && inInput && document.activeElement.closest('#findBar')) {
     if (e.key === 'Escape') { toggleFindPanel(false); e.preventDefault(); }
     return;
   }
@@ -7384,7 +7372,7 @@ function cellStyleContentPatch(presetStyle) {
   return patch;
 }
 function applyCellStylePreset(preset) {
-  // First row is the styled top bar; below it, font/number-format follow, color/fill/borders do not.
+
   const topPatch = Object.assign(deepClone(CELL_STYLE_RESET), preset.style && Object.keys(preset.style).length ? deepClone(preset.style) : {});
   const contentPatch = cellStyleContentPatch(preset.style);
   const sh = activeSheet();
@@ -7716,7 +7704,7 @@ function paintChart(ctx, w, h, chart) {
     else if (chart.type === 'line') drawLineChart(ctx, w, h, data, chart);
     else if (chart.type === 'scatter') drawScatterChart(ctx, w, h, data, chart);
     else drawBarChart(ctx, w, h, data, chart, false);
-  } catch (e) { console.error('chart draw', e); }
+  } catch (e) {  }
   if (!data.series.length) {
     ctx.fillStyle = '#8a8886';
     ctx.font = '12px "Segoe UI"';
@@ -9204,7 +9192,7 @@ async function readXlsxStyles(buf) {
     }
     return { table, sheets };
   } catch (e) {
-    console.warn('style import skipped', e);
+
     return null;
   }
 }
@@ -9227,7 +9215,7 @@ function importFileDialog() {
       if (isWelcomeVisible()) activateEditor();
       updateOwnedUrl();
     } catch (e) {
-      console.error(e);
+
       toast('Import failed: ' + (e && e.message ? e.message : 'unknown error'), 'error', 5000);
     }
   });
@@ -9289,6 +9277,8 @@ async function importCsv(file) {
   try { window.EmeraldHistory.action('Imported spreadsheet'); } catch (_) {}
 }
 async function importXlsx(file) {
+  const ok = await ensureXlsxLib();
+  if (!ok) { toast('XLSX import needs the SheetJS library (internet).', 'error', 5000); return; }
   const buf = await file.arrayBuffer();
 
   const wb = XLSX.read(buf, { type: 'array', cellFormula: true, cellStyles: false, cellNF: true, cellDates: false, sheetStubs: false });
@@ -9461,7 +9451,7 @@ async function exportXlsx() {
     toast('Workbook exported as XLSX (' + notes.join(', ') + ')', 'success', 4000);
     try { window.EmeraldHistory.action('Exported spreadsheet as XLSX'); } catch (_) {}
   } catch (e) {
-    console.error(e);
+
     toast('XLSX export failed: ' + (e && e.message ? e.message : 'unknown error'), 'error', 5000);
   }
 }
@@ -9618,8 +9608,7 @@ function wbMiniGrid(data) {
   const sh = sheets.find(s => s.id === data.activeSheetId && hasPreviewContent(s)) || sheets.find(hasPreviewContent) || sheets.find(s => s.id === data.activeSheetId) || sheets[0];
   const cells = (sh && sh.cells) ? sh.cells : {};
   const COLS = 8, ROWS = 12;
-  // Center the tiny preview around the densest row. Real sheets often have
-  // title blocks or margins above the table, so a fixed A1 crop can be blank.
+
   const rowCounts = Object.create(null);
   const rowFirstCols = Object.create(null);
   for (const k in cells) {
@@ -9756,10 +9745,7 @@ function ecSheetsViewOnly() {
     return !!(c.getRole && c.getRole() !== 'edit');
   } catch (_) { return false; }
 }
-// Sheets welcome collaboration parity with Docs/Notes/Slides: the collab
-// client's durable owner/member records and live entries drive the green dot
-// and the guest's shared workbook card. Shared workbooks are never written to
-// the local workbook index.
+
 function ecSheetsLiveRecord() {
   let rec = null;
   try {
@@ -9982,8 +9968,7 @@ function deleteCurrentWorkbook() {
   confirmDialog('Delete Workbook', 'Delete "' + deletedTitle + '"? It will move to Drive Trash and be deleted forever after 30 days.', async () => {
     if (ecSheetsSharedGuest()) return;
     const deletedId = WB.id;
-    // Deleting a shared workbook ends live collaboration for everyone; the
-    // owner's local copy is then trashed and the editor resets to welcome.
+
     const sc = sheetsCollab();
     let endCollabForDelete = null;
     if (sc && sc.endForDelete && ((sc.isShared && sc.isShared()) || (sc.isSuspendedFor && sc.isSuspendedFor(deletedId)))) {
@@ -12577,7 +12562,7 @@ function runPaletteSel() {
   if (!PAL || !PAL.filtered[PAL.sel]) return;
   const c = PAL.filtered[PAL.sel];
   closeCommandPalette();
-  try { c.action(); } catch (err) { console.error(err); }
+  try { c.action(); } catch (err) {  }
   updateRibbonState();
 }
 function closeCommandPalette() {
@@ -12715,9 +12700,7 @@ async function boot() {
   setupConnectionMonitor();
   const sharedStartup = !!(window.EmeraldCollab && window.EmeraldCollab.hasSharedIntent && window.EmeraldCollab.hasSharedIntent('sheets'));
   if (sharedStartup) {
-    // A shared-room join is about to replace the editor state. Keep a neutral
-    // placeholder workbook so local boot cannot overwrite the shared snapshot
-    // or push stale local data back to the room.
+
     deserializeWorkbook(newWorkbookData());
     WB._persist = false;
     Persistence.docId = WB.id;
@@ -12746,7 +12729,6 @@ async function boot() {
   setInterval(() => { if (Clip.marquee) requestPaint(); }, 120);
 
   setInterval(() => { if (Calc.dirty.size === 0) return; }, 5000);
-  console.log('EmeraldSheets ready — sheets:', WB.sheets.length);
 
   window.ZS = {
     historyLen: () => H.undo.length,
@@ -12845,9 +12827,8 @@ async function boot() {
   };
 }
 document.addEventListener('DOMContentLoaded', () => { boot(); });
-if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.error(e); } }
+if (document.readyState !== 'loading') { try { boot(); } catch (e) {  } }
 
-/* EmeraldSuite live collaboration (Sheets adapter). */
 (function () {
   if (!window.EmeraldCollab) return;
   var collab = null, applying = false, bootedAdapter = false, guestSession = false, endedApplied = false;
@@ -13093,7 +13074,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         try { document.body.classList.remove('no-active-wb'); } catch (_) {}
         try { if (isWelcomeVisible()) showWelcomeScreen(false); } catch (_) {}
       }
-    } catch (e) { console.warn('[Collab sheets] reconcile', e); }
+    } catch (e) {  }
     applying = false;
     if (stats.any && !guestSession && WB && WB._persist !== false) {
       try { origMarkDirty(); } catch (_) {}
@@ -13109,7 +13090,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       var id = (meta && meta.docId) ? meta.docId : ((WB && WB.id) || newWorkbookId());
       var doc = dataFromState(state, id);
       var view = { zoom: VIEW.zoom, showFormulaBar: VIEW.showFormulaBar, showHeadings: VIEW.showHeadings, showFormulas: VIEW.showFormulas };
-      try { deserializeWorkbook(doc); } catch (e) { console.warn('[Collab sheets] snapshot', e); }
+      try { deserializeWorkbook(doc); } catch (e) {  }
       if (!WB) return;
       VIEW.zoom = clamp(view.zoom || 1, ZOOM_MIN, ZOOM_MAX);
       VIEW.showFormulaBar = view.showFormulaBar !== false;
@@ -13125,7 +13106,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
       }
       try { H.undo.length = 0; H.redo.length = 0; updateUndoRedoUI(); } catch (_) {}
       try { Calc.dirty.clear(); } catch (_) {}
-      try { activateEditor(); } catch (e) { console.warn('[Collab sheets] activate', e); }
+      try { activateEditor(); } catch (e) {  }
       try {
         document.body.classList.remove('no-active-wb');
         showWelcomeScreen(false);
@@ -13234,7 +13215,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         Persistence.state = 'saved';
         try { updateSaveStatus(); updateOwnedUrl(); document.body.classList.remove('ec-view-only'); } catch (_) {}
         return true;
-      } catch (e) { console.warn('[Collab sheets] final save', e); return false; }
+      } catch (e) {  return false; }
     },
     onShareOpened: async function (meta) {
       meta = meta || {};
@@ -13253,9 +13234,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
           WB._persist = true;
           try { Persistence.setDocId(WB.id); } catch (_) {}
           try { updateOwnedUrl(); } catch (_) {}
-          // Save the local workspace copy only after the opening snapshot is
-          // in place (or when sharing started from an already-open workbook),
-          // never while the placeholder document is waiting for the room.
+
           if (meta.ready) { try { origMarkDirty(); } catch (_) {} }
         }
       }
@@ -13291,7 +13270,7 @@ if (document.readyState !== 'loading') { try { boot(); } catch (e) { console.err
         updateSheetTabBar(); resizeCanvas(); requestPaint(); updateStatusBar(); updateNameBox(); updateRibbonState(); updateSaveStatus();
         updateOwnedUrl(true);
         showWelcomeScreen(true);
-      } catch (e) { console.warn('[Collab sheets] ended', e); }
+      } catch (e) {  }
       applyActiveView();
       try { syncSheetsWelcomeCollabState(); } catch (_) {}
     },

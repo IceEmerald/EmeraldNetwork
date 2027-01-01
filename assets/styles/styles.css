@@ -1,4 +1,30 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;0,900;1,500&family=Inter:wght@700&display=swap');
+:root {
+    --background: #ffffff;
+    --foreground: #383838;
+    --card: hsl(0, 0%, 100%);
+    --card-foreground: hsl(225, 39%, 18%);
+    --popover: hsl(0, 0%, 100%);
+    --popover-foreground: hsl(225, 39%, 18%);
+    --primary: #1a1a1a;
+    --primary-foreground: hsl(0, 0%, 100%);
+    --secondary: #EFEFEF;
+    --secondary-foreground: #383838;
+    --muted: hsl(214, 30%, 90%);
+    --muted-foreground: #383838;
+    --accent: #239a4d;
+    --accent-foreground: hsl(0, 0%, 100%);
+    --destructive: hsl(0, 84.2%, 60.2%);
+    --destructive-foreground: hsl(0, 0%, 98%);
+    --border: hsl(214, 25%, 85%);
+    --input: hsl(214, 25%, 85%);
+    --ring: #2BD059;
+    --radius: 5rem;
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
 .rightclick-menu {
     position: fixed;
     display: none;
@@ -269,33 +295,6 @@ main, .aboutice {
   height: 10px;
 }
 
-:root {
-    --background: #ffffff;
-    --foreground: #383838;
-    --card: hsl(0, 0%, 100%);
-    --card-foreground: hsl(225, 39%, 18%);
-    --popover: hsl(0, 0%, 100%);
-    --popover-foreground: hsl(225, 39%, 18%);
-    --primary: #1a1a1a;
-    --primary-foreground: hsl(0, 0%, 100%);
-    --secondary: #EFEFEF;
-    --secondary-foreground: #383838;
-    --muted: hsl(214, 30%, 90%);
-    --muted-foreground: #383838;
-    --accent: #239a4d;
-    --accent-foreground: hsl(0, 0%, 100%);
-    --destructive: hsl(0, 84.2%, 60.2%);
-    --destructive-foreground: hsl(0, 0%, 98%);
-    --border: hsl(214, 25%, 85%);
-    --input: hsl(214, 25%, 85%);
-    --ring: #2BD059;
-    --radius: 5rem;
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-}
 .navcontainer {
     width: 100%;
     max-width: 1100px;
@@ -854,7 +853,7 @@ p.animate-on-scroll {
     justify-content: center;
     width: 3rem;
     height: 3rem;
-    background: #ffffff;
+    background: var(--background);
     border: 1px solid #dfdfdf;
     border-radius: 0.85rem;
     color: var(--foreground);
@@ -935,7 +934,7 @@ p.animate-on-scroll {
     color: rgba(255,255,255,0.85);
 }
 .footer.footer--dark .footer-brand-name {
-    color: #ffffff;
+    color: var(--background);
 }
 .footer.footer--dark .footer-social-links {
     gap: 0.75rem;
@@ -999,3 +998,5 @@ p.animate-on-scroll {
     --border-values: 214, 25%, 85%;
     --primary-hsl-values: 180, 100%, 20%;
 }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--primary); }

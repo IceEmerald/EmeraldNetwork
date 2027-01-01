@@ -10,7 +10,7 @@
             soft: 'rgba(162,28,175,0.10)',
             border: 'rgba(162,28,175,0.32)',
             fill: 'rgba(162,28,175,0.26)',
-            empty: '/assets/images/nonotes.webp',
+            empty: '/assets/images/ui/nonotes.webp',
             emptyAction: '/notes',
             emptyCta: 'Create a note'
         },
@@ -20,7 +20,7 @@
             soft: 'rgba(8,145,178,0.10)',
             border: 'rgba(8,145,178,0.32)',
             fill: 'rgba(8,145,178,0.26)',
-            empty: '/assets/images/nodocs.webp',
+            empty: '/assets/images/ui/nodocs.webp',
             emptyAction: '/docs',
             emptyCta: 'Create a document'
         },
@@ -30,7 +30,7 @@
             soft: 'rgba(249,115,22,0.10)',
             border: 'rgba(249,115,22,0.32)',
             fill: 'rgba(249,115,22,0.26)',
-            empty: '/assets/images/noslides.webp',
+            empty: '/assets/images/ui/noslides.webp',
             emptyAction: '/slides',
             emptyCta: 'Create a presentation'
         },
@@ -40,7 +40,7 @@
             soft: 'rgba(33,115,70,0.10)',
             border: 'rgba(33,115,70,0.32)',
             fill: 'rgba(33,115,70,0.26)',
-            empty: '/assets/images/nosheets.webp',
+            empty: '/assets/images/ui/nosheets.webp',
             emptyAction: '/sheets',
             emptyCta: 'Create a spreadsheet'
         }
@@ -86,16 +86,6 @@
         syncChannel = new BroadcastChannel('emeraldsuite-sync');
     }
 
-    function $(id) { return document.getElementById(id); }
-
-    function esc(s) {
-        return String(s == null ? '' : s)
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
-    function storage() { return window.EmeraldIDBStorage || null; }
-
     async function driveTrashMap() {
         if (driveTrashCache && Date.now() - driveTrashCacheAt < 5000) return driveTrashCache;
         driveTrashCache = null;
@@ -106,8 +96,7 @@
             const map = value && typeof value === 'object' && !Array.isArray(value)
                 ? Object.assign(Object.create(null), value)
                 : Object.create(null);
-            // Read the per-file flags once per refresh, in parallel. A restore
-            // flag takes precedence over a stale entry in the legacy trash map.
+
             if (s && typeof s.listKeys === 'function' && typeof s.getJSON === 'function') {
                 try {
                     const prefix = 'emerald.drive.flags.';
@@ -320,9 +309,7 @@
             });
             const sharedIds = sharedKeys.filter(k => typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0)
                 .map(k => k.slice('emerald.sheets.workbook.'.length)).filter(id => !records.has(String(id)));
-            // Older workbooks may not have an index entry. Read those cached
-            // records without triggering a network fetch; preview hydration
-            // below fetches content only for a visible recent workbook.
+
             if (s && s.getJSON && sharedIds.length) {
                 const legacy = await Promise.all(sharedIds.map(async id => {
                     try { return [id, await s.getJSON('emerald.sheets.workbook.' + id, undefined, { noFetch: true })]; }
@@ -347,16 +334,6 @@
         } catch (e) {
             return [];
         }
-    }
-    function secureRandomInt(maxExclusive) {
-        var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
-        var values = new Uint32Array(1);
-        var x;
-        do {
-            crypto.getRandomValues(values);
-            x = values[0];
-        } while (x >= max);
-        return x % maxExclusive;
     }
 
     function setSyncing(on) {
@@ -416,7 +393,7 @@
                 loadNotes(), loadDocs(), loadSlides(), loadSheets()
             ]);
         } catch (e) {
-            console.error('[EmeraldSuite] refresh failed:', e);
+
         }
         let files = notes.concat(docs, slides, sheets);
         files.forEach(f => { if (!f.updatedAt) f.updatedAt = 0; });
@@ -513,7 +490,7 @@
                         await s.setJSON('emerald.sheets.index', list);
                     } catch (_) {}
                 }
-            } catch (e) { console.warn('[EmeraldSuite] rename sheets failed', e); }
+            } catch (e) {  }
             postSync();
         }
         return true;
@@ -536,8 +513,7 @@
         const trash = await driveTrashMap();
         trash[key] = Date.now();
         await s.setJSON('emerald.drive.trash', trash);
-        // Drive stores per-file trash state in its own last-write-wins key.
-        // Without this, a Drive tab keeps showing the item as not deleted.
+
         await setDriveTrashFlag(key, true);
         return true;
     }
@@ -609,8 +585,7 @@
 
     function decodeSuiteEntities(text) {
         const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-        // Decode numeric entities first, then named ones, and finally &amp;
-        // so that "&amp;lt;" becomes "&lt;" rather than "<".
+
         return String(text)
             .replace(/&#x([0-9a-f]+);/gi, (match, hex) => {
                 const n = parseInt(hex, 16);
@@ -625,9 +600,7 @@
     }
 
     function plainSuiteText(value) {
-        // Strip tags with a small scanner instead of handing untrusted text
-        // to the HTML parser. The result is plain text only; callers escape
-        // it before placing it in markup.
+
         const source = String(value == null ? '' : value);
         let text = '';
         let index = 0;
@@ -1051,7 +1024,7 @@
                 title.textContent = 'No matching files';
                 text.textContent = 'Nothing matched “' + esc(state.search) + '”. Try a different search.';
                 const img = $('emptyStateImg');
-                if (img) { img.src = '/assets/images/nofilefound.webp'; img.hidden = false; }
+                if (img) { img.src = '/assets/images/ui/nofilefound.webp'; img.hidden = false; }
             } else if (app) {
                 title.textContent = 'No ' + app.urlLabel.toLowerCase() + ' yet';
                 text.textContent = 'Create a new ' + app.label.toLowerCase() + ' and it will appear here automatically.';
@@ -1061,7 +1034,7 @@
                 title.textContent = 'No files yet';
                 text.textContent = 'Create a note, document, presentation or spreadsheet and it will appear here.';
                 const img = $('emptyStateImg');
-                if (img) { img.src = '/assets/images/nofileyet.webp'; img.hidden = false; }
+                if (img) { img.src = '/assets/images/ui/nofileyet.webp'; img.hidden = false; }
             }
             return;
         }
@@ -1135,7 +1108,7 @@
             await refresh({ silent: true });
             toast('<span style="color:#239a4d">' + SVG.check + '</span> Renamed to “' + esc(t) + '”');
         } catch (e) {
-            console.error('[EmeraldSuite] rename failed', e);
+
             toast('Could not rename file');
         }
         renameTarget = null;
@@ -1156,7 +1129,7 @@
             await refresh({ silent: true });
             toast('<span style="color:#d93025">' + SVG.trash + '</span> Moved “' + esc(f.title) + '” to Drive Trash');
         } catch (e) {
-            console.error('[EmeraldSuite] delete failed', e);
+
             toast('Could not delete file');
         }
         deleteTarget = null;
@@ -1374,9 +1347,7 @@
             s.subscribe((change) => {
                 if (change && change.key && (KEY_TO_TYPE[change.key] || change.key === 'emerald.sheets.index' || (typeof change.key === 'string' && (change.key.indexOf('emerald.sheets.workbook.') === 0 || change.key.indexOf('emeraldcore.storage.suite.slides.') === 0)) || change.key === 'emerald.drive.trash' || (typeof change.key === 'string' && change.key.indexOf('emerald.drive.flags.') === 0))) {
                     if (change.key === 'emerald.drive.trash' || (typeof change.key === 'string' && change.key.indexOf('emerald.drive.flags.') === 0)) invalidateDriveTrashCache();
-                    // List-key changes come from the apps; Drive trash/flag
-                    // changes come from Drive trashing/restoring/purging.
-                    // The loaders already hide trashed items, so refresh.
+
                     if (typeof change.key === 'string' && change.key.indexOf('emeraldcore.storage.suite.slides.') === 0) {
                         clearTimeout(slidePreviewRefreshTimer);
                         slidePreviewRefreshTimer = setTimeout(() => refresh({ silent: true }), 120);
@@ -1439,7 +1410,7 @@
             const isGoogle = String(user && user.provider || '').toLowerCase() === 'google';
             $('accountProvider').innerHTML = isGoogle
                 ? '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg><span>Google</span>'
-                : '<img src="/assets/images/favicon.webp" alt=""><span>EmeraldNetwork</span>';
+                : '<img src="/assets/images/ui/favicon.webp" alt=""><span>EmeraldNetwork</span>';
             if (photo) {
                 try {
                     const res = await fetch(photo, { mode: 'cors', credentials: 'omit' });
@@ -1467,9 +1438,9 @@
         const valid = ['morning', 'afternoon', 'evening'];
         if (part === undefined || part === null) forcedDaypart = null;
         else if (valid.indexOf(part) !== -1) forcedDaypart = part;
-        else { console.warn('suiteDaypart: expected one of', valid); return; }
+        else {  return; }
         applyDaypart();
-        console.log('[suite] daypart =', forcedDaypart || daypartFor(new Date().getHours()), '(forced=' + !!forcedDaypart + ')');
+
     };
 
     function setGreeting() {

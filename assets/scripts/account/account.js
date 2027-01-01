@@ -1,5 +1,3 @@
-
-
 (function () {
     'use strict';
 
@@ -122,7 +120,6 @@
             if (!isActive) clearFormErrors(form);
         });
 
-        // Google sign-in only belongs on the login/register modes.
         var showSocial = name === 'login' || name === 'register';
         var divider = document.querySelector('.divider');
         var socialButtons = document.querySelector('.social-buttons');
@@ -323,10 +320,6 @@
         session: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
     };
 
-    // Shared dialog builder: resolves the clicked button id, or null on
-    // Esc/backdrop. No global Enter-to-confirm: Enter activating the
-    // focused button natively is intentional (the password field's
-    // Enter is what opens the ephemeral-session modal).
     function showModalDialog(options) {
         return new Promise(function (resolve) {
             var opts = options || {};
@@ -429,8 +422,6 @@
         });
     }
 
-    // Shown before an email/password login with Remember me unchecked.
-    // Resolves 'remember', 'ephemeral', or null (Esc/backdrop = abort).
     function showEphemeralSessionModal() {
         return showModalDialog({
             title: 'Stay signed in only for this tab?',
@@ -489,21 +480,6 @@
         return ok;
     }
 
-    function sanitizeRedirectTarget(value, fallback) {
-        if (!value || typeof value !== 'string') return fallback;
-        var trimmed = value.trim();
-        if (!trimmed || trimmed === '#' || trimmed.startsWith('//')) return fallback;
-        if (/^javascript:/i.test(trimmed) || /^data:/i.test(trimmed)) return fallback;
-        try {
-            var parsed = new URL(trimmed, window.location.origin);
-            if (parsed.origin !== window.location.origin) return fallback;
-            return parsed.href || fallback;
-        } catch (_) {
-            if (trimmed.startsWith('/')) return window.location.origin + trimmed;
-            return fallback;
-        }
-    }
-
     var authRequestPending = false;
 
     async function submitAuthRequest(mode) {
@@ -511,9 +487,6 @@
         authRequestPending = true;
         var submitButtons = Array.prototype.slice.call(document.querySelectorAll('#login-form button[type="submit"], #register-form button[type="submit"]'));
 
-        // Email/password login only: an unchecked Remember me asks first.
-        // Register (and Google, elsewhere) are always remembered and
-        // never show this modal.
         var rememberMe = true;
         if (mode === 'login') {
             var rememberCheckbox = document.getElementById('rememberMe');
@@ -529,8 +502,7 @@
                 } else if (choice === 'ephemeral') {
                     rememberMe = false;
                 } else {
-                    // Esc/backdrop: abort before any API call, keep the
-                    // typed inputs, and return focus to the password field.
+
                     authRequestPending = false;
                     var passwordField = document.getElementById('login-password');
                     if (passwordField) passwordField.focus();
@@ -755,8 +727,7 @@
                 await window.EmeraldAuth.requestPasswordReset(document.getElementById('forgot-email').value.trim());
                 if (successEl) successEl.hidden = false;
                 if (submitBtn) {
-                    // Brief cooldown mirrors the server-side one; the
-                    // generic success message shows either way.
+
                     setTimeout(function () {
                         submitBtn.disabled = false;
                         forgotRequestPending = false;
@@ -875,19 +846,6 @@
                 try { window.location.replace('/account.html'); } catch (_) {}
             }
         });
-    }
-
-    function getDeviceId() {
-        var id = null;
-        try { id = localStorage.getItem('emerald.device.id'); } catch (_) {}
-        if (!id) {
-            var bytes = new Uint8Array(16);
-            try { if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes); } catch (_) {}
-            id = 'dev-' + Array.prototype.map.call(bytes, function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
-            if (id === 'dev-' + '00'.repeat(16)) id = 'dev-' + Date.now().toString(36);
-            try { localStorage.setItem('emerald.device.id', id); } catch (_) {}
-        }
-        return id;
     }
 
     function currentDeviceInfo() {
@@ -1103,7 +1061,7 @@
             try { localStorage.removeItem('emerald.account.profile.' + email); } catch (_) {}
             return true;
         } catch (error) {
-            console.warn('Could not save account profile:', error);
+
             return false;
         }
     }
@@ -1729,7 +1687,6 @@
         var innerRect = inner.getBoundingClientRect();
         var btnRect = active.getBoundingClientRect();
 
-        // Short pill centered under the active tab (narrower than the tab itself)
         var pillWidth = Math.max(20, Math.min(btnRect.width - 24, 34));
         var pillX = btnRect.left - innerRect.left + (btnRect.width - pillWidth) / 2;
 
@@ -1744,7 +1701,6 @@
             indicator.style.transition = '';
         }
 
-        // Keep the active tab visible inside the horizontal scroller.
         var scroll = tabBar.querySelector('.dash-tab-scroll');
         if (scroll && scroll.scrollWidth > scroll.clientWidth + 1) {
             var left = active.offsetLeft;
@@ -2410,7 +2366,6 @@
         });
     });
 
-    // Mobile ribbon tab bar (EmeraldSuite style)
     (function initMobileTabs() {
         var tabBar = document.querySelector('.dash-mobile-tabs');
         var tabs = tabBar ? tabBar.querySelectorAll('.dash-tab-item') : [];
@@ -2525,7 +2480,7 @@
                     showToast('Photo updated.');
                     recordHistory('Updated profile photo');
                 } catch (error) {
-                    console.warn('Could not update profile photo:', error);
+
                     showToast('Could not save your photo. Please try again.');
                 }
             };
@@ -2880,8 +2835,7 @@
 
     var resetTokenFromUrl = params.get('reset_token');
     if (resetTokenFromUrl) {
-        // Keep the token out of the address bar / history, then land on
-        // the reset form. It is only sent to the reset endpoint.
+
         passwordResetToken = resetTokenFromUrl;
         try {
             var cleanUrl = new URL(window.location.href);

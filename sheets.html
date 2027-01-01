@@ -10,20 +10,28 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="icon" type="image/x-icon" href="/assets/images/sheetsicon.webp">
-<link rel="stylesheet" href="/assets/styles/style.css">
-<link rel="stylesheet" href="/assets/styles/sheets.css?v=18">
-<link rel="stylesheet" href="/assets/styles/suite-rail.css">
-<link rel="stylesheet" href="/assets/styles/app-skeleton.css">
-    <link rel="stylesheet" href="/assets/styles/collab.css?v=18">
-</head>
+<link rel="icon" type="image/x-icon" href="/assets/images/ui/sheetsicon.webp">
+<link rel="stylesheet" href="/assets/styles/styles.css?v=1">
+<link rel="stylesheet" href="/assets/styles/sheets.css?v=19">
+<link rel="canonical" href="https://emeraldnetwork.groups.id/sheets.html">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EmeraldSuite | Sheets">
+    <meta property="og:description" content="EmeraldSuite Sheets — a complete client-side spreadsheet application. All data stays in your browser.">
+    <meta property="og:url" content="https://emeraldnetwork.groups.id/sheets.html">
+    <meta property="og:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/sheets.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EmeraldSuite | Sheets">
+    <meta name="twitter:description" content="EmeraldSuite Sheets — a complete client-side spreadsheet application. All data stays in your browser.">
+    <meta name="twitter:image" content="https://emeraldnetwork.groups.id/assets/images/content/wiki/sheets.webp">
+    <meta name="theme-color" content="#239a4d">
+    </head>
 <body class="no-active-wb">
 <div id="app" role="application" aria-label="EmeraldSuite spreadsheet application">
 
   <header class="navbar sticky-top">
     <div class="navcontainer nav-container">
-      <a href="emeraldsuite" class="logo">
-        <img src="/assets/images/sheetsicon.webp" width="30" height="30" class="icon-primary" alt="Sheets">
+      <a href="emeraldsuite.html" class="logo">
+        <img src="/assets/images/ui/sheetsicon.webp" width="30" height="30" class="icon-primary" alt="Sheets" fetchpriority="high">
         <span class="logo-text">EmeraldSuite</span>
       </a>
       <nav class="nav-links">
@@ -37,32 +45,32 @@
 
   <div class="welcome-screen" id="welcomeScreen">
     <aside class="su-rail" aria-label="Suite navigation">
-      <a class="rail-item" href="/emeraldsuite" title="Home">
+      <a class="rail-item" href="/emeraldsuite.html" title="Home">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
         <span>Home</span>
       </a>
-      <a class="rail-item" href="/notes" title="Notes">
-        <img src="/assets/images/notesicon.webp" width="26" height="26" alt="">
+      <a class="rail-item" href="/notes.html" title="Notes">
+        <img src="/assets/images/ui/notesicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
         <span>Notes</span>
       </a>
-      <a class="rail-item" href="/docs" title="Documents">
-        <img src="/assets/images/docsicon.webp" width="26" height="26" alt="">
+      <a class="rail-item" href="/docs.html" title="Documents">
+        <img src="/assets/images/ui/docsicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
         <span>Documents</span>
       </a>
-      <a class="rail-item" href="/slides" title="Slides">
-        <img src="/assets/images/slidesicon.webp" width="26" height="26" alt="">
+      <a class="rail-item" href="/slides.html" title="Slides">
+        <img src="/assets/images/ui/slidesicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
         <span>Slides</span>
       </a>
-      <a class="rail-item active" href="/sheets" title="Sheets">
-        <img src="/assets/images/sheetsicon.webp" width="26" height="26" alt="">
+      <a class="rail-item active" href="/sheets.html" title="Sheets">
+        <img src="/assets/images/ui/sheetsicon.webp" width="26" height="26" alt="" loading="lazy" decoding="async">
         <span>Sheets</span>
       </a>
     </aside>
     <div class="welcome-content">
       <div class="welcome-header">
-        <div style="margin-top:2rem;"></div>
+        <div class="i1"></div>
         <div class="welcome-header-top">
-          <img src="/assets/images/sheetsicon.webp" width="48" height="48" alt="EmeraldSuite Sheets" class="welcome-logo">
+          <img src="/assets/images/ui/sheetsicon.webp" width="48" height="48" alt="EmeraldSuite Sheets" class="welcome-logo" loading="lazy" decoding="async">
           <h3>Welcome to EmeraldSuite Sheets!</h3>
         </div>
         <div class="welcome-section-title">
@@ -86,9 +94,9 @@
           <div class="loading-placeholder loading-card" aria-hidden="true"><span class="loading-thumb"></span><span class="loading-line wide"></span><span class="loading-line short"></span></div>
         </div>
         <div class="no-sheets-container" id="noSheetsContainer">
-          <div class="show-phone-only" style="margin-top:2rem;"></div>
+          <div class="show-phone-only i1"></div>
           <div class="show-phone-only no-sheets-icon">?</div>
-          <img src="/assets/images/nosheets.webp" alt="" class="no-sheets-img show-desktop-only">
+          <img src="/assets/images/ui/nosheets.webp" alt="" class="no-sheets-img show-desktop-only" width="2880" height="1620" loading="lazy" decoding="async">
           <p class="show-phone-only">No spreadsheets created.</p>
           <p class="no-sheets-hint">Create your first spreadsheet to get started</p>
         </div>
@@ -210,7 +218,7 @@
   </div>
 </div>
 
-<div id="findBar" style="display:none;" role="dialog" aria-label="Find and replace">
+<div id="findBar" class="i2" role="dialog" aria-label="Find and replace">
   <div class="fr-header">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     <span class="fr-title">Find &amp; Replace</span>
@@ -249,7 +257,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="custom-context-menu" class="rightclick-menu">
   <div class="context-section">
-    <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;display:inline-block"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
+    <span class="context-title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="i3"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Tools</span>
     <a onclick="copyTextContent()">Copy Text</a>
     <a onclick="copyPageLink()">Copy Page Link</a>
     <a onclick="showElementInfo()">Show Element Info</a>
@@ -259,15 +267,15 @@
 <div id="print-root" aria-hidden="true"></div>
 <textarea id="clip-helper" aria-hidden="true" tabindex="-1"></textarea>
 
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" crossorigin="anonymous" onerror="window.__XLSX_CDN_FAIL=true"></script>
-<script src="/assets/scripts/idb-storage.js?v=9"></script>
-<script src="/assets/scripts/auth-client.js?v=30"></script>
-<script src="/assets/scripts/auth-guard.js"></script>
-<script src="/assets/scripts/zipreader.js"></script>
-<script src="/assets/scripts/collab-dom.js?v=1"></script>
-    <script src="/assets/scripts/collab-client.js?v=32"></script>
-    <script src="/assets/scripts/sheets.js?v=33"></script>
-<script src="/assets/scripts/rightclick.js"></script>
-    <script src="/assets/scripts/activity-history.js?v=6"></script>
+<script src="/assets/scripts/shared/dom.js"></script>
+<script src="/assets/scripts/shared/idb-storage.js?v=9"></script>
+<script src="/assets/scripts/shared/auth-client.js?v=30"></script>
+<script src="/assets/scripts/shared/auth-guard.js"></script>
+<script src="/assets/scripts/shared/zipreader.js"></script>
+<script src="/assets/scripts/shared/collab-dom.js?v=1"></script>
+    <script src="/assets/scripts/shared/collab-client.js?v=32"></script>
+    <script src="/assets/scripts/sheets/sheets.js?v=33"></script>
+<script src="/assets/scripts/shared/rightclick.js"></script>
+    <script src="/assets/scripts/shared/activity-history.js?v=6"></script>
 </body>
 </html>

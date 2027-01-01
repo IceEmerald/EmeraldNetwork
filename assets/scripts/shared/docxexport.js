@@ -1,5 +1,3 @@
-
-
 (function () {
   'use strict';
 
@@ -1126,4 +1124,3 @@
     buildZip: buildZip
   };
 })();
-

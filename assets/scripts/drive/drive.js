@@ -1,8 +1,5 @@
-/* EmeraldNetwork Drive — account-synced files and folders */
 (function () {
     'use strict';
-
-    function $(id) { return document.getElementById(id); }
 
     var activeModalResolver = null;
 
@@ -59,9 +56,7 @@
             icon.classList.toggle('drive-modal-icon--danger', !!options.danger || iconName === 'trash');
         }
         title.textContent = options.title || 'Drive';
-        // Non-preview dialogs always render a Cancel button, so the
-        // top-right × would be a duplicate close affordance. The ×
-        // only remains for previews, which have no actions row.
+
         var closeBtn = $('driveModalClose');
         if (closeBtn) closeBtn.hidden = !options.preview;
         body.innerHTML = '';
@@ -134,19 +129,12 @@
         document.addEventListener('keydown', function (event) { if (event.key === 'Escape') closeDriveModal(); });
     }
 
-    function storage() { return window.EmeraldIDBStorage || null; }
-
-    // Per-record metadata stamp. The Drive file index is union-merged across
-    // devices, so every rename/star/trash/restore must carry a newer stamp
-    // than the copy another device holds. Content edits keep using modifiedAt.
     function touchFileMeta(file) {
         if (!file || typeof file !== 'object') return file;
         file.metaUpdatedAt = Math.max(Date.now(), Number(file.metaUpdatedAt) || 0) + 1;
         return file;
     }
 
-    // Apply the shared, last-write-wins Drive flags to a file record.
-    // The union-merged file index must never decide folder/trash/star state.
     function markFolder(folder) {
         if (folder && folder.id) dirtyFolders[folder.id] = true;
     }
@@ -154,12 +142,7 @@
     function markDriveFlag(file, field) {
         if (!file || !field) return;
         var key = file.driveKey || file.id;
-        // Keys come from synced records (user-controlled). Never let a
-        // prototype-mutating name become a dictionary key or field:
-        // dirtyDriveFlags['__proto__'][field] would write onto
-        // Object.prototype (CodeQL js/prototype-polluting-assignment).
-        // The dictionaries themselves are also Object.create(null), so
-        // this is defence in depth.
+
         if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
         if (field === '__proto__' || field === 'constructor' || field === 'prototype') return;
         if (!Object.prototype.hasOwnProperty.call(dirtyDriveFlags, key)) dirtyDriveFlags[key] = Object.create(null);
@@ -181,9 +164,7 @@
         var has = function (field) { return Object.prototype.hasOwnProperty.call(flags, field); };
         var fromPerFile = perFileFlagKeys.has(key);
         if (has('trashed')) {
-            // A per-file flag is authoritative. Legacy/global data is only a
-            // hint: if the index or trash map says deleted, keep it deleted
-            // until the newer per-file flag arrives.
+
             file.trashed = fromPerFile
                 ? !!flags.trashed
                 : !!(flags.trashed || file.trashed || trashMap[key]);
@@ -221,17 +202,6 @@
             var next = list.filter(function (r) { return !r || String(r.id) !== String(id); });
             if (next.length !== list.length) await s.setJSON('emerald.sheets.index', next);
         } catch (_) {}
-    }
-
-    function secureRandomInt(maxExclusive) {
-        var max = Math.floor(4294967296 / maxExclusive) * maxExclusive;
-        var values = new Uint32Array(1);
-        var x;
-        do {
-            crypto.getRandomValues(values);
-            x = values[0];
-        } while (x >= max);
-        return x % maxExclusive;
     }
 
     function byteLengthOf(value) {
@@ -299,8 +269,6 @@
         return printable / value.length > 0.85;
     }
 
-    /* ---------------- synced Drive data ---------------- */
-
     var TYPE_META = {
         doc:    { label: 'Document',     color: '#0891b2', soft: 'rgba(8,145,178,.12)' },
         note:   { label: 'Note',         color: '#a21caf', soft: 'rgba(162,28,175,.12)' },
@@ -313,31 +281,27 @@
     };
 
     var TYPE_ICONS = {
-        doc: '/assets/images/docsicon.webp',
-        note: '/assets/images/notesicon.webp',
-        slide: '/assets/images/slidesicon.webp',
-        sheet: '/assets/images/sheetsicon.webp'
+        doc: '/assets/images/ui/docsicon.webp',
+        note: '/assets/images/ui/notesicon.webp',
+        slide: '/assets/images/ui/slidesicon.webp',
+        sheet: '/assets/images/ui/sheetsicon.webp'
     };
 
     var FOLDER_ICONS = {
-        'emerald-suite-root-folder': '/assets/images/favicon.webp',
-        'emerald-suite-doc-folder': '/assets/images/docsicon.webp',
-        'emerald-suite-sheet-folder': '/assets/images/sheetsicon.webp',
-        'emerald-suite-slide-folder': '/assets/images/slidesicon.webp',
-        'emerald-suite-note-folder': '/assets/images/notesicon.webp'
+        'emerald-suite-root-folder': '/assets/images/ui/favicon.webp',
+        'emerald-suite-doc-folder': '/assets/images/ui/docsicon.webp',
+        'emerald-suite-sheet-folder': '/assets/images/ui/sheetsicon.webp',
+        'emerald-suite-slide-folder': '/assets/images/ui/slidesicon.webp',
+        'emerald-suite-note-folder': '/assets/images/ui/notesicon.webp'
     };
 
     var folders = [];
     var files = [];
     var TRASH_KEY = 'emerald.drive.trash';
-    // Trash retention: trashed items are permanently purged once they are
-    // this old. Enforced lazily by purgeExpiredTrash() on Drive load (and
-    // after sync reloads) — there is no server cron, the client owns trash
-    // semantics and the sync store treats these keys as opaque.
+
     var TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
     var FLAGS_KEY = 'emerald.drive.flags';
-    // Per-file flags: one last-write-wins key per file. A single shared map
-    // let one device's save clobber another device's delete/move.
+
     var FLAGS_PREFIX = 'emerald.drive.flags.';
     var FOLDERS_KEY = 'emerald.drive.folders';
     var FILES_KEY = 'emerald.drive.files';
@@ -372,8 +336,6 @@
         return Promise.resolve();
     }
 
-    // Does this card still lack the content needed to render a real
-    // thumbnail (image/PDF/video/text/doc/note/sheet/slide preview)?
     function driveThumbnailNeedsContent(item) {
         if (!item) return false;
         if (item.externalApp) {
@@ -385,10 +347,6 @@
         return !item.dataUrl;
     }
 
-    // Pull one item's preview content. Native files live under
-    // `emerald.drive.files.<id>`; Suite items under their app content keys.
-    // Calling getJSON without `noFetch` lets the lazy sync fetcher download
-    // deferred content only for the cards the user can actually see.
     async function hydrateDriveItemPreview(item) {
         if (item && item._sharedCtx && item.driveKey && state.shareCtx) {
             try { return await hydrateSharedItemPreview(item); } catch (_) { return false; }
@@ -444,8 +402,6 @@
         return '<span class="dfile-star" title="Starred" aria-label="Starred"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.83 5.74 6.34.92-4.59 4.47 1.08 6.31L12 17.26l-5.66 2.98 1.08-6.31-4.59-4.47 6.34-.92L12 2.8z"/></svg></span>';
     }
 
-    // Rebuild just one card's thumbnail after its content arrives, so a
-    // late fetch never tears down the grid or the current selection.
     function refreshDriveThumbnail(item) {
         var box = $('driveContent');
         if (!box || !item) return;
@@ -463,8 +419,6 @@
         renderPdfThumbnails(card);
     }
 
-    // Fetch previews for every file card currently rendered (folder,
-    // Home suggestions, Recent, Starred, Shared, search results).
     async function hydrateVisibleThumbnails() {
         if (state.layout === 'list') return;
         var box = $('driveContent');
@@ -503,31 +457,21 @@
         for (var workerIndex = 0; workerIndex < workerCount; workerIndex++) workers.push(worker());
         await Promise.all(workers);
     }
-    // All id-keyed dictionaries below are null-prototype objects: their
-    // keys come from synced records, and a normal {} would let a key like
-    // '__proto__' reach Object.prototype on assignment (prototype
-    // pollution). Object.create(null) has no inherited setters, so such
-    // keys are stored as plain own properties.
+
     var trashMap = Object.create(null);
     var flagsMap = Object.create(null);
-    // Flags are merged into the freshest stored copy, so each local action
-    // only writes the fields it actually changed. Rewriting every file's
-    // flags on every save let a stale device resurrect deletions/moves.
+
     var dirtyDriveFlags = Object.create(null);
     var removedDriveFlagKeys = Object.create(null);
     var perFileFlagKeys = new Set();
     var dirtyFolders = Object.create(null);
     var removedFolderIds = Object.create(null);
-    // The legacy `emerald.drive.trash` map is shared across devices. Track
-    // only the entries this device changed so saving never re-adds a key
-    // another device just restored, or keeps one it just trashed.
+
     var dirtyTrashKeys = Object.create(null);
     var removedTrashKeys = Object.create(null);
-    // In-flight expired-trash purge, so init/sync-reload/store-subscribe
-    // triggers cannot run two purges (and their saves) concurrently.
+
     var trashPurgeInFlight = null;
-    // Visible cards fetch their thumbnail content on demand. Keep one
-    // attempt per key in flight, and don't hammer keys that yielded nothing.
+
     var thumbnailHydrationInFlight = new Set();
     var thumbnailHydrationAttempted = new Map();
     var THUMBNAIL_RETRY_MS = 60000;
@@ -551,15 +495,10 @@
         flagsMap = s && s.getJSON ? await s.getJSON(FLAGS_KEY) : Object.create(null);
         folders = Array.isArray(folders) ? folders : [];
         files = Array.isArray(files) ? files : [];
-        // Re-home loaded maps into null-prototype objects so later writes
-        // keyed by synced ids can never reach Object.prototype (assigning
-        // into a null-proto target turns even '__proto__' into a plain
-        // own property).
+
         trashMap = trashMap && typeof trashMap === 'object' ? Object.assign(Object.create(null), trashMap) : Object.create(null);
         flagsMap = flagsMap && typeof flagsMap === 'object' ? Object.assign(Object.create(null), flagsMap) : Object.create(null);
-        // Merge per-file flags over the legacy single-map key. Each per-file
-        // key is independent, so deleting/moving one file can never be
-        // reverted by a save that touches a different file.
+
         if (s && s.listKeys && s.getJSON) {
             try {
                 var allFlagKeys = await s.listKeys();
@@ -577,10 +516,7 @@
             } catch (_) {}
         }
         var hadLocalDriveData = (Array.isArray(files) && files.length > 0) || (Array.isArray(folders) && folders.length > 0);
-        // Native file contents live in per-file keys
-        // (`emerald.drive.files.<id>`) so one large file does not force the
-        // whole Drive index to be re-uploaded on every change. Legacy
-        // records with an inline dataUrl are split on first load.
+
         var legacyInlineFiles = false;
         await Promise.all(files.filter(function (file) { return file && !file.driveKey && !file.externalApp; }).map(async function (file) {
             if (typeof file.dataUrl === 'string' && file.dataUrl) {
@@ -602,10 +538,7 @@
         }
         folders.forEach(function (folder) { folder.trashed = !!(folder.trashed || trashMap[folder.id]); });
         files.forEach(function (file) {
-            // Mutable per-file state (folder/trash/star/sharing) is stored in
-            // `emerald.drive.flags`: a normal last-write-wins key. The file
-            // index is union-merged across devices, so keeping mutable state
-            // there let a stale copy resurrect deleted or moved files.
+
             applyDriveFlags(file);
             if (!file.previewText && file.dataUrl && /\.(txt|md|markdown|json|csv|tsv|xml|yaml|yml|log|js|jsx|ts|tsx|css|html|htm|sql|py|sh)$/i.test(file.name || '')) file.previewText = previewTextFromDataUrl(file.dataUrl);
         });
@@ -675,9 +608,6 @@
         loading = false;
     }
 
-    // Cheap fingerprint of everything the grid renders from. Sync rounds
-    // that change nothing (settled polls, identical re-imports) must not
-    // rebuild the grid and reload every thumbnail.
     var lastDriveSignature = null;
     async function driveRenderSignature() {
         var s = storage();
@@ -696,8 +626,7 @@
                 var allKeys = await s.listKeys();
                 var sharedKeys = allKeys.filter(function (k) { return typeof k === 'string' && k.indexOf('emerald.sheets.workbook.') === 0; }).sort();
                 for (var j = 0; j < sharedKeys.length; j++) parts.push(sharedKeys[j] + ':' + ((await s.getRaw(sharedKeys[j]) || '').length));
-                // Per-file flags carry trash/star/folder state; include them
-                // so a sync that changes them refreshes the grid.
+
                 var flagKeys = allKeys.filter(function (k) { return typeof k === 'string' && k.indexOf(FLAGS_PREFIX) === 0; }).sort();
                 for (var fk = 0; fk < flagKeys.length; fk++) parts.push(flagKeys[fk] + ':' + (await s.getRaw(flagKeys[fk]) || ''));
             }
@@ -742,9 +671,7 @@
             else if (folderPalette.indexOf(String(folder.color || '').toLowerCase()) === -1) { folder.color = category.color; changed = true; markFolder(folder); }
             files.forEach(function (file) {
                 if (!file.externalApp || file.type !== category.type || file.folder) return;
-                // Only auto-place a Suite item that has never been placed.
-                // An explicit `folder: null` in flags means the user moved it
-                // to the root; re-homing it here would undo that move.
+
                 var fileFlags = file.driveKey ? flagsMap[file.driveKey] : null;
                 if (fileFlags && Object.prototype.hasOwnProperty.call(fileFlags, 'folder')) return;
                 file.folder = folder.id;
@@ -760,7 +687,7 @@
         var s = storage();
         if (!s || !s.setJSON) return Promise.resolve();
         if (!_driveDataLoaded) {
-            console.warn('[Drive] saveDriveData skipped: data not loaded yet, refusing to overwrite stored index.');
+
             return Promise.resolve();
         }
         var handledFlagKeys = Object.create(null);
@@ -777,8 +704,7 @@
                 try { stored = await s.getJSON(FLAGS_PREFIX + key); } catch (_) {}
                 var hasStored = stored && typeof stored === 'object' && !Array.isArray(stored);
                 if (!dirty) {
-                    // Nothing changed on this device. Leave stored/legacy
-                    // flags untouched so another device's changes survive.
+
                     if (hasStored || hasLegacy) return;
                 }
                 var base = Object.assign(Object.create(null), hasStored ? stored : (hasLegacy ? legacy : {}));
@@ -794,7 +720,7 @@
                             : 0;
                     }
                 } else {
-                    // Brand-new file: seed its complete default flags.
+
                     base.starred = !!file.starred;
                     base.sharedWith = Array.isArray(file.sharedWith) ? file.sharedWith.slice() : [];
                     base.folder = file.folder || null;
@@ -807,8 +733,7 @@
                 await s.setJSON(FLAGS_PREFIX + key, base);
             })();
         });
-        // Any dirty key not backed by a loaded file (e.g. a brand-new Suite
-        // copy created moments ago) is written as-is.
+
         Object.keys(dirtyDriveFlags).forEach(function (key) {
             if (handledFlagKeys[key]) return;
             var base = Object.assign(Object.create(null), flagsMap[key] || {});
@@ -825,9 +750,6 @@
         removedDriveFlagKeys = Object.create(null);
         await Promise.all(flagTasks);
 
-        // Merge folder changes into the freshest stored list. Only folders
-        // touched on this device are written, so another device's folder
-        // rename/move/delete survives.
         var freshFolders = null;
         try { freshFolders = await s.getJSON(FOLDERS_KEY); } catch (_) {}
         var folderMap = new Map();
@@ -843,8 +765,6 @@
         dirtyFolders = Object.create(null);
         removedFolderIds = Object.create(null);
 
-        // Merge trash changes into the freshest stored map so a stale
-        // device cannot re-add a key another device just restored.
         var freshTrash = null;
         try { freshTrash = await s.getJSON(TRASH_KEY); } catch (_) {}
         var mergedTrash = Object.assign(Object.create(null), (freshTrash && typeof freshTrash === 'object' && !Array.isArray(freshTrash)) ? freshTrash : {});
@@ -865,8 +785,7 @@
             }
             var record = {};
             Object.keys(file).forEach(function (key) {
-                // `folder` is synced via FLAGS_KEY so device-local index
-                // merges cannot revert a move.
+
                 if (key !== 'dataUrl' && key !== '_needsDriveSplit' && key !== 'folder') record[key] = file[key];
             });
             indexFiles.push(record);
@@ -884,8 +803,6 @@
         box.setAttribute('aria-busy', 'true');
         box.innerHTML = '<div class="dsection ddrive-loading"><h2 class="dsection-title">Loading your Drive</h2><div class="dgrid">' + new Array(7).join('<div class="loading-placeholder loading-card ddrive-skeleton-card" aria-hidden="true"><span class="loading-thumb"></span><span class="loading-line wide"></span><span class="loading-line"></span><span class="loading-line short"></span></div>') + '</div></div>';
     }
-
-    /* ---------------- helpers ---------------- */
 
     function childrenOf(folderId) {
         return folders.filter(function (f) { return f.parent === folderId && !f.trashed; });
@@ -1277,7 +1194,7 @@
         } catch (error) {
             container.classList.remove('is-loading');
             container.classList.add('has-preview-error');
-            console.warn('[Drive] PDF preview failed:', error);
+
         }
     }
 
@@ -1307,7 +1224,7 @@
         } catch (error) {
             container.classList.remove('is-loading');
             container.classList.add('has-preview-error');
-            console.warn('[Drive] PDF document preview failed:', error);
+
         }
     }
 
@@ -1355,8 +1272,6 @@
         }
         return '<div class="dfile-preview-page dpreview-generic">' + fileIconSvg(item.type, item.name) + '</div>';
     }
-
-    /* ---------------- rendering ---------------- */
 
     function renderCrumbs() {
         var el = $('driveCrumbs');
@@ -1550,10 +1465,10 @@
         var valid = ['morning', 'afternoon', 'evening'];
         if (part === undefined || part === null) forcedHomeDaypart = null;
         else if (valid.indexOf(part) !== -1) forcedHomeDaypart = part;
-        else { console.warn('driveDaypart: expected one of', valid); return; }
+        else {  return; }
         updateHomeGreeting();
         buildHomeSky(homeDaypart());
-        console.log('[drive] daypart =', homeDaypart(), '(forced=' + !!forcedHomeDaypart + ')');
+
     };
 
     function homeGreeting() {
@@ -1691,27 +1606,27 @@
             var recent = sortList(filterSearch(files.filter(function (f) { return !f.trashed; }))).slice(0, 4);
             if (q) {
                 var all = filterSearch(files.filter(function (f) { return !f.trashed; }));
-                html += all.length ? layoutHTML(all) : emptyHTML('No results', 'Nothing matches your search.', '/assets/images/nofilefound.webp');
+                html += all.length ? layoutHTML(all) : emptyHTML('No results', 'Nothing matches your search.', '/assets/images/ui/nofilefound.webp');
             } else {
                 html += homeHeroHTML();
                 var suggested = recent.slice(0, 3);
                 if (suggested.length) html += section('Suggested', layoutHTML(suggested));
                 if (recent.length) html += section('Recent files', layoutHTML(recent));
-                if (!recent.length) html += emptyHTML('Nothing here yet', 'Your recent files will appear here.', '/assets/images/nofileyet.webp');
+                if (!recent.length) html += emptyHTML('Nothing here yet', 'Your recent files will appear here.', '/assets/images/ui/nofileyet.webp');
             }
         } else if (state.view === 'zip') {
             if (zipBrowser.loading) {
                 html = zipLoadingHTML();
             } else if (zipBrowser.error) {
-                html += emptyHTML('Could not open this zip', zipBrowser.error, '/assets/images/nofilefound.webp');
+                html += emptyHTML('Could not open this zip', zipBrowser.error, '/assets/images/ui/nofilefound.webp');
             } else {
                 var archive = zipArchiveCache[String(zipBrowser.fileId)];
-                if (!archive) html += emptyHTML('Zip is unavailable', 'Open the zip file again to browse it.', '/assets/images/nofilefound.webp');
+                if (!archive) html += emptyHTML('Zip is unavailable', 'Open the zip file again to browse it.', '/assets/images/ui/nofilefound.webp');
                 else {
                     var zipItems = filterSearch(sortZipItems(zipChildItems(archive)));
                     var zipFolders = zipItems.filter(function (item) { return !!item.__zipDir; });
                     var zipFiles = zipItems.filter(function (item) { return !item.__zipDir; });
-                    if (!zipItems.length) html += emptyHTML('This folder is empty', 'There are no files here.', '/assets/images/nofileyet.webp');
+                    if (!zipItems.length) html += emptyHTML('This folder is empty', 'There are no files here.', '/assets/images/ui/nofileyet.webp');
                     else {
                         if (zipFolders.length) html += section('Folders', folderLayoutHTML(zipFolders));
                         if (zipFiles.length) html += section('Files', layoutHTML(zipFiles));
@@ -1722,7 +1637,7 @@
             var foldersHere = filterSearch(childrenOf(state.folderId));
             var filesHere = sortList(filterSearch(filesIn(state.folderId)));
             if (!foldersHere.length && !filesHere.length) {
-                html += emptyHTML('Nothing here yet', q ? 'No matches in this folder.' : 'This folder is empty.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+                html += emptyHTML('Nothing here yet', q ? 'No matches in this folder.' : 'This folder is empty.', q ? '/assets/images/ui/nofilefound.webp' : '/assets/images/ui/nofileyet.webp');
             } else {
                 if (foldersHere.length) html += section('Folders', folderLayoutHTML(foldersHere));
                 if (filesHere.length) html += section('Files', layoutHTML(filesHere));
@@ -1731,14 +1646,14 @@
             html += sharedWithMeHTML();
         } else if (state.view === 'recent') {
             var rec = sortList(filterSearch(files.filter(function (f) { return !f.trashed; })));
-            html += rec.length ? layoutHTML(rec) : emptyHTML(q ? 'No results' : 'No recent files', q ? 'Nothing matches your search.' : 'Open a file and it will show up here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+            html += rec.length ? layoutHTML(rec) : emptyHTML(q ? 'No results' : 'No recent files', q ? 'Nothing matches your search.' : 'Open a file and it will show up here.', q ? '/assets/images/ui/nofilefound.webp' : '/assets/images/ui/nofileyet.webp');
         } else if (state.view === 'starred') {
             var st = sortList(filterSearch(files.filter(function (f) { return f.starred && !f.trashed; })));
-            html += st.length ? layoutHTML(st) : emptyHTML(q ? 'No results' : 'No starred files', q ? 'Nothing matches your search.' : 'Star a file to pin it here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+            html += st.length ? layoutHTML(st) : emptyHTML(q ? 'No results' : 'No starred files', q ? 'Nothing matches your search.' : 'Star a file to pin it here.', q ? '/assets/images/ui/nofilefound.webp' : '/assets/images/ui/nofileyet.webp');
         } else if (state.view === 'trash') {
             html += '<div class="dtrash-banner"><span class="dtrash-banner-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span>Items in trash are deleted forever after 30 days.</span></div>';
             var tr = sortList(filterSearch(files.filter(function (f) { return f.trashed; })).concat(folders.filter(function (f) { return f.trashed; })));
-            html += tr.length ? gridHTML(tr) : emptyHTML(q ? 'No results' : 'Trash is empty', q ? 'Nothing matches your search.' : 'Deleted files appear here for 30 days.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+            html += tr.length ? gridHTML(tr) : emptyHTML(q ? 'No results' : 'Trash is empty', q ? 'Nothing matches your search.' : 'Deleted files appear here for 30 days.', q ? '/assets/images/ui/nofilefound.webp' : '/assets/images/ui/nofileyet.webp');
         }
 
         var sanitizedBoxHtml = DOMPurify.sanitize(String(html || ''));
@@ -1810,8 +1725,6 @@
             });
         });
     }
-
-    /* ---------------- multi-select ---------------- */
 
     function driveItemKey(kind, id) { return kind + ':' + String(id); }
 
@@ -2014,14 +1927,11 @@
             saveDownload(blob, 'EmeraldNetwork-selection', '.zip');
             clearDriveSelection();
         } catch (error) {
-            console.error('[Drive] selection zip failed', error);
+
             if (window.showToast) window.showToast(error.message || 'Could not download the selected items.');
         }
     }
 
-    // Permanently delete a set of Drive selection entries. Native files must
-    // be tombstoned even if their content was never downloaded locally,
-    // otherwise the union-merged file index pulls them straight back.
     async function purgeDriveEntries(entries) {
         var processed = Object.create(null);
         for (var entryIndex = 0; entryIndex < entries.length; entryIndex++) {
@@ -2049,12 +1959,6 @@
         await saveDriveData();
     }
 
-    // Newest known trash timestamp for an item. The same instant is kept in
-    // up to three places (inline record, per-file flags key, legacy shared
-    // trash map) and they can disagree across devices/legacy data, so take
-    // the max: purging a little late is safe, purging early is not. Returns
-    // 0 when no source has a timestamp (legacy items) — those are left
-    // alone rather than deleted at an unknown age.
     function resolvedTrashedAt(item) {
         if (!item) return 0;
         var key = item.driveKey || item.id;
@@ -2063,14 +1967,6 @@
         return Math.max(Number(item.trashedAt) || 0, Number(flags.trashedAt) || 0, Number(trashMap[key]) || 0);
     }
 
-    // Permanently purge every trashed item older than TRASH_RETENTION_MS.
-    // Runs after Drive data loads (init and sync-triggered reloads), so an
-    // item trashed on another device 30+ days ago is deleted on the next
-    // Drive visit here. Reuses purgeDriveEntries so folder cascades and
-    // content/flag tombstones behave exactly like manual "Delete forever"
-    // (including Suite items via hardDeleteSuiteFile). Also sweeps expired
-    // trash-map keys whose item record no longer exists, so their content
-    // keys do not leak forever. Returns the number of top-level items purged.
     async function purgeExpiredTrash() {
         if (trashPurgeInFlight) return trashPurgeInFlight;
         trashPurgeInFlight = (async function () {
@@ -2088,18 +1984,13 @@
                     seen[dedupeKey] = true;
                     entries.push({ kind: kind, id: String(item.id) });
                 }
-                // Folders first: purging a folder cascades to its contents.
+
                 folders.forEach(function (folder) {
                     if (isSuiteFolder(folder)) return;
                     consider('folder', folder);
                 });
                 files.forEach(function (file) { consider('file', file); });
 
-                // Orphaned trash entries: expired timestamp in the legacy
-                // map but no file/folder record anymore. Skip keys whose
-                // item exists but was restored (authoritative per-file flag
-                // says trashed:false) — those are handled above, and their
-                // contents must never be touched.
                 var liveKeys = Object.create(null);
                 folders.forEach(function (folder) { if (folder && folder.id) liveKeys[folder.id] = true; });
                 files.forEach(function (file) { var k = file && (file.driveKey || file.id); if (k) liveKeys[k] = true; });
@@ -2128,8 +2019,7 @@
                         if (appType === 'docs' || appType === 'notes' || appType === 'slides' || appType === 'sheets') {
                             await hardDeleteSuiteFile({ id: orphanKey.slice(colon + 1), appType: appType, externalApp: true });
                         } else {
-                            // Native file id (or a folder id, whose content
-                            // key never existed — deleting it is a no-op).
+
                             await deleteDriveContentKey(orphanKey);
                         }
                     }
@@ -2141,7 +2031,7 @@
                 }
                 return entries.length;
             } catch (error) {
-                console.warn('[Drive] Expired trash purge failed', error);
+
                 return 0;
             } finally {
                 trashPurgeInFlight = null;
@@ -2624,7 +2514,7 @@
                     extension = '.xlsx';
                 }
                 saveDownload(blob, file.name, extension);
-            } catch (error) { console.error('[Drive] export failed', error); if (window.showToast) window.showToast(error.message || 'Could not export this file.'); }
+            } catch (error) {  if (window.showToast) window.showToast(error.message || 'Could not export this file.'); }
             return;
         }
         await ensureDriveFileContent(file);
@@ -2809,8 +2699,6 @@
         endView.setUint16(20, 0, true);
         return new Blob([concatUint8Arrays(localParts), centralDirectory, endRecord], { type: 'application/zip' });
     }
-
-    /* ---------------- zip archive reader ---------------- */
 
     var ZIP_LOCAL_SIGNATURE = 0x04034b50;
     var ZIP_CENTRAL_SIGNATURE = 0x02014b50;
@@ -3233,7 +3121,7 @@
             zipBrowser.loading = false;
             switchPage(render);
         } catch (error) {
-            console.warn('[Drive] could not open zip', error);
+
             if (String(zipBrowser.fileId) !== fileId) return;
             zipBrowser.loading = false;
             zipBrowser.error = (error && error.message) || 'This zip file could not be opened.';
@@ -3265,7 +3153,7 @@
             }
             previewDriveFile(previewFile);
         } catch (error) {
-            console.warn('[Drive] could not open zip entry', error);
+
             if (window.showToast) window.showToast((error && error.message) || 'Could not open this file.');
         }
     }
@@ -3279,7 +3167,7 @@
             var extension = fileExtensionOf(entry.name);
             saveDownload(new Blob([bytes], { type: mimeForFileName(entry.name) }), entry.name, extension ? '.' + extension : '');
         } catch (error) {
-            console.warn('[Drive] could not download zip entry', error);
+
             if (window.showToast) window.showToast((error && error.message) || 'Could not download this file.');
         }
     }
@@ -3292,7 +3180,7 @@
             var blob = await createZip(entries);
             saveDownload(blob, folder.name, '.zip');
         } catch (error) {
-            console.error('[Drive] folder zip failed', error);
+
             if (window.showToast) window.showToast(error.message || 'Could not download this folder.');
         }
     }
@@ -3489,8 +3377,6 @@
             delete menu.dataset.contextMemberKey;
         }
 
-        // Pressing anywhere outside the menu dismisses it. A right-click outside
-        // also suppresses the menu the browser would otherwise open right after.
         document.addEventListener('pointerdown', function (event) {
             if (menu.style.display !== 'block') return;
             var pressed = event.target;
@@ -3680,9 +3566,7 @@
                         files = files.filter(function (file) { return file !== entry; });
                     }
                     else {
-                        // Always tombstone the content key, even when it was
-                        // never downloaded locally, or the index union merge
-                        // will pull the record straight back.
+
                         await deleteDriveContentKey(entry.id);
                         files = files.filter(function (f) { return f !== entry; });
                     }
@@ -3708,9 +3592,7 @@
     }
 
     function folderContents(folderId) {
-        // Walk every descendant, including trashed ones. Restoring or
-        // purging a trashed folder must also cover children that were
-        // trashed with it; `childrenOf` intentionally hides those.
+
         var ids = [folderId];
         for (var walk = 0; walk < ids.length; walk++) {
             var current = ids[walk];
@@ -3816,7 +3698,7 @@
                     await s.setJSON('emerald.sheets.workbook.' + file.id, copy).catch(function () {});
                     await updateSheetIndex(s, file.id, copy);
                 }
-            } catch (error) { console.warn('[Drive] spreadsheet rename failed', error); }
+            } catch (error) {  }
             return;
         }
         var listKey = 'emeraldcore.storage.suite.' + file.appType;
@@ -3852,8 +3734,7 @@
         var records = await s.getJSON(listKey) || [];
         if (Array.isArray(records)) await s.setJSON(listKey, records.filter(function (entry) { return String(entry && entry.id) !== String(file.id); }));
         if (file.appType === 'docs') { await s.delete('emeraldcore.storage.suite.docs.' + file.id); await s.delete('emeraldcore.storage.suite.docs.versions.' + file.id); }
-        // Notes keep their content in a per-note key. Without this tombstone
-        // the union merge pulls the note index record straight back.
+
         if (file.appType === 'notes') { await s.delete('emeraldcore.storage.suite.notes.' + file.id); }
         if (file.appType === 'slides') {
             var slideShell = null;
@@ -3880,7 +3761,7 @@
                     if (s && s.setJSON) { try { await s.setJSON('emerald.sheets.workbook.' + newId, copy); } catch (_) {} }
                     await updateSheetIndex(s, newId, copy);
                 }
-            } catch (error) { console.warn('[Drive] spreadsheet copy failed', error); }
+            } catch (error) {  }
             return newId;
         }
         if (!s) return null;
@@ -3915,7 +3796,7 @@
                         if (slideData) await s.setJSON(listKey + '.' + newId + '.slide.' + slideCopyKey, slideData);
                     }
                 } else if (Array.isArray(slideShell.slides)) {
-                    // Legacy inline presentation: Slides splits it on next save.
+
                     await s.setJSON(listKey + '.' + newId, Object.assign({}, slideShell, { id: newId, title: title }));
                 }
             }
@@ -4077,8 +3958,6 @@
             });
         });
     }
-
-    /* ---------------- toolbar ---------------- */
 
     function bindToolbar() {
         document.querySelectorAll('#viewToggle button').forEach(function (b) {
@@ -4346,13 +4225,11 @@
             if (window.showToast) window.showToast(entries.length + (entries.length === 1 ? ' file uploaded' : ' files uploaded'));
             render();
         } catch (error) {
-            console.warn('[Drive] upload failed', error);
+
             if (window.showToast) window.showToast('Could not upload these files. Check available storage and try again.');
             render();
         }
     }
-
-    /* ---------------- drag & drop ---------------- */
 
     var dropHighlightEl = null;
     var internalDrag = null;
@@ -4558,8 +4435,6 @@
         });
     }
 
-    /* ---------------- sidebar nav ---------------- */
-
     function bindSidebarNav() {
         document.querySelectorAll('[data-drive-nav]').forEach(function (b) {
             b.addEventListener('click', function () {
@@ -4575,16 +4450,7 @@
         });
     }
 
-    /* ---------------- theme ---------------- */
-
     var STORE_THEME = 'emeraldcore.wiki.theme';
-
-    function readStore(key, fallback) {
-        try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; }
-    }
-    function writeStore(key, value) {
-        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { }
-    }
 
     function applyTheme(theme) {
         var resolved = theme === 'dark' ? 'dark' : 'light';
@@ -4607,8 +4473,6 @@
             applyTheme(next);
         });
     }
-
-    /* ---------------- account profile ---------------- */
 
     function sanitizePhotoUrl(value) {
         if (!value || typeof value !== 'string') return '';
@@ -4656,7 +4520,7 @@
             if (accountProvider) {
                 accountProvider.innerHTML = isGoogle
                     ? '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg><span>Google</span>'
-                    : '<img src="/assets/images/favicon.webp" alt=""><span>EmeraldNetwork</span>';
+                    : '<img src="/assets/images/ui/favicon.webp" alt=""><span>EmeraldNetwork</span>';
             }
 
             if (photo) {
@@ -4725,8 +4589,6 @@
         }
     }
 
-    /* ---------------- mobile sidebar ---------------- */
-
     function openMobileSidebar() {
         var sb = document.getElementById('sidebar');
         var bd = document.getElementById('sidebarBackdrop');
@@ -4771,12 +4633,6 @@
     window.closeMobileSidebar = closeMobileSidebar;
     window.newFolder = newFolder;
 
-    /* ---------------- link sharing (Drive) ----------------
-       Anyone with the link can open the shared file/folder in the
-       share's role (view/edit) until the owner closes the session. Content
-       lives in the owner's sync keys; the auth worker authorizes every
-       request. Mirrors the EmeraldSuite collab share modal. */
-
     var SHARE_MEMBER_PREFIX = 'emerald.drive.sharemember.';
     var SHARE_STARS_KEY = 'emerald.drive.sharedStars';
     var SHARE_TOKENS_KEY = 'emerald.drive.shareTokens';
@@ -4819,7 +4675,7 @@
         if (!res.ok) {
             var err = new Error(json.error || ('Sharing request failed (' + res.status + ')'));
             err.status = res.status; err.code = json.code || '';
-            console.warn('[drive-share] request failed', path, res.status, json);
+
             throw err;
         }
         return json;
@@ -5200,7 +5056,7 @@
         });
         if (!hasAny) {
             if (!q && !shareMembersLoaded) return emptyHTML('Loading shares', 'One moment…', '');
-            return emptyHTML(q ? 'No results' : 'Nothing shared yet', q ? 'Nothing matches your search.' : 'Files people share with you will show up here.', q ? '/assets/images/nofilefound.webp' : '/assets/images/nofileyet.webp');
+            return emptyHTML(q ? 'No results' : 'Nothing shared yet', q ? 'Nothing matches your search.' : 'Files people share with you will show up here.', q ? '/assets/images/ui/nofilefound.webp' : '/assets/images/ui/nofileyet.webp');
         }
         if (state.layout === 'grid') {
             return (folderCards ? '<div class="dfolder-grid">' + folderCards + '</div>' : '') +
@@ -5357,11 +5213,11 @@
         if (state.search) {
             if (foldersFiltered.length) html += section('Folders', folderLayoutHTML(foldersFiltered));
             if (filesHere.length) html += section('Files', layoutHTML(filesHere));
-            if (!foldersFiltered.length && !filesHere.length) html += emptyHTML('No results', 'Nothing matches your search.', '/assets/images/nofilefound.webp');
+            if (!foldersFiltered.length && !filesHere.length) html += emptyHTML('No results', 'Nothing matches your search.', '/assets/images/ui/nofilefound.webp');
             return html;
         }
         if (!foldersHere.length && !filesHere.length) {
-            html += emptyHTML('This folder is empty', 'Nothing has been shared here yet.', '/assets/images/nofileyet.webp');
+            html += emptyHTML('This folder is empty', 'Nothing has been shared here yet.', '/assets/images/ui/nofileyet.webp');
         } else {
             if (foldersHere.length) html += section('Folders', folderLayoutHTML(foldersHere));
             if (filesHere.length) html += section('Files', layoutHTML(filesHere));
@@ -5974,8 +5830,6 @@
         }
     }
 
-    /* ---------- URL routing ---------- */
-
     function updateDriveUrl(push) {
         try {
             var q = new URLSearchParams();
@@ -6041,8 +5895,6 @@
         }
         switchPage(render);
     }
-
-    /* ---------- Share modal (owner) ---------- */
 
     function driveShareModalEl(id) { return document.getElementById(id); }
 
@@ -6235,8 +6087,6 @@
         if (window.showToast) window.showToast('Sharing stopped');
     }
 
-    /* ---------------- init ---------------- */
-
     async function init() {
         var skeletonStartedAt = Date.now();
         showSkeleton();
@@ -6252,7 +6102,7 @@
         bindSidebarNav();
         bindDragAndDrop();
         bindMarqueeSelection();
-        try { await loadDriveData(); } catch (error) { console.warn('[Drive] Could not load synced files', error); loading = false; }
+        try { await loadDriveData(); } catch (error) {  loading = false; }
         try { await purgeExpiredTrash(); } catch (_) {}
         var skeletonRemaining = 520 - (Date.now() - skeletonStartedAt);
         if (skeletonRemaining > 0) await new Promise(function (resolve) { setTimeout(resolve, skeletonRemaining); });

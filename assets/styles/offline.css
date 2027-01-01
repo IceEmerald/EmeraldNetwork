@@ -1,0 +1,8 @@
+.i1 {vertical-align:-1px;display:inline-block;}
+.i2 {display: flex; justify-content: center; align-items: center; min-height: 100vh;}
+.i3 {transform: none; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: auto; text-align: center;}
+.i4 {max-width: 700px; height: auto;}
+.i5 {color:#2b2b2b; text-align: center;}
+.i6 {text-align: center;}
+.i7 {margin-top: 1rem;}
+.i8 {margin-top: 5rem;}
