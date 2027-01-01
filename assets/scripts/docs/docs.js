@@ -4221,7 +4221,7 @@ function startAutosaveSnapshots() {
             pageContent.removeAttribute("role");
             pageContent.removeAttribute("spellcheck");
             var copySource = firstPage || previewSource;
-            while (copySource.firstChild) pageContent.appendChild(copySource.firstChild.cloneNode(true));
+            while (copySource.firstChild) pageContent.appendChild(copySource.firstChild);
             pageFrame.appendChild(pageContent);
             page.appendChild(pageFrame);
           } else {
