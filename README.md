@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/images/favicon.webp" alt="EmeraldNetwork Logo" width="80" />
+<img src="assets/images/ui/favicon.webp" alt="EmeraldNetwork Logo" width="80" />
 
 # EmeraldNetwork
 
@@ -69,9 +69,13 @@ Your work is saved locally first. When you are signed in and online, supported d
 .
 ├── assets/
 │   ├── data/          # status.emeraldcore, icons.emeraldcore
-│   ├── images/        # site imagery, favicons and per-product folders
-│   ├── scripts/       # shared helpers + one main script per app
-│   └── styles/        # shared style.css + one stylesheet per app
+│   ├── images/
+│   │   ├── content/   # indexed imagery (news, wiki, product shots)
+│   │   └── ui/        # icons, avatars, empty states, backgrounds (noindex)
+│   ├── scripts/
+│   │   ├── shared/    # auth, storage, collab, and table helpers
+│   │   └── <page>/    # one folder of JS per app page
+│   └── styles/        # global styles.css + one <page>.css per page
 ├── *.html             # one file per page, see the Pages table
 ├── sw.js              # service worker (offline fallback + shell cache)
 ├── _headers           # static-host security headers

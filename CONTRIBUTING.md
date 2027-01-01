@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/images/favicon.webp" alt="EmeraldNetwork Logo" width="60" />
+<img src="assets/images/ui/favicon.webp" alt="EmeraldNetwork Logo" width="60" />
 
 # Contributing to EmeraldNetwork
 
@@ -19,7 +19,7 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
   1. A clear title and description.
   2. Steps to reproduce.
   3. Expected vs. actual behaviour.
-  4. The page/app and route involved (e.g. `notes.html`, `/docs`).
+  4. The page/app and route involved (e.g. `notes.html`, `docs.html`).
   5. Browser and version, OS, and any console errors.
   6. Screenshots or recordings where helpful; a minimal reproduction is a plus.
 - Only the latest `main` is supported; confirm the issue still reproduces there.
@@ -41,7 +41,15 @@ By participating in this project, you agree to follow our [Code of Conduct](CODE
 - Update [`README.md`](README.md) when structure, behaviour, or setup changes (project overview, pages table, storage notes, main files).
 - Keep [`SECURITY.md`](SECURITY.md) accurate when security-relevant behaviour changes (CSP, storage scoping, sync, auth, what leaves the device).
 - Update `wiki.html` content when user-facing behaviour of the site or apps changes.
-- New pages should follow existing `<head>`, meta CSP, and shared-script patterns, and be added to `sitemap.xml` where appropriate.
+- New pages should follow the current patterns: global `styles.css` plus one `<page>.css`, shared scripts under `assets/scripts/shared/` and page scripts under `assets/scripts/<page>/`, the standard `<head>` with meta CSP, canonical and social-preview tags, and no inline `<style>`/`<script>` blocks or inline `style=` attributes. Add new public pages to `sitemap.xml` where appropriate.
+
+---
+
+## Verifying changes
+
+- Run `node --check` on every changed `.js`/`.mjs` file.
+- Load the affected page(s) locally and confirm there are no console errors and the layout is unchanged.
+- If present locally, `node localcloudflareworker/optimize-gates.mjs` runs the maintainer gate suite (links, duplicate IDs, CSS structure, helper unit tests, collab checks).
 
 ---
 
