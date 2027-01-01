@@ -3659,45 +3659,40 @@ span { opacity: revert; transform: revert; transition-property: revert; }
 ul { line-height: revert; }
 #accountDashboard { line-height: revert; }
 #authFooter { line-height: revert; }
-#changePhotoBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#changePhotoBtn { line-height: normal; }
 #chatConnectionTitle { letter-spacing: normal; }
-#clearHistoryBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#clearHistoryBtn { line-height: normal; }
 #confirmNewPassword { line-height: normal; }
 #currentPassword { line-height: normal; }
 #dashNav { line-height: revert; }
-#dashSearchResults { background-color: rgba(0, 0, 0, 0); }
-#deleteDataBtn { color: rgb(52, 73, 94); line-height: normal; }
-#exportDataBtn { color: rgb(52, 73, 94); line-height: normal; }
-#forgot-email { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#deleteDataBtn {  line-height: normal; }
+#exportDataBtn {  line-height: normal; }
+#forgot-email { line-height: normal; }
 #forgot-form { line-height: revert; }
-#forgotSubmit { color: rgb(52, 73, 94); line-height: normal; }
+#forgotSubmit {  line-height: normal; }
 #globe-canvas { line-height: revert; }
-#googleBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
-#googleProviderCard { background-color: rgba(0, 0, 0, 0); }
-#login-email { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#googleBtn { line-height: normal; }
+#login-email { line-height: normal; }
 #login-form { line-height: revert; opacity: revert; }
-#login-password { background-color: rgba(0, 0, 0, 0); line-height: normal; }
-#logoutBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#login-password { line-height: normal; }
+#logoutBtn { line-height: normal; }
 #newPassword { line-height: normal; }
 #overviewAvatar { line-height: revert; }
 #overviewGreeting { line-height: normal; }
 #overviewName { line-height: normal; }
 #overviewProvider { line-height: normal; }
-#passwordCard { background-color: rgba(0, 0, 0, 0); }
 #passwordForm { line-height: revert; }
 #passwordMsg { line-height: normal; }
 #profileBirth { line-height: normal; }
 #profileBirthDay { line-height: normal; }
 #profileBirthMonthBtn { line-height: normal; }
 #profileBirthMonthLabel { line-height: normal; }
-#profileBirthMonthMenu { background-color: rgba(0, 0, 0, 0); }
 #profileBirthYear { line-height: normal; }
 #profileCity { line-height: normal; }
 #profileCountry { line-height: normal; }
 #profileForm { line-height: revert; }
 #profileGenderBtn { line-height: normal; }
 #profileGenderLabel { line-height: normal; }
-#profileGenderMenu { background-color: rgba(0, 0, 0, 0); }
 #profileName { line-height: normal; }
 #profilePhone { line-height: normal; }
 #profilePhoto { line-height: revert; }
@@ -3707,51 +3702,35 @@ ul { line-height: revert; }
 #recoGreen { line-height: revert; }
 #recoScreen { line-height: revert; }
 #recoStore { line-height: revert; }
-#register-confirm { background-color: rgba(0, 0, 0, 0); line-height: normal; }
-#register-email { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#register-confirm { line-height: normal; }
+#register-email { line-height: normal; }
 #register-form { line-height: revert; }
-#register-password { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#register-password { line-height: normal; }
 #removePhotoBtn { line-height: normal; }
-#reset-confirm { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#reset-confirm { line-height: normal; }
 #reset-form { line-height: revert; }
-#reset-password { background-color: rgba(0, 0, 0, 0); line-height: normal; }
-#resetSubmit { color: rgb(52, 73, 94); line-height: normal; }
+#reset-password { line-height: normal; }
+#resetSubmit {  line-height: normal; }
 #securityEmail { color: rgb(52, 73, 94); }
 #setupToggle { line-height: normal; }
-#signOutAllDevicesBtn { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+#signOutAllDevicesBtn { line-height: normal; }
 #suiteConnectionTitle { letter-spacing: normal; }
 #switchNote { line-height: normal; }
-.logo span.logo-text { color: rgb(0, 0, 238); }
 @media (max-width: 960px) { a.mobile-logo { color: rgb(52, 73, 94); } }
 @media (min-width: 961px) { a.mobile-logo { color: revert; } }
 aside.auth-visual { line-height: revert; }
 aside.dash-sidebar { line-height: revert; }
-body { background-color: rgba(0, 0, 0, 0); }
-button.btn.primary { color: rgb(52, 73, 94); line-height: normal; }
-button.btn.secondary.small { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+button.btn.primary {  line-height: normal; }
+button.btn.secondary.small { line-height: normal; }
 button.dash-nav-item { line-height: normal; }
 button.dash-nav-item.active { line-height: normal; }
-button.dash-search-clear { background-color: rgba(0, 0, 0, 0); }
 button.dash-tab-item { line-height: normal; }
 button.dash-tab-item.active { line-height: normal; }
 button.month-option { line-height: normal; }
 
-button.reco-card { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+button.reco-card { line-height: normal; }
 circle { line-height: revert; }
 defs { line-height: revert; }
-div.dash-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.connection-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.history-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.personal-info-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.personal-photo-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.profile-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.setup-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.stat-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.stat-card.bento-devices { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.storage-overview { background-color: rgba(0, 0, 0, 0); }
-div.dash-card.storage-section-card { background-color: rgba(0, 0, 0, 0); }
-div.dash-search { background-color: rgba(0, 0, 0, 0); }
-div.storage-pie-center { background-color: rgba(0, 0, 0, 0); }
 ellipse { line-height: revert; }
 h2 { letter-spacing: normal; line-height: normal; }
 h2.dash-title { line-height: normal; }
@@ -3782,7 +3761,7 @@ span.reco-art.reco-art-devices { line-height: normal; }
 span.reco-art.reco-art-shield { line-height: normal; }
 span.reco-art.reco-art-storage { line-height: normal; }
 span.reco-icon { line-height: normal; }
-span.remember-box { background-color: rgba(0, 0, 0, 0); line-height: normal; }
+span.remember-box { line-height: normal; }
 span.setup-chev { line-height: normal; }
 span.stat-icon { line-height: normal; }
 span.switch-prefix { line-height: normal; }

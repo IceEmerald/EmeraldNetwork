@@ -1863,7 +1863,6 @@ body:not(.light-mode) .loading-chat-row {
 * { border-color: revert; }
 body { transition-property: revert; }
 div { opacity: revert; transform: revert; }
-div.dc-port.dc-port--out { background-color: rgba(0, 0, 0, 0); }
 .i1 {position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:var(--dc-bg,#F2F2F4);color:var(--dc-text,#2c3e50);font-family:var(--dc-sans,'DM Sans',system-ui,sans-serif);text-align:center;padding:24px;}
 .i2 {display:inline-flex;align-items:center;gap:11px;padding:8px 20px 8px 14px;background:var(--dc-surface,rgba(255,255,255,.96));border:1px solid var(--dc-border,rgba(0,0,0,.08));border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);height:55px;box-sizing:border-box;}
 .i3 {width:32px;height:32px;border-radius:7px;object-fit:cover;display:block;flex-shrink:0;}

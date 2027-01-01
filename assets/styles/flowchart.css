@@ -2136,7 +2136,6 @@ main { line-height: revert; }
 #speed-display { line-height: normal; }
 circle { line-height: revert; }
 div { transform: matrix(1, 0, 0, 1, 0, -8); }
-div.palette-shape-mini.mini-comment { background-color: rgba(0, 0, 0, 0); }
 img { line-height: revert; }
 img.fc-brand-icon { line-height: revert; }
 path { line-height: revert; }
