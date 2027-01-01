@@ -1,9 +1,9 @@
-const CACHE_NAME = "emeraldcore.emeraldnetwork.serviceWorker.v5";
+const CACHE_NAME = "emeraldcore.emeraldnetwork.serviceWorker.v6";
 const OFFLINE_URL = "./offline.html";
 
 const ASSETS_TO_CACHE = [
   "./offline.html",
-  "./assets/styles/styles.css?v=1",
+  "./assets/styles/styles.css?v=2",
   "./assets/images/ui/nointernet.webp",
   "./assets/images/ui/favicon.webp",
   "./assets/images/ui/favicon.ico",

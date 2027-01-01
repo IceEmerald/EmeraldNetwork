@@ -1251,9 +1251,14 @@
   function showLinkPreview(a, e) {
     var href = normalizeExternalUrl(a.getAttribute("href") || "");
     var text = a.textContent || "";
-    linkPreviewEl.innerHTML =
-      '<div class="lp-url">' + escapeHtml(href) + "</div>" +
-      '<div class="lp-hint">' + (text ? "“" + escapeHtml(text) + "” · " : "") + "Click to open</div>";
+    var urlEl = document.createElement("div");
+    urlEl.className = "lp-url";
+    urlEl.textContent = href;
+    var hintEl = document.createElement("div");
+    hintEl.className = "lp-hint";
+    if (text) hintEl.appendChild(document.createTextNode("“" + text + "” · "));
+    hintEl.appendChild(document.createTextNode("Click to open"));
+    linkPreviewEl.replaceChildren(urlEl, hintEl);
     positionLinkPreview(e);
     linkPreviewEl.classList.add("show");
   }
@@ -9737,11 +9742,16 @@ function startAutosaveSnapshots() {
         content.className = "issue-content";
         var text = document.createElement("div");
         text.className = "issue-text";
-        if (issue.type === "repeat") {
-          text.innerHTML = 'Repeated word: <span class="issue-highlight">' + escapeHtml(issue.word) + '</span> — <span class="issue-suggestion">' + escapeHtml(issue.suggestion) + '</span>';
-        } else {
-          text.innerHTML = 'Possible misspelling: <span class="issue-highlight">' + escapeHtml(issue.word) + '</span> → <span class="issue-suggestion">' + escapeHtml(issue.suggestion) + '</span>';
-        }
+        var hl = document.createElement("span");
+        hl.className = "issue-highlight";
+        hl.textContent = issue.word;
+        var sug = document.createElement("span");
+        sug.className = "issue-suggestion";
+        sug.textContent = issue.suggestion;
+        text.appendChild(document.createTextNode(issue.type === "repeat" ? "Repeated word: " : "Possible misspelling: "));
+        text.appendChild(hl);
+        text.appendChild(document.createTextNode(issue.type === "repeat" ? " — " : " → "));
+        text.appendChild(sug);
         content.appendChild(text);
         var fixBtn = document.createElement("button");
         fixBtn.className = "issue-fix";
@@ -10442,16 +10452,52 @@ function startAutosaveSnapshots() {
     if (!sel || !sel.rangeCount || !sel.anchorNode || !sel.anchorNode.parentElement.closest(".page-content")) {
       if (fc) fc.focus();
     }
-    var html = '<div class="emdocs-toc" contenteditable="false"><h2>Table of Contents</h2><ul>';
+    var toc = document.createElement("div");
+    toc.className = "emdocs-toc";
+    toc.setAttribute("contenteditable", "false");
+    var tocTitle = document.createElement("h2");
+    tocTitle.textContent = "Table of Contents";
+    toc.appendChild(tocTitle);
+    var tocList = document.createElement("ul");
     for (var i = 0; i < headings.length; i++) {
       var h = headings[i];
       var level = h.tagName.toLowerCase();
       var text = (h.textContent || "").trim();
       if (!text) continue;
-      html += '<li class="toc-' + level + '"><a href="#" data-toc="' + i + '">' + escapeHtml(text) + '</a></li>';
+      var li = document.createElement("li");
+      li.className = "toc-" + level;
+      var tocLink = document.createElement("a");
+      tocLink.setAttribute("href", "#");
+      tocLink.setAttribute("data-toc", String(i));
+      tocLink.textContent = text;
+      li.appendChild(tocLink);
+      tocList.appendChild(li);
     }
-    html += '</ul></div><p><br></p>';
-    document.execCommand("insertHTML", false, html);
+    toc.appendChild(tocList);
+    var trailing = document.createElement("p");
+    trailing.appendChild(document.createElement("br"));
+    var frag = document.createDocumentFragment();
+    frag.appendChild(toc);
+    frag.appendChild(trailing);
+    sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.anchorNode || !sel.anchorNode.parentElement.closest(".page-content")) {
+      if (fc) {
+        fc.focus();
+        sel = window.getSelection();
+      }
+    }
+    if (sel && sel.rangeCount) {
+      var range = sel.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(frag);
+      var after = document.createRange();
+      after.setStartAfter(trailing);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    } else if (fc) {
+      fc.appendChild(frag);
+    }
     schedulePaginate();
     scheduleAutosave();
     toast("Table of contents inserted", "success");
@@ -13791,7 +13837,11 @@ function startAutosaveSnapshots() {
         if (!fn) continue;
         var entry = document.createElement("div");
         entry.className = "pfa-entry";
-        entry.innerHTML = '<span class="pfa-key">' + num + '.</span> ' + escapeHtml(fn.text);
+        var keyEl = document.createElement("span");
+        keyEl.className = "pfa-key";
+        keyEl.textContent = num + ".";
+        entry.appendChild(keyEl);
+        entry.appendChild(document.createTextNode(" " + (fn.text || "")));
         area.appendChild(entry);
         reservedH += 18;
       }

@@ -4355,3 +4355,7 @@ body.collab-non-owner #leaveCollabBtn.visible {
 .i195 {width:10px;height:10px;border-radius:50%;background:currentColor;display:block;}
 .i196 {width:16px;height:16px;border-radius:50%;background:currentColor;display:block;}
 .i197 {width:60px;display:none;}
+.ms-dropdown-menu::-webkit-scrollbar { width: 10px; height: 10px; }
+.ms-dropdown-menu::-webkit-scrollbar-track { background: transparent; }
+.ms-dropdown-menu::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 10px; }
+.ms-dropdown-menu::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
