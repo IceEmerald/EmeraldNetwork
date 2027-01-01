@@ -2128,14 +2128,12 @@ body:not(.light-mode) .loading-chat-row {
 body { line-height: revert; transition-property: revert; }
 div { line-height: revert; opacity: revert; }
 main { line-height: revert; }
-#btn-run { color: rgb(44, 62, 80); }
 #connections { line-height: revert; }
 #palette { line-height: revert; }
 #panel-console { line-height: revert; }
 #panel-variables { line-height: revert; }
 #speed-display { line-height: normal; }
 circle { line-height: revert; }
-div { transform: matrix(1, 0, 0, 1, 0, -8); }
 img { line-height: revert; }
 img.fc-brand-icon { line-height: revert; }
 path { line-height: revert; }

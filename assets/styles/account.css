@@ -1107,7 +1107,7 @@ body {
     gap: 8px;
     background: var(--background);
     border-radius: 8px;
-    box-shadow: none;
+    box-shadow: 0 4px 6px -1px rgb(221 221 221 / 50%);
     border: 1px solid #d3d3d3;
     padding: 0 12px;
     color: #605e5c;
