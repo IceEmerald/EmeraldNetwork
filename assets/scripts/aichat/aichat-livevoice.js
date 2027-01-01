@@ -166,7 +166,7 @@
 
     if (end) {
       end.disabled = !live;
-      end.style.display = live ? "" : "none";
+      end.style.display = live ? "flex" : "none";
     }
 
     if (stage) stage.hidden = !live;
@@ -1216,7 +1216,7 @@ function applyLiveConversation(conv) {
       btn.title = LV.muted ? "Unmute microphone (the AI stays audible)" : "Mute microphone";
     }
     if (label) label.textContent = LV.muted ? "Unmute" : "Mute";
-    if (slash) slash.style.display = LV.muted ? "" : "none";
+    if (slash) slash.style.display = LV.muted ? "inline" : "none";
     if (plainIcon) plainIcon.style.display = LV.muted ? "none" : "";
 
     const heldByTyping = !!(el("lvTypeBar") && !el("lvTypeBar").hidden);

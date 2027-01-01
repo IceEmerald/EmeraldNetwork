@@ -377,6 +377,7 @@
 }
 .i1 {background-color: var(--primary);}
 .i2 {color: #f0f0f0;}
+.nav-links a.i2 {color: #f0f0f0;}
 .i3 {vertical-align:-1px;display:inline-block;}
 .i4 {position: relative; z-index: 2;}
 .i5 {margin-bottom: 1rem;}

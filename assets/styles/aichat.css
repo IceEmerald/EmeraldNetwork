@@ -3445,6 +3445,7 @@ body.light-mode .ai-modal {
 
 .md-content p {
     margin: 0px 0px 0.75em;
+    color: inherit;
 }
 
 .md-content p:last-child {

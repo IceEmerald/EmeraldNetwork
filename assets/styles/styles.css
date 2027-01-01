@@ -998,5 +998,3 @@ p.animate-on-scroll {
     --border-values: 214, 25%, 85%;
     --primary-hsl-values: 180, 100%, 20%;
 }
-::-webkit-scrollbar { width: 10px; }
-::-webkit-scrollbar-track { background: var(--primary); }
