@@ -32,7 +32,7 @@
         if (typeof window.EmeraldAuth.ready === 'function') {
             await window.EmeraldAuth.ready();
         }
-        if (window.location.pathname === '/account.html' || window.location.pathname.endsWith('/account.html')) {
+        if (window.location.pathname === '/account' || window.location.pathname.endsWith('/account') || window.location.pathname.endsWith('/account.html')) {
             return;
         }
 
@@ -48,7 +48,7 @@
             current.searchParams.delete('auth_provider');
             var finalCurrent = current.origin + current.pathname + current.search;
             try { sessionStorage.setItem('emerald.auth.return_url', finalCurrent); } catch (_) {}
-            var accountUrl = '/account.html?redirect=' + encodeURIComponent(finalCurrent);
+            var accountUrl = '/account?redirect=' + encodeURIComponent(finalCurrent);
             window.location.replace(accountUrl);
             return;
         }

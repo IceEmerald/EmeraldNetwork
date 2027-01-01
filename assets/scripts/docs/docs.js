@@ -4220,7 +4220,8 @@ function startAutosaveSnapshots() {
             pageContent.setAttribute("contenteditable", "false");
             pageContent.removeAttribute("role");
             pageContent.removeAttribute("spellcheck");
-            pageContent.innerHTML = firstPage ? firstPage.innerHTML : previewSource.innerHTML;
+            var copySource = firstPage || previewSource;
+            while (copySource.firstChild) pageContent.appendChild(copySource.firstChild.cloneNode(true));
             pageFrame.appendChild(pageContent);
             page.appendChild(pageFrame);
           } else {
@@ -8384,7 +8385,14 @@ function startAutosaveSnapshots() {
     for (var i = 0; i < items.length; i++) {
       var div = document.createElement("div");
       div.className = "stat-item";
-      div.innerHTML = '<div class="stat-value">' + items[i].value + '</div><div class="stat-label">' + items[i].label + "</div>";
+      var valEl = document.createElement("div");
+      valEl.className = "stat-value";
+      valEl.textContent = items[i].value;
+      var labelEl = document.createElement("div");
+      labelEl.className = "stat-label";
+      labelEl.textContent = items[i].label;
+      div.appendChild(valEl);
+      div.appendChild(labelEl);
       grid.appendChild(div);
     }
     renderStatsChart();
@@ -9749,21 +9757,29 @@ function startAutosaveSnapshots() {
     }
   }
 
+  function replaceTextInNodes(root, regex, replacement) {
+    if (!root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].textContent = nodes[i].textContent.replace(regex, replacement);
+    }
+  }
+
   function fixWritingIssue(issue) {
     if (issue.fixType === "removeDuplicate") {
 
       var regex = new RegExp("\\b(" + escapeRegExp(issue.word) + ")\\s+\\1\\b", "gi");
       var pages = getPages();
       for (var i = 0; i < pages.length; i++) {
-        var content = getContent(pages[i]);
-        content.innerHTML = content.innerHTML.replace(regex, "$1");
+        replaceTextInNodes(getContent(pages[i]), regex, "$1");
       }
     } else if (issue.fixType === "replace") {
       var regex2 = new RegExp("\\b" + escapeRegExp(issue.fixFrom) + "\\b", "g");
       var pages2 = getPages();
       for (var j = 0; j < pages2.length; j++) {
-        var content2 = getContent(pages2[j]);
-        content2.innerHTML = content2.innerHTML.replace(regex2, function () { return escapeHtml(issue.fixTo); });
+        replaceTextInNodes(getContent(pages2[j]), regex2, function () { return issue.fixTo; });
       }
     }
     schedulePaginate();

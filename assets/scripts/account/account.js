@@ -842,8 +842,8 @@
             showLoggedOutState();
             activateMode('login', false);
             startSessionMonitor();
-            if (window.location.pathname !== '/account.html') {
-                try { window.location.replace('/account.html'); } catch (_) {}
+            if (window.location.pathname !== '/account') {
+                try { window.location.replace('/account'); } catch (_) {}
             }
         });
     }

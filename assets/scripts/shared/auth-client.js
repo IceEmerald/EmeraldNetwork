@@ -729,7 +729,7 @@
         if (!value) return false;
         try {
             var parsed = new URL(value, window.location.origin);
-            return parsed.origin === window.location.origin && /(?:^|\/)account\.html\/?$/i.test(parsed.pathname);
+            return parsed.origin === window.location.origin && /(?:^|\/)account(?:\.html)?\/?$/i.test(parsed.pathname);
         } catch (_) {
             return false;
         }
@@ -750,9 +750,9 @@
             if (safeSaved && !isAccountUrl(safeSaved)) return safeSaved;
         } catch (_) {}
 
-        if (window.location.pathname === '/account.html' || window.location.pathname.endsWith('/account.html')) {
+        if (window.location.pathname === '/account' || window.location.pathname.endsWith('/account') || window.location.pathname.endsWith('/account.html')) {
 
-            return window.location.origin + '/account.html';
+            return window.location.origin + '/account';
         }
 
         if (window.location.origin) {
@@ -807,7 +807,7 @@
         var redirectTarget = savedReturnUrl || getReturnUrl();
         if (!redirectTarget) {
 
-            redirectTarget = window.location.origin + '/account.html';
+            redirectTarget = window.location.origin + '/account';
         }
 
         var cleanUrl = new URL(window.location.href);
