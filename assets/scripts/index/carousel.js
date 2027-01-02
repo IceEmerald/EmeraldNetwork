@@ -102,7 +102,7 @@ window.addEventListener('load', function () {
         var img       = document.createElement('img');
         img.src       = imgSrc;
         img.className = 'animate-on-scroll hover-zoom hover-img';
-        img.alt       = '';
+        img.alt       = 'EmeraldNetwork news highlight';
 
         var item       = document.createElement('div');
         item.className = 'news-carousel-item';
